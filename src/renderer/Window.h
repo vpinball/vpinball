@@ -103,6 +103,7 @@ public:
    void SetPos(const int x, const int y);
    void SetPixelPos(const int x, const int y); // Position will be rounded
    void SetSize(const int w, const int h); // performed asynchronously
+   void SetResizable(const bool resizable); // Toggle interactive resizability (only while the display settings page is open); the window is otherwise pinned to a fixed size on Wayland
    void SetPixelSize(const int w, const int h); // Performed asynchronously, size will be rounded
    void OnResized(); // To be called when the window manager resized the window
    void Show(const bool show = true);
