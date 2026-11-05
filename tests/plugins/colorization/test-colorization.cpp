@@ -217,6 +217,38 @@ TEST_CASE("Serum colorization: 192x64")
    Serum_Dispose();
 }
 
+// The host loads a colorization through Serum_Load(), which takes
+// <altcolor>/<rom>/<rom>.cROMc, the file the author exports, and nothing else.
+TEST_CASE("Serum colorization: cROMc file")
+{
+   SerumTestSetup();
+   const std::filesystem::path altcolor = std::filesystem::temp_directory_path() / "vpx_test_serum_altcolor";
+   std::filesystem::remove_all(altcolor);
+   std::filesystem::create_directories(altcolor / "flat");
+   std::vector<uint8_t> rom(128 * 32, 3);
+   SerumSource source(128, 32, rom);
+   strcpy(source.source.romName, "flat");
+
+   // A raw cROM or cRZ beside it is not a colorization.
+   {
+      std::ofstream(altcolor / "flat" / "flat.cRZ", std::ios::binary) << "raw";
+   }
+   CHECK(Serum_Load(altcolor.string().c_str(), "flat", FLAG_REQUEST_32P_FRAMES | FLAG_REQUEST_64P_FRAMES) == nullptr);
+
+   REQUIRE_MESSAGE(Serum_ConcentrateFromSource(&source.source, (altcolor / "flat" / "flat.cROMc").string().c_str()), Serum_GetLastErrorMessage());
+   Serum_Frame_Struc* serum = Serum_Load(altcolor.string().c_str(), "flat", FLAG_REQUEST_32P_FRAMES | FLAG_REQUEST_64P_FRAMES);
+   INFO("serum log:\n", g_serumLog);
+   REQUIRE(serum != nullptr);
+   CHECK(serum->SerumVersion == SERUM_V2);
+
+   std::vector<uint8_t> frame = rom;
+   CHECK(Serum_Colorize(frame.data()) != IDENTIFY_NO_FRAME);
+   REQUIRE(serum->frame32 != nullptr);
+   CHECK(serum->frame32[0] == kSerumColor);
+   Serum_Dispose();
+   std::filesystem::remove_all(altcolor);
+}
+
 TEST_CASE("VNI colorization")
 {
    const std::vector<uint8_t> pal = MakePal();
