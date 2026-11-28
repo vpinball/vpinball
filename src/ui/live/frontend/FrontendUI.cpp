@@ -1327,8 +1327,9 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
       drawList->PushClipRect(ImVec2(offsetX + firstCol * scale, 0.f), ImVec2(offsetX + (lastCol + 1) * scale, io.DisplaySize.y), true);
       // Farthest items first so the centered item draws on top
       for (int d = std::max(-kMin, kMax); d >= 0; d--)
-         for (const int k : (d == 0 ? std::initializer_list<int> { 0 } : std::initializer_list<int> { d, -d }))
+         for (int side = 0; side < (d == 0 ? 1 : 2); side++)
          {
+            const int k = side == 0 ? d : -d;
             if (k < kMin || k > kMax)
                continue;
             const int index = ((m_selected + k) % count + count) % count;
