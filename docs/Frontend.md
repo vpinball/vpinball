@@ -4,9 +4,7 @@ VPX can start into a lightweight, gamepad/cabinet/touch friendly frontend instea
 runs inside the player (a session on an empty table), so it benefits from the same renderer, input
 and plugin infrastructure as playing a table.
 
-Start it with:
-
-    VPinballX -Frontend
+The frontend is the default command: starting VPX without any command line option launches it.
 
 The frontend scans the folders listed in the `Frontend.TableFolders` setting for `.vpx` tables, `.vpz`
 packs and VPZ folder packs, then presents them as a table wheel. Large collections stay responsive through
@@ -145,5 +143,6 @@ always renders through the theme code path.
 
 ## Command line
 
-See [Command Line.md](Command%20Line.md). In short: `-Frontend` starts the frontend, `-LiveEdit`
-starts the live editor and `-Edit` starts the Windows editor.
+See [Command Line.md](Command%20Line.md). In short: the frontend is started when no command is
+given, `-LiveEdit` starts the live editor and `-Edit` starts the table editor (the Windows editor
+on Windows editor builds, the live editor elsewhere).

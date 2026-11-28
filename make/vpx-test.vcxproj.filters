@@ -44,6 +44,9 @@
     <ClCompile Include="../../tests/audio/test-audioplayer.cpp">
       <Filter>audio</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/core/test-appcommands.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/core/test-def.cpp">
       <Filter>core</Filter>
     </ClCompile>

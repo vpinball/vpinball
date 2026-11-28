@@ -14,7 +14,7 @@ Disclaimer: The Live UI is a very new and very incomplete feature. For the time 
 ## Key concepts
 The live editor may be used in 2 different modes:
 - **Tweak mode**: while playing a table, to inspect and tweak its properties. It is opened either from the main editor ('Table' > 'Live Table Editor' or [F7]), or during play from the in-game UI ('Live Editor' entry, only available for tables launched from the main editor, with a keyboard, and not in VR).
-- **Edit mode**: as a standalone table editor, started with the `-LiveEdit` [command line option](<Command Line.md>) (optionally followed by a table filename). It offers more advanced edition capabilities (saving, undo, part visibility, drag point edition,...) but is in a preview state: it is still unstable and should only be used on test tables.
+- **Edit mode**: as a standalone table editor, started with the `-LiveEdit` [command line option](<Command Line.md>) (optionally followed by a table filename), or with `-Edit` on platforms without the Win32 editor. It offers more advanced edition capabilities (saving, undo, part visibility, drag point edition,...) but is in a preview state: it is still unstable and should only be used on test tables.
 
 In tweak mode, the edited table is a played copy which keeps running (and may be paused), its properties dynamically changing according to user input (light states, moving the flipper bats,...). Therefore, the UI displays 2 states:
 - Startup state: the table as it is in the editor, changes on this state do persist (saved),
