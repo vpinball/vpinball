@@ -118,6 +118,67 @@ inline static void XrPosef_ToMatrix3D(Matrix3D* result, const XrPosef* pose)
 #include "XRMetalBackend.h"
 #endif
 
+static XrApplicationInfo GetOpenXRApplicationInfo()
+{
+   XrApplicationInfo applicationInfo;
+   strncpy_s(applicationInfo.applicationName, XR_MAX_APPLICATION_NAME_SIZE, "Visual Pinball X");
+   constexpr uint32_t ver = (VP_VERSION_MAJOR / 10) << 12 | (VP_VERSION_MAJOR % 10) << 8 | (VP_VERSION_MINOR) << 4 | VP_VERSION_REV; // e.g. 0x1090 for 10.9.0
+   applicationInfo.applicationVersion = ver;
+   strncpy_s(applicationInfo.engineName, XR_MAX_ENGINE_NAME_SIZE, "");
+   applicationInfo.engineVersion = 0;
+   applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0); //XR_CURRENT_API_VERSION;
+   return applicationInfo;
+}
+
+// VRDevice is created before bgfx initialization (since it creates the graphic context expected by OpenXR), so bgfx::getRendererType() is not defined at this point.
+// Renderer is determined at compile time based on platform: D3D11 for Windows, Vulkan for Android.
+static bgfx::RendererType::Enum SelectOpenXRRendererType(const bool logVulkanFallback)
+{
+#if BX_PLATFORM_WINDOWS
+   const string gfxBackend = g_settingsService.GetActiveSettings().GetPlayer_GfxBackend();
+   if (gfxBackend == "Vulkan"sv)
+   {
+#ifdef _DEBUG
+      return bgfx::RendererType::Enum::Vulkan;
+#else
+      if (logVulkanFallback)
+         PLOGI << "Renderer backend enforced to Direct3D11 as Vulkan is still experimental and not enabled in release builds";
+      return bgfx::RendererType::Enum::Direct3D11;
+#endif
+   }
+   if (gfxBackend == "Direct3D12"sv)
+      return bgfx::RendererType::Enum::Direct3D12;
+   return bgfx::RendererType::Enum::Direct3D11; // Default to Direct3D 11
+#elif BX_PLATFORM_ANDROID || BX_PLATFORM_LINUX
+   return bgfx::RendererType::Enum::Vulkan;
+#elif BX_PLATFORM_OSX
+   return bgfx::RendererType::Enum::Metal;
+#else
+#error "Unsupported platform for OpenXR"
+#endif
+}
+
+static const char* GetOpenXRGraphicsExtension(const bgfx::RendererType::Enum rendererType)
+{
+   switch (rendererType)
+   {
+#ifdef XR_USE_GRAPHICS_API_VULKAN
+   // According to https://github.khronos.org/OpenXR-Inventory/runtime_extension_support.html all runtimes that support XR_KHR_VULKAN_ENABLE_EXTENSION_NAME do support XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME
+   case bgfx::RendererType::Enum::Vulkan: return XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME;
+#endif
+#ifdef XR_USE_GRAPHICS_API_D3D11
+   case bgfx::RendererType::Enum::Direct3D11: return XR_KHR_D3D11_ENABLE_EXTENSION_NAME;
+#endif
+#ifdef XR_USE_GRAPHICS_API_D3D12
+   case bgfx::RendererType::Enum::Direct3D12: return XR_KHR_D3D12_ENABLE_EXTENSION_NAME;
+#endif
+#ifdef XR_USE_GRAPHICS_API_METAL
+   case bgfx::RendererType::Enum::Metal: return XR_KHR_METAL_ENABLE_EXTENSION_NAME;
+#endif
+   default: return nullptr;
+   }
+}
+
 #endif
 
 
@@ -147,13 +208,7 @@ VRDevice::VRDevice(const Settings& settings)
 
    // Fill out an XrApplicationInfo structure detailing the names and OpenXR version.
    // The application/engine name and version are user-defined. These may help IHVs or runtimes.
-   XrApplicationInfo AI;
-   strncpy_s(AI.applicationName, XR_MAX_APPLICATION_NAME_SIZE, "Visual Pinball X");
-   constexpr uint32_t ver = (VP_VERSION_MAJOR / 10) << 12 | (VP_VERSION_MAJOR % 10) << 8 | (VP_VERSION_MINOR) << 4 | VP_VERSION_REV; // e.g. 0x1090 for 10.9.0
-   AI.applicationVersion = ver;
-   strncpy_s(AI.engineName, XR_MAX_ENGINE_NAME_SIZE, "");
-   AI.engineVersion = 0;
-   AI.apiVersion = XR_MAKE_VERSION(1, 0, 0); //XR_CURRENT_API_VERSION;
+   const XrApplicationInfo AI = GetOpenXRApplicationInfo();
 
    // Get all the API Layers from the OpenXR runtime.
    uint32_t apiLayerCount = 0;
@@ -202,50 +257,9 @@ VRDevice::VRDevice(const Settings& settings)
          }
          return false;
       };
-      // VRDevice is created before bgfx initialization (since it creates the graphic context expected by OpenXR), so bgfx::getRendererType() is not defined at this point.
-      // Renderer is determined at compile time based on platform: D3D11 for Windows, Vulkan for Android.
-      #if BX_PLATFORM_WINDOWS
-         const string gfxBackend = g_settingsService.GetActiveSettings().GetPlayer_GfxBackend();
-         if (gfxBackend == "Vulkan"sv)
-         #ifdef _DEBUG
-            m_rendererType = bgfx::RendererType::Enum::Vulkan;
-         #else
-         {
-            PLOGI << "Renderer backend enforced to Direct3D11 as Vulkan is still experimental and not enabled in release builds";
-            m_rendererType = bgfx::RendererType::Enum::Direct3D11;
-         }
-         #endif
-         else if (gfxBackend == "Direct3D12"sv)
-            m_rendererType = bgfx::RendererType::Enum::Direct3D12;
-         else
-            m_rendererType = bgfx::RendererType::Enum::Direct3D11; // Default to Direct3D 11
-      #elif BX_PLATFORM_ANDROID || BX_PLATFORM_LINUX
-         m_rendererType = bgfx::RendererType::Enum::Vulkan;
-      #elif BX_PLATFORM_OSX
-         m_rendererType = bgfx::RendererType::Enum::Metal;
-      #else
-         #error "Unsupported platform for OpenXR"
-      #endif
-      bool hasGraphicBackend = false;
-      switch (m_rendererType)
-      {
-      #ifdef XR_USE_GRAPHICS_API_VULKAN
-         case bgfx::RendererType::Enum::Vulkan:
-            // According to https://github.khronos.org/OpenXR-Inventory/runtime_extension_support.html all runtimes that support XR_KHR_VULKAN_ENABLE_EXTENSION_NAME do support XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME
-            hasGraphicBackend = EnableExtensionIfSupported(XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME);
-            break;
-      #endif
-      #ifdef XR_USE_GRAPHICS_API_D3D11
-         case bgfx::RendererType::Enum::Direct3D11: hasGraphicBackend = EnableExtensionIfSupported(XR_KHR_D3D11_ENABLE_EXTENSION_NAME); break;
-      #endif
-      #ifdef XR_USE_GRAPHICS_API_D3D12
-         case bgfx::RendererType::Enum::Direct3D12: hasGraphicBackend = EnableExtensionIfSupported(XR_KHR_D3D12_ENABLE_EXTENSION_NAME); break;
-      #endif
-      #ifdef XR_USE_GRAPHICS_API_METAL
-         case bgfx::RendererType::Enum::Metal: hasGraphicBackend = EnableExtensionIfSupported(XR_KHR_METAL_ENABLE_EXTENSION_NAME); break;
-      #endif
-         default: break;
-         }
+      m_rendererType = SelectOpenXRRendererType(true);
+      const char* const graphicExtension = GetOpenXRGraphicsExtension(m_rendererType);
+      const bool hasGraphicBackend = graphicExtension != nullptr && EnableExtensionIfSupported(graphicExtension);
       assert(hasGraphicBackend);
       if (!hasGraphicBackend)
          return;
@@ -472,6 +486,29 @@ XrBool32 VRDevice::OpenXRMessageCallbackFunction(XrDebugUtilsMessageSeverityFlag
       PLOGI << errorMessage.str();
    }
    return XrBool32();
+}
+
+bool VRDevice::IsOpenXRHMDAvailable()
+{
+   const char* const graphicExtension = GetOpenXRGraphicsExtension(SelectOpenXRRendererType(false));
+   if (graphicExtension == nullptr)
+      return false;
+
+   XrInstanceCreateInfo instanceCI { XR_TYPE_INSTANCE_CREATE_INFO };
+   instanceCI.createFlags = 0;
+   instanceCI.applicationInfo = GetOpenXRApplicationInfo();
+   instanceCI.enabledExtensionCount = 1;
+   instanceCI.enabledExtensionNames = &graphicExtension;
+   XrInstance instance = XR_NULL_HANDLE;
+   if (!XR_SUCCEEDED(xrCreateInstance(&instanceCI, &instance)) || instance == XR_NULL_HANDLE)
+      return false;
+
+   XrSystemGetInfo systemGI { XR_TYPE_SYSTEM_GET_INFO };
+   systemGI.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
+   XrSystemId systemID = XR_NULL_SYSTEM_ID;
+   const XrResult result = xrGetSystem(instance, &systemGI, &systemID);
+   xrDestroyInstance(instance);
+   return XR_SUCCEEDED(result) && systemID != XR_NULL_SYSTEM_ID;
 }
 
 void* VRDevice::GetGraphicContext() const { return m_backend->GetGraphicContext(); }

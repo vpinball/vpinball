@@ -221,6 +221,12 @@ public:
 
    int64_t GetPredictedDisplayTimestampNs() const { return m_predictedDisplayTimestampNs; } // SDL_GetTicksNS() time base
 
+#ifdef ENABLE_XR
+   static bool IsOpenXRHMDAvailable();
+#else
+   static bool IsOpenXRHMDAvailable() { return false; }
+#endif
+
    // False when the OpenXR runtime ended the session (headset removed, runtime exit) - always true without XR support
 #ifdef ENABLE_XR
    bool IsApplicationRunning() const { return m_applicationRunning; }
