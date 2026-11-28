@@ -74,16 +74,21 @@ TEST_CASE("AppCommands")
       CHECK(dynamic_cast<Win32EditCommand*>(cmdLine.m_command.get()) != nullptr);
    }
 
-   SUBCASE("minimized option alone implies the win32 editor")
+   SUBCASE("deprecated minimized options are silently ignored")
    {
+      // Alone, they do not imply the editor anymore: the default frontend command applies
       CommandLineProcessor cmdLine;
       const char* args[] = { "vpx", "-Minimized" };
       cmdLine.ProcessCommandLine(2, args);
       REQUIRE(cmdLine.m_command != nullptr);
-      const Win32EditCommand* editCmd = dynamic_cast<Win32EditCommand*>(cmdLine.m_command.get());
-      REQUIRE(editCmd != nullptr);
-      CHECK(editCmd->m_minimized);
-      CHECK(editCmd->m_disablePauseMenu);
+      CHECK(dynamic_cast<FrontendCommand*>(cmdLine.m_command.get()) != nullptr);
+
+      // Combined with a command, they do not interfere with it (legacy launcher command lines)
+      CommandLineProcessor cmdLine2;
+      const char* args2[] = { "vpx", "-ExtMinimized", "-WinEdit" };
+      cmdLine2.ProcessCommandLine(3, args2);
+      REQUIRE(cmdLine2.m_command != nullptr);
+      CHECK(dynamic_cast<Win32EditCommand*>(cmdLine2.m_command.get()) != nullptr);
    }
 #endif
 

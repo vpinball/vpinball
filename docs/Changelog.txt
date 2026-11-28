@@ -28,6 +28,7 @@ FEATURES:
   . the -Edit command is now available on all platforms, starting the Win32 editor on Windows editor builds and the live editor elsewhere, and its table filename is now optional (a file that fails to load is ignored)
   . add -WinEdit command line option to explicitly start the Win32 editor (Windows editor builds only)
   . the deprecated -GLES command line option has been removed
+  . the -Minimized and -ExtMinimized options are deprecated and silently ignored: they only applied to the legacy workflow of hosting play sessions in a minimized editor, while the player is now independent from the editor
 
 - Folder layout has been redesigned:
   . Folder layout now conforms to platform requirements, with the application stored in its read-only application folder (for example 'C:\Program Files' under Windows),
