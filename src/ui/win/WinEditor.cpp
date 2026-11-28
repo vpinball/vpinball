@@ -861,8 +861,7 @@ void WinEditor::DoPlay(const int playMode)
          loadProgress.Create(GetHwnd());
          loadProgress.ShowWindow(SW_SHOWNORMAL);
       }
-      Player *const player = new Player(sessionTable, sessionMode, loadProgress);
-      player->m_disablePauseMenu = m_disable_pause_menu;
+      new Player(sessionTable, sessionMode, loadProgress);
       loadProgress.Destroy();
    }
 
@@ -905,7 +904,6 @@ void WinEditor::DoPlay(const int playMode)
          loadProgress.ShowWindow(SW_SHOWNORMAL);
       }
       Player *const player = new Player(sessionTable, sessionSwitch.playMode, loadProgress, sessionSwitch.vr);
-      player->m_disablePauseMenu = m_disable_pause_menu;
       loadProgress.Destroy();
       if (g_pplayer == nullptr)
       {
@@ -1489,10 +1487,8 @@ void WinEditor::OnInitialUpdate()
       winpl.rcNormalPosition.top = top;
       winpl.rcNormalPosition.right = right;
       winpl.rcNormalPosition.bottom = bottom;
-      
-      if (m_open_minimized)
-         winpl.showCmd |= SW_MINIMIZE;
-      else if (maximized)
+
+      if (maximized)
          winpl.showCmd |= SW_MAXIMIZE;
       else
          winpl.showCmd |= SW_SHOWNORMAL;

@@ -247,8 +247,6 @@ void Win32EditCommand::Execute()
    {
       WinApp winApp; // win32++ application object: must exist before any wxx window is created
       WinEditor vpxEditor(winApp.GetInstanceHandle());
-      vpxEditor.m_open_minimized = m_minimized;
-      vpxEditor.m_disable_pause_menu = m_disablePauseMenu;
       vpxEditor.Create(nullptr);
       Win32DialogSink msgSink(vpxEditor.GetHwnd());
       ScopedUserMessageSink scopedMsgSink(&msgSink);
@@ -536,8 +534,8 @@ static const CommandLineOption options[] = {
    { OPTION_REGSERVER, "RegServer"s, "Register VP functions"s },
 #endif
 #ifdef VPX_ENABLE_WIN32_EDITOR
-   { OPTION_MINIMIZED, "Minimized"s, "Start the windows editor in the 'invisible' minimized window mode"s },
-   { OPTION_EXTMINIMIZED, "ExtMinimized"s, "Start the windows editor in the 'invisible' minimized window mode, but with enabled Pause Menu"s },
+   { OPTION_MINIMIZED, "Minimized"s, "[Deprecated, no effect: silently ignored]"s },
+   { OPTION_EXTMINIMIZED, "ExtMinimized"s, "[Deprecated, no effect: silently ignored]"s },
    { OPTION_WIN_EDIT, "WinEdit"s, "[opt filename]  Start the Win32 editor, optionally loading the given file"s },
 #endif
    { OPTION_EDIT, "Edit"s, "[opt filename]  Start the table editor (the Win32 editor on Windows editor builds, the live editor elsewhere), optionally loading the given file"s },
@@ -619,8 +617,6 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
    g_app->SetCommandLineCustomSettingsFileName(""s);
 
    std::filesystem::path tableIniFileName;
-   bool win32EditorMinimized = false;
-   bool win32EditorExtMinimized = false;
    std::vector<std::unique_ptr<AppCommand>> commands;
    for (int i = 1; i < nArgs; ++i) // skip szArglist[0], contains executable name
    {
@@ -715,12 +711,9 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
       #endif
 
       #ifdef VPX_ENABLE_WIN32_EDITOR
+      // Deprecated no-ops, kept accepted so legacy frontend launcher command lines keep running
       case OPTION_MINIMIZED:
-         win32EditorMinimized = true;
-         break;
-
       case OPTION_EXTMINIMIZED:
-         win32EditorExtMinimized = true;
          break;
       #endif
 
@@ -959,49 +952,10 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
       OnCommandLineError("Command Line Error"s, "Multiple command options specified. Please specify only one");
       exit(1);
    }
+   // Without an explicit command, start the frontend
    if (commands.empty())
-   {
-#ifdef VPX_ENABLE_WIN32_EDITOR
-      // The minimized window options only apply to the Win32 editor, so they imply starting it
-      // (legacy behavior, relied upon by frontend launchers starting the editor hidden in the background)
-      if (win32EditorMinimized || win32EditorExtMinimized)
-         commands.push_back(std::make_unique<Win32EditCommand>(""s));
-      else
-#endif
-         // Without an explicit command, start the frontend
-         commands.push_back(std::make_unique<FrontendCommand>());
-   }
+      commands.push_back(std::make_unique<FrontendCommand>());
    m_command = std::move(commands[0]);
-
-   #ifdef VPX_ENABLE_WIN32_EDITOR
-   if (win32EditorMinimized)
-   {
-      if (auto win32EditCmd = dynamic_cast<Win32EditCommand*>(m_command.get()); win32EditCmd)
-      {
-         win32EditCmd->m_minimized = true;
-         win32EditCmd->m_disablePauseMenu = true;
-      }
-      else
-      {
-         OnCommandLineError("Command Line Error"s, "Option '"s + options[OPTION_MINIMIZED].arg + "' must be used in conjunction with a command that uses the Win32 editor");
-         exit(1);
-      }
-   }
-
-   if (win32EditorExtMinimized)
-   {
-      if (auto win32EditCmd = dynamic_cast<Win32EditCommand*>(m_command.get()); win32EditCmd)
-      {
-         win32EditCmd->m_minimized = true;
-         win32EditCmd->m_disablePauseMenu = false;
-      }
-      else
-      {
-         OnCommandLineError("Command Line Error"s, "Option '"s + options[OPTION_EXTMINIMIZED].arg + "' must be used in conjunction with a command that uses the Win32 editor");
-         exit(1);
-      }
-   }
-   #endif
 
    if (!tableIniFileName.empty())
    {

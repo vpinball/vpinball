@@ -202,10 +202,6 @@ public:
    COLORREF m_fillColor;
    Vertex2D m_mouseCursorPosition;
 
-
-   bool m_open_minimized = false;
-   bool m_disable_pause_menu = false;
-
 protected:
    void PreCreate(CREATESTRUCT& cs) override;
    void PreRegisterClass(WNDCLASS& wc) override;
