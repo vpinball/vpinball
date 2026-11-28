@@ -81,7 +81,6 @@ public:
 class Win32EditCommand : public TableBasedCommand
 {
 public:
-   Win32EditCommand();
    explicit Win32EditCommand(const std::filesystem::path& tableFilename);
    ~Win32EditCommand() override = default;
    void Execute() override;
@@ -99,7 +98,6 @@ private:
 class LiveEditCommand : public TableBasedCommand
 {
 public:
-   LiveEditCommand();
    explicit LiveEditCommand(const std::filesystem::path& tableFilename);
    ~LiveEditCommand() override = default;
    void Execute() override;

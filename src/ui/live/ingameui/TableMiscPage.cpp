@@ -67,10 +67,7 @@ void TableMiscPage::BuildPage()
          m_player->m_ptable->FireOptionEvent(PinTable::OptionEventType::Changed);
       }));
 
-   // Global emission scale, if not overriden on commandline
-   #ifndef ENABLE_BGFX
-   if (!g_app->m_bgles)
-   #endif
+   // Global emission scale
    {
       AddItem(std::make_unique<InGameUIItem>(
          VPX::Properties::EnumPropertyDef(

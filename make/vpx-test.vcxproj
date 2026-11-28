@@ -51,6 +51,7 @@
     </ClCompile>
     <ClCompile Include="../../tests/vpx-test.cpp" />
     <ClCompile Include="../../tests/audio/test-audioplayer.cpp" />
+    <ClCompile Include="../../tests/core/test-appcommands.cpp" />
     <ClCompile Include="../../tests/core/test-def.cpp" />
     <ClCompile Include="../../tests/core/test-editablereg.cpp" />
     <ClCompile Include="../../tests/core/test-filelocator.cpp" />

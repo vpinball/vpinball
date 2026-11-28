@@ -235,11 +235,6 @@ void PovEditCommand::Execute() { RunPlayerSessions(LoadTable(), Player::PlayMode
 
 
 #ifdef VPX_ENABLE_WIN32_EDITOR
-Win32EditCommand::Win32EditCommand()
-   : Win32EditCommand(""s)
-{
-}
-
 Win32EditCommand::Win32EditCommand(const std::filesystem::path& tableFilename)
    : TableBasedCommand(tableFilename)
 {
@@ -258,7 +253,8 @@ void Win32EditCommand::Execute()
       Win32DialogSink msgSink(vpxEditor.GetHwnd());
       ScopedUserMessageSink scopedMsgSink(&msgSink);
       vpxEditor.LoadEditorSetupFromSettings();
-      if (!m_tableFilename.empty() && std::filesystem::exists(m_tableFilename))
+      // A file that fails to load (missing, corrupt, not a table) is reported by the editor, which then simply starts without a table
+      if (!m_tableFilename.empty())
       {
          vpxEditor.LoadFileName(m_tableFilename);
          if (!m_tableIniFileName.empty() && FileExists(m_tableIniFileName) && vpxEditor.GetActiveTable())
@@ -274,11 +270,6 @@ void Win32EditCommand::Execute()
 }
 #endif
 
-
-LiveEditCommand::LiveEditCommand()
-   : LiveEditCommand(""s)
-{
-}
 
 LiveEditCommand::LiveEditCommand(const std::filesystem::path& tableFilename)
    : TableBasedCommand(tableFilename)
@@ -500,10 +491,10 @@ enum option_names
 #ifdef VPX_ENABLE_WIN32_EDITOR
    OPTION_MINIMIZED,
    OPTION_EXTMINIMIZED,
-   OPTION_EDIT,
+   OPTION_WIN_EDIT,
 #endif
+   OPTION_EDIT,
    OPTION_LIVE_EDIT,
-   OPTION_FRONTEND,
    OPTION_PLAY,
    OPTION_POVEDIT,
    OPTION_POV,
@@ -527,9 +518,6 @@ enum option_names
    OPTION_CUSTOM9,
    OPTION_PREFPATH,
    OPTION_LESSCPUTHREADS,
-#ifndef ENABLE_BGFX
-   OPTION_GLES,
-#endif
    OPTION_INVALID,
 };
 struct CommandLineOption
@@ -550,11 +538,11 @@ static const CommandLineOption options[] = {
 #ifdef VPX_ENABLE_WIN32_EDITOR
    { OPTION_MINIMIZED, "Minimized"s, "Start the windows editor in the 'invisible' minimized window mode"s },
    { OPTION_EXTMINIMIZED, "ExtMinimized"s, "Start the windows editor in the 'invisible' minimized window mode, but with enabled Pause Menu"s },
-   { OPTION_EDIT, "Edit"s, "[filename]  Load file into VP"s },
+   { OPTION_WIN_EDIT, "WinEdit"s, "[opt filename]  Start the Win32 editor, optionally loading the given file"s },
 #endif
+   { OPTION_EDIT, "Edit"s, "[opt filename]  Start the table editor (the Win32 editor on Windows editor builds, the live editor elsewhere), optionally loading the given file"s },
    { OPTION_LIVE_EDIT, "LiveEdit"s,
       "[opt filename]  Start in live editor mode. if a filename is provided, loads it as the table to edit. WARNING Unstable feature only provided for early testing"s },
-   { OPTION_FRONTEND, "Frontend"s, "Start in the mini frontend mode"s },
    { OPTION_PLAY, "Play"s, "[filename]  Load and play file"s },
    { OPTION_POVEDIT, "PovEdit"s, "[filename]  Load and run file in live editing mode, then export new pov on exit"s },
    { OPTION_POV, "Pov"s, "[filename]  Load, export pov and close"s },
@@ -579,9 +567,6 @@ static const CommandLineOption options[] = {
    { OPTION_CUSTOM9, "c9"s, "Custom value 9"s },
    { OPTION_PREFPATH, "PrefPath"s, "[path]  Use a custom preferences path instead of default"s },
    { OPTION_LESSCPUTHREADS, "LessCPUthreads"s, "Limit the amount of parallel execution"s },
-#ifndef ENABLE_BGFX
-   { OPTION_GLES, "GLES"s, "[value]  Overrides the global emission scale (day/night setting, value range: 0.115..0.925) [Deprecated, uses ini settings instead]"s },
-#endif
 };
 
 std::filesystem::path CommandLineProcessor::GetPathFromArg(const string& arg)
@@ -636,7 +621,6 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
    std::filesystem::path tableIniFileName;
    bool win32EditorMinimized = false;
    bool win32EditorExtMinimized = false;
-   bool defaultToWin32Editor = true;
    std::vector<std::unique_ptr<AppCommand>> commands;
    for (int i = 1; i < nArgs; ++i) // skip szArglist[0], contains executable name
    {
@@ -694,26 +678,6 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
          g_app->LimitMultiThreading();
          break;
 
-#ifndef ENABLE_BGFX
-      // FIXME remove as this is now handled by the ini system
-      case OPTION_GLES: // global emission scale parameter handling
-         if (i + 1 < nArgs)
-         {
-            const char* lpszStr;
-            if ((szArglist[i + 1][0] == '-') || (szArglist[i + 1][0] == '/'))
-               lpszStr = szArglist[i + 1] + 1;
-            else
-               lpszStr = szArglist[i + 1];
-            g_app->m_fgles = clamp(sz2f(lpszStr), 0.115f, 0.925f);
-            g_app->m_bgles = true;
-         }
-         else
-         {
-            OnCommandLineError("Command Line Error"s, "Missing global emission scale adjustment"s);
-         }
-         break;
-#endif
-
       case OPTION_CUSTOM1:
       case OPTION_CUSTOM2:
       case OPTION_CUSTOM3:
@@ -736,7 +700,6 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
 
       #ifdef VPX_HAS_REGISTERED_TYPELIB
       case OPTION_UNREGSERVER:
-         defaultToWin32Editor = false;
          VPApp::m_module.UpdateRegistryFromResource(IDR_VPINBALL, FALSE);
          if (VPApp::m_module.UnregisterServer(TRUE) != S_OK)
             ShowError("Unregister VP functions failed");
@@ -744,7 +707,6 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
          break;
 
       case OPTION_REGSERVER:
-         defaultToWin32Editor = false;
          VPApp::m_module.UpdateRegistryFromResource(IDR_VPINBALL, TRUE);
          if (VPApp::m_module.RegisterServer(TRUE) != S_OK)
             ShowError("Register VP functions failed");
@@ -797,38 +759,44 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
          commands.push_back(std::make_unique<ShowInfoAndExitCommand>("", "Visual Pinball "s + VP_VERSION_STRING_FULL_LITERAL, 0));
          break;
 
+      case OPTION_EDIT:
       case OPTION_LIVE_EDIT:
+#ifdef VPX_ENABLE_WIN32_EDITOR
+      case OPTION_WIN_EDIT:
+#endif
+      {
+         // The edit commands take an optional table filename: the next argument is taken as the
+         // table filename unless it is another option. A missing or invalid file is still passed
+         // along so the command can report the load failure and start without a table instead.
+         std::filesystem::path tableFileName;
          if (i + 1 < nArgs)
          {
-            const std::filesystem::path tableFileName = GetPathFromArg(szArglist[i + 1]);
-            // Take the next argument as the table filename unless it is another option. A missing or
-            // invalid file is still passed along so the command can report the load failure.
-            if (FileExists(tableFileName) || DirExists(tableFileName) || ((szArglist[i + 1][0] != '-') && (szArglist[i + 1][0] != '/')))
+            const std::filesystem::path candidate = GetPathFromArg(szArglist[i + 1]);
+            if (FileExists(candidate) || DirExists(candidate) || ((szArglist[i + 1][0] != '-') && (szArglist[i + 1][0] != '/')))
             {
-               commands.push_back(std::make_unique<LiveEditCommand>(tableFileName));
+               tableFileName = candidate;
                i++;
             }
-            else
-            {
-               commands.push_back(std::make_unique<LiveEditCommand>());
-            }
          }
-         else
+         switch (opt)
          {
-            commands.push_back(std::make_unique<LiveEditCommand>());
+         case OPTION_LIVE_EDIT: commands.push_back(std::make_unique<LiveEditCommand>(tableFileName)); break;
+#ifdef VPX_ENABLE_WIN32_EDITOR
+         case OPTION_WIN_EDIT:
+         case OPTION_EDIT: commands.push_back(std::make_unique<Win32EditCommand>(tableFileName)); break;
+#else
+         case OPTION_EDIT: commands.push_back(std::make_unique<LiveEditCommand>(tableFileName)); break;
+#endif
+         default: break;
          }
          break;
-
-      case OPTION_FRONTEND: commands.push_back(std::make_unique<FrontendCommand>()); break;
+      }
 
       case OPTION_POVEDIT:
       case OPTION_PLAY:
       case OPTION_AUDIT:
       case OPTION_POV:
       case OPTION_EXTRACTVBS:
-      #ifdef VPX_ENABLE_WIN32_EDITOR
-         case OPTION_EDIT:
-      #endif
       {
          if (i + 1 >= nArgs)
          {
@@ -857,9 +825,6 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
             case OPTION_AUDIT: commands.push_back(std::make_unique<AuditTableCommand>(tableFileName)); break;
             case OPTION_POV: commands.push_back(std::make_unique<ExportPOVCommand>(tableFileName)); break;
             case OPTION_EXTRACTVBS: commands.push_back(std::make_unique<ExportVBSCommand>(tableFileName)); break;
-            #ifdef VPX_ENABLE_WIN32_EDITOR
-            case OPTION_EDIT: commands.push_back(std::make_unique<Win32EditCommand>(tableFileName)); break;
-            #endif
             default: break;
             }
          }
@@ -989,20 +954,23 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
       }
    }
 
-   #ifdef VPX_ENABLE_WIN32_EDITOR
-   if (defaultToWin32Editor && commands.empty())
-      commands.push_back(std::make_unique<Win32EditCommand>());
-   #endif
-
    if (commands.size() > 1)
    {
       OnCommandLineError("Command Line Error"s, "Multiple command options specified. Please specify only one");
       exit(1);
    }
-   // With no actionable command (and no editor was opened above), show usage instead of starting up
-   // and immediately exiting with no output.
    if (commands.empty())
-      commands.push_back(std::make_unique<ShowInfoAndExitCommand>("Visual Pinball Usage"s, GetCommandLineHelp(), 0));
+   {
+#ifdef VPX_ENABLE_WIN32_EDITOR
+      // The minimized window options only apply to the Win32 editor, so they imply starting it
+      // (legacy behavior, relied upon by frontend launchers starting the editor hidden in the background)
+      if (win32EditorMinimized || win32EditorExtMinimized)
+         commands.push_back(std::make_unique<Win32EditCommand>(""s));
+      else
+#endif
+         // Without an explicit command, start the frontend
+         commands.push_back(std::make_unique<FrontendCommand>());
+   }
    m_command = std::move(commands[0]);
 
    #ifdef VPX_ENABLE_WIN32_EDITOR
