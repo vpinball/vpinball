@@ -970,19 +970,13 @@ void FrontendUI::Update()
    UpdateTheme();
 
 #ifdef ENABLE_XR
-   // Headset probe, the same detection the player performs on session start: OpenXR runtime
-   // present (instance created in VRDevice ctor) then a system for the HMD form factor. It is
-   // retried every few seconds while unavailable so a headset connected or a runtime started
-   // after the frontend is shown still enables the VR switch.
+   // Probe for the HMD form factor without initializing a VRDevice (which would log the OpenXR
+   // runtime diagnostics every time). It is retried every few seconds while unavailable so a
+   // headset connected or a runtime started after the frontend is shown still enables the VR switch.
    if (!m_vrAvailable && !m_player->IsVR() && FrontendTimeMs() >= m_vrProbeAt)
    {
       m_vrProbeAt = FrontendTimeMs() + 3000;
-      VRDevice probe(m_player->m_ptable->GetSettings());
-      if (probe.IsOpenXRReady())
-      {
-         probe.SetupHMD();
-         m_vrAvailable = probe.IsOpenXRHMDReady();
-      }
+      m_vrAvailable = VRDevice::IsOpenXRHMDAvailable();
    }
 #endif
 

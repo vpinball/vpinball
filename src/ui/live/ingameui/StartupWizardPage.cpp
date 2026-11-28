@@ -32,19 +32,6 @@ namespace
       }
    }
 
-   bool IsOpenXRHMDAvailable(const Settings& settings)
-   {
-#ifdef ENABLE_XR
-      VRDevice probe(settings);
-      if (!probe.IsOpenXRReady())
-         return false;
-      probe.SetupHMD();
-      return probe.IsOpenXRHMDReady();
-#else
-      return false;
-#endif
-   }
-
    ImVec2 FitInside(const ImVec2& pos, const ImVec2& size, float aspect)
    {
       const float scale = std::min(size.x / aspect, size.y);
@@ -110,8 +97,8 @@ namespace
 
 StartupWizardPage::StartupWizardPage()
    : InGameUIPage("Startup Wizard"s, "Configure this machine for playing Visual Pinball."s, SaveMode::None)
-   , m_model(std::make_unique<StartupWizardModel>(g_settingsService.GetAppSettings(), VPX::Window::GetDisplays(), StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings()),
-        IsOpenXRHMDAvailable(g_settingsService.GetAppSettings())))
+   , m_model(std::make_unique<StartupWizardModel>(
+        g_settingsService.GetAppSettings(), VPX::Window::GetDisplays(), StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings()), VRDevice::IsOpenXRHMDAvailable()))
 {
 }
 
