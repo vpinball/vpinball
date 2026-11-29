@@ -61,12 +61,23 @@ bool StartupWizardModel::ShouldAutoOpen(const Settings& appSettings) { return ap
 
 void StartupWizardModel::SetMainMode(MainMode mode)
 {
+   m_mainModeUserSet = true;
    if (m_mainMode == mode)
       return;
    m_mainMode = mode;
    if (mode == MainMode::Cabinet || mode == MainMode::VR)
       std::fill(m_activeDisplays.begin(), m_activeDisplays.end(), true);
    ApplyModePreset();
+}
+
+bool StartupWizardModel::AdoptDetectedHMD()
+{
+   if (m_finished || m_mainModeUserSet || m_layoutCustomized || m_mainMode == MainMode::VR)
+      return false;
+   m_mainMode = MainMode::VR;
+   std::fill(m_activeDisplays.begin(), m_activeDisplays.end(), true);
+   ApplyModePreset();
+   return true;
 }
 
 void StartupWizardModel::SetVRHostMode(HostMode mode)

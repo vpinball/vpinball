@@ -490,29 +490,6 @@ XrBool32 VRDevice::OpenXRMessageCallbackFunction(XrDebugUtilsMessageSeverityFlag
    return XrBool32();
 }
 
-bool VRDevice::IsOpenXRHMDAvailable()
-{
-   const char* const graphicExtension = GetOpenXRGraphicsExtension(SelectOpenXRRendererType(false));
-   if (graphicExtension == nullptr)
-      return false;
-
-   XrInstanceCreateInfo instanceCI { XR_TYPE_INSTANCE_CREATE_INFO };
-   instanceCI.createFlags = 0;
-   instanceCI.applicationInfo = GetOpenXRApplicationInfo();
-   instanceCI.enabledExtensionCount = 1;
-   instanceCI.enabledExtensionNames = &graphicExtension;
-   XrInstance instance = XR_NULL_HANDLE;
-   if (!XR_SUCCEEDED(xrCreateInstance(&instanceCI, &instance)) || instance == XR_NULL_HANDLE)
-      return false;
-
-   XrSystemGetInfo systemGI { XR_TYPE_SYSTEM_GET_INFO };
-   systemGI.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
-   XrSystemId systemID = XR_NULL_SYSTEM_ID;
-   const XrResult result = xrGetSystem(instance, &systemGI, &systemID);
-   xrDestroyInstance(instance);
-   return XR_SUCCEEDED(result) && systemID != XR_NULL_SYSTEM_ID;
-}
-
 void* VRDevice::GetGraphicContext() const { return m_backend->GetGraphicContext(); }
 
 void* VRDevice::GetGraphicPlatformQueue() const { return m_backend->GetGraphicPlatformQueue(); }

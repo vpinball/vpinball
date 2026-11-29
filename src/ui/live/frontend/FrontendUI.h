@@ -8,6 +8,7 @@
 #include "imgui/imgui.h"
 #include "plugins/VPXPlugin.h"
 #include "renderer/Window.h"
+#include "renderer/XRHMDMonitor.h"
 
 #include "FrontendJukeboxOrder.h"
 #include "FrontendMedia.h"
@@ -58,7 +59,7 @@ public:
    // (ForceOn) or leave (ForceOff) XR. In XR, LiveUI is submitted to the HMD as a head locked quad
    // composition layer, so the whole frontend (wheel, media, overlays) shows inside the headset
    void RestartFrontendSession(Player::VROverride vr);
-   bool IsVRAvailable() const { return m_vrAvailable || (m_player != nullptr && m_player->IsVR()); }
+   bool IsVRAvailable() const { return VPX::XR::HMDMonitor::Get().GetAvailability() == VPX::XR::HMDMonitor::Availability::Available || (m_player != nullptr && m_player->IsVR()); }
    // Jukebox wake input filtering, called by InputManager before action dispatch
    bool ConsumeJukeboxButtonInput(uint16_t deviceId, uint16_t buttonId, bool isPressed);
    bool ConsumeJukeboxAxisInput(uint16_t deviceId, uint16_t axisId, bool mappedPressed);
@@ -271,9 +272,10 @@ private:
    uint32_t m_lastInteractionAt = 0;
    uint32_t m_jukeboxNextMoveAt = 0;
 
-   // XR: one time OpenXR headset probe (lazily on first frame) gating the Enter VR action
-   uint32_t m_vrProbeAt = 0; // Next time a VR availability probe may be performed (retried until a runtime and HMD are found)
-   bool m_vrAvailable = false;
+   // XR: the OpenXR headset probe runs on the HMD monitor's worker thread (instance creation may
+   // block for seconds while the runtime starts); the lease keeps it probing while this frontend
+   // session is shown, the published availability gating the Enter VR action
+   std::unique_ptr<VPX::XR::HMDMonitor::Lease> m_vrMonitorLease;
 
    uint32_t m_prevHeldSince = 0, m_prevLastTrigger = 0;
    uint32_t m_nextHeldSince = 0, m_nextLastTrigger = 0;

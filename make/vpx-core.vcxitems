@@ -946,6 +946,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/renderer/ViewSetup.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/renderer/VRDevice.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/renderer/Window.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/renderer/XRHMDMonitor.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/EditorClipboard.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/LoadProgress.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/BallControl.cpp" />
@@ -1947,6 +1948,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/renderer/VRDevice.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/Window.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/XRGraphicBackend.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/renderer/XRHMDMonitor.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/XRD3D11Backend.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/XRD3D12Backend.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/XRVulkanBackend.h" />

@@ -1259,16 +1259,12 @@ void FrontendUI::Update()
 
    UpdateTheme();
 
-#ifdef ENABLE_XR
-   // Probe for the HMD form factor without initializing a VRDevice (which would log the OpenXR
-   // runtime diagnostics every time). It is retried every few seconds while unavailable so a
-   // headset connected or a runtime started after the frontend is shown still enables the VR switch.
-   if (!m_vrAvailable && !m_player->IsVR() && FrontendTimeMs() >= m_vrProbeAt)
-   {
-      m_vrProbeAt = FrontendTimeMs() + 3000;
-      m_vrAvailable = VRDevice::IsOpenXRHMDAvailable();
-   }
-#endif
+   // HMD availability is probed in the background by the monitor (creating the OpenXR instance
+   // starts the runtime inline and may block for seconds, e.g. SteamVR's vrserver). The probe
+   // instance is kept alive so a headset connected while the frontend is shown is detected without
+   // restarting the runtime, and torn down while a real VR session owns the instance slot.
+   if (m_vrMonitorLease == nullptr)
+      m_vrMonitorLease = VPX::XR::HMDMonitor::Get().AcquireLease();
 
    UpdateNavView();
    UpdateJukebox();
@@ -1298,7 +1294,7 @@ void FrontendUI::Update()
    // center of the screen, only in desktop mode (there is no mouse in VR; exiting is done from
    // the stereo toggle or the table actions page), when a VR session can actually run (runtime
    // and HMD probed above)
-   if (m_vrAvailable && !m_player->IsVR() && m_tableLoad == nullptr && !m_liveUI.IsInGameUIOpened() && !IsJukeboxInputSuppressed())
+   if (IsVRAvailable() && !m_player->IsVR() && m_tableLoad == nullptr && !m_liveUI.IsInGameUIOpened() && !IsJukeboxInputSuppressed())
    {
       const ImVec2 size = IconButtonInkSize(ICON_LC_RECTANGLE_GOGGLES);
       ImGui::SetCursorPos(ImVec2((io.DisplaySize.x - size.x) * 0.5f, 8.f * m_liveUI.GetDPI()));

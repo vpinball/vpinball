@@ -97,9 +97,25 @@ namespace
 
 StartupWizardPage::StartupWizardPage()
    : InGameUIPage("Startup Wizard"s, "Configure this machine for playing Visual Pinball."s, SaveMode::None)
-   , m_model(std::make_unique<StartupWizardModel>(
-        g_settingsService.GetAppSettings(), VPX::Window::GetDisplays(), StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings()), VRDevice::IsOpenXRHMDAvailable()))
+   , m_model(std::make_unique<StartupWizardModel>(g_settingsService.GetAppSettings(), VPX::Window::GetDisplays(), StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings()),
+        VPX::XR::HMDMonitor::Get().GetAvailability() == VPX::XR::HMDMonitor::Availability::Available))
+   , m_vrMonitorLease(VPX::XR::HMDMonitor::Get().AcquireLease())
+   , m_hmdAvailability(VPX::XR::HMDMonitor::Get().GetAvailability())
 {
+}
+
+void StartupWizardPage::Update(float elapsedS)
+{
+   // HMD availability resolves in the background (the constructor cannot block on it): adopt a
+   // headset detected while the wizard is open as the machine mode, unless the draft was touched
+   const auto availability = VPX::XR::HMDMonitor::Get().GetAvailability();
+   if (availability != m_hmdAvailability)
+   {
+      m_hmdAvailability = availability;
+      if ((availability == VPX::XR::HMDMonitor::Availability::Available && m_model->AdoptDetectedHMD()) || GetStepKind(m_step) == StepKind::PlayMode)
+         RequestRebuild(); // Adopted mode change, or refresh of the detection hint on the play mode step
+   }
+   InGameUIPage::Update(elapsedS);
 }
 
 int StartupWizardPage::GetStepCount() const { return (int)GetSteps().size(); }
@@ -337,6 +353,8 @@ void StartupWizardPage::AddDisplayModeStep()
             m_model->SetVRHostMode((StartupWizardModel::HostMode)v);
             RequestRebuild();
          }));
+   if (m_hmdAvailability == VPX::XR::HMDMonitor::Availability::Unknown)
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "Detecting VR runtime and headset in the background: the mode switches to VR if one is found."s));
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "Changing the mode regenerates the output layout preset. It remains a draft until Finish."s));
 }
 

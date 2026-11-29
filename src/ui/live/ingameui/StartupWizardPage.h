@@ -5,6 +5,7 @@
 #include "CabinetRender.h"
 #include "InGameUIPage.h"
 #include "StartupWizardModel.h"
+#include "renderer/XRHMDMonitor.h"
 
 namespace VPX::InGameUI
 {
@@ -16,6 +17,7 @@ public:
 
    bool UsesStandardActionItems() const override { return false; }
    void BuildPage() override;
+   void Update(float elapsedS) override;
    const string& GetInfo() const override;
    void CollectPanes(vector<InGameUIPane>& panes) override;
    void AdjustItem(float direction, bool isInitialPress) override;
@@ -65,6 +67,11 @@ private:
    CabinetRender m_cabinetRender;
    int m_step = 0;
    vector<int> m_footerItems;
+   // OpenXR headset detection runs in the background (the probe instance startup may block for
+   // seconds); the lease keeps it probing while the wizard is open, the result adopting VR as the
+   // machine mode when it resolves (see Update)
+   std::unique_ptr<VPX::XR::HMDMonitor::Lease> m_vrMonitorLease;
+   VPX::XR::HMDMonitor::Availability m_hmdAvailability = VPX::XR::HMDMonitor::Availability::Unknown;
 };
 
 }
