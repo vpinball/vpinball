@@ -134,3 +134,32 @@ TEST_CASE("Stereo anaglyph render [render]")
    TestRender("test000-default-table.vpx"s, "test000-stereo-anaglyph"s, VPXBackends::ALL_BUT_DX9);
    ResetVPX();
 }
+
+TEST_CASE("SMAA postprocess antialiasing render [render]")
+{
+   ResetVPX();
+   Settings& settings = g_settingsService.GetAppSettings();
+   settings.SetPlayer_FXAA(Quality_SMAA, false);
+   TestRender("test000-default-table.vpx"s, "test000-smaa"s, VPXBackends::ALL_BUT_DX9);
+   ResetVPX();
+}
+
+TEST_CASE("SMAA stereo anaglyph render [render]")
+{
+   ResetVPX();
+   Settings& settings = g_settingsService.GetAppSettings();
+   settings.SetPlayer_Stereo3D(STEREO_ANAGLYPH_1, false);
+   settings.SetPlayer_FXAA(Quality_SMAA, false);
+   TestRender("test000-default-table.vpx"s, "test000-stereo-anaglyph-smaa"s, VPXBackends::ALL_BUT_DX9);
+   ResetVPX();
+}
+
+TEST_CASE("SMAA stereo side by side render [render]")
+{
+   ResetVPX();
+   Settings& settings = g_settingsService.GetAppSettings();
+   settings.SetPlayer_Stereo3D(STEREO_SBS, false);
+   settings.SetPlayer_FXAA(Quality_SMAA, false);
+   TestRender("test000-default-table.vpx"s, "test000-stereo-sbs-smaa"s, VPXBackends::ALL_BUT_DX9);
+   ResetVPX();
+}
