@@ -180,6 +180,7 @@ enum class PhysicProfile : int
 // trigger/kicker boundary crossing hysterisis, also slow/static ball<->ball and to some extent general ball<->object interactions
 #define STATICTIME 0.02f // smallest time/intersection difference allowed in the simulation, if amount of all intersections found within that smaller timeframe is > STATICCNTS
 #define STATICCNTS 10    // 0=always clamp to the minimum STATICTIME difference, no exceptions, will/should lead to more penetration!
+#define PHYSICS_MAX_CYCLE_ITERATIONS 1000 // budget of PhysicsSimulateCycle iterations before every step is forced to at least STATICTIME (a cycle normally needs a few tens)
 
 // Flippers:
 #define C_INTERATIONS 20 // Precision level and cycles for interative calculations // acceptable contact time ... near zero time

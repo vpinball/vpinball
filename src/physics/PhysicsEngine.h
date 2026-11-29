@@ -132,6 +132,7 @@ private:
 
    vector<HitBall *> m_vballs; // Balls registered in the simulation (add/remove through AddCollider/RemoveCollider)
 
+   bool m_cycleGuardReported = false; // The progress guard of PhysicsSimulateCycle was hit (logged once)
    bool m_implicitPlayfieldMesh = false; // An implicit playfield mesh was created, the ground HitPlane must be hit tested
 
    uint32_t m_time_msec = 0; // Simulated time in milliseconds, published to the player when present

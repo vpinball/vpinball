@@ -632,6 +632,7 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
    // PLOGD << "Cycle " << dtime;
 
    int StaticCnts = STATICCNTS; // maximum number of static counts
+   unsigned int iterations = 0; // see the progress guard below
    // it's okay to have this code outside of the inner loop, as the ball hitrects already include the maximum distance they can travel in that timespan
    m_hitoctree_dynamic.Update();
 
@@ -741,6 +742,21 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
       // hittime now set ... or full frame if no hit 
       // now update displacements to collide-contact or end of physics frame
       // !!!!! 2) move objects to hittime
+
+      // Progress guard: the static count above only bounds runs of tiny ball events. Any other source of tiny steps (a flipper stop time,
+      // or a collider repeatedly reporting a time the movers never reach) could keep this loop from progressing: dtime -= hittime stops
+      // changing dtime once hittime is below half an ulp of it, and then the physics thread spins here forever (and the game freezes).
+      // A normal cycle takes a few tens of iterations at most; past the budget every step is at least STATICTIME, which ends the cycle
+      // within dtime / STATICTIME more iterations
+      if (++iterations > PHYSICS_MAX_CYCLE_ITERATIONS && hittime < STATICTIME)
+      {
+         if (!m_cycleGuardReported)
+         {
+            m_cycleGuardReported = true;
+            PLOGE << "Physics cycle not progressing after " << iterations << " iterations (step " << hittime << "), forcing minimum steps";
+         }
+         hittime = STATICTIME;
+      }
 
       if (hittime > STATICTIME) StaticCnts = STATICCNTS; // allow more zeros next round
 
