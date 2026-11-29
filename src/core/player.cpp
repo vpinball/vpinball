@@ -2508,9 +2508,6 @@ void Player::GameLoop()
       return;
 
    #ifdef ENABLE_BGFX
-      // Flush any pending frame
-      m_renderer->m_renderDevice->m_frameReadySem.release();
-
       m_frameMutexHeld = false;
       m_renderer->m_renderDevice->m_frameMutex.unlock();
       m_logicProfiler.SetThreadLock();
