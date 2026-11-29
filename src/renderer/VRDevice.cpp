@@ -1093,15 +1093,11 @@ XrPosef VRDevice::ComputeUILayerPose(const XrPosef& headPose)
    const bx::Quaternion measuredHeadRot = bx::normalize(bx::Quaternion { headPose.orientation.x, headPose.orientation.y, headPose.orientation.z, headPose.orientation.w });
    const bx::Vec3 forward = bx::normalize(bx::mul(bx::Vec3 { 0.f, 0.f, -1.f }, measuredHeadRot));
    const float horizontalLength = sqrtf(forward.x * forward.x + forward.z * forward.z);
-   const float pitch = asinf(bx::clamp(forward.y, -1.f, 1.f));
    const float yaw = horizontalLength > 1e-6f ? atan2f(-forward.x, -forward.z) : 0.f;
-   const bx::Quaternion headRot = bx::mul(bx::rotateY(yaw), bx::rotateX(pitch));
+   const bx::Quaternion headRot = bx::rotateY(yaw);
    const bx::Vec3 headPos { headPose.position.x, headPose.position.y, headPose.position.z };
    const float halfHeight = 0.5f * kUILayerHeight;
-   const float eyeAngle = atan2f(kUILayerBottomDrop, kUILayerBottomDistance);
-   const float pivotSwingAngle = asinf(halfHeight / sqrtf(kUILayerBottomDistance * kUILayerBottomDistance + kUILayerBottomDrop * kUILayerBottomDrop));
-   const float tilt = eyeAngle - pivotSwingAngle + bx::toRad(kUILayerExtraTiltDeg);
-   const bx::Quaternion tiltRot = bx::rotateX(-tilt);
+   const bx::Quaternion tiltRot = bx::rotateX(-bx::toRad(kUILayerExtraTiltDeg));
    const bx::Vec3 centerOffset = bx::add(bx::Vec3 { 0.f, -kUILayerBottomDrop, -kUILayerBottomDistance }, bx::mul(bx::Vec3 { 0.f, halfHeight, 0.f }, tiltRot));
    const bx::Vec3 quadOffset = bx::mul(centerOffset, headRot);
    const bx::Quaternion quadRot = bx::mul(headRot, tiltRot);
@@ -1141,8 +1137,8 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
    if (!m_showUILayer || m_viewSpace == XR_NULL_HANDLE || m_referenceSpace == XR_NULL_HANDLE)
       return;
 
-   // Resolve where the quad would be if it followed the head without its roll: bottom edge in front and below the viewer,
-   // kept parallel to the ground, and tilted around this edge so that its normal points toward the viewer.
+   // Resolve where the quad would be if it followed the head yaw only: bottom edge in front of and below the viewer,
+   // upright with its horizontal edges parallel to the ground, without following the view pitch or roll.
    const auto locateHeadLockedQuadPose = [this, predictedDisplayTime](XrPosef& pose)
    {
       XrSpaceLocation headLocation { XR_TYPE_SPACE_LOCATION };
