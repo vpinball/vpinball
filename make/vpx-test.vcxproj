@@ -68,6 +68,7 @@
     <ClCompile Include="../../tests/input/test-plunger-kalman.cpp" />
     <ClCompile Include="../../tests/input/test-scancodes.cpp" />
     <ClCompile Include="../../tests/input/test-sensormapping.cpp" />
+    <ClCompile Include="../../tests/misc/test-bc6h.cpp" />
     <ClCompile Include="../../tests/misc/test-collection.cpp" />
     <ClCompile Include="../../tests/misc/test-color.cpp" />
     <ClCompile Include="../../tests/misc/test-envmap-precalc.cpp" />

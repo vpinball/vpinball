@@ -95,6 +95,9 @@
     <ClCompile Include="../../tests/input/test-sensormapping.cpp">
       <Filter>input</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/misc/test-bc6h.cpp">
+      <Filter>misc</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/misc/test-collection.cpp">
       <Filter>misc</Filter>
     </ClCompile>
