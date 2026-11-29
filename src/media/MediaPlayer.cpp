@@ -406,7 +406,7 @@ void MediaPlayer::ReceiveAlphaFrames()
 // its video frame opaque rather than being mismatched)
 void MediaPlayer::AttachAlphaFrame(AVFrame* frame)
 {
-   if (m_alphaContext == nullptr || frame->format != AV_PIX_FMT_YUV420P)
+   if (m_alphaContext == nullptr)
       return;
    const int64_t pts = frame->best_effort_timestamp;
    while (!m_alphaFrames.empty() && m_alphaFrames.front()->best_effort_timestamp != AV_NOPTS_VALUE && pts != AV_NOPTS_VALUE
@@ -422,7 +422,8 @@ void MediaPlayer::AttachAlphaFrame(AVFrame* frame)
    if (pts != AV_NOPTS_VALUE && alpha->best_effort_timestamp != AV_NOPTS_VALUE && alpha->best_effort_timestamp != pts)
       return; // The alpha decoder still lags behind the video one: wait for the matching frame
    m_alphaFrames.pop_front();
-   if (alpha->width != frame->width || alpha->height != frame->height || alpha->buf[0] == nullptr)
+   // Consumed even when not attached (only 8 bit 4:2:0 video gets an alpha plane), so that alpha frames do not pile up
+   if (frame->format != AV_PIX_FMT_YUV420P || alpha->width != frame->width || alpha->height != frame->height || alpha->buf[0] == nullptr)
    {
       m_libAV._av_frame_free(&alpha);
       return;
