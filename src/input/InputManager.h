@@ -297,8 +297,14 @@ private:
    unsigned int m_mouseRightActionId;
    ankerl::unordered_dense::map<uint32_t, vector<ButtonMapping*>> m_buttonMappings;
    vector<InputAction*> m_onUpdateActions;
-   bool IsUIPointerOwnedInput(uint16_t deviceId, uint16_t buttonOrAxisId, bool isAxis) const;
    const unsigned int m_onActionEventMsgId;
+
+   bool m_vrUIInputModeActive = false;
+   bool IsVRControllerDevice(uint16_t deviceId) const;
+   bool IsVRUIInputModeActive() const;
+   bool IsXRMappingInputSuspended(uint16_t deviceId) const { return m_vrUIInputModeActive && IsVRControllerDevice(deviceId); }
+   void UpdateVRUIInputMode();
+   void ReleaseXRControllerMappings(uint64_t timestampNs);
 
    ankerl::unordered_dense::map<uint32_t, vector<SensorMapping*>> m_sensorMappings;
    vector<std::function<void()>> m_axisListeners;
