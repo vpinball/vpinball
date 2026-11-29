@@ -28,12 +28,14 @@ void RenderToggle(Player* player, const string& label, const ImVec2& size, bool&
    ImGui::SetNextItemWidth(size.x);
    if (ImGui::InvisibleButton(label.c_str(), size))
       v = !v;
-   const ImU32 col_bg = ImGui::IsItemHovered() ? ImGui::GetColorU32(ImGuiCol_ButtonHovered) : ImGui::GetColorU32(ImGuiCol_Button);
-   draw_list->AddRectFilled(p, ImVec2(p.x + width, p.y + height), col_bg, height * 0.5f);
+   const bool hovered = ImGui::IsItemHovered();
+   const ImU32 col_bg = ImGui::GetColorU32(v ? (hovered ? IM_COL32(29, 151, 236, 255) : IM_COL32(0, 119, 200, 255)) : (hovered ? IM_COL32(72, 72, 78, 255) : IM_COL32(51, 51, 55, 255)));
+   const ImVec2 knob(v ? (p.x + width - radius) : (p.x + radius), p.y + radius);
+   draw_list->AddRectFilled(p, ImVec2(p.x + width, p.y + height), col_bg, radius);
    if (v)
-      draw_list->AddCircleFilled(ImVec2(v ? (p.x + width - radius) : (p.x + radius), p.y + radius), radius - 3.5f, IM_COL32(255, 255, 255, 255));
+      draw_list->AddCircleFilled(knob, radius - 3.5f, ImGui::GetColorU32(ImGuiCol_Text));
    else
-      draw_list->AddCircle(ImVec2(v ? (p.x + width - radius) : (p.x + radius), p.y + radius), radius - 3.5f, IM_COL32(255, 255, 255, 255), 0, 2.f * player->m_liveUI->GetDPI());
+      draw_list->AddCircle(knob, radius - 3.5f, ImGui::GetColorU32(ImGuiCol_TextDisabled), 0, 2.f * player->m_liveUI->GetDPI());
 }
 
 void TextWithEllipsis(const string& textStr, float maxWidth)
