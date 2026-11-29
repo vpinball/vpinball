@@ -165,6 +165,22 @@ void Mesh::UpdateBounds()
    if (!m_validBounds)
    {
       m_validBounds = true;
+#ifdef ENABLE_SSE_OPTIMIZATIONS
+      // Compilers do not vectorize this array of structures loop: load x, y, z (and nx, ignored) of each vertex at once
+      __m128 vMin = _mm_set1_ps(FLT_MAX);
+      __m128 vMax = _mm_set1_ps(-FLT_MAX);
+      for (const Vertex3D_NoTex2 &v : m_vertices)
+      {
+         const __m128 p = _mm_loadu_ps(&v.x);
+         vMin = _mm_min_ps(vMin, p);
+         vMax = _mm_max_ps(p, vMax); // Operand order matches the scalar NaN behavior (a NaN coordinate is taken by min, ignored by max)
+      }
+      alignas(16) float minBound[4], maxBound[4];
+      _mm_store_ps(minBound, vMin);
+      _mm_store_ps(maxBound, vMax);
+      m_minAABound = Vertex3Ds(minBound[0], minBound[1], minBound[2]);
+      m_maxAABound = Vertex3Ds(maxBound[0], maxBound[1], maxBound[2]);
+#else
       m_minAABound = Vertex3Ds(FLT_MAX, FLT_MAX, FLT_MAX);
       m_maxAABound = Vertex3Ds(-FLT_MAX, -FLT_MAX, -FLT_MAX);
       for (const Vertex3D_NoTex2 &v : m_vertices)
@@ -176,5 +192,6 @@ void Mesh::UpdateBounds()
           m_maxAABound.y = max(m_maxAABound.y, v.y);
           m_maxAABound.z = max(m_maxAABound.z, v.z);
       }
+#endif
    }
 }
