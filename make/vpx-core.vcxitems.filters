@@ -714,6 +714,9 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendJukeboxOrder.cpp">
       <Filter>ui\live\frontend</Filter>
     </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendNavView.cpp">
+      <Filter>ui\live\frontend</Filter>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendUI.cpp">
       <Filter>ui\live\frontend</Filter>
     </ClCompile>
@@ -745,6 +748,9 @@
       <Filter>ui\live\ingame</Filter>
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendMediaManagerPage.cpp">
+      <Filter>ui\live\ingame</Filter>
+    </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendNavigationPage.cpp">
       <Filter>ui\live\ingame</Filter>
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendSettingsPage.cpp">
@@ -1973,6 +1979,9 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendJukeboxOrder.h">
       <Filter>ui\live\frontend</Filter>
     </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendNavView.h">
+      <Filter>ui\live\frontend</Filter>
+    </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendUI.h">
       <Filter>ui\live\frontend</Filter>
     </ClInclude>
@@ -2004,6 +2013,9 @@
       <Filter>ui\live\ingame</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendMediaManagerPage.h">
+      <Filter>ui\live\ingame</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendNavigationPage.h">
       <Filter>ui\live\ingame</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendSettingsPage.h">

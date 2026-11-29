@@ -45,6 +45,10 @@ paused when it scrolls out of view; sessions that stay unused are closed.
 | Frontend.JukeboxIdleDelay | Seconds without meaningful frontend input before jukebox mode starts; 0 disables it (default 120) |
 | Frontend.JukeboxTablePeriod | Seconds each table is shown before jukebox mode advances to the next random table (default 10) |
 | Frontend.JukeboxHideOverlays | Hide the theme overlay media and the bottom input hint bar while jukebox mode is active (default enabled) |
+| Frontend.NavFilter | Filter applied to the displayed tables: 0 = none (default), 1 = favorites only, 2 = by tag, 3 = by manufacturer, 4 = by year |
+| Frontend.NavFilterValue | Value of the table filter: the tag, the manufacturer, or the decade start year (e.g. `1990`) depending on the filter type |
+| Frontend.NavSort | Sort key of the displayed tables: 0 = title (default), 1 = year, 2 = manufacturer, 3 = last played, 4 = play count |
+| Frontend.NavSortAscending | Sort tables in ascending order of the sort key (default enabled) |
 
 ## Navigation
 
@@ -81,11 +85,34 @@ The Table view offers:
 - **Enter VR** / **Exit VR**: only on XR builds, when a headset is detected / a VR frontend session is
   running.
 
+## Filtering and sorting
+
+The **Table Navigation** page (at the end of the Table section, after Manage Media) controls which tables the
+wheel displays and in which order; both settings are applied live and persist across sessions.
+
+The filter (`Frontend.NavFilter`) is one of: no filter (default), favorites only, tables carrying a
+chosen tag, tables of a chosen manufacturer, or tables of a chosen decade. The tag, manufacturer and
+decade values are picked from the ones actually present in the catalog, deduplicated case
+insensitively; the chosen value is stored in `Frontend.NavFilterValue` (the decade start year for
+the year filter, e.g. `1990`). A filter value that matches nothing shows an empty wheel — the filter
+is applied as configured and can be changed back from the same page. Since metadata loads
+progressively during the scan, newly scanned or updated tables may appear in a filtered view a
+moment after startup, once their details arrive.
+
+The sort (`Frontend.NavSort`) is by title (default), year, manufacturer, last played or play count,
+ascending or descending (`Frontend.NavSortAscending`, default ascending). Last played and play count
+use the engine-maintained play statistics; never-played tables order as the lowest value (first
+ascending, last descending). Ties always fall back to the title. Filtering and sorting apply to
+everything built on the table list: the wheel, the letter jump and jukebox mode. The magna button
+jump generalizes to the active sort key: with the title sort it keeps jumping between letter
+groups, with the other sorts it jumps between the groups sharing the same key value (same year,
+same manufacturer, same play date or same play count).
+
 ## Jukebox mode
 
 Jukebox mode is an attract mode for the base table wheel. When `Frontend.JukeboxIdleDelay` is nonzero
-and at least two tables carry displayable media, the frontend enters it after the configured number of
-seconds without meaningful input. Meaningful input includes buttons and keys, cabinet actions,
+and at least two tables carry displayable media in the filtered view, the frontend enters it after
+the configured number of seconds without meaningful input. Meaningful input includes buttons and keys, cabinet actions,
 clicks/taps, drags and wheel or touch scrolling; merely moving the mouse or a VR pointer does not
 count. The mode does not start while a menu is open or a table is loading.
 

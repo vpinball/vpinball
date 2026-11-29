@@ -66,6 +66,8 @@ namespace
          return ICON_LC_INFO;
       if (path == "table/media")
          return ICON_LC_FILM;
+      if (path == "table/navigation")
+         return ICON_LC_LIST_FILTER;
       if (path == "table/rules")
          return ICON_LC_CROWN;
       if (path == "table/options")

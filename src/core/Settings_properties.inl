@@ -225,6 +225,10 @@ PropEnum(Frontend, TextureCacheLimit, "Texture Cache Limit"s, "Number of most re
 PropInt(Frontend, JukeboxIdleDelay, "Jukebox Idle Delay"s, "Seconds without meaningful frontend input before jukebox mode starts (0 = never)"s, 0, 86400, 120);
 PropInt(Frontend, JukeboxTablePeriod, "Jukebox Table Period"s, "Seconds each table is shown before jukebox mode advances to the next random table"s, 1, 86400, 10);
 PropBool(Frontend, JukeboxHideOverlays, "Hide Overlays In Jukebox Mode"s, "Hide the theme overlay media and the bottom input hint bar while jukebox mode is active"s, true);
+PropEnum(Frontend, NavFilter, "Table Filter"s, "Filter applied to the tables displayed in the frontend"s, int, 0, "No filter"s, "Favorites only"s, "By tag"s, "By manufacturer"s, "By year"s);
+PropString(Frontend, NavFilterValue, "Table Filter Value"s, "Value of the frontend table filter (tag, manufacturer or decade start year depending on the filter type)"s, ""s);
+PropEnum(Frontend, NavSort, "Table Sort"s, "Sort key of the tables displayed in the frontend"s, int, 0, "Title"s, "Year"s, "Manufacturer"s, "Last played"s, "Play count"s);
+PropBool(Frontend, NavSortAscending, "Table Sort Ascending"s, "Sort frontend tables in ascending order of the sort key"s, true);
 
 // UI & input settings
 PropString(Input, Devices, "Devices"s, "List of known devices"s, ""s);
