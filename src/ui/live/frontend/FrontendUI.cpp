@@ -1147,6 +1147,50 @@ void FrontendUI::RestartFrontendSession(const Player::VROverride vr)
    m_player->RequestSessionRestart(table, Player::PlayMode::Frontend, vr, false);
 }
 
+void FrontendUI::DrawVRToggle()
+{
+#ifdef ENABLE_XR
+   if (!IsVRAvailable())
+      return;
+
+   const ImGuiIO &io = ImGui::GetIO();
+   const ImGuiStyle &style = ImGui::GetStyle();
+   const float dpi = m_liveUI.GetDPI();
+   ImGui::PushFont(nullptr, style.FontSizeBase * 2.f);
+   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(style.FramePadding.x * 2.f, style.FramePadding.y * 2.f));
+   const ImVec2 size = IconButtonInkSize(ICON_LC_RECTANGLE_GOGGLES);
+   ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - size.x) * 0.5f, 8.f * dpi));
+   ImGui::SetNextWindowSize(size);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.f, 1.f));
+   ImVec4 buttonColor = style.Colors[ImGuiCol_Button];
+   buttonColor.w = 0.45f;
+   ImVec4 hoveredColor = style.Colors[ImGuiCol_ButtonHovered];
+   hoveredColor.w = 0.65f;
+   ImVec4 activeColor = style.Colors[ImGuiCol_ButtonActive];
+   activeColor.w = 0.75f;
+   ImGui::PushStyleColor(ImGuiCol_Button, buttonColor);
+   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hoveredColor);
+   ImGui::PushStyleColor(ImGuiCol_ButtonActive, activeColor);
+   bool hovered = false;
+   if (ImGui::Begin("##FrontendVRToggle", nullptr,
+          ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing
+             | ImGuiWindowFlags_NoNav))
+   {
+      ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+      if (IconButtonInk(ICON_LC_RECTANGLE_GOGGLES, "##ToggleVR"))
+         RestartFrontendSession(m_player->IsVR() ? Player::VROverride::ForceOff : Player::VROverride::ForceOn);
+      hovered = ImGui::IsItemHovered();
+   }
+   ImGui::End();
+   ImGui::PopStyleColor(3);
+   ImGui::PopStyleVar(3);
+   ImGui::PopFont();
+   if (hovered)
+      ImGui::SetTooltip(m_player->IsVR() ? "Exit VR" : "Enter VR");
+#endif
+}
+
 void FrontendUI::DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, const float alpha, const bool autoRotate) const
 {
    // Landscape media is shown rotated by 90 degrees clockwise, portrait media as is
@@ -1306,21 +1350,8 @@ void FrontendUI::Update()
       g_settingsService.GetAppSettings().Save();
    }
 
-#ifdef ENABLE_XR
-   // Direct switch to VR, the same action as the stereo toggle: a clickable button at the top
-   // center of the screen, only in desktop mode (there is no mouse in VR; exiting is done from
-   // the stereo toggle or the table actions page), when a VR session can actually run (runtime
-   // and HMD probed above)
-   if (IsVRAvailable() && !m_player->IsVR() && m_tableLoad == nullptr && !m_liveUI.IsInGameUIOpened() && !IsJukeboxInputSuppressed())
-   {
-      const ImVec2 size = IconButtonInkSize(ICON_LC_RECTANGLE_GOGGLES);
-      ImGui::SetCursorPos(ImVec2((io.DisplaySize.x - size.x) * 0.5f, 8.f * m_liveUI.GetDPI()));
-      if (IconButtonInk(ICON_LC_RECTANGLE_GOGGLES, "##ToggleVR"))
-         RestartFrontendSession(Player::VROverride::ForceOn);
-      if (ImGui::IsItemHovered())
-         ImGui::SetTooltip("Enter VR");
-   }
-#endif
+   DrawVRToggle();
+
    ImGui::End();
    ImGui::PopStyleColor();
 

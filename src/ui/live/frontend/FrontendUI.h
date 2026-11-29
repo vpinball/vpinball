@@ -88,6 +88,8 @@ private:
    void RememberTablePath(const std::filesystem::path &tablePath, bool updateResumePath);
    void PersistNavigationPosition();
 
+   void DrawVRToggle();
+
    // The filtered/sorted view over the catalog: view position -> catalog index. All navigation
    // (wheel position, selection, letter jumps, jukebox) operates in view space; the catalog
    // itself stays in its raw title ordering.
