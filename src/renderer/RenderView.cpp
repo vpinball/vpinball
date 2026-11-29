@@ -1712,7 +1712,7 @@ RenderTarget* RenderView::ApplyPostProcessedAntialiasing(RenderTarget* renderedR
 {
    Renderer* const r = m_renderer;
    RenderDevice* const rd = r->m_renderDevice;
-   const bool SMAA = r->m_FXAA == Quality_SMAA && r->m_stereo3D == STEREO_OFF;
+   const bool SMAA = r->m_FXAA == Quality_SMAA && (r->m_stereo3D == STEREO_OFF || rd->SupportLayeredRendering()); // Gate kept to fail on WebGPU (DX9 does not support stereo)
    const bool DLAA = r->m_FXAA == Standard_DLAA;
    const bool NFAA = r->m_FXAA == Fast_NFAA;
    const bool FXAA1 = r->m_FXAA == Fast_FXAA;
@@ -1720,7 +1720,7 @@ RenderTarget* RenderView::ApplyPostProcessedAntialiasing(RenderTarget* renderedR
    const bool FXAA3 = r->m_FXAA == Quality_FXAA;
    const bool FAAA = r->m_FXAA == Quality_FAAA;
 
-   if (r->m_FXAA == Quality_SMAA && r->m_stereo3D != STEREO_OFF)
+   if (r->m_FXAA == Quality_SMAA && r->m_stereo3D != STEREO_OFF && !rd->SupportLayeredRendering()) // Gate kept to fail on WebGPU (DX9 does not support stereo)
    {
       static unsigned int notifId = 0;
       notifId = g_pplayer->m_liveUI->PushNotification("SMAA is not supported in stereo modes", 5000, notifId);

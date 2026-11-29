@@ -1468,9 +1468,9 @@ void Shader::Load()
       // Anti-Aliasing as post-processes
       BGFX_EMBEDDED_SHADER_ST(fs_pp_nfaa), BGFX_EMBEDDED_SHADER_ST(fs_pp_dlaa_edge), BGFX_EMBEDDED_SHADER_ST(fs_pp_dlaa), BGFX_EMBEDDED_SHADER_ST(fs_pp_fxaa1),
       BGFX_EMBEDDED_SHADER_ST(fs_pp_fxaa2), BGFX_EMBEDDED_SHADER_ST(fs_pp_fxaa3), BGFX_EMBEDDED_SHADER_ST(fs_pp_faaa), BGFX_EMBEDDED_SHADER_ST(fs_pp_cas),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_bilateral_cas), BGFX_EMBEDDED_SHADER(vs_pp_smaa_edgedetection), BGFX_EMBEDDED_SHADER(fs_pp_smaa_edgedetection),
-      BGFX_EMBEDDED_SHADER(vs_pp_smaa_blendweightcalculation), BGFX_EMBEDDED_SHADER(fs_pp_smaa_blendweightcalculation), BGFX_EMBEDDED_SHADER(vs_pp_smaa_neighborhoodblending),
-      BGFX_EMBEDDED_SHADER(fs_pp_smaa_neighborhoodblending),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_bilateral_cas), BGFX_EMBEDDED_SHADER_ST(vs_pp_smaa_edgedetection), BGFX_EMBEDDED_SHADER_ST(fs_pp_smaa_edgedetection),
+      BGFX_EMBEDDED_SHADER_ST(vs_pp_smaa_blendweightcalculation), BGFX_EMBEDDED_SHADER_ST(fs_pp_smaa_blendweightcalculation), BGFX_EMBEDDED_SHADER_ST(vs_pp_smaa_neighborhoodblending),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_smaa_neighborhoodblending),
       // Blur shaders
       BGFX_EMBEDDED_SHADER_ST(fs_blur_7_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_7_v), BGFX_EMBEDDED_SHADER_ST(fs_blur_9_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_9_v),
       BGFX_EMBEDDED_SHADER_ST(fs_blur_11_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_11_v), BGFX_EMBEDDED_SHADER_ST(fs_blur_13_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_13_v),
@@ -1631,10 +1631,9 @@ void Shader::Load()
       loadProgram(embeddedShaders, ShaderTechnique::FAAA, STEREO(vs_postprocess), STEREO(fs_pp_faaa));
       loadProgram(embeddedShaders, ShaderTechnique::CAS, STEREO(vs_postprocess), STEREO(fs_pp_cas));
       loadProgram(embeddedShaders, ShaderTechnique::BilateralSharp_CAS, STEREO(vs_postprocess), STEREO(fs_pp_bilateral_cas));
-      // FIXME add stereo support to SMAA
-      loadProgram(embeddedShaders, ShaderTechnique::SMAA_ColorEdgeDetection, "vs_pp_smaa_edgedetection", "fs_pp_smaa_edgedetection");
-      loadProgram(embeddedShaders, ShaderTechnique::SMAA_BlendWeightCalculation, "vs_pp_smaa_blendweightcalculation", "fs_pp_smaa_blendweightcalculation");
-      loadProgram(embeddedShaders, ShaderTechnique::SMAA_NeighborhoodBlending, "vs_pp_smaa_neighborhoodblending", "fs_pp_smaa_neighborhoodblending");
+      loadProgram(embeddedShaders, ShaderTechnique::SMAA_ColorEdgeDetection, STEREO(vs_pp_smaa_edgedetection), STEREO(fs_pp_smaa_edgedetection));
+      loadProgram(embeddedShaders, ShaderTechnique::SMAA_BlendWeightCalculation, STEREO(vs_pp_smaa_blendweightcalculation), STEREO(fs_pp_smaa_blendweightcalculation));
+      loadProgram(embeddedShaders, ShaderTechnique::SMAA_NeighborhoodBlending, STEREO(vs_pp_smaa_neighborhoodblending), STEREO(fs_pp_smaa_neighborhoodblending));
 
       // Blur Kernels
       loadProgram(embeddedShaders, ShaderTechnique::fb_blur_horiz7x7, STEREO(vs_postprocess), STEREO(fs_blur_7_h));
