@@ -136,6 +136,7 @@
 #include <mutex>
 
 #include "math/matrix.h"
+#include "renderer/XRHMDMonitor.h"
 
 class MeshBuffer;
 class RenderTarget;
@@ -236,12 +237,6 @@ public:
 
    int64_t GetPredictedDisplayTimestampNs() const { return m_predictedDisplayTimestampNs; } // SDL_GetTicksNS() time base
 
-#ifdef ENABLE_XR
-   static bool IsOpenXRHMDAvailable();
-#else
-   static bool IsOpenXRHMDAvailable() { return false; }
-#endif
-
    // False when the OpenXR runtime ended the session (headset removed, runtime exit) - always true without XR support
 #ifdef ENABLE_XR
    bool IsApplicationRunning() const { return m_applicationRunning; }
@@ -262,6 +257,11 @@ public:
    bool IsUILayerInteractive() const { return m_uiLayerInteractive; }
 
 private:
+   // The OpenXR loader only supports one instance per process: acquiring the instance slot before
+   // construction tears down the HMD monitor's probe instance, and releasing it after destruction
+   // (member declared first, so destructed last) lets the frontend probe resume
+   std::unique_ptr<VPX::XR::HMDMonitor::ExclusiveInstance> m_instanceExclusivity = VPX::XR::HMDMonitor::Get().AcquireExclusiveInstance();
+
    unsigned int m_eyeWidth = 1080;
    unsigned int m_eyeHeight = 1020;
    float m_fullSceneAAFactor = 1.f;

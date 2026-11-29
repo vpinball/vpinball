@@ -38,7 +38,12 @@ public:
    const vector<VPX::Window::DisplayConfig>& GetDisplays() const { return m_displays; }
 
    MainMode GetMainMode() const { return m_mainMode; }
+   // User-driven mode selection: a mode the user chose is never overridden by late HMD detection
    void SetMainMode(MainMode mode);
+   // Adopts a newly detected HMD as the machine mode, unless the user already chose a mode or
+   // customized the layout (which the adoption's preset regeneration would discard). Manual runs
+   // start layout-customized by design and are therefore never adopted. Returns whether it changed.
+   bool AdoptDetectedHMD();
    HostMode GetVRHostMode() const { return m_vrHostMode; }
    void SetVRHostMode(HostMode mode);
    bool ShowsCabinetStep() const { return m_mainMode == MainMode::Cabinet || m_mainMode == MainMode::VR; }
@@ -81,6 +86,7 @@ private:
    vector<bool> m_activeDisplays;
    MainMode m_mainMode = MainMode::Desktop;
    HostMode m_vrHostMode = HostMode::Desktop;
+   bool m_mainModeUserSet = false;
    bool m_layoutCustomized = false;
    bool m_finished = false;
    bool m_restartRequired = false;

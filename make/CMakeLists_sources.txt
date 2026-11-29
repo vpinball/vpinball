@@ -291,6 +291,8 @@ set(VPX_SOURCES
    src/renderer/XRD3D11Backend.h
    src/renderer/XRD3D12Backend.h
    src/renderer/XRGraphicBackend.h
+   src/renderer/XRHMDMonitor.cpp
+   src/renderer/XRHMDMonitor.h
    src/renderer/XRVulkanBackend.h
 
    src/ui/EditorClipboard.cpp

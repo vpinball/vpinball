@@ -43,6 +43,64 @@ TEST_CASE("StartupWizardModel")
       CHECK(StartupWizardModel(settings, MakeDisplays(1), false, true).GetMainMode() == StartupWizardModel::MainMode::VR);
    }
 
+   SUBCASE("late HMD detection adopts VR unless the draft was touched")
+   {
+      // First-run style preset generation: adoption applies while the user has not chosen a mode
+      {
+         Settings settings;
+         StartupWizardModel model(settings, MakeDisplays(1), true);
+         CHECK(model.GetMainMode() == StartupWizardModel::MainMode::Desktop);
+         CHECK(model.AdoptDetectedHMD());
+         CHECK(model.GetMainMode() == StartupWizardModel::MainMode::VR);
+         CHECK(model.GetDraft().GetPlayerVR_AskToTurnOn() == 0);
+         CHECK_FALSE(model.AdoptDetectedHMD()); // Already adopted
+      }
+      // A user-chosen mode is never overridden
+      {
+         Settings settings;
+         StartupWizardModel model(settings, MakeDisplays(1), true);
+         model.SetMainMode(StartupWizardModel::MainMode::SingleScreen);
+         CHECK_FALSE(model.AdoptDetectedHMD());
+         CHECK(model.GetMainMode() == StartupWizardModel::MainMode::SingleScreen);
+      }
+      // Selecting the initial mode still counts as a user choice
+      {
+         Settings settings;
+         StartupWizardModel model(settings, MakeDisplays(1), true);
+         model.SetMainMode(StartupWizardModel::MainMode::Desktop);
+         CHECK_FALSE(model.AdoptDetectedHMD());
+      }
+      // Manual runs preserve the existing layout (layout-customized) and are never adopted
+      {
+         Settings settings;
+         StartupWizardModel model(settings, MakeDisplays(1), false);
+         CHECK(model.IsLayoutCustomized());
+         CHECK_FALSE(model.AdoptDetectedHMD());
+         CHECK(model.GetMainMode() == StartupWizardModel::MainMode::Desktop);
+      }
+      // A customized layout is preserved over the adoption's preset regeneration
+      {
+         Settings settings;
+         StartupWizardModel model(settings, MakeDisplays(1), true);
+         model.SetLayoutCustomized(true);
+         CHECK_FALSE(model.AdoptDetectedHMD());
+      }
+      // Already VR from the constructor probe result: nothing to adopt
+      {
+         Settings settings;
+         StartupWizardModel model(settings, MakeDisplays(1), true, true);
+         CHECK(model.GetMainMode() == StartupWizardModel::MainMode::VR);
+         CHECK_FALSE(model.AdoptDetectedHMD());
+      }
+      // Finished wizards are never mutated
+      {
+         Settings settings;
+         StartupWizardModel model(settings, MakeDisplays(1), true);
+         model.Finish(settings);
+         CHECK_FALSE(model.AdoptDetectedHMD());
+      }
+   }
+
    SUBCASE("desktop preset embeds ancillary outputs")
    {
       Settings settings;
