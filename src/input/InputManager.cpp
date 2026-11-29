@@ -507,6 +507,9 @@ void InputManager::ProcessInput()
       return; // only if player is running
    m_player->m_logicProfiler.OnProcessInput();
 
+   // Interactive VR UI owns controller input: update the mode before polling handlers
+   UpdateVRUIInputMode();
+
    // Gather input from all handlers
    for (const auto& handler : m_inputHandlers)
       handler->Update();
@@ -523,7 +526,7 @@ void InputManager::ProcessInput()
       float wheelX = 0.f, wheelY = 0.f;
       for (const auto& [axisId, position] : m_axisPositions)
       {
-         if (position == 0.f)
+         if (!IsVRControllerDevice(static_cast<uint16_t>(axisId >> 16)) || position == 0.f)
             continue;
          bool navBound = false;
          wheelY += UINavWheelForAxis(axisId, position, false, navBound);
@@ -664,19 +667,17 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
    if (isPressed && (deviceId == m_keyboardDeviceId || deviceId == m_mouseDeviceId) && m_player->m_liveUI->IsEditorUIOpened() && m_player->m_ptable->m_liveBaseTable == nullptr)
       return;
 
-   // A controller pointing at the VR UI surface uses its trigger/select inputs as laser clicks:
-   // they must not simultaneously trigger cabinet flipper adjustment.
-   if (IsUIPointerOwnedInput(deviceId, buttonId, false))
-      isPressed = false;
-
    uint32_t id = deviceId << 16 | buttonId;
-   if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
+   if (!IsXRMappingInputSuspended(deviceId))
    {
-      // A press completing a chord wins over shorter bindings it also completes (longest binding wins)
-      if (isPressed && std::ranges::any_of(it->second, [](const ButtonMapping* m) { return !m->IsPressed(); }))
-         InputAction::ResolveChordPriority(m_inputActions, id, [](const ButtonMapping&) { return true; });
-      for (ButtonMapping* mapping : it->second)
-         mapping->SetPressed(isPressed);
+      if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
+      {
+         // A press completing a chord wins over shorter bindings it also completes (longest binding wins)
+         if (isPressed && std::ranges::any_of(it->second, [](const ButtonMapping* m) { return !m->IsPressed(); }))
+            InputAction::ResolveChordPriority(m_inputActions, id, [](const ButtonMapping&) { return true; });
+         for (ButtonMapping* mapping : it->second)
+            mapping->SetPressed(isPressed);
+      }
    }
 
    // Special handling for keyboard events to trigger custom KeyDown/KeyUp events in the script based on Windows DirectInput key codes
@@ -725,25 +726,42 @@ bool InputManager::IsUIPointerScrollingActive() const
 #endif
 }
 
-// Whether a low-level input belongs to the hand currently owning the VR laser
-// pointer. Trigger/select controls of that hand are pointer clicks while the
-// aim is on the UI surface, so they are removed from cabinet/UI action routing.
-bool InputManager::IsUIPointerOwnedInput(const uint16_t deviceId, const uint16_t buttonOrAxisId, const bool isAxis) const
+bool InputManager::IsVRControllerDevice(const uint16_t deviceId) const { return deviceId < m_inputDevices.size() && m_inputDevices[deviceId].m_type == DeviceType::VRController; }
+
+bool InputManager::IsVRUIInputModeActive() const
 {
 #ifdef ENABLE_XR
-   if (m_player == nullptr || m_player->m_liveUI == nullptr || !m_player->m_liveUI->IsInGameUIOpened() || m_player->m_vrDevice == nullptr || deviceId >= m_inputDevices.size()
-      || m_inputDevices[deviceId].m_type != DeviceType::VRController)
-      return false;
-   const VRDevice::UIPointer pointer = m_player->m_vrDevice->GetUIPointer();
-   if (!pointer.valid || !pointer.onQuad || pointer.hand < 0 || pointer.hand > 1)
-      return false;
-   if (isAxis)
-      return buttonOrAxisId == (pointer.hand == 0 ? 17 : 16); // Analog trigger of the pointing hand
-   return buttonOrAxisId == (pointer.hand == 0 ? 1 : 0) // select/click
-      || buttonOrAxisId == (pointer.hand == 0 ? 7 : 6); // trigger/click
+   return m_player != nullptr && m_player->m_vrDevice != nullptr && m_player->m_vrDevice->IsUILayerInteractive();
 #else
    return false;
 #endif
+}
+
+void InputManager::UpdateVRUIInputMode()
+{
+   const bool active = IsVRUIInputModeActive();
+   if (active == m_vrUIInputModeActive)
+      return;
+   m_vrUIInputModeActive = active;
+   if (active)
+      ReleaseXRControllerMappings(SDL_GetTicksNS());
+}
+
+void InputManager::ReleaseXRControllerMappings(const uint64_t timestampNs)
+{
+   for (const DeviceDef& device : m_inputDevices)
+   {
+      if (device.m_type != DeviceType::VRController)
+         continue;
+      for (const auto& [deviceAndButtonId, mappings] : m_buttonMappings)
+         if ((deviceAndButtonId >> 16) == device.m_id)
+            for (ButtonMapping* mapping : mappings)
+               mapping->SetPressed(false);
+      for (const auto& [deviceAndAxisId, mappings] : m_sensorMappings)
+         if ((deviceAndAxisId >> 16) == device.m_id)
+            for (SensorMapping* mapping : mappings)
+               mapping->SetAxisPosition(timestampNs, 0.f);
+   }
 }
 
 // Signed wheel delta contributed by an axis position toward the given direction
@@ -787,16 +805,12 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
    if (m_player->m_overall_frames < 5 && !m_player->m_isLoading && !m_acceptStartupEvents)
       return;
 
-   // Trigger input of the hand owning the VR laser pointer is neutralized while it points at the UI.
-   if (IsUIPointerOwnedInput(deviceId, axisId, true))
-      position = 0.f;
-
    m_axisPositions[id] = position;
 
    // While pointing at the UI surface, axes bound to UI navigation are fully
    // repurposed as pane scroll: none of their bindings (nav actions, sensors,
    // capture) receive them (capture is exempted to stay usable)
-   if (m_buttonCaptureState == 0 && IsUIPointerScrollingActive())
+   if (m_buttonCaptureState == 0 && IsVRControllerDevice(deviceId) && IsUIPointerScrollingActive())
    {
       bool navBoundV = false, navBoundH = false;
       UINavWheelForAxis(id, position, false, navBoundV);
@@ -805,17 +819,20 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
          return;
    }
 
-   if (auto it = m_sensorMappings.find(id); it != m_sensorMappings.end())
-      for (auto mapping : it->second)
-         mapping->SetAxisPosition(timestampNs, position);
-
-   if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
+   if (!IsXRMappingInputSuspended(deviceId))
    {
-      // Same longest-binding-wins priority as PushButtonEvent, with the per-mapping threshold state
-      if (std::ranges::any_of(it->second, [position](const ButtonMapping* m) { return !m->IsPressed() && m->ComputeAxisPressed(position); }))
-         InputAction::ResolveChordPriority(m_inputActions, id, [position](const ButtonMapping& m) { return m.ComputeAxisPressed(position); });
-      for (ButtonMapping* mapping : it->second)
-         mapping->SetAxisPosition(position);
+      if (auto it = m_sensorMappings.find(id); it != m_sensorMappings.end())
+         for (auto mapping : it->second)
+            mapping->SetAxisPosition(timestampNs, position);
+
+      if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
+      {
+         // Same longest-binding-wins priority as PushButtonEvent, with the per-mapping threshold state
+         if (std::ranges::any_of(it->second, [position](const ButtonMapping* m) { return !m->IsPressed() && m->ComputeAxisPressed(position); }))
+            InputAction::ResolveChordPriority(m_inputActions, id, [position](const ButtonMapping& m) { return m.ComputeAxisPressed(position); });
+         for (ButtonMapping* mapping : it->second)
+            mapping->SetAxisPosition(position);
+      }
    }
 
    for (const auto& listener : m_axisListeners)

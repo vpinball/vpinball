@@ -259,6 +259,7 @@ public:
       m_uiLayerInteractive = show && interactive;
       m_showUILayer = show;
    }
+   bool IsUILayerInteractive() const { return m_uiLayerInteractive; }
 
 private:
    unsigned int m_eyeWidth = 1080;
