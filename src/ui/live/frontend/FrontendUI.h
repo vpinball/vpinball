@@ -61,6 +61,7 @@ public:
    // feedback while it parses, then requests the host to end this frontend session and start
    // a play or edit session on it.
    void LaunchSession(Player::PlayMode playMode, const std::filesystem::path &tablePath = {});
+   static void OpenTableFile(const std::filesystem::path &tablePath) { s_openTableFile = tablePath; }
    // Restarts the frontend session on the same synthetic table with a different VR mode, to enter
    // (ForceOn) or leave (ForceOff) XR. In XR, LiveUI is submitted to the HMD as a head locked quad
    // composition layer, so the whole frontend (wheel, media, overlays) shows inside the headset
@@ -326,6 +327,7 @@ private:
    };
    void BeginTableLoad(const TableCatalog::Entry &entry, Player::PlayMode playMode, Player::VROverride vr);
    std::shared_ptr<PendingTableLoad> m_tableLoad;
+   static inline std::filesystem::path s_openTableFile;
    // The loading screen is rendered by the frontend itself while the file parses (the in-game UI
    // chrome stays closed, it would else swallow the frontend's input)
    std::unique_ptr<InGameUI::LoadingPage> m_loadingPage;

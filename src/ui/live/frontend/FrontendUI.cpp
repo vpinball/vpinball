@@ -1383,6 +1383,21 @@ void FrontendUI::Update()
       }
    }
 
+   if (!s_openTableFile.empty())
+   {
+      const std::filesystem::path tablePath = std::move(s_openTableFile);
+      s_openTableFile.clear();
+      const string ext = lowerCase(PathToUTF8(tablePath.extension()));
+      if (!m_tableLoad && (ext == ".vpx" || ext == ".vpz"))
+      {
+         TableCatalog::Entry opened;
+         opened.tablePath = tablePath;
+         opened.title = PathToUTF8(tablePath.stem());
+         const TableCatalog::Entry *const entry = FindEntry(tablePath);
+         BeginTableLoad(entry != nullptr ? *entry : opened, Player::PlayMode::Play, m_player->IsVR() ? Player::VROverride::ForceOn : Player::VROverride::Auto);
+      }
+   }
+
    if (m_media == nullptr)
       m_media = std::make_unique<FrontendMedia>(m_player->m_renderer->m_renderDevice);
    SetupAuxRenderer();

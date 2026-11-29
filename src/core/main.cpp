@@ -70,17 +70,6 @@ void OnSignalHandler(int signum)
 }
 #endif
 
-#if defined(__STANDALONE__) && defined(__APPLE__) && defined(TARGET_OS_OSX) && TARGET_OS_OSX
-bool OnAppTerminate()
-{
-   if (g_pplayer == nullptr)
-      return false;
-   PLOGI << "Closing from application quit";
-   g_pplayer->SetCloseState(Player::CloseState::CS_CLOSE_APP);
-   return true;
-}
-#endif
-
 
 #if defined(ENABLE_OPENGL) && !defined(__STANDALONE__)
 // The OpenGL implementation will fail on NVIDIA drivers when Threaded Optimization is enabled so we disable it for this app
@@ -280,7 +269,7 @@ extern "C" int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, 
    return retval;
 }
 
-#if defined(__STANDALONE__) && ((defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32) || defined(__EMSCRIPTEN__))
+#if defined(__STANDALONE__) && ((defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32) || defined(__EMSCRIPTEN__) || (defined(__APPLE__) && defined(TARGET_OS_OSX) && TARGET_OS_OSX))
 extern int g_argc;
 extern const char **g_argv;
 int main(int argc, const char** argv) {
@@ -296,6 +285,26 @@ int main(int argc, const char** argv) {
 
    g_argc = argc;
    g_argv = argv;
+
+#if defined(__APPLE__)
+   static string openedFile;
+   static const char* openedArgs[2];
+   if (argc == 1 && SDL_InitSubSystem(SDL_INIT_VIDEO))
+   {
+      SDL_PumpEvents();
+      SDL_Event e;
+      if (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE) > 0 && e.drop.data != nullptr)
+      {
+         openedFile = e.drop.data;
+         openedArgs[0] = argv[0];
+         openedArgs[1] = openedFile.c_str();
+         g_argc = 2;
+         g_argv = openedArgs;
+      }
+      SDL_QuitSubSystem(SDL_INIT_VIDEO);
+   }
+#endif
+
    return WinMain(NULL, NULL, NULL, 0);
 }
 #endif

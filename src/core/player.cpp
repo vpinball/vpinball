@@ -2103,6 +2103,11 @@ void Player::ProcessOSMessages(const bool isInitialized)
          RequestCloseFromOS();
          break;
 
+      case SDL_EVENT_DROP_FILE:
+         if (m_playMode == PlayMode::Frontend && e.drop.data)
+            VPX::Frontend::FrontendUI::OpenTableFile(PathFromUTF8(e.drop.data));
+         break;
+
       case SDL_EVENT_WINDOW_FOCUS_GAINED:
       case SDL_EVENT_WINDOW_FOCUS_LOST:
          isPFWnd = (SDL_GetWindowFromID(e.window.windowID) == m_playfieldWnd->GetCore()) || IsVR();
