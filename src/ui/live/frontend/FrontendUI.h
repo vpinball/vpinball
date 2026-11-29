@@ -150,9 +150,18 @@ private:
    void SetupAuxRenderer();
    static void OnGetAuxRenderer(const unsigned int msgId, void *userData, void *msgData);
    static int MSGPIAPI RenderAncillary(VPXRenderContext2D *ctx, void *context);
-   VPXTexture GetAuxMedia(const std::filesystem::path &path);
-   VPXTexture GetAuxTexture(const std::filesystem::path &path);
-   VPXTexture GetAuxVideoTexture(const std::filesystem::path &path);
+   struct AuxWindow
+   {
+      VPXTexture texture = nullptr;
+      std::shared_ptr<const BaseTexture> bitmap;
+      VPXTexture videoTexture = nullptr;
+      std::filesystem::path videoPath;
+      uint64_t videoSeq = 0;
+      VPXTexture shown = nullptr;
+   };
+   VPXTexture GetAuxMedia(AuxWindow &wnd, const std::filesystem::path &path, unsigned int targetW, unsigned int targetH);
+   VPXTexture GetAuxTexture(AuxWindow &wnd, const std::filesystem::path &path, unsigned int targetW, unsigned int targetH);
+   VPXTexture GetAuxVideoTexture(AuxWindow &wnd, const std::filesystem::path &path);
 
    LiveUI &m_liveUI;
    Player *m_player = nullptr; // Resolved lazily, after g_pplayer is initialized
@@ -242,13 +251,7 @@ private:
    unsigned int m_auxRendererMsgId = 0, m_auxRendererChgMsgId = 0;
    bool m_auxSubscribed = false;
    std::mutex m_auxTexMutex;
-   std::unordered_map<std::filesystem::path, VPXTexture> m_auxTextures;
-   struct AuxVideo
-   {
-      VPXTexture texture = nullptr; // Window texture updated from the video's latest frame
-      uint64_t seq = 0; // Last uploaded frame sequence
-   };
-   std::unordered_map<std::filesystem::path, AuxVideo> m_auxVideos;
+   AuxWindow m_auxWindows[3];
 };
 
 }

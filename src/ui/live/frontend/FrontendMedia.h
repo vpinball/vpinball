@@ -46,6 +46,8 @@ public:
    // first frame; seq is bumped on each new frame so callers can skip unchanged updates
    std::shared_ptr<const BaseTexture> GetVideoFrame(const std::filesystem::path &path, uint64_t *seq);
 
+   std::shared_ptr<const BaseTexture> GetBitmap(const std::filesystem::path &path, unsigned int targetW, unsigned int targetH);
+
    // Whether this media is backed by an animation decode session. Video extensions are known
    // immediately; animated images are classified by the decode worker, off the render thread.
    bool IsVideoBacked(const std::filesystem::path &path) const;
