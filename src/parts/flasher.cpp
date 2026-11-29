@@ -1223,9 +1223,8 @@ void Flasher::Render(const unsigned int renderMask)
             m_renderer->SetupDMDRender(dmdProfile, m_desktopBackdrop, dotTint, color.w, m_renderFrame, m_d.m_modulate_vs_add, addModulate, m_desktopBackdrop ? Renderer::Reinhard : Renderer::Linear,
                m_transformedVertices.data(), vec4(m_d.m_glassPadLeft, m_d.m_glassPadTop, m_d.m_glassPadRight, m_d.m_glassPadBottom), vec3(1.f, 1.f, 1.f), m_d.m_glassRoughness,
                glass ? glass : nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(GetRValue(m_d.m_glassAmbient) / 255.f, GetGValue(m_d.m_glassAmbient) / 255.f, GetBValue(m_d.m_glassAmbient) / 255.f), true /* unmirror */);
-            // DMD flasher are rendered transparent. They used to be drawn as a separate pass after opaque parts and before other transparents.
-            // There we shift the depthbias to reproduce this behavior for backward compatibility.
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_DMDShader, true, pos, m_d.m_depthBias - 10000.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numPolys * 3);
+            // DMD flashers are rendered transparent, their depth bias shifted by kOverlayDepthShift to sort them after the other transparent parts
+            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_DMDShader, true, pos, m_d.m_depthBias - kOverlayDepthShift, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numPolys * 3);
          }
          break;
 
@@ -1243,7 +1242,7 @@ void Flasher::Render(const unsigned int renderMask)
                m_transformedVertices.data(), vec4(m_d.m_glassPadLeft, m_d.m_glassPadTop, m_d.m_glassPadRight, m_d.m_glassPadBottom), vec3(1.f, 1.f, 1.f), m_d.m_glassRoughness,
                glass ? glass : nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(GetRValue(m_d.m_glassAmbient) / 255.f, GetGValue(m_d.m_glassAmbient) / 255.f, GetBValue(m_d.m_glassAmbient) / 255.f), true /* unmirror */);
             // We also apply the depth bias shift, not for backward compatibility (as display did not exist before 10.9.0) but for consistency between DMD and Display mode
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_DMDShader, true, pos, m_d.m_depthBias - 10000.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numPolys * 3);
+            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_DMDShader, true, pos, m_d.m_depthBias - kOverlayDepthShift, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numPolys * 3);
          }
 #endif
          break;
@@ -1268,7 +1267,7 @@ void Flasher::Render(const unsigned int renderMask)
                vec3(1.f, 1.f, 1.f), m_d.m_glassRoughness, glass ? glass : nullptr, vec4(0.f, 0.f, 1.f, 1.f),
                vec3(GetRValue(m_d.m_glassAmbient) / 255.f, GetGValue(m_d.m_glassAmbient) / 255.f, GetBValue(m_d.m_glassAmbient) / 255.f), true /* unmirror */);
             // We also apply the depth bias shift, not for backward compatibility (as alphaseg display did not exist before 10.9.0) but for consistency between DMD and Display mode
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_DMDShader, true, pos, m_d.m_depthBias - 10000.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numPolys * 3);
+            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_DMDShader, true, pos, m_d.m_depthBias - kOverlayDepthShift, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numPolys * 3);
          }
 #endif
          break;
@@ -1280,13 +1279,16 @@ void Flasher::Render(const unsigned int renderMask)
          const int wndId = clamp(m_d.m_renderStyle, (int)VPXWindowId::VPXWINDOW_Backglass, (int)VPXWindowId::VPXWINDOW_Topper);
          const float width = m_curve.GetMaxBound().x - m_curve.GetMinBound().x;
          const float height = m_curve.GetMaxBound().y - m_curve.GetMinBound().y;
+         // A desktop backdrop is drawn without depth test, so only the sorting places it: shift it after the transparent parts like the
+         // DMD and Display modes. In 3D (e.g. the implicit VR backglass), the depth test and the regular sorting apply
+         const float depthBias = m_desktopBackdrop ? m_d.m_depthBias - kOverlayDepthShift : m_d.m_depthBias;
          m_renderer->m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_FALSE);
          // Draw a solid black background using the common flasher mesh and transform
          m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
          m_renderer->m_renderDevice->m_basicShader->SetTechnique(ShaderTechnique::unshaded_without_texture);
          m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::staticColor_Alpha, 0.f, 0.f, 0.f, 1.f);
          m_renderer->m_renderDevice->DrawMesh(
-            m_renderer->m_renderDevice->m_basicShader, true, pos, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numPolys * 3);
+            m_renderer->m_renderDevice->m_basicShader, true, pos, depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numPolys * 3);
          m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::staticColor_Alpha, 1.f, 1.f, 1.f, 1.f);
          // Vertices are emitted in (0,0) -> (1,1). We must scale & rotate around center then translate to fit flasher's position
          Matrix3D transform;
@@ -1300,7 +1302,7 @@ void Flasher::Render(const unsigned int renderMask)
             transform = Matrix3D::MatrixTranslate(-0.5f, -0.5f, 0.f) * Matrix3D::MatrixScale(w, h, 0.f) //
                * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotZ)) // Desktop backdrop must be rendered with z=0, so no X and y rotation nor height, and a z scale at 0
                * Matrix3D::MatrixTranslate(m_curve.GetMinBound().x * sx + 0.5f * w, m_curve.GetMinBound().y * sy + 0.5f * h, 0.f); //
-            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, m_d.m_depthBias - pos.z, transform);
+            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, depthBias - pos.z, transform);
             context->outWidth = w;
             context->outHeight = h;
          }
@@ -1319,7 +1321,7 @@ void Flasher::Render(const unsigned int renderMask)
             }
             transform = Matrix3D::MatrixTranslate(-0.5f, -0.5f, 0.f) * Matrix3D::MatrixScale(flipX * width, flipY * height, 0.f) * rotation //
                * Matrix3D::MatrixTranslate(m_curve.GetMinBound().x + 0.5f * width, m_curve.GetMinBound().y + 0.5f * height, m_d.m_height);
-            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, m_d.m_depthBias - pos.z, transform);
+            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, depthBias - pos.z, transform);
             context->outWidth = width;
             context->outHeight = height;
          }

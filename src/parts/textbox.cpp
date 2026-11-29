@@ -306,7 +306,7 @@ void Textbox::Render(const unsigned int renderMask)
          nullptr, vec4(), vec3(0.f, 0.f, 0.f));
       m_renderer->m_renderDevice->DrawTexturedQuad(m_renderer->m_renderDevice->m_DMDShader, vertices);
       m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetTransparent(true);
-      m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetDepth(-10000.f);
+      m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetDepth(-kOverlayDepthShift);
 
       m_renderer->UpdateBasicShaderMatrix();
    }

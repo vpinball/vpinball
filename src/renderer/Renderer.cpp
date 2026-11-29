@@ -1226,7 +1226,7 @@ void Renderer::DrawSprite(
    m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
    m_renderDevice->DrawTexturedQuad(m_renderDevice->m_DMDShader, vertices);
    m_renderDevice->GetCurrentPass()->m_commands.back()->SetTransparent(true);
-   m_renderDevice->GetCurrentPass()->m_commands.back()->SetDepth(-10000.f);
+   m_renderDevice->GetCurrentPass()->m_commands.back()->SetDepth(-kOverlayDepthShift);
 }
 
 void Renderer::DrawWireframe(IEditable* const renderable, const vec4& fillColor, const vec4& edgeColor, bool withDepthMask)
@@ -1911,7 +1911,7 @@ void Renderer::DrawEmbeddedQuad(RenderTarget* outputRT, int x, int y, int w, int
    rd->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
    rd->DrawTexturedQuad(rd->m_DMDShader, vertices);
    rd->GetCurrentPass()->m_commands.back()->SetTransparent(true);
-   rd->GetCurrentPass()->m_commands.back()->SetDepth(-10000.f);
+   rd->GetCurrentPass()->m_commands.back()->SetDepth(-kOverlayDepthShift);
    rd->m_DMDShader->SetVector(ShaderUniform::vColor_Intensity, 1.f, 1.f, 1.f, 1.f);
 }
 
@@ -1936,6 +1936,8 @@ void Renderer::ClearEmbeddedAncillaryWindow(VPXWindowId window, const VPX::Rende
    RenderDevice* const rd = m_renderDevice;
    rd->ResetRenderState();
    rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
+   // TODO Depth write without depth test only maps to BGFX_STATE_WRITE_Z, which D3D11 ignores (depth writes need DepthEnable), so the depth is
+   //      likely not cleared: enable ZENABLE with Z_ALWAYS instead (see also the SSR TODO in RenderView::Render)
    rd->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_TRUE); // Also clear depth to avoid AO artefacts
    DrawEmbeddedQuad(outputRT, m_outputX, m_outputY, m_outputW, m_outputH, 0.f, 0.f, 0.f);
 

@@ -2209,7 +2209,10 @@ void RenderView::Render()
    // Add screen space reflections
    renderedRT = ApplyAdditiveScreenSpaceReflection(renderedRT);
 
-   // Clear embedded ancillary windows before updarting bloom & AO
+   // Clear embedded ancillary windows before updating bloom & AO
+   // TODO With SSR, renderedRT is the reflection buffer (no depth), so the depth under the embedded regions is not cleared and dynamic AO
+   //      (evaluated from GetBackBufferTexture() depth) darkens them with the hidden table. Also clear GetBackBufferTexture() then, with an
+   //      explicit dependency on the SSR pass (AddRenderTargetDependency(renderedRT)), as the pass sorter does not order a write after a read
    r->ClearEmbeddedAncillaryWindow(VPXWindowId::VPXWINDOW_Backglass, g_pplayer->m_backglassOutput, renderedRT);
    r->ClearEmbeddedAncillaryWindow(VPXWindowId::VPXWINDOW_ScoreView, g_pplayer->m_scoreViewOutput, renderedRT);
    r->ClearEmbeddedAncillaryWindow(VPXWindowId::VPXWINDOW_Topper, g_pplayer->m_topperOutput, renderedRT);

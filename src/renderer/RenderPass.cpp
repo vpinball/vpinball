@@ -83,7 +83,7 @@ void RenderPass::SortCommands()
          . Draw kickers first (at least before balls)
          . Draw playfield of old tables before other parts. Old table's PF command is opaque with a very high depth bias (this is enforced when loading the table, see pintable.cpp)
          . Sort opaque parts together based on efficiency (state, real view depth, whatever...)
-         . Draw flasher DMD after opaques and before transparents (they are marked as transparent with a depthbias shifted by -10000 to ensure this, see flasher.cpp)
+         . Draw flasher DMD after opaques and transparents (they are marked as transparent with a depthbias shifted by -kOverlayDepthShift to ensure this, see flasher.cpp)
          . Use existing sorting of transparent parts (based on absolute z and depthbias)
          . TODO Sort "deferred draw light render commands" after opaque and before transparents
          . TODO Group draw call of each refraction probe together (after the first part, based on default sorting)

@@ -1238,7 +1238,7 @@ void LiveUI::RenderUIInternal(const float sdrWhitePQ, const bool withOverlay)
       return;
 
    // Main (interactive) layer
-   float depthSort = -10000.f;
+   float depthSort = -kOverlayDepthShift;
    {
       ImGuiContextScope scope(m_mainContext);
       const ImGuiIO &io = ImGui::GetIO();
