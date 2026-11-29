@@ -42,6 +42,9 @@ paused when it scrolls out of view; sessions that stay unused are closed.
 | Frontend.ThemeFolders | Semicolon separated list of root folders scanned for theme subfolders |
 | Frontend.CacheDiscardStale | Delete per-table cache folders whose table no longer exists in the scanned folders (default enabled) |
 | Frontend.TextureCacheLimit | Number of most recently played tables whose texture cache is kept: None, 1, 2, 5, 10, 25, 50 or Unlimited (default) |
+| Frontend.JukeboxIdleDelay | Seconds without meaningful frontend input before jukebox mode starts; 0 disables it (default 120) |
+| Frontend.JukeboxTablePeriod | Seconds each table is shown before jukebox mode advances to the next random table (default 10) |
+| Frontend.JukeboxHideOverlays | Hide the theme overlay media and the bottom input hint bar while jukebox mode is active (default enabled) |
 
 ## Navigation
 
@@ -77,6 +80,30 @@ The Table view offers:
 - **Rescan tables**: scans the table folders again.
 - **Enter VR** / **Exit VR**: only on XR builds, when a headset is detected / a VR frontend session is
   running.
+
+## Jukebox mode
+
+Jukebox mode is an attract mode for the base table wheel. When `Frontend.JukeboxIdleDelay` is nonzero
+and at least two tables carry displayable media, the frontend enters it after the configured number of
+seconds without meaningful input. Meaningful input includes buttons and keys, cabinet actions,
+clicks/taps, drags and wheel or touch scrolling; merely moving the mouse or a VR pointer does not
+count. The mode does not start while a menu is open or a table is loading.
+
+Entering jukebox mode immediately selects another table, then advances once every
+`Frontend.JukeboxTablePeriod` seconds. Rotation only changes the wheel selection: it never launches or
+edits a table. Only tables with at least one of the medias shown in the theme regions (playfield,
+backglass or instruction card) are visited; media-less tables are skipped since they would leave the
+screen empty. Tables are visited through a shuffled order, so no table repeats before the others have
+been shown. The order is kept in memory across jukebox entry/exit during one frontend session and is
+rebuilt when the catalog size changes; when re-entering after manual navigation, rotation continues
+after the currently selected table. The final jukebox selection is written back to `Frontend.LastTable`
+when the mode exits. The wheel cells are not rendered while the mode is active: no table wheel art,
+wheel-empty placeholder or title text is drawn, and wheel art is neither decoded nor prefetched.
+
+The first meaningful input while jukebox mode is active only exits the mode and does not perform its
+normal action. If `Frontend.JukeboxHideOverlays` is enabled, the theme overlay media and the bottom
+input hint bar are hidden while the mode is active; notifications and performance overlays are not
+affected.
 
 ## Presentations
 

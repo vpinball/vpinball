@@ -711,6 +711,9 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendMedia.cpp">
       <Filter>ui\live\frontend</Filter>
     </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendJukeboxOrder.cpp">
+      <Filter>ui\live\frontend</Filter>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendUI.cpp">
       <Filter>ui\live\frontend</Filter>
     </ClCompile>
@@ -1965,6 +1968,9 @@
       <Filter>ui\live\frontend</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendMedia.h">
+      <Filter>ui\live\frontend</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendJukeboxOrder.h">
       <Filter>ui\live\frontend</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendUI.h">

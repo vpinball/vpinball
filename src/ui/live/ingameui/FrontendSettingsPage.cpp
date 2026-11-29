@@ -21,6 +21,40 @@ namespace
       const auto it = std::ranges::find_if(themes, [&selected](const VPX::Frontend::FrontendTheme::Entry& theme) { return theme.name == selected; });
       return it == themes.end() ? 0 : static_cast<int>(std::distance(themes.begin(), it));
    }
+
+   int FindSecondsIndex(const vector<int>& values, int seconds)
+   {
+      const auto it = std::ranges::find(values, seconds);
+      return it == values.end() ? 0 : static_cast<int>(std::distance(values.begin(), it));
+   }
+
+   std::unique_ptr<InGameUIItem> MakeJukeboxSecondsItem(
+      const VPX::Properties::PropertyRegistry::PropId propId, const string& label, const string& tooltip, const vector<std::pair<int, string>>& presets, int defaultSeconds)
+   {
+      vector<int> values;
+      vector<string> labels;
+      values.reserve(presets.size() + 1);
+      labels.reserve(presets.size() + 1);
+      for (const auto& [seconds, presetLabel] : presets)
+      {
+         values.push_back(seconds);
+         labels.push_back(presetLabel);
+      }
+      const auto* property = Settings::GetRegistry().GetIntProperty(propId);
+      const int currentSeconds = property->GetValid(g_settingsService.GetActiveSettings().GetInt(propId));
+      if (std::ranges::find(values, currentSeconds) == values.end())
+      {
+         values.push_back(currentSeconds);
+         labels.push_back(std::format("Custom: {} seconds", currentSeconds));
+      }
+      const int defaultIndex = FindSecondsIndex(values, defaultSeconds);
+      return std::make_unique<InGameUIItem>(
+         VPX::Properties::EnumPropertyDef(""s, ""s, label, tooltip, false, 0, defaultIndex, labels),
+         [values, propId]() { return FindSecondsIndex(values, Settings::GetRegistry().GetIntProperty(propId)->GetValid(g_settingsService.GetActiveSettings().GetInt(propId))); },
+         [values, propId](const Settings& settings) { return FindSecondsIndex(values, Settings::GetRegistry().GetIntProperty(propId)->GetValid(settings.GetInt(propId))); },
+         [values, propId](int, int v) { g_settingsService.GetActiveSettings().Set(propId, values[v], false); }, [propId](Settings& settings) { settings.Reset(propId); },
+         [values, propId](int v, Settings& settings, bool isTableOverride) { settings.Set(propId, values[v], isTableOverride); });
+   }
 }
 
 FrontendSettingsPage::FrontendSettingsPage()
@@ -87,6 +121,20 @@ void FrontendSettingsPage::BuildPage()
       [](const Settings& settings) { return settings.GetString(Settings::m_propFrontend_ThemeFolders); }, [this](const string&, const string& v)
       { g_settingsService.GetActiveSettings().SetFrontend_ThemeFolders(v, false); }, [](Settings& settings) { settings.Reset(Settings::m_propFrontend_ThemeFolders); },
       [](const string& v, Settings& settings, bool isTableOverride) { settings.Set(Settings::m_propFrontend_ThemeFolders, v, isTableOverride); }));
+
+   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Jukebox mode"s));
+   AddItem(MakeJukeboxSecondsItem(Settings::m_propFrontend_JukeboxIdleDelay, "Idle delay"s, "Delay without meaningful input before the frontend enters jukebox mode."s,
+      vector<std::pair<int, string>> { { 0, "Never"s }, { 600, "10 minutes"s }, { 300, "5 minutes"s }, { 180, "3 minutes"s }, { 120, "2 minutes"s }, { 60, "1 minute"s },
+         { 45, "45 seconds"s }, { 30, "30 seconds"s }, { 15, "15 seconds"s } },
+      120));
+   AddItem(MakeJukeboxSecondsItem(Settings::m_propFrontend_JukeboxTablePeriod, "Table period"s, "Time each table is shown before jukebox mode advances to the next random table."s,
+      vector<std::pair<int, string>> { { 600, "10 minutes"s }, { 300, "5 minutes"s }, { 180, "3 minutes"s }, { 120, "2 minutes"s }, { 60, "1 minute"s }, { 45, "45 seconds"s },
+         { 30, "30 seconds"s }, { 15, "15 seconds"s }, { 10, "10 seconds"s }, { 5, "5 seconds"s } },
+      10));
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propFrontend_JukeboxHideOverlays, //
+      [this]() { return g_settingsService.GetActiveSettings().GetFrontend_JukeboxHideOverlays(); }, //
+      [this](bool v) { g_settingsService.GetActiveSettings().SetFrontend_JukeboxHideOverlays(v, false); }));
 
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Cache management"s));
 

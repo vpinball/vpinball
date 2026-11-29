@@ -649,6 +649,8 @@ void InputManager::HandleSDLEvent(const SDL_Event& e) { m_sdlHandler->HandleSDLE
 void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_t timestampNs, bool isPressed)
 {
    m_lastButtonEventNs = timestampNs;
+   if (m_player->m_playMode == Player::PlayMode::Frontend && m_player->m_liveUI != nullptr && m_player->m_liveUI->m_frontendUI.ConsumeJukeboxButtonInput(deviceId, buttonId, isPressed))
+      return;
    // Discard input events until the player has been running for a few frames to avoid triggering actions during table startup
    // (during initial table load, the loading UI is displayed and interactive, so events must flow)
    if (m_player->m_overall_frames < 5 && !m_player->m_isLoading && !m_acceptStartupEvents)
@@ -773,6 +775,13 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
    m_lastButtonEventNs = timestampNs;
    assert(-1.f <= position && position <= 1.f);
 
+   const uint32_t id = deviceId << 16 | axisId;
+   bool mappedPressed = false;
+   if (const auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
+      mappedPressed = std::ranges::any_of(it->second, [position](const ButtonMapping* mapping) { return mapping->ComputeAxisPressed(position); });
+   if (m_player->m_playMode == Player::PlayMode::Frontend && m_player->m_liveUI != nullptr && m_player->m_liveUI->m_frontendUI.ConsumeJukeboxAxisInput(deviceId, axisId, mappedPressed))
+      return;
+
    // Discard input events until the player has been running for a few frames to avoid triggering actions during table startup
    // (during initial table load, the loading UI is displayed and interactive, so events must flow)
    if (m_player->m_overall_frames < 5 && !m_player->m_isLoading && !m_acceptStartupEvents)
@@ -782,7 +791,6 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
    if (IsUIPointerOwnedInput(deviceId, axisId, true))
       position = 0.f;
 
-   const uint32_t id = deviceId << 16 | axisId;
    m_axisPositions[id] = position;
 
    // While pointing at the UI surface, axes bound to UI navigation are fully
