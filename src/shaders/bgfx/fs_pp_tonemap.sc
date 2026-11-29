@@ -437,13 +437,18 @@ vec3 FBColorGrade(vec3 color)
 
 #ifndef NOFILTER
 
-// Keys bicubic kernel with a = -0.5 (Catmull-Rom), x in units of (ratio scaled) source texels
-float bicubicKernel(float x)
+// Catmull-Rom (Keys bicubic, a = -0.5) weights of the 4 texels around a sample along one axis, f being the sample position
+// from the center of the texel on its left (in [0,1)) and ratio (>= 1) the kernel stretch. Distances stay within 2 kernel
+// units (no clamp needed). Renormalized, as the 4 taps truncate the stretched kernel when downsampling.
+vec4 bicubicWeights(const float f, const float ratio)
 {
-   x = abs(x);
-   const float x2 = x * x;
-   const float x3 = x2 * x;
-   return x < 1. ? (1.5 * x3 - 2.5 * x2 + 1.) : (x < 2. ? (-0.5 * x3 + 2.5 * x2 - 4. * x + 2.) : 0.);
+   const vec4 x = vec4(1. + f, f, 1. - f, 2. - f) / ratio;
+   const vec4 x2 = x * x;
+   const vec4 x3 = x2 * x;
+   const vec4 inner = 1.5 * x3 - 2.5 * x2 + 1.;
+   const vec4 outer = -0.5 * x3 + 2.5 * x2 - 4. * x + 2.;
+   const vec4 w = mix(inner, outer, step(vec4(1., 1., 1., 1.), x));
+   return w / dot(w, vec4(1., 1., 1., 1.));
 }
 
 // Reconstruct the framebuffer at uv, applying a scale aware bicubic filter when downsampling.
@@ -451,9 +456,11 @@ float bicubicKernel(float x)
 // at non integer ratios, source texels are skipped or unevenly weighted, leading to moire/aliasing
 // (it is only correct at exactly half resolution, where it degenerates to a 2x2 box filter). Here,
 // the kernel footprint is scaled by the downscale ratio, attenuating source frequencies before
-// decimation. The 4 consecutive texels around the sample center are evaluated per axis (16 taps):
-// this exactly covers the kernel support at ratio 1, and truncates the small outer lobes when
-// downsampling (ratio up to 2 for supersampling), the weights being renormalized.
+// decimation. The 4 consecutive texels around the sample center are weighted per axis: this exactly
+// covers the kernel support at ratio 1, and truncates its outer part when downsampling (ratio up to 2).
+// The bilinear sampler reads 2 adjacent texels with same sign weights in a single fetch placed by their
+// weight ratio. The 2 center texels always weigh positive: 3 fetches per axis (9) at any ratio. From a
+// ratio of 2 (200% supersampling) the outer weights are positive too: 2 fetches per axis (4).
 #ifdef STEREO
 vec3 fbResampleBicubic(vec2 uv, const float v_eye)
 #else
@@ -468,26 +475,31 @@ vec3 fbResampleBicubic(vec2 uv)
       return texStereoNoLod(tex_fb, uv).rgb; // Not downsampling: keep the plain bilinear sample
    const vec2 ratio = max(rawRatio, vec2(1., 1.));
    const vec2 base = floor(p);
-   vec4 wx, wy;
-   wx.x = bicubicKernel((base.x - 1. - p.x) / ratio.x);
-   wx.y = bicubicKernel((base.x + 0. - p.x) / ratio.x);
-   wx.z = bicubicKernel((base.x + 1. - p.x) / ratio.x);
-   wx.w = bicubicKernel((base.x + 2. - p.x) / ratio.x);
-   wy.x = bicubicKernel((base.y - 1. - p.y) / ratio.y);
-   wy.y = bicubicKernel((base.y + 0. - p.y) / ratio.y);
-   wy.z = bicubicKernel((base.y + 1. - p.y) / ratio.y);
-   wy.w = bicubicKernel((base.y + 2. - p.y) / ratio.y);
-   wx /= (wx.x + wx.y + wx.z + wx.w);
-   wy /= (wy.x + wy.y + wy.z + wy.w);
-   vec3 acc = vec3(0., 0., 0.);
-   UNROLL for (int j = 0; j < 4; j++)
+   const vec4 wx = bicubicWeights(p.x - base.x, ratio.x);
+   const vec4 wy = bicubicWeights(p.y - base.y, ratio.y);
+   // A texel space position q is sampled at uv = (q + 0.5) * texelSize
+   BRANCH if (min(ratio.x, ratio.y) >= 2.)
    {
-      const float ty = (base.y + float(j) - 1. + 0.5) * texelSize.y;
-      UNROLL for (int i = 0; i < 4; i++)
-      {
-         const float tx = (base.x + float(i) - 1. + 0.5) * texelSize.x;
-         acc += (wx[i] * wy[j]) * texStereoNoLod(tex_fb, vec2(tx, ty)).rgb;
-      }
+      const vec2 w0 = vec2(wx.x + wx.y, wy.x + wy.y); // texels base-1 and base
+      const vec2 w1 = vec2(wx.z + wx.w, wy.z + wy.w); // texels base+1 and base+2
+      const vec2 t0 = (base - 0.5 + vec2(wx.y, wy.y) / w0) * texelSize;
+      const vec2 t1 = (base + 1.5 + vec2(wx.w, wy.w) / w1) * texelSize;
+      return (w0.x * w0.y) * texStereoNoLod(tex_fb, vec2(t0.x, t0.y)).rgb + (w1.x * w0.y) * texStereoNoLod(tex_fb, vec2(t1.x, t0.y)).rgb
+         + (w0.x * w1.y) * texStereoNoLod(tex_fb, vec2(t0.x, t1.y)).rgb + (w1.x * w1.y) * texStereoNoLod(tex_fb, vec2(t1.x, t1.y)).rgb;
+   }
+   const vec2 wm = vec2(wx.y + wx.z, wy.y + wy.z); // texels base and base+1
+   const vec2 tm = (base + 0.5 + vec2(wx.z, wy.z) / wm) * texelSize;
+   const vec2 t0 = (base - 0.5) * texelSize; // texel base-1
+   const vec2 t2 = (base + 2.5) * texelSize; // texel base+2
+   const vec3 cx = vec3(wx.x, wm.x, wx.w);
+   const vec3 cy = vec3(wy.x, wm.y, wy.w);
+   const vec3 tx = vec3(t0.x, tm.x, t2.x);
+   const vec3 ty = vec3(t0.y, tm.y, t2.y);
+   vec3 acc = vec3(0., 0., 0.);
+   UNROLL for (int j = 0; j < 3; j++)
+   {
+      UNROLL for (int i = 0; i < 3; i++)
+         acc += (cx[i] * cy[j]) * texStereoNoLod(tex_fb, vec2(tx[i], ty[j])).rgb;
    }
    return acc;
 }

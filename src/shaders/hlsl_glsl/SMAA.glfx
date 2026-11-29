@@ -190,9 +190,9 @@ void main()
    for (int i=0;i<gl_in.length();i++) {
       gl_Position = gl_in[i].gl_Position;
       texcoord = texcoord_gs[i];
-      offset[0] = offset_gs[0][i];
-      offset[1] = offset_gs[1][i];
-      offset[2] = offset_gs[2][i];
+      offset[0] = offset_gs[i][0]; // offset_gs is indexed [vertex][k]
+      offset[1] = offset_gs[i][1];
+      offset[2] = offset_gs[i][2];
       EmitVertex();
    }
    EndPrimitive();
@@ -210,9 +210,9 @@ void main()
    for (int i=0;i<gl_in.length();i++) {
       gl_Position = gl_in[i].gl_Position;
       texcoord = texcoord_gs[i];
-      offset[0] = offset_gs[0][i];
-      offset[1] = offset_gs[1][i];
-      offset[2] = offset_gs[2][i];
+      offset[0] = offset_gs[i][0]; // offset_gs is indexed [vertex][k]
+      offset[1] = offset_gs[i][1];
+      offset[2] = offset_gs[i][2];
       pixcoord = pixcoord_gs[i];
       EmitVertex();
    }
