@@ -5,6 +5,7 @@
 #include "unordered_dense.h"
 
 #include <array>
+#include <atomic>
 #include <unordered_map>
 
 // Discovers the tables of a set of root folders, along their frontend companion
@@ -116,7 +117,7 @@ public:
    void ScanPaths(const vector<std::filesystem::path>& roots, const std::function<void(size_t)>& progress = {}, vector<std::filesystem::path>* cacheFolders = nullptr);
 
    // Loads a discovered entry's companion information and media paths on demand.
-   void EnsureEntryDetails(size_t index, bool reposition = false);
+   size_t EnsureEntryDetails(size_t index, bool reposition = false);
 
    // Loads every entry's deferred details then restores ordering by display title.
    void LoadAllDetails();
@@ -147,7 +148,8 @@ public:
    // Maintains the per-table cache folders below the scanned roots. maxRecentTables is negative
    // for unlimited, or the number of most recently used tables whose cache folders are kept.
    static TextureCacheCleanupResult CleanupTextureCaches(
-      const vector<std::filesystem::path>& roots, const vector<Entry>& entries, bool discardStale, int maxRecentTables, const vector<std::filesystem::path>* scannedCacheFolders = nullptr);
+      const vector<std::filesystem::path>& roots, const vector<Entry>& entries, bool discardStale, int maxRecentTables,
+	  const vector<std::filesystem::path>* scannedCacheFolders = nullptr, const std::atomic<bool>* abort = nullptr);
 
    // A table file is either a '.vpx' file or a VPZ pack ('.vpz' archive file, or
    // a folder holding a 'manifest.json' file), detected by name only.
