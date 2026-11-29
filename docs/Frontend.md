@@ -14,8 +14,9 @@ sidecar/media details using filesystem stamps, and reconciles the catalog at the
 tables disappear. Table folders are watched while the frontend runs (with a low-frequency fallback where
 OS notifications are unavailable), debounced, and rescanned incrementally after user changes. Completed
 scans also maintain the per-table texture caches below the scanned folders: stale cache folders can be
-discarded, and retention can be limited to the most recently played tables. The cached
-catalog is therefore never treated as authoritative: launch/edit/capture actions validate that the table
+discarded, and retention can be limited to the most recently played tables. Only folders holding
+nothing but VPX cache files (`used_textures.xml`, `last_played`, `textures/`) are removed. The cached
+catalog is therefore never treated as authoritative: launch/edit actions validate that the table
 still exists, stale media fail gracefully, and metadata is reread before being written back (see
 [FileLayout.md](FileLayout.md) for the conventions, e.g. `(Wheel)`, `(Playfield)`, `(Backglass)`,
 `(Topper)`, `(GameInfo)` media files).
@@ -36,8 +37,8 @@ paused when it scrolls out of view; sessions that stay unused are closed.
 | Setting | Description |
 | --- | --- |
 | Frontend.TableFolders | Semicolon separated list of root folders recursively scanned for tables |
-| Frontend.SetupDone | Set when the guided setup has been run (or skipped) |
-| Frontend.DisplaySignature | Display setup under which the guided setup was last run, used to propose the assistant again when the display setup changes |
+| Frontend.SetupDone | Set once the startup wizard has been proposed (auto opened, or finished): it is not auto opened again |
+| Frontend.DisplaySignature | Reserved, currently unused |
 | Frontend.Theme | Name of the theme used to lay out the frontend (empty = first theme found) |
 | Frontend.ThemeFolders | Semicolon separated list of root folders scanned for theme subfolders |
 | Frontend.CacheDiscardStale | Delete per-table cache folders whose table no longer exists in the scanned folders (default enabled) |
@@ -80,7 +81,8 @@ The Table view offers:
 - **Edit in live editor**: opens the table in the live editor.
 - **Table Info**: a page editing the table's `.info` metadata (title, description, manufacturer,
   year, authors) and its user fields (rating, favorite, tags).
-- **Manage Media**: a page listing the discovered media of the table, with deletion.
+- **Manage Media**: a page listing the discovered media of the table, with deletion (confirmed by a
+  second press; a file shared by the loose tables of a folder is flagged as such).
 - **Rescan tables**: scans the table folders again.
 - **Enter VR** / **Exit VR**: only on XR builds, when a headset is detected / a VR frontend session is
   running.

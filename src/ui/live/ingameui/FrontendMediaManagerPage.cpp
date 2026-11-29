@@ -46,14 +46,33 @@ void FrontendMediaManagerPage::BuildPage()
       const char *const typeName = TableCatalog::GetMediaTypeName(mediaType);
       if (selected->HasMedia(mediaType))
       {
+         // Loose tables of a folder share its media folder: tell when the file is used by other tables too
+         const std::filesystem::path &media = selected->GetMedia(mediaType);
+         const auto users = std::ranges::count_if(frontend.GetCatalog().GetEntries(), [&](const TableCatalog::Entry &e) { return e.HasMedia(mediaType) && e.GetMedia(mediaType) == media; });
+         string tooltip = PathToUTF8(media.filename());
+         if (users > 1)
+            tooltip += std::format(" (shared by {} tables)", users);
+         const bool armed = m_armedType == type;
+         if (armed)
+            tooltip = "Press again to delete " + tooltip;
          // Re-resolve the selection inside the action: deleting a file rescans the catalog,
          // which rebuilds the entries (and this page through the rebuild request)
-         AddItem(std::make_unique<InGameUIItem>(std::format("Delete {}", typeName), PathToUTF8(selected->GetMedia(mediaType).filename()),
-            [this, &frontend, mediaType, tablePath]()
+         AddItem(std::make_unique<InGameUIItem>(armed ? std::format("Confirm Delete {}", typeName) : std::format("Delete {}", typeName), tooltip,
+            [this, &frontend, type, mediaType, tablePath]()
             {
+               if (m_armedType != type)
+               {
+                  m_armedType = type;
+                  RequestRebuild();
+                  return;
+               }
+               m_armedType = -1;
                const TableCatalog::Entry *const sel = frontend.FindEntry(tablePath);
                if (sel == nullptr || !sel->HasMedia(mediaType))
+               {
+                  RequestRebuild();
                   return;
+               }
                const std::filesystem::path file = sel->GetMedia(mediaType);
                std::error_code ec;
                if (std::filesystem::remove(file, ec))

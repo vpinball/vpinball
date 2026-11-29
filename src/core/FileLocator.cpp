@@ -302,7 +302,7 @@ std::filesystem::path FileLocator::GetTablePath(const PinTable* table, TableSubF
       {
          path = withSubFolder(table->m_filename.parent_path());
          if (sub == TableSubFolder::Cache)
-            path = path / table->m_title; // table's title is its file name without extension
+            path = path / table->m_filename.stem(); // File name, not the title (which may end with ' [READ ONLY]'), as expected by the frontend cache cleanup
          if (!DirExists(path))
          {
             if (searchForWriting)

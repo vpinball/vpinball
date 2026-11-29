@@ -96,7 +96,8 @@ FrontendMedia::~FrontendMedia()
       if (item.video != nullptr)
          StopVideoSession(item.video); // Already stopped sessions are skipped
    for (auto &session : m_stopping)
-      session->thread.join();
+      if (session->thread.joinable()) // Not joinable when the thread failed to start
+         session->thread.join();
    m_stopping.clear();
    {
       std::lock_guard lock(m_mutex);
@@ -354,7 +355,7 @@ std::shared_ptr<Sampler> FrontendMedia::Load(const std::filesystem::path &key, c
    // Queue the decode on the worker thread; the sampler will appear in a later frame
    {
       std::lock_guard lock(m_mutex);
-      m_jobs.push_back({ key, file });
+      m_jobs.push_back({ key, file, it->second.imageMaxDimension });
    }
    m_cv.notify_one();
    return nullptr;
@@ -430,7 +431,8 @@ void FrontendMedia::BeginFrame()
    for (auto it = m_stopping.begin(); it != m_stopping.end();)
       if ((*it)->finished)
       {
-         (*it)->thread.join();
+         if ((*it)->thread.joinable()) // Not joinable when the thread failed to start
+            (*it)->thread.join();
          it = m_stopping.erase(it);
       }
       else
@@ -570,6 +572,10 @@ void FrontendMedia::Prune()
       const auto itemIt = m_items.find(it->key);
       if (itemIt != m_items.end() && itemIt->second.lastUsed + 2 <= m_tick)
       {
+         // The item may hold an uploaded texture (the job being a larger re-decode): release it like Evict
+         if (itemIt->second.bitmap != nullptr)
+            m_rd->m_texMan.UnloadTexture(itemIt->second.bitmap.get());
+         m_bytes -= itemIt->second.bytes;
          m_items.erase(itemIt); // erase so a later request re-enqueues the decode
          it = m_jobs.erase(it);
       }
@@ -607,6 +613,9 @@ void FrontendMedia::Blur(Item &item)
    rd->Clear(clearType::TARGET, 0x00000000);
    rd->m_FBShader->SetTexture(ShaderUniform::tex_fb_filtered, item.rawSampler);
    rd->m_FBShader->SetTechnique(ShaderTechnique::fb_copy);
+   // Inverse source and output sizes (DX9 offsets the scaled copy by half an output texel)
+   rd->m_FBShader->SetVector(ShaderUniform::w_h_height, 1.f / static_cast<float>(item.rawSampler->GetWidth()), 1.f / static_cast<float>(item.rawSampler->GetHeight()),
+      1.f / static_cast<float>(size), 1.f / static_cast<float>(size));
    rd->DrawFullscreenTexturedQuad(rd->m_FBShader);
    rd->m_FBShader->SetTextureNull(ShaderUniform::tex_fb_filtered);
    rd->DrawGaussianBlur(m_blurSrcRT.get(), m_blurTmpRT.get(), item.blurRT.get(), 19.f);

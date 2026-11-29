@@ -407,6 +407,15 @@ TEST_CASE("TableCatalog")
       CHECK(!std::filesystem::exists(stale));
    }
 
+   SUBCASE("folders not written by VPX are never removed from a cache folder")
+   {
+      const std::filesystem::path foreign = folderA / "cache"sv / "User Data"sv;
+      writeFile(foreign / "notes.txt"s, "keep"s);
+      const TableCatalog::TextureCacheCleanupResult cleaned = TableCatalog::CleanupTextureCaches({ root }, entries, true, -1);
+      CHECK(cleaned.failedRemovals == 0);
+      CHECK(std::filesystem::exists(foreign / "notes.txt"s));
+   }
+
    SUBCASE("texture cache limit keeps the most recently used tables")
    {
       const std::filesystem::path afm = folderA / "cache"sv / "Attack From Mars v1.0"sv;

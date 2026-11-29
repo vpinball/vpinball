@@ -429,7 +429,16 @@ void FrontendUI::Rescan()
             }
             flushDetails(true);
             working.LoadAllDetails(); // Entries are already loaded: this only restores title ordering
-            const TableCatalog::TextureCacheCleanupResult cleanup = TableCatalog::CleanupTextureCaches(roots, working.GetEntries(), discardStaleCache, textureCacheLimit, &cacheFolders);
+            // Serialized across scans. An abandoned scan (frontend closed, or superseded by a rescan)
+            // neither touches the cache folders nor writes the catalog cache
+            static std::mutex finalizeMutex;
+            std::lock_guard finalizeLock(finalizeMutex);
+            if (scan->abandoned.load(std::memory_order_acquire))
+               throw CatalogScanAborted {};
+            const TableCatalog::TextureCacheCleanupResult cleanup
+               = TableCatalog::CleanupTextureCaches(roots, working.GetEntries(), discardStaleCache, textureCacheLimit, &cacheFolders, &scan->abandoned);
+            if (scan->abandoned.load(std::memory_order_acquire))
+               throw CatalogScanAborted {};
             if (cleanup.staleRemoved != 0 || cleanup.overflowRemoved != 0 || cleanup.failedRemovals != 0)
 	    {
                PLOGI << "Frontend texture cache cleanup removed " << cleanup.staleRemoved << " stale and " << cleanup.overflowRemoved << " overflowing table caches ("
@@ -858,8 +867,21 @@ void FrontendUI::EnsureSelectedDetails()
 {
    if (HasSelection())
    {
-      m_catalog.EnsureEntryDetails(static_cast<size_t>(m_viewOrder[m_selected]), true);
-      // Loading the details may reposition the entry inside the catalog, invalidating the view indices
+      const int oldIndex = m_viewOrder[m_selected];
+      const int newIndex = static_cast<int>(m_catalog.EnsureEntryDetails(static_cast<size_t>(oldIndex), true));
+      // The entry may have moved inside the catalog, shifting the entries in between: remap the view's
+      // catalog indices, so that GetSelected() and the next rebuild keep resolving to the same tables
+      if (newIndex != oldIndex)
+         for (int &index : m_viewOrder)
+         {
+            if (index == oldIndex)
+               index = newIndex;
+            else if (oldIndex < newIndex && index > oldIndex && index <= newIndex)
+               index--;
+            else if (newIndex < oldIndex && index >= newIndex && index < oldIndex)
+               index++;
+         }
+      // The loaded details may change the filter/sort keys
       m_navViewDirty = true;
    }
 }

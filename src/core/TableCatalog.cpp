@@ -43,8 +43,41 @@ std::filesystem::file_time_type TextureCacheTime(const std::filesystem::path& pa
    return newest;
 }
 
+// Whether a folder only holds what VPX writes into a table cache folder (used_textures.xml, last_played, textures/),
+// so that anything else (user data in a folder named 'cache', other applications) is never removed
+bool IsTextureCacheFolder(const std::filesystem::path& path)
+{
+   std::error_code ec;
+   for (std::filesystem::directory_iterator it(path, ec), end; it != end; it.increment(ec))
+   {
+      if (ec)
+         return false;
+      const string name = lowerCase(PathToUTF8(it->path().filename()));
+      if (it->is_symlink(ec))
+         return false;
+      if (name == "used_textures.xml"s || name == "last_played"s)
+      {
+         if (!it->is_regular_file(ec))
+            return false;
+      }
+      else if (name == "textures"s && it->is_directory(ec))
+      {
+         for (std::filesystem::directory_iterator tex(it->path(), ec), texEnd; tex != texEnd; tex.increment(ec))
+            if (ec || tex->is_symlink(ec) || !tex->is_regular_file(ec))
+               return false;
+         if (ec)
+            return false;
+      }
+      else
+         return false;
+   }
+   return !ec;
+}
+
 bool RemoveTextureCacheFolder(const std::filesystem::path& path)
 {
+   if (!IsTextureCacheFolder(path))
+      return false;
    std::error_code ec;
    std::filesystem::remove_all(path, ec);
    return !ec && !std::filesystem::exists(path, ec);
@@ -79,8 +112,10 @@ vector<std::filesystem::path> FindTextureCacheContainers(const vector<std::files
 }
 
 TableCatalog::TextureCacheCleanupResult TableCatalog::CleanupTextureCaches(
-   const vector<std::filesystem::path>& roots, const vector<Entry>& entries, const bool discardStale, const int maxRecentTables, const vector<std::filesystem::path>* scannedCacheFolders)
+   const vector<std::filesystem::path>& roots, const vector<Entry>& entries, const bool discardStale, const int maxRecentTables, const vector<std::filesystem::path>* scannedCacheFolders,
+   const std::atomic<bool>* abort)
 {
+   const auto aborted = [abort]() { return abort != nullptr && abort->load(std::memory_order_acquire); };
    TextureCacheCleanupResult result;
    ankerl::unordered_dense::set<string> validCacheFolders;
    for (const Entry& entry : entries)
@@ -116,7 +151,7 @@ TableCatalog::TextureCacheCleanupResult TableCatalog::CleanupTextureCaches(
             continue;
          if (!validCacheFolders.contains(key))
          {
-            if (discardStale)
+            if (discardStale && !aborted() && IsTextureCacheFolder(cacheFolder))
             {
                if (RemoveTextureCacheFolder(cacheFolder))
                   result.staleRemoved++;
@@ -138,7 +173,7 @@ TableCatalog::TextureCacheCleanupResult TableCatalog::CleanupTextureCaches(
                return a.lastUsed > b.lastUsed;
             return TextureCachePathKey(a.path) < TextureCachePathKey(b.path);
          });
-      for (size_t i = static_cast<size_t>(maxRecentTables); i < validItems.size(); ++i)
+      for (size_t i = static_cast<size_t>(maxRecentTables); i < validItems.size() && !aborted(); ++i)
       {
          if (RemoveTextureCacheFolder(validItems[i].path))
             result.overflowRemoved++;
@@ -310,13 +345,13 @@ void TableCatalog::Scan(const vector<std::filesystem::path>& roots)
    LoadAllDetails();
 }
 
-void TableCatalog::EnsureEntryDetails(const size_t index, const bool reposition)
+size_t TableCatalog::EnsureEntryDetails(const size_t index, const bool reposition)
 {
    if (index >= m_entries.size())
-      return;
+      return index;
    Entry& entry = m_entries[index];
    if (entry.detailsLoaded)
-      return;
+      return index;
    const string previousSortTitle = entry.sortTitle;
    if (entry.hasInfoFile)
       ReadInfoFile(entry);
@@ -334,9 +369,12 @@ void TableCatalog::EnsureEntryDetails(const size_t index, const bool reposition)
       m_entries.erase(m_entries.begin() + static_cast<ptrdiff_t>(index));
       const auto insertAt = std::lower_bound(
          m_entries.begin(), m_entries.end(), moved, [](const Entry& a, const Entry& b) { return a.sortTitle != b.sortTitle ? a.sortTitle < b.sortTitle : a.tablePath < b.tablePath; });
+      const size_t newIndex = static_cast<size_t>(insertAt - m_entries.begin());
       m_entries.insert(insertAt, std::move(moved));
       RebuildPositions();
+      return newIndex;
    }
+   return index;
 }
 
 void TableCatalog::LoadAllDetails()
