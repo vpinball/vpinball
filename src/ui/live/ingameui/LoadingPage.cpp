@@ -78,9 +78,10 @@ namespace
    }
 }
 
-LoadingPage::LoadingPage(string caption)
+LoadingPage::LoadingPage(string caption, std::function<float()> progressOverride)
    : InGameUIPage("Loading & Compressing textures..."s, ""s, SaveMode::None)
    , m_caption(std::move(caption))
+   , m_progressOverride(std::move(progressOverride))
 {
 }
 
@@ -210,13 +211,14 @@ void LoadingPage::RenderLoadingScreen(const ImVec4& rect)
    if (!m_netGenerated)
       GenerateWireNet(size);
 
-   // Overall progress when covering the whole startup, else (texture compression only) the texture loading progress
+   // Overall progress: external loading work when provided, whole startup when covered, else texture loading progress
    const auto& stats = m_player->m_texLoadStats;
    const uint64_t totalPixels = stats.nPixelsTotal.load(std::memory_order_relaxed);
    const uint64_t donePixels = stats.nPixelsDone.load(std::memory_order_relaxed);
-   const float progress = m_player->m_isStartupLoading ? std::clamp(m_player->GetStartupProgress(), 0.f, 1.f)
-      : totalPixels > 0                                ? std::clamp(static_cast<float>(donePixels) / static_cast<float>(totalPixels), 0.f, 1.f)
-                                                       : 0.f;
+   const float progress = m_progressOverride ? std::clamp(m_progressOverride(), 0.f, 1.f)
+      : m_player->m_isStartupLoading         ? std::clamp(m_player->GetStartupProgress(), 0.f, 1.f)
+      : totalPixels > 0                      ? std::clamp(static_cast<float>(donePixels) / static_cast<float>(totalPixels), 0.f, 1.f)
+                                             : 0.f;
 
    // Dark gray vertical gradient backdrop
    drawList->AddRectFilledMultiColor(origin, origin + size, IM_COL32(38, 38, 44, 255), IM_COL32(38, 38, 44, 255), IM_COL32(16, 16, 20, 255), IM_COL32(16, 16, 20, 255));

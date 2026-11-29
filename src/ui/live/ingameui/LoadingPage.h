@@ -4,6 +4,8 @@
 
 #include "InGameUIPage.h"
 
+#include <functional>
+
 class Sampler;
 
 namespace VPX::InGameUI
@@ -14,7 +16,7 @@ class LoadingPage final : public InGameUIPage
 public:
    // caption is the phase label displayed below the progress bar ("LOADING" while a table file
    // is being parsed, "PREPARING" during the texture compression), set by the page's creator
-   explicit LoadingPage(string caption);
+   explicit LoadingPage(string caption, std::function<float()> progressOverride = {});
    bool IsPlayerPauseAllowed() const override { return false; }
    void BuildPage() override;
    void CollectPanes(vector<InGameUIPane>& panes) override;
@@ -44,6 +46,7 @@ private:
    void GenerateWireNet(const ImVec2& size);
 
    string m_caption;
+   std::function<float()> m_progressOverride;
 
    // Wire/dot constellation backdrop: randomly generated once per loading screen
    // instance (a fresh pattern each load), then static for its lifetime
