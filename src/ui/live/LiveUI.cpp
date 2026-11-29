@@ -327,7 +327,7 @@ void LiveUI::UpdateScale()
 // surface is created)
 #ifdef ENABLE_XR
       const unsigned int surfaceH = m_player->m_vrDevice->GetUISurfaceHeight();
-      m_uiScale = surfaceH != 0 ? static_cast<float>(surfaceH) / 540.f : static_cast<float>(min(m_player->m_vrDevice->GetEyeWidth(), m_player->m_vrDevice->GetEyeHeight())) / 1000.f;
+      m_uiScale = surfaceH != 0 ? static_cast<float>(surfaceH) / 640.f : static_cast<float>(min(m_player->m_vrDevice->GetEyeWidth(), m_player->m_vrDevice->GetEyeHeight())) / 1000.f;
 #else
       m_uiScale = static_cast<float>(min(m_player->m_vrDevice->GetEyeWidth(), m_player->m_vrDevice->GetEyeHeight())) / 2000.f;
 #endif

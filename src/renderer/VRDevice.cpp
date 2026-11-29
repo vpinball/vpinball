@@ -819,7 +819,7 @@ void VRDevice::CreateSession()
    // The LiveUI renders to a dedicated offscreen surface, drawn inside the scene as a world-space quad (created lazily
    // in RenderFrame). 16:9 surface matching the desktop UI layout (the quad keeps the same ratio), sized from the eye
    // resolution for text sharpness
-   m_uiSurfaceWidth = std::clamp(m_eyeWidth, 1280u, 2560u);
+   m_uiSurfaceWidth = std::max(m_eyeWidth, 1280u);
    m_uiSurfaceHeight = m_uiSurfaceWidth * 9u / 16u;
 
    auto inputHandler = std::make_unique<XRInputHandler>(g_pplayer->m_pininput, m_xrInstance, m_session);

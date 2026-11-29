@@ -326,7 +326,7 @@ public:
    // Geometry of the UI quad (meters, in XR tracking space): shared between the
    // in-scene draw list placement and the controller pointer raycast
    static constexpr float kUILayerBottomDistance = 0.8f; // Bottom edge distance in front of the viewer
-   static constexpr float kUILayerWidth = 0.75f;
+   static constexpr float kUILayerWidth = 0.90f;
    static constexpr float kUILayerHeight = kUILayerWidth * 9.f / 16.f; // 16:9, matching the desktop UI layout
    static constexpr float kUILayerBottomDrop = 0.45f; // Bottom edge below eye level
    static constexpr float kUILayerExtraTiltDeg = 0.f; // Extra backward tilt beyond exactly facing the viewer
