@@ -11,6 +11,7 @@
 #include "DisplaySettingsPage.h"
 #include "FrontendHomePage.h"
 #include "FrontendMediaManagerPage.h"
+#include "FrontendNavigationPage.h"
 #include "FrontendSettingsPage.h"
 #include "FrontendTableInfoPage.h"
 #include "FrontendTablePage.h"
@@ -47,6 +48,7 @@ InGameUI::InGameUI(LiveUI &liveUI)
    AddPage("frontend/table"s, []() { return std::make_unique<FrontendTablePage>(); });
    AddPage("table/info"s, []() { return std::make_unique<FrontendTableInfoPage>(); });
    AddPage("table/media"s, []() { return std::make_unique<FrontendMediaManagerPage>(); });
+   AddPage("table/navigation"s, []() { return std::make_unique<FrontendNavigationPage>(); });
    AddPage("settings/frontend"s, []() { return std::make_unique<FrontendSettingsPage>(); });
    AddPage("homepage"s, []() { return std::make_unique<HomePage>(); });
    AddPage("progress/loading"s, []() { return std::make_unique<LoadingPage>("LOADING"s); });

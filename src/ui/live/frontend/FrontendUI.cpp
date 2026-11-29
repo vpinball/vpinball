@@ -531,21 +531,12 @@ void FrontendUI::AdoptCatalog(TableCatalog &&catalog, const bool restoreResumeSe
    if (restoreResumeSelection && !s_resumeTablePath.empty())
       wanted = s_resumeTablePath;
    else if (HasSelection())
-      wanted = m_catalog.GetEntries()[m_selected].tablePath;
+      wanted = ViewEntry(m_selected)->tablePath;
    m_catalog = std::move(catalog);
 
-   const auto &entries = m_catalog.GetEntries();
-   m_selected = 0;
-   bool found = false;
-   if (!wanted.empty())
-      for (int i = 0; i < static_cast<int>(entries.size()); ++i)
-         if (entries[i].tablePath == wanted)
-         {
-            m_selected = i;
-            found = true;
-            break;
-         }
-   m_selected = std::clamp(m_selected, 0, std::max(0, static_cast<int>(entries.size()) - 1));
+   m_navViewDirty = true;
+   UpdateNavView();
+   const bool found = SelectPathInView(wanted);
    m_wheelPos = static_cast<float>(m_selected);
    // A startup cache is only a snapshot: when it does not contain the resume target yet, keep the
    // path so the incremental scan can still select the table if it appears in a later batch.
@@ -560,35 +551,22 @@ void FrontendUI::ApplyCatalogScanUpdate(const CatalogScanUpdate &update)
    if (restoringResumeSelection)
       wanted = s_resumeTablePath;
    else if (HasSelection())
-      wanted = m_catalog.GetEntries()[m_selected].tablePath;
+      wanted = ViewEntry(m_selected)->tablePath;
    if (update.type == CatalogScanUpdate::Type::Reconcile)
       m_catalog.ReconcileEntries(update.entries);
    else
       m_catalog.UpsertEntries(update.entries);
 
-   const auto &entries = m_catalog.GetEntries();
-   int selected = 0;
-   bool found = false;
-   if (!wanted.empty())
-      for (int i = 0; i < static_cast<int>(entries.size()); ++i)
-         if (entries[i].tablePath == wanted)
-         {
-            selected = i;
-            found = true;
-            break;
-         }
-   const int previousSelected = m_selected;
-   m_selected = entries.empty() ? 0 : std::clamp(selected, 0, static_cast<int>(entries.size()) - 1);
-   // Entries inserted before the selection shift its index. Shift the continuous wheel position
-   // by the same amount so a scan update does not visually jump or fight an in-flight ease.
+   m_navViewDirty = true;
+   UpdateNavView();
+   const bool found = SelectPathInView(wanted);
    if (restoringResumeSelection || !found)
       m_wheelPos = static_cast<float>(m_selected);
-   else
-      m_wheelPos += static_cast<float>(m_selected - previousSelected);
    // The resumed table may appear in any incremental batch. Keep looking until it is found, or
-   // until the complete path reconciliation proves that it is not in the catalog anymore.
-   if (!wanted.empty() && !found && update.type == CatalogScanUpdate::Type::Reconcile)
-      RememberTablePath(entries.empty() ? std::filesystem::path() : entries[m_selected].tablePath, false);
+   // until the complete path reconciliation proves that it is not in the catalog anymore. A table
+   // merely hidden by the active filter is still in the catalog: it keeps its remembered path.
+   if (!wanted.empty() && !found && update.type == CatalogScanUpdate::Type::Reconcile && FindEntry(wanted) == nullptr)
+      RememberTablePath(ViewEntry(m_selected) != nullptr ? ViewEntry(m_selected)->tablePath : std::filesystem::path(), false);
    if (restoringResumeSelection && (found || update.type == CatalogScanUpdate::Type::Reconcile))
       s_resumeTablePath.clear();
 }
@@ -710,7 +688,7 @@ void FrontendUI::HandleInput()
       return;
    }
    InputManager &input = m_player->m_pininput;
-   const int count = static_cast<int>(m_catalog.GetEntries().size());
+   const int count = ViewCount();
 
    // Navigation: keyboard arrows, cabinet flippers and UI nav actions. A press steps the
    // selection one entry; held past a short delay the wheel scrolls continuously, its speed
@@ -752,47 +730,49 @@ void FrontendUI::HandleInput()
 
 void FrontendUI::JumpLetter(const int dir)
 {
-   const auto &entries = m_catalog.GetEntries();
-   const int count = static_cast<int>(entries.size());
-   if (count == 0)
+   const int count = ViewCount();
+   if (count == 0 || !HasSelection())
       return;
-   const auto letterOf = [&entries](const int index)
+   // The view is sorted by the active key, so entries sharing their group key form contiguous
+   // groups. The scan is linear: this is a rare keypress over at most a few thousand entries.
+   const NavSort sort = static_cast<NavSort>(m_navSort);
+   const auto keyAt = [this, sort](const int index)
    {
-      const string &title = entries[index].sortTitle;
-      return title.empty() ? ' ' : title[0];
+      const TableCatalog::Entry *const entry = ViewEntry(index);
+      return entry != nullptr ? NavGroupKey(*entry, sort) : string();
    };
-   // Titles are sorted, so their first letters form ordered contiguous groups. Binary searching
-   // the group bounds keeps letter jumps cheap even on very large catalogs.
-   const auto letterBound = [&entries, letterOf](const char letter, const bool after)
-   {
-      int lo = 0, hi = static_cast<int>(entries.size());
-      while (lo < hi)
-      {
-         const int mid = lo + (hi - lo) / 2;
-         const unsigned char at = static_cast<unsigned char>(letterOf(mid));
-         const unsigned char bound = static_cast<unsigned char>(letter);
-         if (after ? at <= bound : at < bound)
-            lo = mid + 1;
-         else
-            hi = mid;
-      }
-      return lo;
-   };
+   const string currentKey = keyAt(m_selected);
+   int currentStart = m_selected;
+   while (currentStart > 0 && keyAt(currentStart - 1) == currentKey)
+      --currentStart;
 
-   const char current = letterOf(m_selected);
-   const int currentStart = letterBound(current, false);
    int target;
    if (dir > 0)
    {
-      const int end = letterBound(current, true);
-      target = end < count ? end : 0;
+      // First position after the end of the current group, wrapping to the first group
+      int end = m_selected;
+      while (end + 1 < count && keyAt(end + 1) == currentKey)
+         ++end;
+      target = end + 1 < count ? end + 1 : 0;
+   }
+   else if (currentStart > 0)
+   {
+      // First position of the group just before the current one
+      const string previousKey = keyAt(currentStart - 1);
+      target = currentStart - 1;
+      while (target > 0 && keyAt(target - 1) == previousKey)
+         --target;
    }
    else
    {
-      target = currentStart > 0 ? letterBound(letterOf(currentStart - 1), false) : letterBound(letterOf(count - 1), false);
+      // Already in the first group: wrap to the first position of the last group
+      const string lastKey = keyAt(count - 1);
+      target = count - 1;
+      while (target > 0 && keyAt(target - 1) == lastKey)
+         --target;
    }
    if (target == currentStart)
-      return; // A single letter group: nowhere to jump
+      return; // A single group: nowhere to jump
    SetSelectedIndex(target, true);
    m_wheelPos = static_cast<float>(target);
 }
@@ -806,19 +786,82 @@ void FrontendUI::OpenActionsView()
    m_liveUI.m_inGameUI.NavigateTo("frontend/table"s);
 }
 
-bool FrontendUI::HasSelection() const { return m_selected >= 0 && m_selected < static_cast<int>(m_catalog.GetEntries().size()); }
+bool FrontendUI::HasSelection() const { return m_selected >= 0 && m_selected < ViewCount(); }
+
+const TableCatalog::Entry *FrontendUI::ViewEntry(const int viewIndex) const
+{
+   if (viewIndex < 0 || viewIndex >= ViewCount())
+      return nullptr;
+   const auto &entries = m_catalog.GetEntries();
+   const int catalogIndex = m_viewOrder[viewIndex];
+   return catalogIndex >= 0 && catalogIndex < static_cast<int>(entries.size()) ? &entries[catalogIndex] : nullptr;
+}
+
+int FrontendUI::ViewPositionOf(const std::filesystem::path &tablePath) const
+{
+   for (int i = 0; i < ViewCount(); ++i)
+      if (const TableCatalog::Entry *const entry = ViewEntry(i); entry != nullptr && entry->tablePath == tablePath)
+         return i;
+   return -1;
+}
+
+void FrontendUI::UpdateNavView()
+{
+   const Settings &settings = g_settingsService.GetActiveSettings();
+   const int filter = Settings::GetFrontend_NavFilter_Property()->GetValid(settings.GetFrontend_NavFilter());
+   const int sort = Settings::GetFrontend_NavSort_Property()->GetValid(settings.GetFrontend_NavSort());
+   const string filterValue = settings.GetFrontend_NavFilterValue();
+   const bool ascending = settings.GetFrontend_NavSortAscending();
+   if (!m_navViewDirty && filter == m_navFilter && sort == m_navSort && ascending == m_navSortAscending && filterValue == m_navFilterValue)
+      return;
+
+   // The selection is carried across the rebuild by table path, in the view ordering valid
+   // before the rebuild
+   std::filesystem::path wanted;
+   if (HasSelection())
+      if (const TableCatalog::Entry *const selected = ViewEntry(m_selected))
+         wanted = selected->tablePath;
+
+   m_navFilter = filter;
+   m_navSort = sort;
+   m_navSortAscending = ascending;
+   m_navFilterValue = filterValue;
+   m_viewOrder = BuildNavView(m_catalog.GetEntries(), static_cast<NavFilter>(filter), filterValue, static_cast<NavSort>(sort), ascending);
+   m_navViewDirty = false;
+   SelectPathInView(wanted);
+}
+
+bool FrontendUI::SelectPathInView(const std::filesystem::path &tablePath)
+{
+   const int position = tablePath.empty() ? -1 : ViewPositionOf(tablePath);
+   const int previousSelected = m_selected;
+   const int count = ViewCount();
+   m_selected = count == 0 ? 0 : std::clamp(position < 0 ? 0 : position, 0, count - 1);
+   // Entries inserted before the selection shift its position. Shift the continuous wheel
+   // position by the same amount so a rebuild does not visually jump or fight an in-flight ease;
+   // when the table is not visible anymore, snap instead.
+   if (position >= 0)
+      m_wheelPos += static_cast<float>(m_selected - previousSelected);
+   else
+      m_wheelPos = static_cast<float>(m_selected);
+   return position >= 0;
+}
 
 const TableCatalog::Entry *FrontendUI::GetSelected()
 {
    if (!HasSelection())
       return nullptr;
-   return &m_catalog.GetEntries()[m_selected];
+   return ViewEntry(m_selected);
 }
 
 void FrontendUI::EnsureSelectedDetails()
 {
    if (HasSelection())
-      m_catalog.EnsureEntryDetails(static_cast<size_t>(m_selected), true);
+   {
+      m_catalog.EnsureEntryDetails(static_cast<size_t>(m_viewOrder[m_selected]), true);
+      // Loading the details may reposition the entry inside the catalog, invalidating the view indices
+      m_navViewDirty = true;
+   }
 }
 
 void FrontendUI::SetSelectedIndex(const int index, const bool userInitiated)
@@ -852,7 +895,7 @@ void FrontendUI::PersistNavigationPosition()
       return;
    m_navigationDirty = false;
    if (HasSelection())
-      RememberTablePath(m_catalog.GetEntries()[m_selected].tablePath, true);
+      RememberTablePath(ViewEntry(m_selected)->tablePath, true);
 }
 
 void FrontendUI::AddJukeboxCapture(const uint8_t kind, const uint16_t device, const uint16_t control)
@@ -907,14 +950,13 @@ static bool HasJukeboxDisplayMedia(const TableCatalog::Entry &entry)
 
 void FrontendUI::EnterJukebox()
 {
-   const auto &entries = m_catalog.GetEntries();
+   const int count = ViewCount();
    int eligible = 0;
-   for (const TableCatalog::Entry &entry : entries)
-      if (HasJukeboxDisplayMedia(entry))
+   for (int i = 0; i < count; ++i)
+      if (const TableCatalog::Entry *const entry = ViewEntry(i); entry != nullptr && HasJukeboxDisplayMedia(*entry))
          ++eligible;
    if (eligible < 2)
       return;
-   const int count = static_cast<int>(entries.size());
    m_jukeboxOrder.SetTableCount(count);
    m_jukeboxOrder.SyncToIndex(m_selected);
    m_jukeboxActive = true;
@@ -930,21 +972,21 @@ void FrontendUI::ExitJukebox()
       return;
    m_jukeboxActive = false;
    if (m_jukeboxSelectionDirty && HasSelection())
-      RememberTablePath(m_catalog.GetEntries()[m_selected].tablePath, true);
+      RememberTablePath(ViewEntry(m_selected)->tablePath, true);
    m_jukeboxSelectionDirty = false;
 }
 
 void FrontendUI::AdvanceJukebox()
 {
-   const auto &entries = m_catalog.GetEntries();
-   const int count = static_cast<int>(entries.size());
+   const int count = ViewCount();
    // Skip media-less entries: they would show nothing. A full cycle without an eligible table
    // leaves the selection unchanged (entry is gated on eligible tables, so this is only a
    // catalog-changed-mid-session safeguard)
    for (int step = 0; step < count; ++step)
    {
       const int index = m_jukeboxOrder.Next();
-      if (index < 0 || index >= count || !HasJukeboxDisplayMedia(entries[index]))
+      const TableCatalog::Entry *const entry = index >= 0 && index < count ? ViewEntry(index) : nullptr;
+      if (entry == nullptr || !HasJukeboxDisplayMedia(*entry))
          continue;
       SetSelectedIndex(index, false);
       m_jukeboxSelectionDirty = true;
@@ -977,7 +1019,7 @@ void FrontendUI::UpdateJukebox()
          AddJukeboxCapture(JukeboxCaptureKeyboard, 0, 0);
    }
 
-   const int count = static_cast<int>(m_catalog.GetEntries().size());
+   const int count = ViewCount();
    m_jukeboxOrder.SetTableCount(count);
    const Settings &settings = g_settingsService.GetActiveSettings();
    const int idleDelay = Settings::GetFrontend_JukeboxIdleDelay_Property()->GetValid(settings.GetFrontend_JukeboxIdleDelay());
@@ -1206,13 +1248,12 @@ void FrontendUI::Update()
    }
 #endif
 
+   UpdateNavView();
    UpdateJukebox();
    HandleInput();
    PollCatalogScan();
 
    const ImGuiIO &io = ImGui::GetIO();
-   const auto &entries = m_catalog.GetEntries();
-   const int count = static_cast<int>(entries.size());
 
    ImGui::SetNextWindowPos(ImVec2(0.f, 0.f));
    ImGui::SetNextWindowSize(io.DisplaySize);
@@ -1473,8 +1514,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
    // Table wheel inside the red band: unframed items sliding smoothly along the band. Each item is
    // centered horizontally at its (fractional) slot and scaled so its height fits the band's
    // interpolated Y bounds at that column, its middle resting on the band's center line
-   const auto &entries = m_catalog.GetEntries();
-   const int count = static_cast<int>(entries.size());
+   const int count = ViewCount();
    const FrontendTheme::Layout &layout = m_themeLayout;
    if (count > 0)
    {
@@ -1578,7 +1618,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
             const float cy = offsetY + (yMin + yMax) * 0.5f * imgH;
             const float cx = offsetX + centerCol * scale;
 
-            const auto &entry = entries[index];
+            const TableCatalog::Entry &entry = *ViewEntry(index);
             const std::filesystem::path mediaPath
                = renderWheelImages && entry.HasMedia(TableCatalog::MediaType::Wheel) ? entry.GetMedia(TableCatalog::MediaType::Wheel) : std::filesystem::path {};
             const std::shared_ptr<Sampler> image = mediaPath.empty() ? nullptr : m_media->Get(mediaPath, wheelDecodeSize, wheelDecodeSize);
@@ -1685,7 +1725,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
          if (k >= kMin && k <= kMax)
             continue; // already requested by the draw loop
          const int index = ((m_selected + k) % count + count) % count;
-         const TableCatalog::Entry &e = entries[index];
+         const TableCatalog::Entry &e = *ViewEntry(index);
          if (renderWheelImages && e.HasMedia(TableCatalog::MediaType::Wheel) && !TableCatalog::IsVideoFile(e.GetMedia(TableCatalog::MediaType::Wheel)))
             m_media->Get(
                e.GetMedia(TableCatalog::MediaType::Wheel), wheelDecodeSize, wheelDecodeSize); // Videos open when the cell actually shows; animated images are classified by the decode worker

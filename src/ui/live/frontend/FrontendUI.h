@@ -11,6 +11,7 @@
 
 #include "FrontendJukeboxOrder.h"
 #include "FrontendMedia.h"
+#include "FrontendNavView.h"
 #include "FrontendTheme.h"
 
 #include <deque>
@@ -66,6 +67,10 @@ public:
    const TableCatalog::Entry *GetSelected();
    void EnsureSelectedDetails();
    const TableCatalog::Entry *FindEntry(const std::filesystem::path &tablePath);
+   const TableCatalog &GetCatalog() const { return m_catalog; }
+   // Entries visible under the active navigation filter/sort, out of the total catalog size
+   int CountVisibleEntries() const { return ViewCount(); }
+   int CountCatalogEntries() const { return static_cast<int>(m_catalog.GetEntries().size()); }
 
 private:
    void HandleInput();
@@ -73,12 +78,32 @@ private:
    // Edge detection with key repeat for a held action, following the InGameUI navigation pattern
    bool NavTriggered(const bool pressed, uint32_t &heldSince, uint32_t &lastTrigger);
 
-   // Jumps to the first table of the previous/next title letter group (magna buttons)
+   // Jumps to the first table of the previous/next sort key group (magna buttons): letter
+   // groups of the title when sorting by title, distinct key values for the other sort keys
    void JumpLetter(int dir);
 
    void SetSelectedIndex(int index, bool userInitiated);
    void RememberTablePath(const std::filesystem::path &tablePath, bool updateResumePath);
    void PersistNavigationPosition();
+
+   // The filtered/sorted view over the catalog: view position -> catalog index. All navigation
+   // (wheel position, selection, letter jumps, jukebox) operates in view space; the catalog
+   // itself stays in its raw title ordering.
+   int ViewCount() const { return static_cast<int>(m_viewOrder.size()); }
+   const TableCatalog::Entry *ViewEntry(int viewIndex) const;
+   int ViewPositionOf(const std::filesystem::path &tablePath) const;
+   // Rebuilds the view when the navigation settings changed or the catalog was mutated
+   void UpdateNavView();
+   // Re-resolves the selection within the view by table path (falling back to the first visible
+   // entry), keeping the continuous wheel position coherent when the table stays visible.
+   // Returns whether the path was found in the view.
+   bool SelectPathInView(const std::filesystem::path &tablePath);
+   vector<int> m_viewOrder;
+   bool m_navViewDirty = true;
+   int m_navFilter = -1; // Cached settings the view was built from (-1 forces the initial build)
+   int m_navSort = -1;
+   bool m_navSortAscending = true;
+   string m_navFilterValue;
 
    // Jukebox mode state machine and wake-only input capture
    void UpdateJukebox();

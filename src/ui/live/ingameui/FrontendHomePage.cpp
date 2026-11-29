@@ -23,6 +23,7 @@ void FrontendHomePage::BuildPage()
    AddItem(std::make_unique<InGameUIItem>("Table Actions"s, ""s, "frontend/table"s));
    AddItem(std::make_unique<InGameUIItem>("Table Info"s, ""s, "table/info"s));
    AddItem(std::make_unique<InGameUIItem>("Manage Media"s, ""s, "table/media"s));
+   AddItem(std::make_unique<InGameUIItem>("Table Navigation"s, "Filter and sort the displayed tables"s, "table/navigation"s));
 
    AddItem(std::make_unique<InGameUIItem>("Plugin Settings"s, ""s, "plugins/homepage"s));
 

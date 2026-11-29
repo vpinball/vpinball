@@ -1012,6 +1012,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendDesktopRenderer.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendMedia.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendJukeboxOrder.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendNavView.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendUI.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendTheme.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/InGameUI.cpp" />
@@ -1023,6 +1024,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/DisplaySettingsPage.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendHomePage.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendMediaManagerPage.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendNavigationPage.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendSettingsPage.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendTableInfoPage.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendTablePage.cpp" />
@@ -2021,6 +2023,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendDesktopRenderer.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendMedia.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendJukeboxOrder.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendNavView.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendUI.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendTheme.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/InGameUI.h" />
@@ -2032,6 +2035,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/DisplaySettingsPage.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendHomePage.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendMediaManagerPage.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendNavigationPage.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendSettingsPage.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendTableInfoPage.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/ingameui/FrontendTablePage.h" />

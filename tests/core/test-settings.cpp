@@ -39,6 +39,10 @@ TEST_CASE("Settings")
       CHECK(settings.GetFrontend_JukeboxIdleDelay() == 120);
       CHECK(settings.GetFrontend_JukeboxTablePeriod() == 10);
       CHECK(settings.GetFrontend_JukeboxHideOverlays() == true);
+      CHECK(settings.GetFrontend_NavFilter() == 0);
+      CHECK(settings.GetFrontend_NavFilterValue().empty());
+      CHECK(settings.GetFrontend_NavSort() == 0);
+      CHECK(settings.GetFrontend_NavSortAscending() == true);
 
       const int askToTurnOn = Settings::GetPlayerVR_AskToTurnOn_Default() == 0 ? 1 : 0;
       settings.SetPlayerVR_AskToTurnOn(askToTurnOn, false);
@@ -90,6 +94,10 @@ TEST_CASE("Settings")
          settings.SetFrontend_JukeboxIdleDelay(90, false);
          settings.SetFrontend_JukeboxTablePeriod(42, false);
          settings.SetFrontend_JukeboxHideOverlays(false, false);
+         settings.SetFrontend_NavFilter(2, false);
+         settings.SetFrontend_NavFilterValue("space"s, false);
+         settings.SetFrontend_NavSort(3, false);
+         settings.SetFrontend_NavSortAscending(false, false);
          settings.Save();
       }
       REQUIRE(FileExists(iniPath));
@@ -103,6 +111,10 @@ TEST_CASE("Settings")
       CHECK(loaded.GetFrontend_JukeboxIdleDelay() == 90);
       CHECK(loaded.GetFrontend_JukeboxTablePeriod() == 42);
       CHECK(loaded.GetFrontend_JukeboxHideOverlays() == false);
+      CHECK(loaded.GetFrontend_NavFilter() == 2);
+      CHECK(loaded.GetFrontend_NavFilterValue() == "space");
+      CHECK(loaded.GetFrontend_NavSort() == 3);
+      CHECK(loaded.GetFrontend_NavSortAscending() == false);
    }
 
    SUBCASE("load fails on missing ini file")

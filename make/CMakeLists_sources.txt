@@ -432,6 +432,8 @@ set(VPX_SOURCES
    src/ui/live/frontend/FrontendMedia.h
    src/ui/live/frontend/FrontendJukeboxOrder.cpp
    src/ui/live/frontend/FrontendJukeboxOrder.h
+   src/ui/live/frontend/FrontendNavView.cpp
+   src/ui/live/frontend/FrontendNavView.h
    src/ui/live/frontend/FrontendUI.cpp
    src/ui/live/frontend/FrontendUI.h
    src/ui/live/frontend/FrontendTheme.cpp
@@ -455,6 +457,8 @@ set(VPX_SOURCES
    src/ui/live/ingameui/FrontendHomePage.cpp
    src/ui/live/ingameui/FrontendMediaManagerPage.h
    src/ui/live/ingameui/FrontendMediaManagerPage.cpp
+   src/ui/live/ingameui/FrontendNavigationPage.h
+   src/ui/live/ingameui/FrontendNavigationPage.cpp
    src/ui/live/ingameui/FrontendSettingsPage.h
    src/ui/live/ingameui/FrontendSettingsPage.cpp
    src/ui/live/ingameui/FrontendTableInfoPage.h

@@ -296,6 +296,9 @@
     <ClCompile Include="../../tests/ui/test-frontendjukebox.cpp">
       <Filter>ui</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/ui/test-frontendnavview.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/ui/test-frontendtheme.cpp">
       <Filter>ui</Filter>
     </ClCompile>
