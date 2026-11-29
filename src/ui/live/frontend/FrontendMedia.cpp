@@ -380,6 +380,13 @@ void FrontendMedia::TouchVideo(Item &item, const std::filesystem::path &file)
    }
 }
 
+std::shared_ptr<const BaseTexture> FrontendMedia::GetBitmap(const std::filesystem::path &path, const unsigned int targetW, const unsigned int targetH)
+{
+   Load(path, path, false, targetW, targetH);
+   const auto it = m_items.find(path);
+   return (it == m_items.end() || it->second.failed) ? nullptr : it->second.bitmap;
+}
+
 std::shared_ptr<const BaseTexture> FrontendMedia::GetVideoFrame(const std::filesystem::path &file, uint64_t *const seq)
 {
    Load(file, file, false); // Ensures the item exists; animated images become video backed after worker classification

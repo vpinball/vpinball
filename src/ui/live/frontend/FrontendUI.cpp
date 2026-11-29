@@ -53,10 +53,13 @@ FrontendUI::~FrontendUI()
    }
    if (m_vpxApi != nullptr)
    {
-      for (const auto &[path, texture] : m_auxTextures)
-         m_vpxApi->DeleteTexture(texture);
-      for (const auto &[path, video] : m_auxVideos)
-         m_vpxApi->DeleteTexture(video.texture);
+      for (const AuxWindow &wnd : m_auxWindows)
+      {
+         if (wnd.texture != nullptr)
+            m_vpxApi->DeleteTexture(wnd.texture);
+         if (wnd.videoTexture != nullptr)
+            m_vpxApi->DeleteTexture(wnd.videoTexture);
+      }
    }
 }
 
@@ -89,29 +92,48 @@ void FrontendUI::OnGetAuxRenderer(const unsigned int msgId, void *userData, void
 int MSGPIAPI FrontendUI::RenderAncillary(VPXRenderContext2D *ctx, void *context)
 {
    auto *me = static_cast<FrontendUI *>(context);
-   const TableCatalog::Entry *const selected = me->GetSelected();
-   if (selected == nullptr)
-      return 0;
-   const TableCatalog::Entry &entry = *selected;
-   VPXTexture texture = nullptr;
+   AuxWindow *wnd;
    switch (ctx->window)
    {
-   case VPXWindowId::VPXWINDOW_Backglass:
-      if (entry.HasMedia(TableCatalog::MediaType::Backglass))
-         texture = me->GetAuxMedia(entry.GetMedia(TableCatalog::MediaType::Backglass));
-      break;
-   case VPXWindowId::VPXWINDOW_ScoreView:
-      if (entry.HasMedia(TableCatalog::MediaType::FullDMD))
-         texture = me->GetAuxMedia(entry.GetMedia(TableCatalog::MediaType::FullDMD));
-      else if (entry.HasMedia(TableCatalog::MediaType::DMD))
-         texture = me->GetAuxMedia(entry.GetMedia(TableCatalog::MediaType::DMD));
-      break;
-   case VPXWindowId::VPXWINDOW_Topper:
-      if (entry.HasMedia(TableCatalog::MediaType::Topper))
-         texture = me->GetAuxMedia(entry.GetMedia(TableCatalog::MediaType::Topper));
-      break;
-   default: break;
+   case VPXWindowId::VPXWINDOW_Backglass: wnd = &me->m_auxWindows[0]; break;
+   case VPXWindowId::VPXWINDOW_ScoreView: wnd = &me->m_auxWindows[1]; break;
+   case VPXWindowId::VPXWINDOW_Topper: wnd = &me->m_auxWindows[2]; break;
+   default: return 0;
    }
+   const TableCatalog::Entry *const selected = me->GetSelected();
+   std::filesystem::path media;
+   if (selected != nullptr)
+   {
+      const TableCatalog::Entry &entry = *selected;
+      switch (ctx->window)
+      {
+      case VPXWindowId::VPXWINDOW_Backglass:
+         if (entry.HasMedia(TableCatalog::MediaType::Backglass))
+            media = entry.GetMedia(TableCatalog::MediaType::Backglass);
+         break;
+      case VPXWindowId::VPXWINDOW_ScoreView:
+         if (entry.HasMedia(TableCatalog::MediaType::FullDMD))
+            media = entry.GetMedia(TableCatalog::MediaType::FullDMD);
+         else if (entry.HasMedia(TableCatalog::MediaType::DMD))
+            media = entry.GetMedia(TableCatalog::MediaType::DMD);
+         break;
+      case VPXWindowId::VPXWINDOW_Topper:
+         if (entry.HasMedia(TableCatalog::MediaType::Topper))
+            media = entry.GetMedia(TableCatalog::MediaType::Topper);
+         break;
+      default: break;
+      }
+   }
+   if (media.empty())
+   {
+      wnd->shown = nullptr;
+      return 0;
+   }
+   VPXTexture texture = me->GetAuxMedia(*wnd, media, static_cast<unsigned int>(std::max(0.f, ctx->outWidth)), static_cast<unsigned int>(std::max(0.f, ctx->outHeight)));
+   if (texture != nullptr)
+      wnd->shown = texture;
+   else
+      texture = wnd->shown;
    if (texture == nullptr)
       return 0;
    VPXTextureInfo *const info = me->m_vpxApi->GetTextureInfo(texture);
@@ -121,43 +143,49 @@ int MSGPIAPI FrontendUI::RenderAncillary(VPXRenderContext2D *ctx, void *context)
    return 1;
 }
 
-VPXTexture FrontendUI::GetAuxMedia(const std::filesystem::path &path) { return m_media != nullptr && m_media->IsVideoBacked(path) ? GetAuxVideoTexture(path) : GetAuxTexture(path); }
-
-// Video medias on ancillary windows: the decode session publishes its latest frame as a bitmap
-// which is copied into the window's texture; the sequence check skips unchanged uploads
-VPXTexture FrontendUI::GetAuxVideoTexture(const std::filesystem::path &path)
+VPXTexture FrontendUI::GetAuxMedia(AuxWindow &wnd, const std::filesystem::path &path, const unsigned int targetW, const unsigned int targetH)
 {
    if (m_media == nullptr)
       return nullptr;
+   return m_media->IsVideoBacked(path) ? GetAuxVideoTexture(wnd, path) : GetAuxTexture(wnd, path, targetW, targetH);
+}
+
+// Video medias on ancillary windows: the decode session publishes its latest frame as a bitmap
+// which is copied into the window's texture; the sequence check skips unchanged uploads
+VPXTexture FrontendUI::GetAuxVideoTexture(AuxWindow &wnd, const std::filesystem::path &path)
+{
    uint64_t seq = 0;
    const std::shared_ptr<const BaseTexture> frame = m_media->GetVideoFrame(path, &seq);
    if (frame == nullptr)
       return nullptr;
    std::lock_guard lock(m_auxTexMutex);
-   AuxVideo &slot = m_auxVideos[path];
-   if (slot.seq != seq)
+   if (wnd.videoPath != path || wnd.videoSeq != seq)
    {
-      m_vpxApi->UpdateTexture(&slot.texture, static_cast<int>(frame->width()), static_cast<int>(frame->height()), VPXTextureFormat::VPXTEXFMT_sRGBA8, frame->datac());
-      slot.seq = seq;
+      m_vpxApi->UpdateTexture(&wnd.videoTexture, static_cast<int>(frame->width()), static_cast<int>(frame->height()), VPXTextureFormat::VPXTEXFMT_sRGBA8, frame->datac());
+      wnd.videoPath = path;
+      wnd.videoSeq = seq;
    }
-   return slot.texture;
+   return wnd.videoTexture;
 }
 
-VPXTexture FrontendUI::GetAuxTexture(const std::filesystem::path &path)
+VPXTexture FrontendUI::GetAuxTexture(AuxWindow &wnd, const std::filesystem::path &path, const unsigned int targetW, const unsigned int targetH)
 {
+   const std::shared_ptr<const BaseTexture> bitmap = m_media->GetBitmap(path, targetW, targetH);
+   if (bitmap == nullptr)
+      return nullptr;
    std::lock_guard lock(m_auxTexMutex);
-   if (const auto it = m_auxTextures.find(path); it != m_auxTextures.end())
-      return it->second;
-   std::ifstream file(path, std::ios::binary | std::ios::ate);
-   if (!file.is_open())
-      return nullptr;
-   const std::streamsize size = file.tellg();
-   vector<uint8_t> data(static_cast<size_t>(size));
-   file.seekg(0);
-   if (!file.read(reinterpret_cast<char *>(data.data()), size))
-      return nullptr;
-   VPXTexture texture = m_vpxApi->CreateTexture(data.data(), static_cast<int>(size));
-   return m_auxTextures.emplace(path, texture).first->second;
+   if (wnd.bitmap != bitmap)
+   {
+      std::shared_ptr<const BaseTexture> upload = bitmap;
+      if (bitmap->m_format != BaseTexture::SRGB && bitmap->m_format != BaseTexture::SRGBA)
+         upload = bitmap->Convert(BaseTexture::SRGBA);
+      if (upload == nullptr)
+         return nullptr;
+      m_vpxApi->UpdateTexture(&wnd.texture, static_cast<int>(upload->width()), static_cast<int>(upload->height()),
+         upload->m_format == BaseTexture::SRGB ? VPXTextureFormat::VPXTEXFMT_sRGB8 : VPXTextureFormat::VPXTEXFMT_sRGBA8, upload->datac());
+      wnd.bitmap = bitmap;
+   }
+   return wnd.texture;
 }
 
 // The table played or edited by the previous session: a fresh frontend session (each
