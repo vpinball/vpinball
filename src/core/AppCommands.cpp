@@ -210,7 +210,10 @@ PlayTableCommand::PlayTableCommand(const std::filesystem::path& tableFilename)
 {
 }
 
-void PlayTableCommand::Execute() { RunPlayerSessions(LoadTable(), Player::PlayMode::Play); }
+void PlayTableCommand::Execute()
+{
+   RunPlayerSessions(LoadTable(), Player::PlayMode::Play, [this](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; });
+}
 
 
 AuditTableCommand::AuditTableCommand(const std::filesystem::path& tableFilename)
@@ -486,9 +489,9 @@ enum option_names
    OPTION_UNREGSERVER,
    OPTION_REGSERVER,
 #endif
-#ifdef VPX_ENABLE_WIN32_EDITOR
    OPTION_MINIMIZED,
    OPTION_EXTMINIMIZED,
+#ifdef VPX_ENABLE_WIN32_EDITOR
    OPTION_WIN_EDIT,
 #endif
    OPTION_EDIT,
@@ -533,9 +536,9 @@ static const CommandLineOption options[] = {
    { OPTION_UNREGSERVER, "UnregServer"s, "Unregister VP functions"s },
    { OPTION_REGSERVER, "RegServer"s, "Register VP functions"s },
 #endif
-#ifdef VPX_ENABLE_WIN32_EDITOR
-   { OPTION_MINIMIZED, "Minimized"s, "[Deprecated, no effect: silently ignored]"s },
+   { OPTION_MINIMIZED, "Minimized"s, "[Deprecated] With Play: disable the pause menu, escape key exits"s },
    { OPTION_EXTMINIMIZED, "ExtMinimized"s, "[Deprecated, no effect: silently ignored]"s },
+#ifdef VPX_ENABLE_WIN32_EDITOR
    { OPTION_WIN_EDIT, "WinEdit"s, "[opt filename]  Start the Win32 editor, optionally loading the given file"s },
 #endif
    { OPTION_EDIT, "Edit"s, "[opt filename]  Start the table editor (the Win32 editor on Windows editor builds, the live editor elsewhere), optionally loading the given file"s },
@@ -616,19 +619,20 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
 {
    g_app->SetCommandLineCustomSettingsFileName(""s);
 
+   const auto findOption = [](const char* arg)
+   {
+      for (size_t i2 = 0; i2 < std::size(options); ++i2)
+         if (StrCompareNoCase(arg, '-' + options[i2].arg) || StrCompareNoCase(arg, '/' + options[i2].arg))
+            return static_cast<option_names>(i2);
+      return option_names::OPTION_INVALID;
+   };
+
    std::filesystem::path tableIniFileName;
+   bool disablePauseMenu = false;
    std::vector<std::unique_ptr<AppCommand>> commands;
    for (int i = 1; i < nArgs; ++i) // skip szArglist[0], contains executable name
    {
-      option_names opt = option_names::OPTION_INVALID;
-      for (size_t i2 = 0; i2 < std::size(options); ++i2)
-      {
-         if (StrCompareNoCase(szArglist[i], '-' + options[i2].arg) || StrCompareNoCase(szArglist[i], '/' + options[i2].arg))
-         {
-            opt = static_cast<option_names>(i2);
-            break;
-         }
-      }
+      const option_names opt = findOption(szArglist[i]);
       switch (opt)
       {
       case OPTION_INVALID:
@@ -710,12 +714,12 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
          break;
       #endif
 
-      #ifdef VPX_ENABLE_WIN32_EDITOR
-      // Deprecated no-ops, kept accepted so legacy frontend launcher command lines keep running
+      // Deprecated, still accepted for frontend launchers: -Minimized keeps disabling the pause menu (escape key exits) with -Play
       case OPTION_MINIMIZED:
+         disablePauseMenu = true;
+         break;
       case OPTION_EXTMINIMIZED:
          break;
-      #endif
 
       case OPTION_PREFPATH:
       {
@@ -760,12 +764,13 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
       {
          // The edit commands take an optional table filename: the next argument is taken as the
          // table filename unless it is another option. A missing or invalid file is still passed
-         // along so the command can report the load failure and start without a table instead.
+         // along so the command can report the load failure and start without a table instead
+         // (only known option names are excluded, as absolute POSIX paths start with '/').
          std::filesystem::path tableFileName;
          if (i + 1 < nArgs)
          {
             const std::filesystem::path candidate = GetPathFromArg(szArglist[i + 1]);
-            if (FileExists(candidate) || DirExists(candidate) || ((szArglist[i + 1][0] != '-') && (szArglist[i + 1][0] != '/')))
+            if (FileExists(candidate) || DirExists(candidate) || (szArglist[i + 1][0] != '-' && findOption(szArglist[i + 1]) == option_names::OPTION_INVALID))
             {
                tableFileName = candidate;
                i++;
@@ -956,6 +961,10 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
    if (commands.empty())
       commands.push_back(std::make_unique<FrontendCommand>());
    m_command = std::move(commands[0]);
+
+   if (disablePauseMenu)
+      if (auto playCmd = dynamic_cast<PlayTableCommand*>(m_command.get()); playCmd)
+         playCmd->m_disablePauseMenu = true;
 
    if (!tableIniFileName.empty())
    {

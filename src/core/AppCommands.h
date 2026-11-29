@@ -59,6 +59,8 @@ public:
    explicit PlayTableCommand(const std::filesystem::path& tableFilename);
    ~PlayTableCommand() override = default;
    void Execute() override;
+
+   bool m_disablePauseMenu = false; // Legacy -Minimized: escape key exits instead of opening the pause menu
 };
 
 class AuditTableCommand : public TableBasedCommand

@@ -101,4 +101,22 @@ TEST_CASE("AppCommands")
       REQUIRE(cmdLine.m_command != nullptr);
       CHECK(dynamic_cast<PlayTableCommand*>(cmdLine.m_command.get()) != nullptr);
    }
+
+   SUBCASE("minimized play disables the pause menu")
+   {
+      const string tablePath = PathToUTF8(GetAssetPath() / "test000-default-table.vpx");
+      CommandLineProcessor cmdLine;
+      const char* args[] = { "vpx", "-Minimized", "-Play", tablePath.c_str() };
+      cmdLine.ProcessCommandLine(4, args);
+      const auto* play = dynamic_cast<PlayTableCommand*>(cmdLine.m_command.get());
+      REQUIRE(play != nullptr);
+      CHECK(play->m_disablePauseMenu);
+
+      CommandLineProcessor cmdLine2;
+      const char* args2[] = { "vpx", "-ExtMinimized", "-Play", tablePath.c_str() };
+      cmdLine2.ProcessCommandLine(4, args2);
+      const auto* play2 = dynamic_cast<PlayTableCommand*>(cmdLine2.m_command.get());
+      REQUIRE(play2 != nullptr);
+      CHECK_FALSE(play2->m_disablePauseMenu);
+   }
 }
