@@ -1027,7 +1027,6 @@ void FrontendUI::AdvanceJukebox()
 
 void FrontendUI::UpdateJukebox()
 {
-   const uint32_t now = FrontendTimeMs();
    if (!m_hasInteractionTimestamp)
       NoteUserInteraction();
 
@@ -1061,6 +1060,7 @@ void FrontendUI::UpdateJukebox()
       return;
    }
 
+   const uint32_t now = FrontendTimeMs();
    if (!m_jukeboxActive)
    {
       if (count >= 2 && !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr && now - m_lastInteractionAt >= static_cast<uint32_t>(idleDelay) * 1000)
