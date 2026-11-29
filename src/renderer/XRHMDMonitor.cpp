@@ -88,7 +88,9 @@ void HMDMonitor::WorkerMain()
          }
          const Availability probed = XR_SUCCEEDED(result) && systemId != XR_NULL_SYSTEM_ID ? Availability::Available : Availability::Unavailable;
          if (probed != m_availability.load())
+         {
             PLOGI << "OpenXR HMD monitor: headset " << (probed == Availability::Available ? "detected" : "not detected");
+         }
          m_availability = probed;
          m_cv.wait_for(lock, std::chrono::milliseconds(1000));
          continue;
@@ -120,7 +122,9 @@ void HMDMonitor::WorkerMain()
       {
          XrInstanceProperties instanceProperties { XR_TYPE_INSTANCE_PROPERTIES };
          if (XR_SUCCEEDED(xrGetInstanceProperties(created, &instanceProperties)))
+         {
             PLOGI << "OpenXR HMD monitor: probing runtime " << instanceProperties.runtimeName;
+         }
       }
       lock.lock();
       m_probeCreating = false;
