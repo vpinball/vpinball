@@ -540,8 +540,6 @@ elseif(PLATFORM STREQUAL "macos")
 
    add_executable(vpinball
       ${VPX_STANDALONE_SOURCES}
-
-      apps/macos/main.mm
    )
 
    if(RENDERER STREQUAL "BGFX")
