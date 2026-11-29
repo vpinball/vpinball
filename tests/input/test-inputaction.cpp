@@ -6,6 +6,8 @@
 #include "input/InputAction.h"
 #include "core/Settings.h"
 
+#include <SDL3/SDL_scancode.h>
+
 #include "doctest.h"
 
 namespace
@@ -225,6 +227,22 @@ TEST_CASE("Input action chord priority")
       CHECK(!single->IsPressed());
       CHECK(events == vector<string> { "chord:down"s });
    }
+}
+
+TEST_CASE("Input action input element lookup")
+{
+   FakeActionEventManager manager;
+   const uint16_t keyboard = manager.GetDeviceId("Key"s);
+   const uint16_t joystick = manager.GetDeviceId("Joy"s);
+   InputAction action(&manager, "Mapped"s, "Mapped"s, ""s, [](InputAction&, bool, bool) { });
+   action.SetMapping("Key;80 & Key;224 | Joy;512;x;-0.5"s);
+
+   CHECK(action.IsMappedToElement(keyboard, SDL_SCANCODE_LEFT));
+   CHECK(action.IsMappedToElement(keyboard, SDL_SCANCODE_LCTRL));
+   CHECK(action.IsMappedToElement(joystick, 512));
+   CHECK_FALSE(action.IsMappedToElement(keyboard, SDL_SCANCODE_RIGHT));
+   CHECK_FALSE(action.IsMappedToElement(joystick, SDL_SCANCODE_LEFT));
+   CHECK_FALSE(action.IsMappedToElement(keyboard, 512));
 }
 
 TEST_CASE("Input action mapping strings")
