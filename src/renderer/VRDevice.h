@@ -330,6 +330,9 @@ public:
    static constexpr float kUILayerHeight = kUILayerWidth * 9.f / 16.f; // 16:9, matching the desktop UI layout
    static constexpr float kUILayerBottomDrop = 0.45f; // Bottom edge below eye level
    static constexpr float kUILayerExtraTiltDeg = 0.f; // Extra backward tilt beyond exactly facing the viewer
+   // Pose of the UI panel for a head pose in the same reference space. Head roll is ignored so that the
+   // bottom edge remains parallel to the gravity-aligned ground plane of the OpenXR tracking space.
+   static XrPosef ComputeUILayerPose(const XrPosef& headPose);
    // Controller pointer raycast against the UI quad: computed per frame on
    // the render thread, read on the logic thread (same write/read split as
    // m_uiQuadScene - a frame of staleness is fine for a pointer)

@@ -6,6 +6,10 @@
 #include "core/SceneLayout.h"
 #include "renderer/VRDevice.h"
 
+#if defined(ENABLE_XR)
+#include "bx/math.h"
+#endif
+
 #include "doctest.h"
 
 namespace
@@ -48,6 +52,12 @@ void CheckOrthonormal(const Matrix3D& m)
    }
 }
 
+#if defined(ENABLE_XR)
+bx::Quaternion HeadOrientation(float yawDeg, float pitchDeg, float rollDeg)
+{
+   return bx::mul(bx::mul(bx::rotateY(bx::toRad(yawDeg)), bx::rotateX(bx::toRad(pitchDeg))), bx::rotateZ(bx::toRad(rollDeg)));
+}
+#endif
 }
 
 TEST_CASE("Scene layout space transforms")
@@ -221,3 +231,44 @@ TEST_CASE("OpenXR swapchain image size selection")
       CHECK(!empty.isScaleApplied);
    }
 }
+
+#if defined(ENABLE_XR)
+TEST_CASE("OpenXR UI quad bottom edge stays parallel to the ground")
+{
+   const float orientations[][3] = {
+      { 0.f, 0.f, 0.f },
+      { 0.f, 0.f, 30.f },
+      { 0.f, 0.f, -45.f },
+      { 20.f, 15.f, 35.f },
+      { -80.f, -30.f, 60.f },
+      { 170.f, 45.f, -80.f },
+      { 0.f, 90.f, 35.f },
+      { 0.f, -90.f, -70.f },
+   };
+   for (const auto& orientation : orientations)
+   {
+      CAPTURE(orientation[0]);
+      CAPTURE(orientation[1]);
+      CAPTURE(orientation[2]);
+      const bx::Quaternion headRot = HeadOrientation(orientation[0], orientation[1], orientation[2]);
+      XrPosef headPose {};
+      headPose.position = { 0.3f, 1.6f, -0.2f };
+      headPose.orientation = { headRot.x, headRot.y, headRot.z, headRot.w };
+
+      const XrPosef panelPose = VRDevice::ComputeUILayerPose(headPose);
+      const bx::Quaternion panelRot { panelPose.orientation.x, panelPose.orientation.y, panelPose.orientation.z, panelPose.orientation.w };
+      const bx::Vec3 xAxis = bx::mul(bx::Vec3 { 1.f, 0.f, 0.f }, panelRot);
+      const bx::Vec3 yAxis = bx::mul(bx::Vec3 { 0.f, 1.f, 0.f }, panelRot);
+      const bx::Vec3 center { panelPose.position.x, panelPose.position.y, panelPose.position.z };
+      const bx::Vec3 bottomCenter = bx::mad(yAxis, -0.5f * VRDevice::kUILayerHeight, center);
+      const bx::Vec3 bottomLeft = bx::mad(xAxis, -0.5f * VRDevice::kUILayerWidth, bottomCenter);
+      const bx::Vec3 bottomRight = bx::mad(xAxis, 0.5f * VRDevice::kUILayerWidth, bottomCenter);
+
+      CHECK(fabsf(xAxis.y) < 1e-5f);
+      CHECK(fabsf(bottomRight.y - bottomLeft.y) < 1e-5f);
+      CHECK(std::isfinite(panelPose.position.x));
+      CHECK(std::isfinite(panelPose.position.y));
+      CHECK(std::isfinite(panelPose.position.z));
+   }
+}
+#endif

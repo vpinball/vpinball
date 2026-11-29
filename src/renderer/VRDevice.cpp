@@ -1088,6 +1088,29 @@ void VRDevice::UpdateVisibilityMask(RenderDevice* rd)
    }
 }
 
+XrPosef VRDevice::ComputeUILayerPose(const XrPosef& headPose)
+{
+   const bx::Quaternion measuredHeadRot = bx::normalize(bx::Quaternion { headPose.orientation.x, headPose.orientation.y, headPose.orientation.z, headPose.orientation.w });
+   const bx::Vec3 forward = bx::normalize(bx::mul(bx::Vec3 { 0.f, 0.f, -1.f }, measuredHeadRot));
+   const float horizontalLength = sqrtf(forward.x * forward.x + forward.z * forward.z);
+   const float pitch = asinf(bx::clamp(forward.y, -1.f, 1.f));
+   const float yaw = horizontalLength > 1e-6f ? atan2f(-forward.x, -forward.z) : 0.f;
+   const bx::Quaternion headRot = bx::mul(bx::rotateY(yaw), bx::rotateX(pitch));
+   const bx::Vec3 headPos { headPose.position.x, headPose.position.y, headPose.position.z };
+   const float halfHeight = 0.5f * kUILayerHeight;
+   const float eyeAngle = atan2f(kUILayerBottomDrop, kUILayerBottomDistance);
+   const float pivotSwingAngle = asinf(halfHeight / sqrtf(kUILayerBottomDistance * kUILayerBottomDistance + kUILayerBottomDrop * kUILayerBottomDrop));
+   const float tilt = eyeAngle - pivotSwingAngle + bx::toRad(kUILayerExtraTiltDeg);
+   const bx::Quaternion tiltRot = bx::rotateX(-tilt);
+   const bx::Vec3 centerOffset = bx::add(bx::Vec3 { 0.f, -kUILayerBottomDrop, -kUILayerBottomDistance }, bx::mul(bx::Vec3 { 0.f, halfHeight, 0.f }, tiltRot));
+   const bx::Vec3 quadOffset = bx::mul(centerOffset, headRot);
+   const bx::Quaternion quadRot = bx::mul(headRot, tiltRot);
+   XrPosef pose;
+   pose.position = { headPos.x + quadOffset.x, headPos.y + quadOffset.y, headPos.z + quadOffset.z };
+   pose.orientation = { quadRot.x, quadRot.y, quadRot.z, quadRot.w };
+   return pose;
+}
+
 // Resolves the pose of the UI quad (anchored in the tracking space while
 // interactive, head locked otherwise), converts its corners to scene
 // coordinates for in-scene rendering, and raycasts the controller aim poses
@@ -1118,8 +1141,8 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
    if (!m_showUILayer || m_viewSpace == XR_NULL_HANDLE || m_referenceSpace == XR_NULL_HANDLE)
       return;
 
-   // Resolve where the quad would be if it was rigidly attached to the head: bottom edge in front and below the viewer,
-   // tilted around this edge so that its normal points toward the viewer, with a small additional backward tilt.
+   // Resolve where the quad would be if it followed the head without its roll: bottom edge in front and below the viewer,
+   // kept parallel to the ground, and tilted around this edge so that its normal points toward the viewer.
    const auto locateHeadLockedQuadPose = [this, predictedDisplayTime](XrPosef& pose)
    {
       XrSpaceLocation headLocation { XR_TYPE_SPACE_LOCATION };
@@ -1127,18 +1150,7 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
          || (headLocation.locationFlags & (XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT))
             != (XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT))
          return false;
-      const bx::Quaternion headRot { headLocation.pose.orientation.x, headLocation.pose.orientation.y, headLocation.pose.orientation.z, headLocation.pose.orientation.w };
-      const bx::Vec3 headPos { headLocation.pose.position.x, headLocation.pose.position.y, headLocation.pose.position.z };
-      const float halfHeight = 0.5f * kUILayerHeight;
-      const float eyeAngle = atan2f(kUILayerBottomDrop, kUILayerBottomDistance);
-      const float pivotSwingAngle = asinf(halfHeight / sqrtf(kUILayerBottomDistance * kUILayerBottomDistance + kUILayerBottomDrop * kUILayerBottomDrop));
-      const float tilt = eyeAngle - pivotSwingAngle + bx::toRad(kUILayerExtraTiltDeg);
-      const bx::Quaternion tiltRot = bx::rotateX(-tilt);
-      const bx::Vec3 centerOffset = bx::add(bx::Vec3 { 0.f, -kUILayerBottomDrop, -kUILayerBottomDistance }, bx::mul(bx::Vec3 { 0.f, halfHeight, 0.f }, tiltRot));
-      const bx::Vec3 quadOffset = bx::mul(centerOffset, headRot);
-      const bx::Quaternion quadRot = bx::mul(headRot, tiltRot);
-      pose.position = { headPos.x + quadOffset.x, headPos.y + quadOffset.y, headPos.z + quadOffset.z };
-      pose.orientation = { quadRot.x, quadRot.y, quadRot.z, quadRot.w };
+      pose = ComputeUILayerPose(headLocation.pose);
       return true;
    };
 
