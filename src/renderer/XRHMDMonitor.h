@@ -8,6 +8,10 @@
 #include <mutex>
 #include <thread>
 
+#if defined(ENABLE_XR)
+#include <openxr/openxr.h>
+#endif
+
 namespace VPX::XR
 {
 
@@ -82,7 +86,9 @@ private:
    std::thread m_worker;
    int m_leaseCount = 0;
    int m_exclusiveCount = 0;
-   void* m_probeInstance = nullptr; // Live probe instance (XrInstance), owned by the worker thread
+#if defined(ENABLE_XR)
+   XrInstance m_probeInstance = XR_NULL_HANDLE; // Live probe instance, owned by the worker thread
+#endif
    bool m_probeCreating = false; // The worker is inside or committed to an instance creation attempt
    bool m_runtimeLossSuspend = false; // Instance loss observed: no automatic recreation until all leases are released
    std::atomic<Availability> m_availability { Availability::Unknown };
