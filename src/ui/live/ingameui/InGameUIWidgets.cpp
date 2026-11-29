@@ -232,12 +232,22 @@ void RenderDesktopHintBar(Player* player, ImDrawList* const drawList, const ImVe
       return w - hintGap;
    };
    float totalW = measureHints();
-   // The two first hints are the universal UI navigation hints, the same on
-   // every page: drop them when the bar cannot fit all the hints
+   // The two first non-required hints are the least contextual ones (usually the
+   // universal UI navigation hints): drop them when the bar cannot fit all the hints
    if (totalW > width && hints.size() > 2)
    {
-      hints.erase(hints.begin(), hints.begin() + 2);
-      totalW = measureHints();
+      int dropped = 0;
+      for (auto it = hints.begin(); it != hints.end() && dropped < 2 && totalW > width;)
+      {
+         if (it->required)
+         {
+            ++it;
+            continue;
+         }
+         it = hints.erase(it);
+         dropped++;
+         totalW = measureHints();
+      }
    }
 
    const float hintY = pos.y;

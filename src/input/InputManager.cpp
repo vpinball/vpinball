@@ -507,7 +507,7 @@ void InputManager::ProcessInput()
       return; // only if player is running
    m_player->m_logicProfiler.OnProcessInput();
 
-   // Interactive VR UI owns controller input: update the mode before polling handlers
+   // A VR controller pointing at the interactive UI owns controller input: update the mode before polling handlers
    UpdateVRUIInputMode();
 
    // Gather input from all handlers
@@ -731,7 +731,7 @@ bool InputManager::IsVRControllerDevice(const uint16_t deviceId) const { return 
 bool InputManager::IsVRUIInputModeActive() const
 {
 #ifdef ENABLE_XR
-   return m_player != nullptr && m_player->m_vrDevice != nullptr && m_player->m_vrDevice->IsUILayerInteractive();
+   return m_player != nullptr && m_player->m_vrDevice != nullptr && m_player->m_vrDevice->IsUILayerInteractive() && m_player->m_vrDevice->GetUIPointer().onQuad;
 #else
    return false;
 #endif

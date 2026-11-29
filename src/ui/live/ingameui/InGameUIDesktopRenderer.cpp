@@ -30,6 +30,8 @@ namespace
    constexpr ImU32 kAccentColor = IM_COL32(232, 84, 134, 255); // Selected tab underline / sub-category side bar
    constexpr ImU32 kFocusColor = IM_COL32(110, 180, 255, 255); // Flipper-nav focus ring on the focused element
 
+   ImGuiButtonFlags RowButtonFlags(const Player* player) { return player->IsVR() ? ImGuiButtonFlags_PressedOnClickReleaseAnywhere : ImGuiButtonFlags_None; }
+
    const char* PathIcon(const string& path)
    {
       if (path == "settings/audio")
@@ -636,47 +638,48 @@ void InGameUIDesktopRenderer::RenderPages(const vector<InGameUIPage*>& pages, fl
       }
       // [key chip] label pairs, like the live editor's status bar hints
       vector<DesktopHint> hints;
-      //hints.push_back({ mappingLabel(m_player->m_pininput.GetUIUpActionId()) + " / "s + mappingLabel(m_player->m_pininput.GetUIDownActionId()), navVerb });
-      //hints.push_back({ mappingLabel(m_player->m_pininput.GetUILeftActionId()) + " / "s + mappingLabel(m_player->m_pininput.GetUIRightActionId()), selVerb });
-      //hints.push_back({ mappingLabel(m_player->m_pininput.GetExitGameActionId()), "Back" });
-      hints.push_back({ "UI Next/Prev"s, navVerb });
-      hints.push_back({ "UI Left/Right"s, selVerb });
-      hints.push_back({ "Exit"s, "Back" });
-      if (m_navLevel == NavLevel::PageItems)
+      if (m_player->m_pininput.AreXRControllerMappingsSuspended())
       {
-         // Only advertise the footer actions the page model currently provides
-         // (defaults when not all default, undo/save when modified)
-         int defaultsIndex = -1, undoIndex = -1, saveIndex = -1;
-         for (int i = 0; i < (int)contentPage->GetItems().size(); ++i)
+         hints.push_back({ ICON_LC_GAMEPAD_2 " Controller", "Point / Click / Drag to Navigate", true });
+      }
+      else
+      {
+         hints.push_back({ "UI Next/Prev"s, navVerb });
+         hints.push_back({ "UI Left/Right"s, selVerb });
+         hints.push_back({ "Exit"s, "Back" });
+         if (m_navLevel == NavLevel::PageItems)
          {
-            using enum InGameUIItem::Type;
-            switch (contentPage->GetItems()[i]->m_type)
+            // Only advertise the footer actions the page model currently provides
+            // (defaults when not all default, undo/save when modified)
+            int defaultsIndex = -1, undoIndex = -1, saveIndex = -1;
+            for (int i = 0; i < (int)contentPage->GetItems().size(); ++i)
             {
-            case ResetToDefaults: defaultsIndex = i; break;
-            case ResetToStoredValues: undoIndex = i; break;
-            case SaveChanges: saveIndex = i; break;
-            default: break;
-            }
-         }
-         if (defaultsIndex >= 0)
-            //hints.push_back({ mappingLabel(m_player->m_pininput.GetLaunchBallActionId()), "Defaults" });
-            hints.push_back({ "Launch"s, "Defaults" });
-         if (undoIndex >= 0)
-         {
-            // Any credit slot undoes: advertise the first one that is actually mapped
-            unsigned int creditId = m_player->m_pininput.GetAddCreditActionId(0);
-            for (int i = 0; i < 4; ++i)
-               if (const InputAction* action = findAction(m_player->m_pininput.GetAddCreditActionId(i)); action != nullptr && action->IsMapped())
+               using enum InGameUIItem::Type;
+               switch (contentPage->GetItems()[i]->m_type)
                {
-                  creditId = action->GetActionId();
-                  break;
+               case ResetToDefaults: defaultsIndex = i; break;
+               case ResetToStoredValues: undoIndex = i; break;
+               case SaveChanges: saveIndex = i; break;
+               default: break;
                }
-            //hints.push_back({ mappingLabel(creditId), "Undo" });
-            hints.push_back({ "Credit"s, "Undo" });
+            }
+            if (defaultsIndex >= 0)
+               hints.push_back({ "Launch"s, "Defaults" });
+            if (undoIndex >= 0)
+            {
+               // Any credit slot undoes: advertise the first one that is actually mapped
+               unsigned int creditId = m_player->m_pininput.GetAddCreditActionId(0);
+               for (int i = 0; i < 4; ++i)
+                  if (const InputAction* action = findAction(m_player->m_pininput.GetAddCreditActionId(i)); action != nullptr && action->IsMapped())
+                  {
+                     creditId = action->GetActionId();
+                     break;
+                  }
+               hints.push_back({ "Credit"s, "Undo" });
+            }
+            if (saveIndex >= 0)
+               hints.push_back({ "Start"s, "Save" });
          }
-         if (saveIndex >= 0)
-            //hints.push_back({ mappingLabel(m_player->m_pininput.GetStartActionId()), "Save" });
-            hints.push_back({ "Start"s, "Save" });
       }
 
       RenderDesktopHintBar(m_player, mainDrawList, ImVec2(winPos.x, winPos.y + topBarH + columnH), uiSize.x, hints);
@@ -954,7 +957,7 @@ bool InGameUIDesktopRenderer::WizardNavRow(int step, int activeStep, int stepCou
    const float rowH = labelSize + 14.f * dpi;
    const ImVec2 pos = ImGui::GetCursorScreenPos();
    const float w = ImGui::GetContentRegionAvail().x;
-   const bool pressed = ImGui::InvisibleButton(std::format("##wizardstep{}", step).c_str(), ImVec2(w, rowH));
+   const bool pressed = ImGui::InvisibleButton(std::format("##wizardstep{}", step).c_str(), ImVec2(w, rowH), RowButtonFlags(m_player));
    if (ImGui::IsItemActive())
       m_dragPassThroughId = ImGui::GetItemID();
    const bool hovered = ImGui::IsItemHovered() || focused;
@@ -1012,7 +1015,7 @@ bool InGameUIDesktopRenderer::NavRow(const char* icon, const char* label, bool s
    const float rowH = labelSize + 14.f * dpi;
    const ImVec2 pos = ImGui::GetCursorScreenPos();
    const float w = ImGui::GetContentRegionAvail().x;
-   const bool pressed = ImGui::InvisibleButton(std::format("##{}", id).c_str(), ImVec2(w, rowH));
+   const bool pressed = ImGui::InvisibleButton(std::format("##{}", id).c_str(), ImVec2(w, rowH), RowButtonFlags(m_player));
    if (ImGui::IsItemActive())
       m_dragPassThroughId = ImGui::GetItemID();
    const bool hovered = ImGui::IsItemHovered() || focused;
@@ -1071,8 +1074,9 @@ bool InGameUIDesktopRenderer::IsWidgetActive()
 void InGameUIDesktopRenderer::UpdateDragScroll()
 {
    // Deadzone before a press commits to a drag, much wider for the VR pointer:
-   // its controller aim always drifts a few px while the trigger is pulled
-   const float kDragThreshold = (m_player->IsVR() ? 24.f : 6.f) * m_player->m_liveUI->GetDPI();
+   // its controller aim always drifts while the trigger is pulled, and that
+   // drift must stay a click instead of starting a scroll
+   const float kDragThreshold = (m_player->IsVR() ? 64.f : 6.f) * m_player->m_liveUI->GetDPI();
    constexpr float kFriction = 8.f; // deceleration rate (higher = quicker stop)
    constexpr float kVelocitySmooth = 0.2f; // EMA weight for velocity sampling
    const ImGuiIO& io = ImGui::GetIO();
@@ -1084,7 +1088,6 @@ void InGameUIDesktopRenderer::UpdateDragScroll()
       m_isDraggingScroll = false;
       m_dragScrollPaneId = paneId;
       m_dragScrollStartPos = ImGui::GetMousePos();
-      m_dragScrollStartScrollY = ImGui::GetScrollY();
       m_dragScrollVelocity = 0.f;
    }
    if (paneId != m_dragScrollPaneId)
@@ -1119,17 +1122,14 @@ void InGameUIDesktopRenderer::UpdateDragScroll()
             return;
          }
          m_isDraggingScroll = true;
+         if (activeId != 0)
+            ImGui::ClearActiveID(); // The pressed row must not fire when released after a drag
       }
    }
    else
    {
       const float dy = io.MouseDelta.y;
       ImGui::SetScrollY(ImGui::GetScrollY() - dy);
-      // The press turns into a scroll only once the pane really moved away from
-      // its press offset: aim drift during a trigger pull (VR), or a drag a
-      // pane at its scroll limits cannot follow, must not eat the click
-      if (ImGui::GetActiveID() != 0 && fabsf(ImGui::GetScrollY() - m_dragScrollStartScrollY) > kDragThreshold)
-         ImGui::ClearActiveID(); // The pressed row must not fire when released after a drag
       const float frameVel = (elapsedS > 0.f) ? (-dy / elapsedS) : 0.f;
       m_dragScrollVelocity = m_dragScrollVelocity * (1.f - kVelocitySmooth) + frameVel * kVelocitySmooth;
    }
@@ -1467,7 +1467,7 @@ void InGameUIDesktopRenderer::RenderItems(InGameUIPage& page, const vector<InGam
       if (item->m_type == Navigation || item->m_type == Runnable)
       {
          ImGui::SetCursorScreenPos(rowPos);
-         rowPressed = ImGui::InvisibleButton(std::format("##Item{}", i).c_str(), ImVec2(itemAreaW, rowH));
+         rowPressed = ImGui::InvisibleButton(std::format("##Item{}", i).c_str(), ImVec2(itemAreaW, rowH), RowButtonFlags(m_player));
          if (ImGui::IsItemActive())
             m_dragPassThroughId = ImGui::GetItemID();
       }
