@@ -109,6 +109,8 @@ public:
       return m_device;
    }
 
+   void* GetGraphicPlatformQueue() override { return m_commandQueue; }
+
    bgfx::RendererType::Enum GetRendererType() const override { return bgfx::RendererType::Direct3D12; }
 
    void* GetGraphicsBinding() override { return &m_graphicsBinding; }
