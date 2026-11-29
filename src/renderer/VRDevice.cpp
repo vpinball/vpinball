@@ -185,6 +185,8 @@ static const char* GetOpenXRGraphicsExtension(const bgfx::RendererType::Enum ren
 
 VRDevice::VRDevice(const Settings& settings)
 {
+   m_fullSceneAAFactor = Settings::GetPlayer_AAFactor_Property()->GetValid(settings.GetPlayer_AAFactor());
+
    // Room positioning (yaw and offset), part of the real world player setup to account for imprecise headset tracking calibration (global only)
    const Settings& appSettings = g_settingsService.GetAppSettings();
    m_roomYaw = appSettings.GetPlayerVR_RoomYaw();
@@ -619,20 +621,24 @@ void VRDevice::SetupHMD()
    assert(m_viewConfigurationViews[0].recommendedImageRectHeight == m_viewConfigurationViews[1].recommendedImageRectHeight);
    assert(m_viewConfigurationViews[0].recommendedSwapchainSampleCount == m_viewConfigurationViews[1].recommendedSwapchainSampleCount);
 
-   // The swapchain is always created at the runtime recommended resolution: super/down sampling is performed
+   // On PCVR, the swapchain is created at the runtime recommended resolution: super/down sampling is performed
    // internally through the full scene anti aliasing factor (scaling the render buffers), with the final image
-   // resolved to the swapchain under VPX control instead of being resampled by the OpenXR compositor
-   m_eyeWidth = m_viewConfigurationViews[0].recommendedImageRectWidth;
-   m_eyeHeight = m_viewConfigurationViews[0].recommendedImageRectHeight;
+   // resolved to the swapchain under VPX control. On the embedded Quest player, the compositor resamples the
+   // projection layer every frame anyway, so apply the factor to the swapchain instead and avoid VPX's resample pass.
+   // On Android, only the quest flavor initializes the OpenXR loader, so an Android XR session is the embedded Quest player.
+   const float swapchainScale = g_isAndroid ? m_fullSceneAAFactor : 1.f;
 
    // Limit to OpenXR declared limits
    const uint32_t maxWidth = std::min(m_viewConfigurationViews[0].maxImageRectWidth, m_systemProperties.graphicsProperties.maxSwapchainImageWidth);
    const uint32_t maxHeight = std::min(m_viewConfigurationViews[0].maxImageRectHeight, m_systemProperties.graphicsProperties.maxSwapchainImageHeight);
-   if (m_eyeWidth == 0 || m_eyeHeight == 0 || m_eyeWidth > maxWidth || m_eyeHeight > maxHeight)
+   const SwapchainImageSize swapchainSize
+      = SelectSwapchainImageSize(m_viewConfigurationViews[0].recommendedImageRectWidth, m_viewConfigurationViews[0].recommendedImageRectHeight, maxWidth, maxHeight, swapchainScale);
+   m_eyeWidth = swapchainSize.width;
+   m_eyeHeight = swapchainSize.height;
+   m_fullSceneAAAppliedToSwapchain = g_isAndroid && swapchainSize.isScaleApplied;
+   if (!swapchainSize.isScaleApplied)
    {
       PLOGI << "Requested resolution exceeds OpenXR swapchain limits, defaulting to headset recommended resolution";
-      m_eyeWidth = m_viewConfigurationViews[0].recommendedImageRectWidth;
-      m_eyeHeight = m_viewConfigurationViews[0].recommendedImageRectHeight;
    }
 
    PLOGI << "Headset recommended resolution: " << m_viewConfigurationViews[0].recommendedImageRectWidth << 'x' << m_viewConfigurationViews[0].recommendedImageRectHeight;

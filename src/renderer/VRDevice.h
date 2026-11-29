@@ -149,6 +149,21 @@ public:
    unsigned int GetEyeWidth() const { return m_eyeWidth; }
    unsigned int GetEyeHeight() const { return m_eyeHeight; }
 
+   struct SwapchainImageSize
+   {
+      uint32_t width;
+      uint32_t height;
+      bool isScaleApplied;
+   };
+   static constexpr SwapchainImageSize SelectSwapchainImageSize(uint32_t recommendedWidth, uint32_t recommendedHeight, uint32_t maxWidth, uint32_t maxHeight, float scale)
+   {
+      const uint32_t width = static_cast<uint32_t>(static_cast<float>(recommendedWidth) * scale);
+      const uint32_t height = static_cast<uint32_t>(static_cast<float>(recommendedHeight) * scale);
+      return width == 0 || height == 0 || width > maxWidth || height > maxHeight ? SwapchainImageSize { recommendedWidth, recommendedHeight, false }
+                                                                                 : SwapchainImageSize { width, height, true };
+   }
+   bool IsFullSceneAAAppliedToSwapchain() const { return m_fullSceneAAAppliedToSwapchain; }
+
    bool IsOverridingLockbarWidth() const { return m_overrideLockbarWidth; }
    // While controller view centering is active with a custom lockbar width, the width is measured from the controllers every frame
 #ifdef ENABLE_XR
@@ -248,6 +263,8 @@ public:
 private:
    unsigned int m_eyeWidth = 1080;
    unsigned int m_eyeHeight = 1020;
+   float m_fullSceneAAFactor = 1.f;
+   bool m_fullSceneAAAppliedToSwapchain = false;
 
    bool m_overrideLockbarWidth = true; // Scale virtual cabinet so that its lockbar matches the user defined lockbar width
    float m_customLockbarWidth = 57.0f; // User defined width of the (real world cabinet) lockbar in cm
