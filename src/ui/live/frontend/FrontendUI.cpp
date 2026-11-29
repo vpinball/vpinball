@@ -1813,9 +1813,18 @@ void FrontendUI::DrawInfoBand()
 
    // Contextual hints following the navigation state, drawn by the InGameUI
    // desktop renderer's shared bottom bar (same band height and chip styling)
-   vector<InGameUI::DesktopHint> hints { { "Flippers", "navigate" }, { "Magna", "letter" }, { "Start", "table actions" }, { "Launch", "play" }, { "Esc", "quit" } };
-   if (IsVRAvailable())
-      hints.insert(hints.end() - 1, { "Stereo", m_player->IsVR() ? "desktop" : "VR" });
+   vector<InGameUI::DesktopHint> hints;
+   if (m_player->m_pininput.AreXRControllerMappingsSuspended())
+   {
+      hints.push_back({ ICON_LC_GAMEPAD_2 " Controller", "point / click / drag to navigate", true });
+   }
+   else
+   {
+      hints.insert(hints.end(), { { "Flippers", "navigate" }, { "Magna", "letter" } });
+      hints.insert(hints.end(), { { "Start", "table actions" }, { "Launch", "play" }, { "Esc", "quit" } });
+      if (IsVRAvailable())
+         hints.insert(hints.end() - 1, { "Stereo", m_player->IsVR() ? "desktop" : "VR" });
+   }
    InGameUI::RenderDesktopHintBar(m_player, drawList, ImVec2(0.f, io.DisplaySize.y - InGameUI::DesktopHintBarHeight(m_player)), io.DisplaySize.x, hints);
 }
 

@@ -64,9 +64,10 @@ For the smoothest result, also set the refresh rate to 90 Hz and turn adaptive b
 ### User interface in VR
 
 The in-game UI ([F12]) is a panel fixed in space, operated by pointing a controller at it and clicking.
-While an interactive UI is open, the controllers are reserved for pointing, clicking, and dragging on
-that UI; their Input Manager mappings are suspended. The mappings are used again once the UI is closed.
-Non-interactive overlays (performance, notifications, plumb) are rendered on the table glass.
+While at least one controller points at an interactive UI panel, the controllers are reserved for pointing,
+clicking, and dragging on that UI; their Input Manager mappings are suspended. The mappings are used again
+when no controller points at the panel. Non-interactive overlays (performance, notifications, plumb) are
+rendered on the table glass.
 
 
 ## Space references

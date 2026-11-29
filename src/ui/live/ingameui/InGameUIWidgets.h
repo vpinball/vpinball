@@ -55,13 +55,14 @@ struct DesktopHint
 {
    string key;
    string label;
+   bool required = false;
 };
 
 // The height the bottom hint bar occupies
 float DesktopHintBarHeight(Player* player);
 
 // The InGameUI desktop chrome's bottom hint bar: a dark band with a top hairline
-// and centered key chips sized on their glyph ink; the two first hints (the
-// universal navigation ones) drop when they do not all fit
+// and centered key chips sized on their glyph ink; the two first non-required
+// hints drop when they do not all fit
 void RenderDesktopHintBar(Player* player, ImDrawList* drawList, const ImVec2& pos, float width, vector<DesktopHint>& hints);
 }

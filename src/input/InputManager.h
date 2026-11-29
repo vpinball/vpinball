@@ -139,6 +139,7 @@ public:
    // of the InGame UI surface: while true, UI navigation axes scroll that pane
    // and pointer gestures (wheel/drag) own its scroll position
    bool IsUIPointerScrollingActive() const;
+   bool AreXRControllerMappingsSuspended() const { return IsVRUIInputModeActive(); }
 
    void RegisterOnUpdate(InputAction* action) override;
    void UnregisterOnUpdate(InputAction* action) override;
