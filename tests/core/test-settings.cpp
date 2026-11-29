@@ -36,6 +36,10 @@ TEST_CASE("Settings")
       settings.SetPlayer_BallImage("ball.png"s, false);
       CHECK(settings.GetPlayer_BallImage() == "ball.png");
 
+      CHECK(settings.GetFrontend_JukeboxIdleDelay() == 120);
+      CHECK(settings.GetFrontend_JukeboxTablePeriod() == 10);
+      CHECK(settings.GetFrontend_JukeboxHideOverlays() == true);
+
       const int askToTurnOn = Settings::GetPlayerVR_AskToTurnOn_Default() == 0 ? 1 : 0;
       settings.SetPlayerVR_AskToTurnOn(askToTurnOn, false);
       CHECK(settings.GetPlayerVR_AskToTurnOn() == askToTurnOn);
@@ -83,6 +87,9 @@ TEST_CASE("Settings")
          settings.SetPlayer_PlayfieldWidth(1234, false);
          settings.SetPlayer_BallImage("custom-ball.png"s, false);
          settings.SetFrontend_LastTable("D:/Tables/Example Table.vpx"s, false);
+         settings.SetFrontend_JukeboxIdleDelay(90, false);
+         settings.SetFrontend_JukeboxTablePeriod(42, false);
+         settings.SetFrontend_JukeboxHideOverlays(false, false);
          settings.Save();
       }
       REQUIRE(FileExists(iniPath));
@@ -93,6 +100,9 @@ TEST_CASE("Settings")
       CHECK(loaded.GetPlayer_PlayfieldWidth() == 1234);
       CHECK(loaded.GetPlayer_BallImage() == "custom-ball.png");
       CHECK(loaded.GetFrontend_LastTable() == "D:/Tables/Example Table.vpx");
+      CHECK(loaded.GetFrontend_JukeboxIdleDelay() == 90);
+      CHECK(loaded.GetFrontend_JukeboxTablePeriod() == 42);
+      CHECK(loaded.GetFrontend_JukeboxHideOverlays() == false);
    }
 
    SUBCASE("load fails on missing ini file")

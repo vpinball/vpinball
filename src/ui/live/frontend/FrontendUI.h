@@ -9,6 +9,7 @@
 #include "plugins/VPXPlugin.h"
 #include "renderer/Window.h"
 
+#include "FrontendJukeboxOrder.h"
 #include "FrontendMedia.h"
 #include "FrontendTheme.h"
 
@@ -57,6 +58,10 @@ public:
    // composition layer, so the whole frontend (wheel, media, overlays) shows inside the headset
    void RestartFrontendSession(Player::VROverride vr);
    bool IsVRAvailable() const { return m_vrAvailable || (m_player != nullptr && m_player->IsVR()); }
+   // Jukebox wake input filtering, called by InputManager before action dispatch
+   bool ConsumeJukeboxButtonInput(uint16_t deviceId, uint16_t buttonId, bool isPressed);
+   bool ConsumeJukeboxAxisInput(uint16_t deviceId, uint16_t axisId, bool mappedPressed);
+
    bool HasSelection() const;
    const TableCatalog::Entry *GetSelected();
    void EnsureSelectedDetails();
@@ -74,6 +79,19 @@ private:
    void SetSelectedIndex(int index, bool userInitiated);
    void RememberTablePath(const std::filesystem::path &tablePath, bool updateResumePath);
    void PersistNavigationPosition();
+
+   // Jukebox mode state machine and wake-only input capture
+   void UpdateJukebox();
+   void EnterJukebox();
+   void ExitJukebox();
+   void AdvanceJukebox();
+   void NoteUserInteraction();
+   bool IsMeaningfulInputHeld(bool &pointerHeld, bool &keyboardHeld) const;
+   bool HideJukeboxOverlays() const;
+   bool IsJukeboxInputSuppressed() const;
+   void AddJukeboxCapture(uint8_t kind, uint16_t device, uint16_t control);
+   void RemoveJukeboxCapture(uint8_t kind, uint16_t device, uint16_t control);
+   bool HasJukeboxCapture(uint8_t kind) const;
 
    // Applies a pointer drag delta to the wheel position and accumulates the release velocity
    void ApplyWheelDrag(float deltaX, float pxPerCell);
@@ -207,6 +225,26 @@ private:
    bool m_navigationDirty = false;
    uint32_t m_navigationSaveAt = 0;
    uint32_t m_lastWheelNavigationAt = 0;
+
+   static constexpr uint8_t JukeboxCaptureButton = 0;
+   static constexpr uint8_t JukeboxCaptureAxis = 1;
+   static constexpr uint8_t JukeboxCaptureKeyboard = 2;
+   static constexpr uint8_t JukeboxCapturePointer = 3;
+   struct JukeboxInputSource
+   {
+      uint8_t kind;
+      uint16_t device;
+      uint16_t control;
+      bool operator==(const JukeboxInputSource &) const = default;
+   };
+   FrontendJukeboxOrder m_jukeboxOrder;
+   vector<JukeboxInputSource> m_jukeboxInputCapture;
+   bool m_jukeboxActive = false;
+   bool m_jukeboxSelectionDirty = false;
+   bool m_jukeboxWakeThisFrame = false;
+   bool m_hasInteractionTimestamp = false;
+   uint32_t m_lastInteractionAt = 0;
+   uint32_t m_jukeboxNextMoveAt = 0;
 
    // XR: one time OpenXR headset probe (lazily on first frame) gating the Enter VR action
    uint32_t m_vrProbeAt = 0; // Next time a VR availability probe may be performed (retried until a runtime and HMD are found)

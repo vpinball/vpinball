@@ -702,9 +702,11 @@ void FrontendUI::HandleInput()
 {
    // The in-game UI chrome owns the input while it is open over the wheel, and the loading
    // screen suspends it while a table file is being parsed
-   if (m_liveUI.IsInGameUIOpened() || m_tableLoad)
+   if (m_liveUI.IsInGameUIOpened() || m_tableLoad || IsJukeboxInputSuppressed())
    {
       m_wheelNavDir = m_wheelNavSince = 0;
+      m_confirmWasPressed = m_launchWasPressed = false;
+      m_leftMagnaWasPressed = m_rightMagnaWasPressed = false;
       return;
    }
    InputManager &input = m_player->m_pininput;
@@ -852,6 +854,202 @@ void FrontendUI::PersistNavigationPosition()
    if (HasSelection())
       RememberTablePath(m_catalog.GetEntries()[m_selected].tablePath, true);
 }
+
+void FrontendUI::AddJukeboxCapture(const uint8_t kind, const uint16_t device, const uint16_t control)
+{
+   const JukeboxInputSource source { kind, device, control };
+   if (std::ranges::find(m_jukeboxInputCapture, source) == m_jukeboxInputCapture.end())
+      m_jukeboxInputCapture.push_back(source);
+}
+
+void FrontendUI::RemoveJukeboxCapture(const uint8_t kind, const uint16_t device, const uint16_t control) { std::erase(m_jukeboxInputCapture, JukeboxInputSource { kind, device, control }); }
+
+bool FrontendUI::HasJukeboxCapture(const uint8_t kind) const
+{
+   return std::ranges::any_of(m_jukeboxInputCapture, [kind](const JukeboxInputSource &source) { return source.kind == kind; });
+}
+
+bool FrontendUI::IsJukeboxInputSuppressed() const { return m_jukeboxWakeThisFrame || !m_jukeboxInputCapture.empty(); }
+
+void FrontendUI::NoteUserInteraction()
+{
+   m_lastInteractionAt = FrontendTimeMs();
+   m_hasInteractionTimestamp = true;
+}
+
+bool FrontendUI::IsMeaningfulInputHeld(bool &pointerHeld, bool &keyboardHeld) const
+{
+   const ImGuiIO &io = ImGui::GetIO();
+   pointerHeld = false;
+   keyboardHeld = false;
+   bool pointerClicked = false;
+   for (int button = 0; button < ImGuiMouseButton_COUNT; ++button)
+   {
+      pointerHeld |= io.MouseDown[button];
+      pointerClicked |= io.MouseClicked[button];
+   }
+   for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_NamedKey_END; ++key)
+      keyboardHeld |= ImGui::IsKeyDown(static_cast<ImGuiKey>(key));
+   bool actionHeld = false;
+   if (m_player != nullptr)
+      for (const auto &action : m_player->m_pininput.GetInputActions())
+         actionHeld |= action->IsPressed();
+   return pointerHeld || pointerClicked || keyboardHeld || actionHeld || io.MouseWheel != 0.f || io.MouseWheelH != 0.f;
+}
+
+// A table is eligible for the jukebox rotation only when it has at least one of the medias the
+// frontend displays in its theme regions (playfield, backglass or instruction card): anything else
+// would leave the screen empty
+static bool HasJukeboxDisplayMedia(const TableCatalog::Entry &entry)
+{
+   return entry.HasMedia(TableCatalog::MediaType::Playfield) || entry.HasMedia(TableCatalog::MediaType::Backglass) || entry.HasMedia(TableCatalog::MediaType::GameHelp);
+}
+
+void FrontendUI::EnterJukebox()
+{
+   const auto &entries = m_catalog.GetEntries();
+   int eligible = 0;
+   for (const TableCatalog::Entry &entry : entries)
+      if (HasJukeboxDisplayMedia(entry))
+         ++eligible;
+   if (eligible < 2)
+      return;
+   const int count = static_cast<int>(entries.size());
+   m_jukeboxOrder.SetTableCount(count);
+   m_jukeboxOrder.SyncToIndex(m_selected);
+   m_jukeboxActive = true;
+   m_jukeboxSelectionDirty = false;
+   AdvanceJukebox();
+   const int period = Settings::GetFrontend_JukeboxTablePeriod_Property()->GetValid(g_settingsService.GetActiveSettings().GetFrontend_JukeboxTablePeriod());
+   m_jukeboxNextMoveAt = FrontendTimeMs() + static_cast<uint32_t>(period) * 1000;
+}
+
+void FrontendUI::ExitJukebox()
+{
+   if (!m_jukeboxActive)
+      return;
+   m_jukeboxActive = false;
+   if (m_jukeboxSelectionDirty && HasSelection())
+      RememberTablePath(m_catalog.GetEntries()[m_selected].tablePath, true);
+   m_jukeboxSelectionDirty = false;
+}
+
+void FrontendUI::AdvanceJukebox()
+{
+   const auto &entries = m_catalog.GetEntries();
+   const int count = static_cast<int>(entries.size());
+   // Skip media-less entries: they would show nothing. A full cycle without an eligible table
+   // leaves the selection unchanged (entry is gated on eligible tables, so this is only a
+   // catalog-changed-mid-session safeguard)
+   for (int step = 0; step < count; ++step)
+   {
+      const int index = m_jukeboxOrder.Next();
+      if (index < 0 || index >= count || !HasJukeboxDisplayMedia(entries[index]))
+         continue;
+      SetSelectedIndex(index, false);
+      m_jukeboxSelectionDirty = true;
+      break;
+   }
+}
+
+void FrontendUI::UpdateJukebox()
+{
+   const uint32_t now = FrontendTimeMs();
+   if (!m_hasInteractionTimestamp)
+      NoteUserInteraction();
+
+   bool pointerHeld = false, keyboardHeld = false;
+   const bool meaningfulInput = IsMeaningfulInputHeld(pointerHeld, keyboardHeld);
+   if (meaningfulInput)
+      NoteUserInteraction();
+   if (!pointerHeld)
+      RemoveJukeboxCapture(JukeboxCapturePointer, 0, 0);
+   if (!keyboardHeld)
+      RemoveJukeboxCapture(JukeboxCaptureKeyboard, 0, 0);
+
+   if (m_jukeboxActive && meaningfulInput)
+   {
+      ExitJukebox();
+      m_jukeboxWakeThisFrame = true;
+      if (pointerHeld)
+         AddJukeboxCapture(JukeboxCapturePointer, 0, 0);
+      if (keyboardHeld)
+         AddJukeboxCapture(JukeboxCaptureKeyboard, 0, 0);
+   }
+
+   const int count = static_cast<int>(m_catalog.GetEntries().size());
+   m_jukeboxOrder.SetTableCount(count);
+   const Settings &settings = g_settingsService.GetActiveSettings();
+   const int idleDelay = Settings::GetFrontend_JukeboxIdleDelay_Property()->GetValid(settings.GetFrontend_JukeboxIdleDelay());
+   const int period = Settings::GetFrontend_JukeboxTablePeriod_Property()->GetValid(settings.GetFrontend_JukeboxTablePeriod());
+   if (idleDelay == 0)
+   {
+      ExitJukebox();
+      return;
+   }
+
+   if (!m_jukeboxActive)
+   {
+      if (count >= 2 && !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr && now - m_lastInteractionAt >= static_cast<uint32_t>(idleDelay) * 1000)
+         EnterJukebox();
+      return;
+   }
+
+   if (count < 2)
+   {
+      ExitJukebox();
+      return;
+   }
+   if (now >= m_jukeboxNextMoveAt)
+   {
+      AdvanceJukebox();
+      m_jukeboxNextMoveAt = now + static_cast<uint32_t>(period) * 1000;
+   }
+}
+
+bool FrontendUI::ConsumeJukeboxButtonInput(const uint16_t deviceId, const uint16_t buttonId, const bool isPressed)
+{
+   if (isPressed)
+      NoteUserInteraction();
+   const bool wasCapturing = !m_jukeboxInputCapture.empty();
+   if (!m_jukeboxActive && !wasCapturing)
+      return false;
+   if (m_jukeboxActive && !isPressed && !wasCapturing)
+      return false;
+   if (m_jukeboxActive && isPressed)
+   {
+      ExitJukebox();
+      m_jukeboxWakeThisFrame = true;
+   }
+   if (isPressed)
+      AddJukeboxCapture(JukeboxCaptureButton, deviceId, buttonId);
+   else
+      RemoveJukeboxCapture(JukeboxCaptureButton, deviceId, buttonId);
+   return true;
+}
+
+bool FrontendUI::ConsumeJukeboxAxisInput(const uint16_t deviceId, const uint16_t axisId, const bool mappedPressed)
+{
+   if (mappedPressed)
+      NoteUserInteraction();
+   const bool wasCapturing = !m_jukeboxInputCapture.empty();
+   if (!m_jukeboxActive && !wasCapturing)
+      return false;
+   if (m_jukeboxActive && !mappedPressed && !wasCapturing)
+      return false;
+   if (m_jukeboxActive && mappedPressed)
+   {
+      ExitJukebox();
+      m_jukeboxWakeThisFrame = true;
+   }
+   if (mappedPressed)
+      AddJukeboxCapture(JukeboxCaptureAxis, deviceId, axisId);
+   else
+      RemoveJukeboxCapture(JukeboxCaptureAxis, deviceId, axisId);
+   return true;
+}
+
+bool FrontendUI::HideJukeboxOverlays() const { return m_jukeboxActive && g_settingsService.GetActiveSettings().GetFrontend_JukeboxHideOverlays(); }
 
 const TableCatalog::Entry *FrontendUI::FindEntry(const std::filesystem::path &tablePath)
 {
@@ -1008,6 +1206,7 @@ void FrontendUI::Update()
    }
 #endif
 
+   UpdateJukebox();
    HandleInput();
    PollCatalogScan();
 
@@ -1036,7 +1235,7 @@ void FrontendUI::Update()
    // center of the screen, only in desktop mode (there is no mouse in VR; exiting is done from
    // the stereo toggle or the table actions page), when a VR session can actually run (runtime
    // and HMD probed above)
-   if (m_vrAvailable && !m_player->IsVR() && m_tableLoad == nullptr && !m_liveUI.IsInGameUIOpened())
+   if (m_vrAvailable && !m_player->IsVR() && m_tableLoad == nullptr && !m_liveUI.IsInGameUIOpened() && !IsJukeboxInputSuppressed())
    {
       const ImVec2 size = IconButtonInkSize(ICON_LC_RECTANGLE_GOGGLES);
       ImGui::SetCursorPos(ImVec2((io.DisplaySize.x - size.x) * 0.5f, 8.f * m_liveUI.GetDPI()));
@@ -1064,6 +1263,7 @@ void FrontendUI::Update()
          if (pane.placement == InGameUI::InGameUIPane::Placement::Modal && pane.render)
             pane.render(ImVec4(0.f, 0.f, io.DisplaySize.x, io.DisplaySize.y));
    }
+   m_jukeboxWakeThisFrame = false;
 }
 
 FrontendUI::Presentation FrontendUI::ResolvePresentation() const
@@ -1203,6 +1403,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
 {
    const ImGuiIO &io = ImGui::GetIO();
    ImDrawList *const drawList = ImGui::GetWindowDrawList();
+   const bool hideJukeboxOverlays = HideJukeboxOverlays();
    const float uiScale = m_liveUI.GetDPI();
    float scale, offsetX, offsetY;
    FrontendTheme::ComputeFit(m_themeImgW, m_themeImgH, static_cast<int>(io.DisplaySize.x), static_cast<int>(io.DisplaySize.y), scale, offsetX, offsetY);
@@ -1216,10 +1417,10 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
    if (!m_themeUnderlayPath.empty())
       if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeUnderlayPath, static_cast<unsigned int>(io.DisplaySize.x), static_cast<unsigned int>(io.DisplaySize.y)))
          m_themeUnderlay = sampler;
-   if (!m_themeOverlayPath.empty())
+   if (!hideJukeboxOverlays && !m_themeOverlayPath.empty())
       if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeOverlayPath, static_cast<unsigned int>(io.DisplaySize.x), static_cast<unsigned int>(io.DisplaySize.y)))
          m_themeOverlay = sampler;
-   if (!m_themeWheelEmptyPath.empty())
+   if (!m_jukeboxActive && !m_themeWheelEmptyPath.empty())
       if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeWheelEmptyPath))
          m_themeWheelEmpty = sampler;
    if (m_themeUnderlay != nullptr)
@@ -1262,7 +1463,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
    }
 
    // The theme overlay sits between the media elements and the interactive ones (wheel, tabs, help)
-   if (m_themeOverlay != nullptr)
+   if (!hideJukeboxOverlays && m_themeOverlay != nullptr)
    {
       const float overlayFade = std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(m_themeOverlayPath)) / 300.f, 0.f, 1.f);
       drawList->AddImage(m_themeOverlay, ImVec2(offsetX, offsetY), ImVec2(offsetX + imgW, offsetY + imgH), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
@@ -1314,7 +1515,8 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
       const float bandCenter = (firstCol + lastCol + 1) * 0.5f;
       const float colsPerCell = (lastCol + 1 - firstCol) / 7.f;
       const float pxPerCell = colsPerCell * scale;
-      const bool wheelInteractive = !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr;
+      const bool renderWheelImages = !m_jukeboxActive;
+      const bool wheelInteractive = !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr && !IsJukeboxInputSuppressed();
 
       m_wheelDragging = false;
       if (wheelInteractive)
@@ -1377,20 +1579,25 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
             const float cx = offsetX + centerCol * scale;
 
             const auto &entry = entries[index];
-            const std::filesystem::path mediaPath = entry.HasMedia(TableCatalog::MediaType::Wheel) ? entry.GetMedia(TableCatalog::MediaType::Wheel) : std::filesystem::path {};
+            const std::filesystem::path mediaPath
+               = renderWheelImages && entry.HasMedia(TableCatalog::MediaType::Wheel) ? entry.GetMedia(TableCatalog::MediaType::Wheel) : std::filesystem::path {};
             const std::shared_ptr<Sampler> image = mediaPath.empty() ? nullptr : m_media->Get(mediaPath, wheelDecodeSize, wheelDecodeSize);
             // The wheel art fades in once decoded; the shared wheel-empty placeholder carries the
             // table name for media-less entries and stands in until the art is fully faded in
             const float artAlpha = image != nullptr ? std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(mediaPath)) / 300.f, 0.f, 1.f) : 0.f;
             ImVec2 cellSize(h, h);
-            if (m_themeWheelEmpty != nullptr && (image == nullptr || artAlpha < 1.f))
+            const bool drawWheelEmpty = renderWheelImages && m_themeWheelEmpty != nullptr && (image == nullptr || artAlpha < 1.f);
+            if (drawWheelEmpty)
             {
-               cellSize.x = h * static_cast<float>(m_themeWheelEmpty->GetWidth()) / static_cast<float>(m_themeWheelEmpty->GetHeight());
-               const ImVec2 pos(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f);
-               drawList->AddImage(
-                  m_themeWheelEmpty, pos, ImVec2(pos.x + cellSize.x, pos.y + cellSize.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f)));
+               if (drawWheelEmpty)
+               {
+                  cellSize.x = h * static_cast<float>(m_themeWheelEmpty->GetWidth()) / static_cast<float>(m_themeWheelEmpty->GetHeight());
+                  const ImVec2 pos(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f);
+                  drawList->AddImage(
+                     m_themeWheelEmpty, pos, ImVec2(pos.x + cellSize.x, pos.y + cellSize.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f)));
+               }
 
-               // Table name over the placeholder, word wrapped once per entry then just rescaled:
+               // Table name in the cell, word wrapped once per entry then just rescaled:
                // measuring text at an arbitrary, constantly changing font size while the wheel slides
                // continuously bakes new font variants, which stutters the navigation
                WheelTitle &wt = m_wheelTitles[entry.tablePath];
@@ -1439,7 +1646,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
                for (size_t i = 0; i < wt.lines.size(); ++i, ty += fontSize)
                   drawList->AddText(font, fontSize, ImVec2(cx - wt.widths[i] * scale * 0.5f, ty), col, wt.lines[i].c_str());
             }
-            else if (image == nullptr)
+            else if (renderWheelImages && image == nullptr)
             {
                const ImVec2 iconSize = ImGui::CalcTextSize(ICON_LC_IMAGE);
                drawList->AddText(ImVec2(cx - iconSize.x * 0.5f, cy - iconSize.y * 0.5f), IM_COL32(90, 90, 110, static_cast<int>(alpha * 200.f)), ICON_LC_IMAGE);
@@ -1455,9 +1662,9 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
             ImGui::SetCursorScreenPos(ImVec2(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f));
             ImGui::PushID(k); // Id by slot: stable and unique even when the catalog wraps
             ImGui::InvisibleButton("##cell", cellSize);
-            if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 4.f * uiScale))
+            if (wheelInteractive && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 4.f * uiScale))
                ApplyWheelDrag(io.MouseDelta.x, pxPerCell);
-            if (ImGui::IsItemDeactivated())
+            if (wheelInteractive && ImGui::IsItemDeactivated())
             {
                const ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
                if (fabsf(drag.x) < 8.f * uiScale && fabsf(drag.y) < 8.f * uiScale)
@@ -1479,7 +1686,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
             continue; // already requested by the draw loop
          const int index = ((m_selected + k) % count + count) % count;
          const TableCatalog::Entry &e = entries[index];
-         if (e.HasMedia(TableCatalog::MediaType::Wheel) && !TableCatalog::IsVideoFile(e.GetMedia(TableCatalog::MediaType::Wheel)))
+         if (renderWheelImages && e.HasMedia(TableCatalog::MediaType::Wheel) && !TableCatalog::IsVideoFile(e.GetMedia(TableCatalog::MediaType::Wheel)))
             m_media->Get(
                e.GetMedia(TableCatalog::MediaType::Wheel), wheelDecodeSize, wheelDecodeSize); // Videos open when the cell actually shows; animated images are classified by the decode worker
       }
@@ -1493,7 +1700,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
 void FrontendUI::DrawInfoBand()
 {
    // The in-game UI chrome draws its own hint bar at the same place when it is open
-   if (m_liveUI.IsInGameUIOpened())
+   if (m_liveUI.IsInGameUIOpened() || HideJukeboxOverlays())
       return;
    ImDrawList *const drawList = ImGui::GetWindowDrawList();
    const ImGuiIO &io = ImGui::GetIO();

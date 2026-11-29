@@ -222,6 +222,9 @@ PropString(Frontend, Theme, "Theme"s, "Selected frontend theme (theme folder nam
 PropString(Frontend, LastTable, ""s, "Last selected frontend table, used to restore the wheel position across sessions"s, ""s);
 PropBool(Frontend, CacheDiscardStale, "Discard Stale Cache"s, "Delete table cache folders whose table is no longer present in the scanned folders"s, true);
 PropEnum(Frontend, TextureCacheLimit, "Texture Cache Limit"s, "Number of most recently played tables whose texture cache is kept"s, int, 7, "None"s, "1 table"s, "2 tables"s, "5 tables"s, "10 tables"s, "25 tables"s, "50 tables"s, "Unlimited"s);
+PropInt(Frontend, JukeboxIdleDelay, "Jukebox Idle Delay"s, "Seconds without meaningful frontend input before jukebox mode starts (0 = never)"s, 0, 86400, 120);
+PropInt(Frontend, JukeboxTablePeriod, "Jukebox Table Period"s, "Seconds each table is shown before jukebox mode advances to the next random table"s, 1, 86400, 10);
+PropBool(Frontend, JukeboxHideOverlays, "Hide Overlays In Jukebox Mode"s, "Hide the theme overlay media and the bottom input hint bar while jukebox mode is active"s, true);
 
 // UI & input settings
 PropString(Input, Devices, "Devices"s, "List of known devices"s, ""s);

@@ -430,6 +430,8 @@ set(VPX_SOURCES
    src/ui/live/frontend/FrontendDesktopRenderer.h
    src/ui/live/frontend/FrontendMedia.cpp
    src/ui/live/frontend/FrontendMedia.h
+   src/ui/live/frontend/FrontendJukeboxOrder.cpp
+   src/ui/live/frontend/FrontendJukeboxOrder.h
    src/ui/live/frontend/FrontendUI.cpp
    src/ui/live/frontend/FrontendUI.h
    src/ui/live/frontend/FrontendTheme.cpp
