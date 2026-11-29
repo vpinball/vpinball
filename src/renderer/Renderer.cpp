@@ -115,7 +115,9 @@ Renderer::Renderer(PinTable* const table, VPX::Window* wnd, VideoSyncMode& syncM
       renderWidth = wnd->GetPixelWidth();
       renderHeight = wnd->GetPixelHeight();
    }
-   const float AAfactor = Settings::GetPlayer_AAFactor_Property()->GetValid(m_table->GetSettings().GetPlayer_AAFactor());
+   float AAfactor = Settings::GetPlayer_AAFactor_Property()->GetValid(m_table->GetSettings().GetPlayer_AAFactor());
+   if (m_stereo3D == STEREO_VR && g_pplayer->m_vrDevice->IsFullSceneAAAppliedToSwapchain())
+      AAfactor = 1.f; // Already applied to the XR swapchain size, with the compositor performing the final resample
    view->SetRenderSize(renderWidth, renderHeight, wnd->GetPixelWidth(), wnd->GetPixelHeight(), AAfactor);
    const int renderWidthAA = (int)((float)renderWidth * AAfactor);
    const int renderHeightAA = (int)((float)renderHeight * AAfactor);

@@ -4,6 +4,7 @@
 #include "../vpx-test.h"
 
 #include "core/SceneLayout.h"
+#include "renderer/VRDevice.h"
 
 #include "doctest.h"
 
@@ -184,5 +185,39 @@ TEST_CASE("Scene layout space transforms")
       // view = transform * camView * inv(scale): the net transform is preserved, the scale being
       // folded back through the projection (proj = scale * camProj)
       CheckSameMatrix(view, space.m_transform * camView * Matrix3D::MatrixScale(1.f / space.m_scale), 1e-3f);
+   }
+}
+
+TEST_CASE("OpenXR swapchain image size selection")
+{
+   SUBCASE("neutral, supersampled and downsampled scales")
+   {
+      const VRDevice::SwapchainImageSize neutral = VRDevice::SelectSwapchainImageSize(1600, 1800, 4096, 4096, 1.f);
+      CHECK(neutral.width == 1600);
+      CHECK(neutral.height == 1800);
+      CHECK(neutral.isScaleApplied);
+
+      const VRDevice::SwapchainImageSize supersampled = VRDevice::SelectSwapchainImageSize(1600, 1800, 4096, 4096, 1.25f);
+      CHECK(supersampled.width == 2000);
+      CHECK(supersampled.height == 2250);
+      CHECK(supersampled.isScaleApplied);
+
+      const VRDevice::SwapchainImageSize downsampled = VRDevice::SelectSwapchainImageSize(1600, 1800, 4096, 4096, 0.5f);
+      CHECK(downsampled.width == 800);
+      CHECK(downsampled.height == 900);
+      CHECK(downsampled.isScaleApplied);
+   }
+
+   SUBCASE("out of range scale falls back to the runtime recommendation")
+   {
+      const VRDevice::SwapchainImageSize tooWide = VRDevice::SelectSwapchainImageSize(1600, 1800, 3000, 4096, 2.f);
+      CHECK(tooWide.width == 1600);
+      CHECK(tooWide.height == 1800);
+      CHECK(!tooWide.isScaleApplied);
+
+      const VRDevice::SwapchainImageSize empty = VRDevice::SelectSwapchainImageSize(1, 1800, 4096, 4096, 0.5f);
+      CHECK(empty.width == 1);
+      CHECK(empty.height == 1800);
+      CHECK(!empty.isScaleApplied);
    }
 }
