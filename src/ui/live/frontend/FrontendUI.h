@@ -9,6 +9,7 @@
 #include "plugins/VPXPlugin.h"
 #include "renderer/Window.h"
 #include "renderer/XRHMDMonitor.h"
+#include "ui/VPXFileFeedback.h"
 
 #include "FrontendJukeboxOrder.h"
 #include "FrontendMedia.h"
@@ -297,6 +298,7 @@ private:
    // `done`; `abandoned` tells it the frontend is gone so it must release the result itself
    struct PendingTableLoad
    {
+      AtomicVPXFileFeedback feedback;
       std::atomic<PinTable *> table { nullptr };
       std::atomic<bool> done { false };
       std::atomic<bool> abandoned { false };

@@ -380,13 +380,6 @@ private:
 
    // Asynchronous file operations: table loading and saving run on a worker thread while a modal progress
    // feedback blocks all user interaction. The result is applied on the main thread in RenderUI.
-   struct FileOpFeedback final : public VPXFileFeedback
-   {
-      std::atomic<unsigned int> progress { 0 };
-      std::atomic<unsigned int> length { 0 };
-      void SetProgress(const unsigned int value) override { progress = value; }
-      void SetLength(const unsigned int value) override { length = value; }
-   };
    struct AsyncFileOp
    {
       enum class Type
@@ -399,7 +392,7 @@ private:
       Type type = Type::Load;
       std::filesystem::path filename; // File being loaded or saved
       string displayPath; // Path displayed in the progress modal
-      FileOpFeedback feedback;
+      AtomicVPXFileFeedback feedback;
       HRESULT result = E_FAIL; // Written by the worker thread before flagging the operation as completed
       std::atomic<bool> completed { false };
       std::thread worker;

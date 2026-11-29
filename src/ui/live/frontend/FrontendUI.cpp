@@ -618,8 +618,7 @@ void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::
          CComObject<PinTable> *table;
          CComObject<PinTable>::CreateInstance(&table);
          table->AddRef();
-         VPXFileFeedback feedback;
-         const HRESULT hr = table->LoadGameFromFilename(tablePath, feedback);
+         const HRESULT hr = table->LoadGameFromFilename(tablePath, load->feedback);
          PinTable *const loaded = FAILED(hr) && (hr != APPX_E_BLOCK_HASH_INVALID) && (hr != APPX_E_CORRUPT_CONTENT) ? nullptr : table;
          if (loaded == nullptr)
             table->Release();
@@ -638,7 +637,16 @@ void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::
    m_player->m_isLoading = true;
    if (m_liveUI.IsInGameUIOpened())
       m_liveUI.m_inGameUI.Close();
-   m_loadingPage = std::make_unique<InGameUI::LoadingPage>("LOADING"s);
+   m_loadingPage = std::make_unique<InGameUI::LoadingPage>("LOADING"s,
+      [load]()
+      {
+         if (load->done.load(std::memory_order_acquire))
+            return 1.f;
+         const unsigned int length = load->feedback.length.load(std::memory_order_relaxed);
+         if (length == 0)
+            return 0.f;
+         return static_cast<float>(load->feedback.progress.load(std::memory_order_relaxed)) / static_cast<float>(length);
+      });
    m_loadingPage->Open(false);
 }
 
