@@ -39,6 +39,7 @@ public:
    void UnmapDevice(uint16_t deviceId);
    void UnmapElement(uint16_t deviceId, uint16_t axisOrButtonId, float axisThreshold, bool axisReversed, bool directOnly = false, bool byElementIdOnly = false);
    bool IsMappedToDevice(uint16_t deviceId) const;
+   bool IsMappedToElement(uint16_t deviceId, uint16_t axisOrButtonId) const;
    bool HasMapping(const vector<ButtonMapping>& mapping) const;
    bool IsMapped() const { return !m_inputBindings.empty(); }
    const string& GetDefaultMappingString() const { return m_defaultMappings; }

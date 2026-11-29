@@ -151,6 +151,15 @@ bool InputAction::IsMappedToDevice(uint16_t deviceId) const
    return false;
 }
 
+bool InputAction::IsMappedToElement(uint16_t deviceId, uint16_t axisOrButtonId) const
+{
+   for (const auto& binding : m_inputBindings)
+      for (const ButtonMapping& mapping : binding.buttons)
+         if (mapping.GetDeviceId() == deviceId && mapping.GetAxisOrButtonId() == axisOrButtonId)
+            return true;
+   return false;
+}
+
 bool InputAction::HasMapping(const vector<ButtonMapping>& mapping) const
 {
    if (mapping.empty())

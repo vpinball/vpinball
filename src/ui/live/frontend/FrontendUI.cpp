@@ -698,14 +698,22 @@ void FrontendUI::HandleInput()
    }
    InputManager &input = m_player->m_pininput;
    const int count = ViewCount();
+   const auto unmappedKeyDown = [&input](const ImGuiKey key, const SDL_Scancode scancode)
+   {
+      if (!ImGui::IsKeyDown(key))
+         return false;
+      const uint16_t keyboardDevice = input.GetKeyboardDeviceId();
+      const uint16_t buttonId = static_cast<uint16_t>(scancode);
+      return !std::ranges::any_of(input.GetInputActions(), [keyboardDevice, buttonId](const auto &action) { return action->IsMappedToElement(keyboardDevice, buttonId); });
+   };
 
    // Navigation: keyboard arrows, cabinet flippers and UI nav actions. A press steps the
    // selection one entry; held past a short delay the wheel scrolls continuously, its speed
    // ramping up with the hold duration (integrated in DrawThemedLayout with the wheel position)
    const bool prevHeld = input.IsPressed(input.GetUILeftActionId()) || input.IsPressed(input.GetUIUpActionId()) || input.IsPressed(input.GetLeftFlipperActionId())
-      || ImGui::IsKeyDown(ImGuiKey_LeftArrow) || ImGui::IsKeyDown(ImGuiKey_UpArrow);
+      || unmappedKeyDown(ImGuiKey_LeftArrow, SDL_SCANCODE_LEFT) || unmappedKeyDown(ImGuiKey_UpArrow, SDL_SCANCODE_UP);
    const bool nextHeld = input.IsPressed(input.GetUIRightActionId()) || input.IsPressed(input.GetUIDownActionId()) || input.IsPressed(input.GetRightFlipperActionId())
-      || ImGui::IsKeyDown(ImGuiKey_RightArrow) || ImGui::IsKeyDown(ImGuiKey_DownArrow);
+      || unmappedKeyDown(ImGuiKey_RightArrow, SDL_SCANCODE_RIGHT) || unmappedKeyDown(ImGuiKey_DownArrow, SDL_SCANCODE_DOWN);
    const int navDir = (nextHeld ? 1 : 0) - (prevHeld ? 1 : 0);
    if (navDir != m_wheelNavDir)
    {
@@ -717,7 +725,8 @@ void FrontendUI::HandleInput()
 
    // Start (or Enter/Space) opens the table actions view, the launch ball button
    // starts the game directly on the selected table
-   const bool tablePressed = input.IsPressed(input.GetStartActionId()) || ImGui::IsKeyDown(ImGuiKey_Enter) || ImGui::IsKeyDown(ImGuiKey_KeypadEnter) || ImGui::IsKeyDown(ImGuiKey_Space);
+   const bool tablePressed = input.IsPressed(input.GetStartActionId()) || unmappedKeyDown(ImGuiKey_Enter, SDL_SCANCODE_RETURN) || unmappedKeyDown(ImGuiKey_KeypadEnter, SDL_SCANCODE_KP_ENTER)
+      || unmappedKeyDown(ImGuiKey_Space, SDL_SCANCODE_SPACE);
    const bool launchPressed = input.IsPressed(input.GetLaunchBallActionId());
    if (tablePressed && !m_confirmWasPressed)
       OpenActionsView();
