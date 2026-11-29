@@ -48,13 +48,13 @@ void HMDMonitor::WorkerMain()
    {
       // Tear down the probe instance when it is no longer wanted: no consumer left, a real VR
       // session needs the process's single OpenXR instance slot, or the runtime is exiting
-      if (m_probeInstance != nullptr && (m_leaseCount == 0 || m_exclusiveCount > 0 || instanceLost))
+      if (m_probeInstance != XR_NULL_HANDLE && (m_leaseCount == 0 || m_exclusiveCount > 0 || instanceLost))
       {
-         XrInstance instance = static_cast<XrInstance>(m_probeInstance);
+         XrInstance instance = m_probeInstance;
          lock.unlock();
          xrDestroyInstance(instance);
          lock.lock();
-         m_probeInstance = nullptr;
+         m_probeInstance = XR_NULL_HANDLE;
          if (instanceLost)
          {
             instanceLost = false;
@@ -68,12 +68,12 @@ void HMDMonitor::WorkerMain()
          continue;
       }
 
-      if (m_probeInstance != nullptr)
+      if (m_probeInstance != XR_NULL_HANDLE)
       {
          // Poll events and the HMD form factor outside the lock: runtimes may block inside these
          // calls. The form factor query is repeated on the same instance, so a headset connected
          // or a tracking system started after the probe was created is still detected.
-         XrInstance instance = static_cast<XrInstance>(m_probeInstance);
+         XrInstance instance = m_probeInstance;
          lock.unlock();
          const bool lossPending = PollInstanceLossEvents(instance);
          XrSystemGetInfo systemGetInfo { XR_TYPE_SYSTEM_GET_INFO };
@@ -146,7 +146,7 @@ void HMDMonitor::WorkerMain()
          PLOGD << "OpenXR HMD monitor: instance creation failed (" << static_cast<int>(createResult) << ")";
       }
       m_cv.notify_all(); // m_probeCreating was cleared: releases a waiting exclusive acquirer
-      if (m_probeInstance == nullptr)
+      if (m_probeInstance == XR_NULL_HANDLE)
          m_cv.wait_for(lock, std::chrono::milliseconds(10000)); // Creation failure backoff, measured from completion
    }
 }
@@ -183,7 +183,7 @@ std::unique_ptr<HMDMonitor::ExclusiveInstance> HMDMonitor::AcquireExclusiveInsta
    std::unique_lock lock(m_mutex);
    m_exclusiveCount++; // Immediately blocks probe instance (re)creation in the worker
    m_cv.notify_all(); // Wakes the worker so it tears down its probe instance
-   m_cv.wait(lock, [this] { return m_probeInstance == nullptr && !m_probeCreating; });
+   m_cv.wait(lock, [this] { return m_probeInstance == XR_NULL_HANDLE && !m_probeCreating; });
    return std::unique_ptr<ExclusiveInstance>(new ExclusiveInstance());
 }
 
