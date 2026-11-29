@@ -57,6 +57,15 @@ bx::Quaternion HeadOrientation(float yawDeg, float pitchDeg, float rollDeg)
 {
    return bx::mul(bx::mul(bx::rotateY(bx::toRad(yawDeg)), bx::rotateX(bx::toRad(pitchDeg))), bx::rotateZ(bx::toRad(rollDeg)));
 }
+
+XrPosef UIPanelPoseForHeadOrientation(float yawDeg, float pitchDeg, float rollDeg)
+{
+   const bx::Quaternion headRot = HeadOrientation(yawDeg, pitchDeg, rollDeg);
+   XrPosef headPose {};
+   headPose.position = { 0.3f, 1.6f, -0.2f };
+   headPose.orientation = { headRot.x, headRot.y, headRot.z, headRot.w };
+   return VRDevice::ComputeUILayerPose(headPose);
+}
 #endif
 }
 
@@ -233,8 +242,12 @@ TEST_CASE("OpenXR swapchain image size selection")
 }
 
 #if defined(ENABLE_XR)
-TEST_CASE("OpenXR UI quad bottom edge stays parallel to the ground")
+TEST_CASE("OpenXR UI quad stays upright at eye height")
 {
+   CHECK(VRDevice::kUILayerExtraTiltDeg == 0.f);
+   CHECK(VRDevice::kUILayerHeight - VRDevice::kUILayerBottomDrop > 0.f);
+   CHECK(VRDevice::kUILayerHeight - VRDevice::kUILayerBottomDrop < 0.1f);
+
    const float orientations[][3] = {
       { 0.f, 0.f, 0.f },
       { 0.f, 0.f, 30.f },
@@ -251,24 +264,50 @@ TEST_CASE("OpenXR UI quad bottom edge stays parallel to the ground")
       CAPTURE(orientation[1]);
       CAPTURE(orientation[2]);
       const bx::Quaternion headRot = HeadOrientation(orientation[0], orientation[1], orientation[2]);
-      XrPosef headPose {};
-      headPose.position = { 0.3f, 1.6f, -0.2f };
-      headPose.orientation = { headRot.x, headRot.y, headRot.z, headRot.w };
+      const bx::Vec3 headForward = bx::normalize(bx::mul(bx::Vec3 { 0.f, 0.f, -1.f }, headRot));
+      const float headHorizontalLength = sqrtf(headForward.x * headForward.x + headForward.z * headForward.z);
+      const bx::Vec3 headPos { 0.3f, 1.6f, -0.2f };
 
-      const XrPosef panelPose = VRDevice::ComputeUILayerPose(headPose);
+      const XrPosef panelPose = UIPanelPoseForHeadOrientation(orientation[0], orientation[1], orientation[2]);
       const bx::Quaternion panelRot { panelPose.orientation.x, panelPose.orientation.y, panelPose.orientation.z, panelPose.orientation.w };
       const bx::Vec3 xAxis = bx::mul(bx::Vec3 { 1.f, 0.f, 0.f }, panelRot);
       const bx::Vec3 yAxis = bx::mul(bx::Vec3 { 0.f, 1.f, 0.f }, panelRot);
+      const bx::Vec3 normal = bx::mul(bx::Vec3 { 0.f, 0.f, 1.f }, panelRot);
       const bx::Vec3 center { panelPose.position.x, panelPose.position.y, panelPose.position.z };
       const bx::Vec3 bottomCenter = bx::mad(yAxis, -0.5f * VRDevice::kUILayerHeight, center);
+      const bx::Vec3 topCenter = bx::mad(yAxis, 0.5f * VRDevice::kUILayerHeight, center);
       const bx::Vec3 bottomLeft = bx::mad(xAxis, -0.5f * VRDevice::kUILayerWidth, bottomCenter);
       const bx::Vec3 bottomRight = bx::mad(xAxis, 0.5f * VRDevice::kUILayerWidth, bottomCenter);
+      const bx::Vec3 bottomOffset = bx::sub(bottomCenter, headPos);
+      const float horizontalDistance = sqrtf(bottomOffset.x * bottomOffset.x + bottomOffset.z * bottomOffset.z);
 
-      CHECK(fabsf(xAxis.y) < 1e-5f);
+      CHECK(yAxis.x == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(yAxis.y == doctest::Approx(1.f).epsilon(1e-5));
+      CHECK(yAxis.z == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(normal.y == doctest::Approx(0.f).epsilon(1e-5));
       CHECK(fabsf(bottomRight.y - bottomLeft.y) < 1e-5f);
+      CHECK(bottomOffset.y == doctest::Approx(-VRDevice::kUILayerBottomDrop).epsilon(1e-5));
+      CHECK(horizontalDistance == doctest::Approx(VRDevice::kUILayerBottomDistance).epsilon(1e-5));
+      CHECK(topCenter.y - headPos.y == doctest::Approx(VRDevice::kUILayerHeight - VRDevice::kUILayerBottomDrop).epsilon(1e-5));
+      CHECK(topCenter.y > headPos.y);
+      if (headHorizontalLength > 1e-3f)
+      {
+         CHECK(bottomOffset.x / horizontalDistance == doctest::Approx(headForward.x / headHorizontalLength).epsilon(1e-4));
+         CHECK(bottomOffset.z / horizontalDistance == doctest::Approx(headForward.z / headHorizontalLength).epsilon(1e-4));
+      }
       CHECK(std::isfinite(panelPose.position.x));
       CHECK(std::isfinite(panelPose.position.y));
       CHECK(std::isfinite(panelPose.position.z));
    }
+
+   const XrPosef levelPose = UIPanelPoseForHeadOrientation(35.f, 0.f, -20.f);
+   const XrPosef downwardPose = UIPanelPoseForHeadOrientation(35.f, -70.f, 55.f);
+   CHECK(downwardPose.position.x == doctest::Approx(levelPose.position.x).epsilon(1e-4));
+   CHECK(downwardPose.position.y == doctest::Approx(levelPose.position.y).epsilon(1e-4));
+   CHECK(downwardPose.position.z == doctest::Approx(levelPose.position.z).epsilon(1e-4));
+   CHECK(downwardPose.orientation.x == doctest::Approx(levelPose.orientation.x).epsilon(1e-4));
+   CHECK(downwardPose.orientation.y == doctest::Approx(levelPose.orientation.y).epsilon(1e-4));
+   CHECK(downwardPose.orientation.z == doctest::Approx(levelPose.orientation.z).epsilon(1e-4));
+   CHECK(downwardPose.orientation.w == doctest::Approx(levelPose.orientation.w).epsilon(1e-4));
 }
 #endif
