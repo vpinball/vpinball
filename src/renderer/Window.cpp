@@ -49,6 +49,22 @@ static int GetPixelFormatDepth(SDL_PixelFormat format)
    }
 }
 
+#ifdef _WIN32
+// Disables the visual feedback Windows draws for touch and pen contacts, saving a frame of latency on touch displays (lost with the
+// move to SDL windows, which only disable palm rejection and system gestures). Loaded dynamically (Windows 8+), winuser.h FEEDBACK_TYPE values
+static void DisableTouchFeedback(HWND hwnd)
+{
+   using SetWindowFeedbackSettingFn = BOOL(WINAPI*)(HWND, int, DWORD, UINT32, const VOID*);
+   static const auto setFeedback = reinterpret_cast<SetWindowFeedbackSettingFn>(GetProcAddress(GetModuleHandle(TEXT("user32.dll")), "SetWindowFeedbackSetting"));
+   if (setFeedback == nullptr || hwnd == nullptr)
+      return;
+   constexpr BOOL enabled = FALSE;
+   // FEEDBACK_TOUCH_CONTACTVISUALIZATION (1) to FEEDBACK_GESTURE_PRESSANDTAP (11): touch, pen and gesture feedbacks
+   for (int feedback = 1; feedback <= 11; feedback++)
+      setFeedback(hwnd, feedback, 0, sizeof(enabled), &enabled);
+}
+#endif
+
 Window::Window(const int width, const int height)
    : m_windowId(VPXWindowId::VPXWINDOW_Playfield)
    , m_isVR(true)
@@ -251,6 +267,11 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
       m_nwnd = SDL_CreateWindowWithProperties(props);
       SDL_DestroyProperties(props);
    }
+
+   #ifdef _WIN32
+      if (m_nwnd != nullptr)
+         DisableTouchFeedback(GetNativeHWND());
+   #endif
 
    // On Wayland applications may not position windows themselves, so the drag support of
    // the display settings UI (see Player::ProcessOSMessages) cannot work; declaring the
