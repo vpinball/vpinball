@@ -44,7 +44,7 @@ plays once when a table is launched.
 | Setting | Description |
 | --- | --- |
 | Frontend.TableFolders | Semicolon separated list of root folders recursively scanned for tables |
-| Frontend.SetupDone | Set once the startup wizard has been proposed (auto opened, or finished): it is not auto opened again |
+| Frontend.SetupDone | Set when the startup wizard is finished or dismissed with 'Don't ask again': it is not auto opened anymore |
 | Frontend.DisplaySignature | Reserved, currently unused |
 | Frontend.Theme | Name of the theme used to lay out the frontend (empty = first theme found) |
 | Frontend.ThemeFolders | Semicolon separated list of root folders scanned for theme subfolders |

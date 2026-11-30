@@ -97,7 +97,8 @@ namespace
 
 StartupWizardPage::StartupWizardPage()
    : InGameUIPage("Startup Wizard"s, "Configure this machine for playing Visual Pinball."s, SaveMode::None)
-   , m_model(std::make_unique<StartupWizardModel>(g_settingsService.GetAppSettings(), VPX::Window::GetDisplays(), StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings()),
+   , m_model(std::make_unique<StartupWizardModel>(g_settingsService.GetAppSettings(), VPX::Window::GetDisplays(),
+        g_settingsService.GetAppSettings().GetPlayer_StartupWizardVersion() != StartupWizardModel::kStartupWizardVersion && !StartupWizardModel::HasExistingOutputSetup(g_settingsService.GetAppSettings()),
         VPX::XR::HMDMonitor::Get().GetAvailability() == VPX::XR::HMDMonitor::Availability::Available))
    , m_vrMonitorLease(VPX::XR::HMDMonitor::Get().AcquireLease())
    , m_hmdAvailability(VPX::XR::HMDMonitor::Get().GetAvailability())
@@ -132,6 +133,9 @@ const string& StartupWizardPage::GetInfo() const
    static const string cabinet = "Enter the physical cabinet dimensions and player position."s;
    static const string tableFolder = "Choose the folders scanned for pinball tables."s;
    static const string finished = "Review how the saved machine setup is applied."s;
+   static const string cancelPrompt = "Choose whether the wizard opens again on the next launch."s;
+   if (m_cancelPrompt)
+      return cancelPrompt;
    if (m_model->IsFinished() && m_model->IsRestartRequired())
       return finished;
    switch (GetStepKind(m_step))
@@ -205,6 +209,11 @@ string StartupWizardPage::GetStepTitle(int step) const
 
 void StartupWizardPage::GoToStep(int step)
 {
+   if (m_cancelPrompt)
+   {
+      m_cancelPrompt = false;
+      RequestRebuild();
+   }
    step = clamp(step, 0, GetStepCount() - 1);
    if (m_step == step)
       return;
@@ -224,13 +233,39 @@ void StartupWizardPage::NextStep()
 
 void StartupWizardPage::BackOrCancel()
 {
-   if (m_step == 0)
+   if (m_cancelPrompt)
+   {
+      m_cancelPrompt = false; // Back to the wizard
+      RequestRebuild();
+   }
+   else if (m_step == 0)
       Cancel();
    else
       PreviousStep();
 }
 
-void StartupWizardPage::Cancel() { CloseOrBack(); }
+void StartupWizardPage::Cancel()
+{
+   // While it would still auto open (not finished, not dismissed), ask whether to propose it again
+   if (!m_model->IsFinished() && StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings()))
+   {
+      m_cancelPrompt = true;
+      RequestRebuild();
+      return;
+   }
+   CloseOrBack();
+}
+
+void StartupWizardPage::CloseCancelled(const bool dontAskAgain)
+{
+   m_cancelPrompt = false;
+   if (dontAskAgain)
+   {
+      g_settingsService.GetAppSettings().SetFrontend_SetupDone(true, false);
+      g_settingsService.GetAppSettings().Save();
+   }
+   CloseOrBack();
+}
 
 void StartupWizardPage::CloseAfterFinish() { CloseOrBack(); }
 
@@ -316,6 +351,12 @@ void StartupWizardPage::AddFooterItems()
       AddItem(std::make_unique<InGameUIItem>(label, tooltip, action));
       m_footerItems.push_back((int)GetItems().size() - 1);
    };
+   if (m_cancelPrompt)
+   {
+      addAction("Remind me next launch"s, "Close the wizard. It opens again on the next launch."s, [this]() { CloseCancelled(false); });
+      addAction("Don't ask again"s, "Close the wizard and do not open it automatically anymore."s, [this]() { CloseCancelled(true); });
+      return;
+   }
    if (m_model->IsFinished() && m_model->IsRestartRequired())
    {
       addAction("Restart now"s, "Restart the player session to apply the machine setup."s, [this]() { RestartNow(); });
@@ -494,6 +535,18 @@ void StartupWizardPage::AddOutputSettingsStep(VPXWindowId output)
          std::format("{}{}x{} {}", displays[i].isPrimary ? "* " : "", displays[i].videomode.GetPixelWidth(), displays[i].videomode.GetPixelHeight(), displays[i].displayName));
    }
 
+   if (m_model->IsOutputDisplayMissing(output))
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info,
+         std::format("The display this output was set up for ({}) is not connected: it was moved to a free display, or disabled if none is free.", m_model->GetInitial().GetWindow_Display(output))));
+   if (m_model->IsLayoutCustomized()) // Otherwise the draft is the detected layout already
+      AddItem(std::make_unique<InGameUIItem>("Use detected setup for this output"s,
+         "Replace this output's settings by the ones detected for the current display mode and active displays."s,
+         [this, output]()
+         {
+            m_model->UseDetectedOutput(output);
+            RequestRebuild();
+         }));
+
    if (output == VPXWindowId::VPXWINDOW_Playfield)
    {
       AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "Choose the display and window layout used by the main playfield renderer."s));
@@ -579,7 +632,12 @@ void StartupWizardPage::AddOutputSettingsStep(VPXWindowId output)
 void StartupWizardPage::BuildPage()
 {
    m_footerItems.clear();
-   if (m_model->IsFinished() && m_model->IsRestartRequired())
+   if (m_cancelPrompt)
+   {
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Markdown,
+         "# Close the startup wizard?\n\nThe draft is discarded. The wizard remains available from the settings.\n\nBack returns to the wizard."s));
+   }
+   else if (m_model->IsFinished() && m_model->IsRestartRequired())
    {
       AddTableFolderStep();
    }
@@ -587,6 +645,20 @@ void StartupWizardPage::BuildPage()
    {
       AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Markdown,
          "# Welcome to Visual Pinball\n\nThis wizard configures the display mode, physical displays, output layout, cabinet dimensions, and the folder containing your tables.\n\nNothing is saved until you select **Finish**. **Cancel** discards the whole draft."s));
+      // Only offered when something was configured before: a fresh machine starts from the detected setup
+      if (m_model->HasExistingSetup())
+      {
+         AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info,
+            "An existing display setup was found. Keep it as the starting point, or start from the setup detected for this machine (display mode, displays and output layout; changing this rebuilds the output layout draft)."s));
+         AddItem(CustomEnumItem(
+            EnumPropertyDef(""s, "StartingPoint"s, "Starting point"s, "Existing display setup, or the one detected for this machine"s, false, 0, 0, { "Keep current setup"s, "Start from detected setup"s }), //
+            [this]() { return m_model->IsUsingDetectedSetup() ? 1 : 0; }, //
+            [this](int, int v)
+            {
+               m_model->UseDetectedSetup(v == 1);
+               RequestRebuild();
+            }));
+      }
    }
    else
       switch (GetStepKind(m_step))
@@ -692,6 +764,8 @@ void StartupWizardPage::RenderOutputPreview(VPXWindowId output, const ImVec4& re
 void StartupWizardPage::CollectPanes(vector<InGameUIPane>& panes)
 {
    InGameUIPage::CollectPanes(panes);
+   if (m_cancelPrompt)
+      return; // No step preview behind the close prompt
    if (GetStepKind(m_step) == StepKind::ActiveDisplays)
    {
       InGameUIPane pane;

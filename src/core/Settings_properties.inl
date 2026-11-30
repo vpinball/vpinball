@@ -215,8 +215,8 @@ PropBool(Player, asenable, "AutostartEnable"s, ""s, false);
 
 // Mini frontend settings
 PropString(Frontend, TableFolders, "Table Folders"s, "Semicolon separated list of root folders which are recursively scanned for tables"s, ""s);
-PropBool(Frontend, SetupDone, "Setup Done"s, "Set when the guided setup has been run (or skipped)"s, false);
-PropString(Frontend, DisplaySignature, "Display Signature"s, "Display setup under which the guided setup was last run, used to detect a new display setup"s, ""s);
+PropBool(Frontend, SetupDone, "Setup Done"s, "Set when the startup wizard is finished or dismissed with 'Don't ask again': it is not auto opened anymore"s, false);
+PropString(Frontend, DisplaySignature, "Display Signature"s, "Reserved, currently unused"s, ""s);
 PropString(Frontend, ThemeFolders, "Theme Folders"s, "Semicolon separated list of root folders which are scanned for frontend themes"s, ""s);
 PropString(Frontend, Theme, "Theme"s, "Selected frontend theme (theme folder name), empty to use the first one found"s, ""s);
 PropString(Frontend, LastTable, ""s, "Last selected frontend table, used to restore the wheel position across sessions"s, ""s);

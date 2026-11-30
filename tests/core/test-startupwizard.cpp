@@ -154,4 +154,89 @@ TEST_CASE("StartupWizardModel")
       CHECK(settings.GetFrontend_TableFolders() == "D:/Tables");
       CHECK_FALSE(StartupWizardModel::ShouldAutoOpen(settings));
    }
+
+   SUBCASE("dismissal stops auto open, existing output setups are detected")
+   {
+      Settings settings;
+      CHECK(StartupWizardModel::ShouldAutoOpen(settings));
+      CHECK_FALSE(StartupWizardModel::HasExistingOutputSetup(settings));
+      settings.SetFrontend_SetupDone(true, false);
+      CHECK_FALSE(StartupWizardModel::ShouldAutoOpen(settings));
+
+      Settings cabinet;
+      cabinet.SetPlayer_BGSet(1, false);
+      CHECK(StartupWizardModel::HasExistingOutputSetup(cabinet));
+      Settings backglass;
+      backglass.SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_WINDOW, false);
+      CHECK(StartupWizardModel::HasExistingOutputSetup(backglass));
+   }
+
+   SUBCASE("an existing setup shows the mode it was made for")
+   {
+      Settings cabinet;
+      cabinet.SetPlayer_BGSet(1, false);
+      cabinet.SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_WINDOW, false);
+      CHECK(StartupWizardModel(cabinet, MakeDisplays(2), false).GetMainMode() == StartupWizardModel::MainMode::Cabinet);
+      CHECK(StartupWizardModel(cabinet, MakeDisplays(2), true).GetMainMode() == StartupWizardModel::MainMode::Desktop); // First run preset: detection only
+
+      Settings desktop;
+      desktop.SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_EMBEDDED, false);
+      CHECK(StartupWizardModel(desktop, MakeDisplays(1, true), false).GetMainMode() == StartupWizardModel::MainMode::Desktop);
+
+      Settings vr;
+      vr.SetPlayerVR_AskToTurnOn(0, false);
+      CHECK(StartupWizardModel(vr, MakeDisplays(1), false).GetMainMode() == StartupWizardModel::MainMode::VR);
+
+      Settings inconclusive;
+      inconclusive.SetPlayerVR_AskToTurnOn(2, false);
+      CHECK(StartupWizardModel(inconclusive, MakeDisplays(1, true), false).GetMainMode() == StartupWizardModel::MainMode::SingleScreen); // Orientation guess
+   }
+
+   SUBCASE("existing setup: keep or detected, per output detected, missing displays")
+   {
+      Settings fresh;
+      CHECK_FALSE(StartupWizardModel(fresh, MakeDisplays(2), true).HasExistingSetup()); // No choice offered to new users
+
+      Settings cabinet;
+      cabinet.SetPlayer_BGSet(1, false);
+      cabinet.SetWindow_Display(VPXWindowId::VPXWINDOW_Playfield, "Display0 [0, 0]"s, false);
+      cabinet.SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_WINDOW, false);
+      cabinet.SetWindow_Display(VPXWindowId::VPXWINDOW_Backglass, "Display1 [1920, 0]"s, false);
+      cabinet.SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, 1234, false);
+      StartupWizardModel model(cabinet, MakeDisplays(2), false);
+      CHECK(model.HasExistingSetup());
+      CHECK_FALSE(model.IsUsingDetectedSetup());
+      CHECK(model.GetMainMode() == StartupWizardModel::MainMode::Cabinet);
+      CHECK_FALSE(model.IsOutputDisplayMissing(VPXWindowId::VPXWINDOW_Backglass));
+      CHECK(model.GetDraft().GetWindow_Width(VPXWindowId::VPXWINDOW_Backglass) == 1234);
+
+      model.UseDetectedOutput(VPXWindowId::VPXWINDOW_Backglass); // Detected for the cabinet mode: full display size
+      CHECK(model.GetDraft().GetWindow_Width(VPXWindowId::VPXWINDOW_Backglass) == 1920);
+      CHECK(model.GetDraft().GetPlayer_BGSet() == 1);
+
+      model.UseDetectedSetup(true); // Landscape displays: detected desktop preset
+      CHECK(model.IsUsingDetectedSetup());
+      CHECK(model.GetMainMode() == StartupWizardModel::MainMode::Desktop);
+      CHECK(model.GetDraft().GetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass) == VPX::RenderOutput::OM_EMBEDDED);
+
+      model.UseDetectedSetup(false); // Back to the existing setup
+      CHECK(model.GetMainMode() == StartupWizardModel::MainMode::Cabinet);
+      CHECK(model.GetDraft().GetWindow_Width(VPXWindowId::VPXWINDOW_Backglass) == 1234);
+
+      Settings moved;
+      moved.Load(cabinet);
+      moved.SetWindow_Display(VPXWindowId::VPXWINDOW_Playfield, "Unplugged [0, 0]"s, false);
+      StartupWizardModel movedModel(moved, MakeDisplays(2), false);
+      CHECK(movedModel.IsOutputDisplayMissing(VPXWindowId::VPXWINDOW_Playfield));
+      CHECK(movedModel.GetOutputDisplayIndex(VPXWindowId::VPXWINDOW_Playfield) == 0); // The free display, not the backglass one
+      CHECK(movedModel.GetDraft().GetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass) == VPX::RenderOutput::OM_WINDOW); // Kept output not displaced
+
+      Settings replaced;
+      replaced.Load(cabinet);
+      replaced.SetWindow_Display(VPXWindowId::VPXWINDOW_Backglass, "Replaced [1920, 0]"s, false);
+      StartupWizardModel replacedModel(replaced, MakeDisplays(2), false);
+      CHECK(replacedModel.IsOutputDisplayMissing(VPXWindowId::VPXWINDOW_Backglass));
+      CHECK(replacedModel.GetOutputDisplayIndex(VPXWindowId::VPXWINDOW_Backglass) == 1); // Moved to the free display
+      CHECK(replacedModel.IsDisplayActive(1));
+   }
 }

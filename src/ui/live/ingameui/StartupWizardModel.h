@@ -53,6 +53,15 @@ public:
    int GetActiveDisplayCount() const;
    vector<int> GetOrderedActiveDisplays() const;
 
+   // Outputs were configured before the wizard opened: kept by default, or replaced by the detected setup
+   bool HasExistingSetup() const { return m_hasExistingSetup; }
+   bool IsUsingDetectedSetup() const { return m_usingDetectedSetup; }
+   void UseDetectedSetup(bool detected);
+   // One output's settings from the detected layout (current mode and active displays), taking its display from another output
+   void UseDetectedOutput(VPXWindowId output);
+   // The kept setup put this output on a display that is not connected anymore: it was moved to a free display, or disabled
+   bool IsOutputDisplayMissing(VPXWindowId output) const { return m_missingDisplayOutputs[output]; }
+
    void ApplyModePreset();
    void SanitizeLayoutForActiveDisplays();
    bool IsLayoutCustomized() const { return m_layoutCustomized; }
@@ -69,7 +78,12 @@ public:
    bool IsFinished() const { return m_finished; }
    bool IsRestartRequired() const { return m_restartRequired; }
 
+   // Auto open until the wizard is finished or dismissed with 'Don't ask again'
    static bool ShouldAutoOpen(const Settings& appSettings);
+   // Main mode an existing setup was made for, fallback when the settings are not conclusive
+   static MainMode GetConfiguredMainMode(const Settings& settings, MainMode fallback);
+   // View mode, playfield display or an ancillary output configured (e.g. before the wizard existed)
+   static bool HasExistingOutputSetup(const Settings& appSettings);
 
 private:
    HostMode GetEffectiveHostMode() const;
@@ -79,13 +93,20 @@ private:
    void SetEmbeddedOutput(VPXWindowId output, int x, int y, int width, int height);
    void DisableOutput(VPXWindowId output);
    void CopyOutputSettings(Settings& dst, const Settings& src) const;
+   void CopyOutputSettings(Settings& dst, const Settings& src, VPXWindowId output) const;
+   void KeepExistingSetup();
+   void ReassignMissingDisplay(VPXWindowId output);
 
    Settings m_initial;
    Settings m_draft;
    vector<VPX::Window::DisplayConfig> m_displays;
    vector<bool> m_activeDisplays;
    MainMode m_mainMode = MainMode::Desktop;
+   MainMode m_detectedMode = MainMode::Desktop; // Headset, else main display orientation
    HostMode m_vrHostMode = HostMode::Desktop;
+   bool m_hasExistingSetup = false;
+   bool m_usingDetectedSetup = false;
+   std::array<bool, VPXWindowId::VPXWINDOW_Topper + 1> m_missingDisplayOutputs {};
    bool m_mainModeUserSet = false;
    bool m_layoutCustomized = false;
    bool m_finished = false;

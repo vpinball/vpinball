@@ -14,9 +14,11 @@ StartupWizardModel::StartupWizardModel(const Settings& appSettings, const vector
 {
    m_initial.Load(appSettings);
    m_draft.Load(appSettings);
+   m_hasExistingSetup = HasExistingOutputSetup(appSettings);
 
+   // Detected mode: headset, else main display orientation
    if (openXRHMDAvailable)
-      m_mainMode = MainMode::VR;
+      m_detectedMode = MainMode::VR;
    else
    {
       int mainDisplay = GetOutputDisplayIndex(VPXWindowId::VPXWINDOW_Playfield);
@@ -29,35 +31,165 @@ StartupWizardModel::StartupWizardModel(const Settings& appSettings, const vector
             }
       if (mainDisplay < 0 && !m_displays.empty())
          mainDisplay = 0;
-      m_mainMode = mainDisplay >= 0 && m_displays[mainDisplay].videomode.GetPixelHeight() > m_displays[mainDisplay].videomode.GetPixelWidth() ? MainMode::SingleScreen : MainMode::Desktop;
+      m_detectedMode = mainDisplay >= 0 && m_displays[mainDisplay].videomode.GetPixelHeight() > m_displays[mainDisplay].videomode.GetPixelWidth() ? MainMode::SingleScreen : MainMode::Desktop;
    }
 
+   if (generatePreset)
+      UseDetectedSetup(true);
+   else
+      KeepExistingSetup(); // Manual runs preserve the existing output assignment instead of silently replacing it
+}
+
+void StartupWizardModel::UseDetectedSetup(const bool detected)
+{
+   if (!detected)
+   {
+      KeepExistingSetup();
+      return;
+   }
+   m_usingDetectedSetup = true;
+   m_missingDisplayOutputs = {};
+   m_mainMode = m_detectedMode;
+   m_mainModeUserSet = false;
+   const int bgSet = m_initial.GetPlayer_BGSet();
+   m_vrHostMode = bgSet == 1 ? HostMode::Cabinet : bgSet == 2 ? HostMode::Desktop : HostMode::SingleScreen;
+   std::fill(m_activeDisplays.begin(), m_activeDisplays.end(), true);
+   ApplyModePreset();
+}
+
+void StartupWizardModel::KeepExistingSetup()
+{
+   m_usingDetectedSetup = false;
+   m_mainModeUserSet = false;
+   CopyOutputSettings(m_draft, m_initial);
+   m_draft.SetPlayer_BGSet(m_initial.GetPlayer_BGSet(), false);
+   m_draft.SetPlayerVR_AskToTurnOn(m_initial.GetPlayerVR_AskToTurnOn(), false);
+   m_mainMode = GetConfiguredMainMode(m_draft, m_detectedMode); // The mode the existing setup was made for
    const int bgSet = m_draft.GetPlayer_BGSet();
    m_vrHostMode = bgSet == 1 ? HostMode::Cabinet : bgSet == 2 ? HostMode::Desktop : HostMode::SingleScreen;
 
-   // Without a first-run preset, derive the active set from the existing output assignment
-   for (size_t i = 0; i < m_displays.size(); ++i)
-      m_activeDisplays[i] = false;
+   // Derive the active set from the existing output assignment
+   std::fill(m_activeDisplays.begin(), m_activeDisplays.end(), false);
    const int playfield = GetOutputDisplayIndex(VPXWindowId::VPXWINDOW_Playfield);
    if (playfield >= 0)
       m_activeDisplays[playfield] = true;
-   else if (!m_displays.empty())
+   else if (!m_displays.empty() && m_draft.GetWindow_Display(VPXWindowId::VPXWINDOW_Playfield).empty()) // Missing displays are reassigned below
       m_activeDisplays[SelectPlayfieldDisplay()] = true;
    for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; ++output)
       if (m_draft.GetWindow_Mode(output) == VPX::RenderOutput::OM_WINDOW)
          if (const int display = GetOutputDisplayIndex((VPXWindowId)output); display >= 0)
             m_activeDisplays[display] = true;
+   m_layoutCustomized = true;
 
-   if (generatePreset)
+   // Outputs set up for a display that is not connected anymore (e.g. replaced, or renumbered by the OS)
+   for (int output = VPXWindowId::VPXWINDOW_Playfield; output <= VPXWindowId::VPXWINDOW_Topper; ++output)
    {
-      std::fill(m_activeDisplays.begin(), m_activeDisplays.end(), true);
-      ApplyModePreset();
+      const string& displayId = m_draft.GetWindow_Display(output);
+      const bool usesDisplay = output == VPXWindowId::VPXWINDOW_Playfield ? !displayId.empty() : m_draft.GetWindow_Mode(output) == VPX::RenderOutput::OM_WINDOW;
+      m_missingDisplayOutputs[output] = usesDisplay && GetDisplayIndex(displayId) < 0;
    }
-   else
-      m_layoutCustomized = true; // Manual runs preserve the existing output assignment instead of silently replacing it
+   for (int output = VPXWindowId::VPXWINDOW_Playfield; output <= VPXWindowId::VPXWINDOW_Topper; ++output)
+      if (m_missingDisplayOutputs[output])
+         ReassignMissingDisplay((VPXWindowId)output);
 }
 
-bool StartupWizardModel::ShouldAutoOpen(const Settings& appSettings) { return appSettings.GetPlayer_StartupWizardVersion() != kStartupWizardVersion; }
+void StartupWizardModel::ReassignMissingDisplay(const VPXWindowId output)
+{
+   // Largest connected display not used by another output (landscape first for the playfield), kept outputs are never displaced.
+   // The playfield always needs one: without a free display, it falls back to the detected one, taking it from an ancillary output
+   if (m_displays.empty())
+      return;
+   int best = -1;
+   int64_t bestScore = -1;
+   for (int i = 0; i < (int)m_displays.size(); ++i)
+   {
+      const VPXWindowId user = GetDisplayMainOutput(i);
+      if (user <= VPXWindowId::VPXWINDOW_Topper && user != output)
+         continue;
+      const auto& mode = m_displays[i].videomode;
+      const bool landscape = mode.GetPixelWidth() >= mode.GetPixelHeight();
+      const int64_t score = (int64_t)mode.GetPixelWidth() * mode.GetPixelHeight() + ((output == VPXWindowId::VPXWINDOW_Playfield && landscape) ? (int64_t(1) << 40) : 0);
+      if (score > bestScore)
+      {
+         best = i;
+         bestScore = score;
+      }
+   }
+   if (best < 0 && output == VPXWindowId::VPXWINDOW_Playfield)
+      best = SelectPlayfieldDisplay();
+   if (best < 0)
+   {
+      DisableOutput(output);
+      return;
+   }
+   m_activeDisplays[best] = true;
+   if (output == VPXWindowId::VPXWINDOW_Playfield)
+      if (const VPXWindowId user = GetDisplayMainOutput(best); user != VPXWindowId::VPXWINDOW_Playfield && user <= VPXWindowId::VPXWINDOW_Topper)
+         DisableOutput(user);
+   SetFloatingOutput(output, best);
+}
+
+void StartupWizardModel::UseDetectedOutput(const VPXWindowId output)
+{
+   if (m_displays.empty())
+      return;
+   // Detected layout for the current mode and active displays, then the draft restored except for this output
+   Settings saved;
+   CopyOutputSettings(saved, m_draft);
+   const int bgSet = m_draft.GetPlayer_BGSet();
+   const int askToTurnOn = m_draft.GetPlayerVR_AskToTurnOn();
+   const vector<bool> activeDisplays = m_activeDisplays;
+   ApplyModePreset();
+   Settings detected;
+   CopyOutputSettings(detected, m_draft, output);
+   CopyOutputSettings(m_draft, saved);
+   m_draft.SetPlayer_BGSet(bgSet, false);
+   m_draft.SetPlayerVR_AskToTurnOn(askToTurnOn, false);
+   m_activeDisplays = activeDisplays;
+   CopyOutputSettings(m_draft, detected, output);
+
+   // The output takes its detected display from any other ancillary output using it
+   if (output == VPXWindowId::VPXWINDOW_Playfield || m_draft.GetWindow_Mode(output) == VPX::RenderOutput::OM_WINDOW)
+   {
+      const int display = GetOutputDisplayIndex(output);
+      for (int other = VPXWindowId::VPXWINDOW_Backglass; other <= VPXWindowId::VPXWINDOW_Topper; ++other)
+         if (other != output && m_draft.GetWindow_Mode(other) == VPX::RenderOutput::OM_WINDOW && GetOutputDisplayIndex((VPXWindowId)other) == display)
+            DisableOutput((VPXWindowId)other);
+   }
+   SanitizeLayoutForActiveDisplays();
+   m_layoutCustomized = true;
+}
+
+bool StartupWizardModel::ShouldAutoOpen(const Settings& appSettings) { return appSettings.GetPlayer_StartupWizardVersion() != kStartupWizardVersion && !appSettings.GetFrontend_SetupDone(); }
+
+StartupWizardModel::MainMode StartupWizardModel::GetConfiguredMainMode(const Settings& settings, MainMode fallback)
+{
+   // Reverse of ApplyModePreset where the settings are conclusive: a cabinet view alone may be a desktop
+   // preference, so Cabinet also needs an ancillary output window
+   if (settings.GetPlayerVR_AskToTurnOn() == 0)
+      return MainMode::VR;
+   bool hasWindow = false, hasEmbedded = false;
+   for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; ++output)
+   {
+      hasWindow |= settings.GetWindow_Mode(output) == VPX::RenderOutput::OM_WINDOW;
+      hasEmbedded |= settings.GetWindow_Mode(output) == VPX::RenderOutput::OM_EMBEDDED;
+   }
+   if (settings.GetPlayer_BGSet() == 1 && hasWindow)
+      return MainMode::Cabinet;
+   if (settings.GetPlayer_BGSet() != 1 && hasEmbedded)
+      return MainMode::Desktop;
+   return fallback;
+}
+
+bool StartupWizardModel::HasExistingOutputSetup(const Settings& appSettings)
+{
+   if (appSettings.GetPlayer_BGSet() != Settings::GetPlayer_BGSet_Default() || !appSettings.GetPlayer_PlayfieldDisplay().empty())
+      return true;
+   for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; ++output)
+      if (appSettings.GetWindow_Mode(output) != VPX::RenderOutput::OM_DISABLED)
+         return true;
+   return false;
+}
 
 void StartupWizardModel::SetMainMode(MainMode mode)
 {
@@ -74,6 +206,7 @@ bool StartupWizardModel::AdoptDetectedHMD()
 {
    if (m_finished || m_mainModeUserSet || m_layoutCustomized || m_mainMode == MainMode::VR)
       return false;
+   m_detectedMode = MainMode::VR;
    m_mainMode = MainMode::VR;
    std::fill(m_activeDisplays.begin(), m_activeDisplays.end(), true);
    ApplyModePreset();
@@ -355,22 +488,25 @@ bool StartupWizardModel::NeedsRestart() const
 void StartupWizardModel::CopyOutputSettings(Settings& dst, const Settings& src) const
 {
    for (int output = VPXWindowId::VPXWINDOW_Playfield; output <= VPXWindowId::VPXWINDOW_Topper; ++output)
-   {
-      if (output != VPXWindowId::VPXWINDOW_Playfield)
-         dst.SetWindow_Mode(output, src.GetWindow_Mode(output), false);
-      dst.SetWindow_Display(output, src.GetWindow_Display(output), false);
-      dst.SetWindow_FullScreen(output, src.GetWindow_FullScreen(output), false);
-      dst.SetWindow_WndX(output, src.GetWindow_WndX(output), false);
-      dst.SetWindow_WndY(output, src.GetWindow_WndY(output), false);
-      dst.SetWindow_Width(output, src.GetWindow_Width(output), false);
-      dst.SetWindow_Height(output, src.GetWindow_Height(output), false);
-      dst.SetWindow_FSWidth(output, src.GetWindow_FSWidth(output), false);
-      dst.SetWindow_FSHeight(output, src.GetWindow_FSHeight(output), false);
-      dst.SetWindow_FSRefreshRate(output, src.GetWindow_FSRefreshRate(output), false);
-      dst.SetWindow_FSColorDepth(output, src.GetWindow_FSColorDepth(output), false);
-      if (output != VPXWindowId::VPXWINDOW_Playfield)
-         dst.SetWindow_Rotation(output, src.GetWindow_Rotation(output), false);
-   }
+      CopyOutputSettings(dst, src, (VPXWindowId)output);
+}
+
+void StartupWizardModel::CopyOutputSettings(Settings& dst, const Settings& src, const VPXWindowId output) const
+{
+   if (output != VPXWindowId::VPXWINDOW_Playfield)
+      dst.SetWindow_Mode(output, src.GetWindow_Mode(output), false);
+   dst.SetWindow_Display(output, src.GetWindow_Display(output), false);
+   dst.SetWindow_FullScreen(output, src.GetWindow_FullScreen(output), false);
+   dst.SetWindow_WndX(output, src.GetWindow_WndX(output), false);
+   dst.SetWindow_WndY(output, src.GetWindow_WndY(output), false);
+   dst.SetWindow_Width(output, src.GetWindow_Width(output), false);
+   dst.SetWindow_Height(output, src.GetWindow_Height(output), false);
+   dst.SetWindow_FSWidth(output, src.GetWindow_FSWidth(output), false);
+   dst.SetWindow_FSHeight(output, src.GetWindow_FSHeight(output), false);
+   dst.SetWindow_FSRefreshRate(output, src.GetWindow_FSRefreshRate(output), false);
+   dst.SetWindow_FSColorDepth(output, src.GetWindow_FSColorDepth(output), false);
+   if (output != VPXWindowId::VPXWINDOW_Playfield)
+      dst.SetWindow_Rotation(output, src.GetWindow_Rotation(output), false);
 }
 
 void StartupWizardModel::Finish(Settings& appSettings)
@@ -379,6 +515,7 @@ void StartupWizardModel::Finish(Settings& appSettings)
       return;
    m_restartRequired = NeedsRestart();
    appSettings.SetPlayer_StartupWizardVersion(kStartupWizardVersion, false);
+   appSettings.SetFrontend_SetupDone(true, false);
    appSettings.SetPlayer_BGSet(m_draft.GetPlayer_BGSet(), false);
    appSettings.SetPlayerVR_AskToTurnOn(m_draft.GetPlayerVR_AskToTurnOn(), false);
    CopyOutputSettings(appSettings, m_draft);

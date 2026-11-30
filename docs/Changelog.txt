@@ -14,21 +14,18 @@ Note that these changes need explicit configuration updates when upgrading to 10
 
 FEATURES:
 
-- add -v command line option to just output the version and quit
-- add -CaptureAttract command line option to automatically capture an attract video
-- add -Convert command line option to convert a table between the .vpx and .vpz pack file formats
 - add a new mini frontend (see docs/Frontend.md), started by default when no command is given on the command line:
   . scans the folders listed in the 'Frontend.TableFolders' setting for tables, .info files and medias, and presents them as a table wheel
   . adapts its layout to the setup: cabinet (media broadcasted to the other displays), desktop, full single screen/mobile (touch), and XR on builds with OpenXR support
   . tables are launched from the frontend and quitting them returns to it; tables can also be opened in the live editor
-  . table .info files can be edited, and playfield/backglass medias can be captured from a table session
+  . table .info files can be edited, and the discovered medias can be listed and deleted
+  . the table list can be filtered (favorites, tag, manufacturer, decade) and sorted (title, year, manufacturer, last played, play count)
+  . jukebox (attract) mode: after an idle delay, the wheel cycles through random tables with media
+  . medias can be stills, animated images (APNG) or videos (incl. Matroska/WebM videos with an alpha layer)
   . themable layout: themes made of aspect ratio variant images (color keyed layout map plus optional under/overlay) are selected per display and managed from the settings; a 'base' theme is bundled
 
-- command line editor options have been reworked:
-  . the -Edit command is now available on all platforms, starting the Win32 editor on Windows editor builds and the live editor elsewhere, and its table filename is now optional (a file that fails to load is ignored)
-  . add -WinEdit command line option to explicitly start the Win32 editor (Windows editor builds only)
-  . the deprecated -GLES command line option has been removed
-  . the -Minimized and -ExtMinimized options are deprecated and silently ignored: they only applied to the legacy workflow of hosting play sessions in a minimized editor, while the player is now independent from the editor
+- add a startup wizard via the in-game UI, proposed on start until finished or dismissed ('Don't ask again'): display mode, physical displays, output layout, cabinet dimensions and table folders
+  (an existing setup is offered as the starting point, outputs set up for a disconnected display are moved to a free one), it can be run again from the settings
 
 - Folder layout has been redesigned:
   . Folder layout now conforms to platform requirements, with the application stored in its read-only application folder (for example 'C:\Program Files' under Windows),
@@ -55,6 +52,18 @@ FEATURES:
 - note that in general, the separation of table settings vs global settings (and overrides) has been dramatically revamped, also in the InGameUI
   (e.g. screen-space reflections)
 
+- command line editor options have been reworked:
+  . add -v command line option to just output the version and quit
+  . add -CaptureAttract command line option to automatically capture an attract video
+  . add -Convert command line option to convert a table between the .vpx and .vpz pack file formats
+  . the -Edit command is now available on all platforms, starting the Win32 editor on Windows editor builds and the live editor elsewhere, and its table filename is now optional (a file that fails to load is ignored)
+  . add -WinEdit command line option to explicitly start the Win32 editor (Windows editor builds only)
+  . the deprecated -GLES command line option has been removed
+  . the -Minimized and -ExtMinimized options are deprecated: they only applied to the legacy workflow of hosting play sessions in a minimized editor, while the player is now independent from the editor.
+    For frontend launchers, -Minimized combined with -Play still disables the pause menu (escape key exits), -ExtMinimized is ignored
+  . the Win32 editor is now a pure editor: its 'Select Table on Start/on Player Close' (legacy frontend) and 'Load on Start' options were removed,
+    tables are played from the mini frontend, from an external frontend, or with -Play
+
 - add "Surface" to the "Select Element" list
 - add overall GPU memory used, and overall file size to the image dialog
 
@@ -63,6 +72,7 @@ FEATURES:
 - also add a new 'exposure' property that adjusts the overall scene exposure (like the corresponding camera control in Blender)
 
 - add new FAAA postprocessing anti-aliasing mode (its mostly subtle, but also rather fast and less blurry)
+- supersampling (FSAA) now uses bicubic downsampling, and is also used in VR (replacing the VR resolution factor)
 
 - add a 'Nuance' and 'Lottes' CRT texture filtering mode (picked by the input resolution), with oversampling against aliasing/moire and correct mask/scanline sizes, plus a new LCD display profile (both also available in the ScoreView plugin)
   and a 'pixelated' texture sampling mode (sharp pixels when magnified, anisotropic filtering when minified)

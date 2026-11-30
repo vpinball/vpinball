@@ -67,6 +67,8 @@ private:
    CabinetRender m_cabinetRender;
    int m_step = 0;
    vector<int> m_footerItems;
+   bool m_cancelPrompt = false; // Cancelling an auto opened wizard asks whether to open it again on the next launch
+   void CloseCancelled(bool dontAskAgain);
    // OpenXR headset detection runs in the background (the probe instance startup may block for
    // seconds); the lease keeps it probing while the wizard is open, the result adopting VR as the
    // machine mode when it resolves (see Update)
