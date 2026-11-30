@@ -160,7 +160,7 @@ static unsigned int GenerateTournamentFileInternal(PinTable* const table, uint8_
    || defined(__x86_64__)
    _mm_sfence();
 #else // for now arm only
-   __atomic_thread_fence(__ATOMIC_SEQ_CST);
+   std::atomic_thread_fence(std::memory_order_seq_cst);
 #endif
 
    return dmd_data_c;

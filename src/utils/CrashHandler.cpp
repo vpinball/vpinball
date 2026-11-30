@@ -167,7 +167,7 @@ namespace
       fprintf(f, "Reason: 0x%X - %s", exceptionPtrs->ExceptionRecord->ExceptionCode,
          GetExceptionString(exceptionPtrs->ExceptionRecord->ExceptionCode));
 #if defined(_M_ARM64)
-#pragma message ( "Warning: No CPU exception debug output implemented yet" )
+      fprintf(f, " at %p\n", exceptionPtrs->ExceptionRecord->ExceptionAddress);
 #else
       fprintf(f, " at %04X:%p\n", exceptionPtrs->ContextRecord->SegCs,
          exceptionPtrs->ExceptionRecord->ExceptionAddress);
@@ -247,7 +247,10 @@ namespace
       const CONTEXT* ctx = exceptionPtrs->ContextRecord;
       fprintf(f, "Registers\n=========\n");
 #if defined(_M_ARM64)
-#pragma message ( "Warning: No CPU state debug output implemented yet" )
+      for (int i = 0; i < 29; ++i)
+         fprintf(f, "X%-2d=%016llX%s", i, (unsigned long long)ctx->X[i], (i % 4 == 3 || i == 28) ? "\n" : " ");
+      fprintf(f, "FP =%016llX LR =%016llX SP =%016llX PC =%016llX\nCPSR=%08X\n\n",
+         (unsigned long long)ctx->Fp, (unsigned long long)ctx->Lr, (unsigned long long)ctx->Sp, (unsigned long long)ctx->Pc, (unsigned int)ctx->Cpsr);
 #else
 #ifdef _WIN64
       fprintf(f, "RAX=%08X RBX=%08X RCX=%08X RDX=%08X\n" \

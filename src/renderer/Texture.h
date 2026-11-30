@@ -644,7 +644,7 @@ inline void copy_rgb_rgba(float* const __restrict dst, const float* const __rest
 #ifdef ENABLE_SSE_OPTIMIZATIONS
 // Expands an RGB half pixel to 4 float lanes (lane 3 is 0), exactly as half2float, including denormals, Inf and NaN.
 // Reads only the 6 bytes of the pixel, so it is safe on the last pixel of a buffer
-#if (defined(_M_ARM64) || defined(__aarch64__)) && !(defined(__RPI__) || defined(__RK3588__)) // The ARM64 part of math.h's hardware half2float condition
+#if defined(HALF_FLOAT_NATIVE) && (defined(_M_ARM64) || defined(__aarch64__))
 // ARM64: one native conversion of 4 halves (base ARMv8.0; __m128 is float32x4_t through sse2neon), the conversion half2float uses
 #define HALF_SIMD_NATIVE_ARM64
 inline __m128 half3_to_float4(const uint16_t* __restrict const s)

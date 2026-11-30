@@ -162,6 +162,9 @@ endif()
 
 if(PLATFORM STREQUAL "windows")
    add_compile_options(/Zc:__cplusplus)
+   if(ARCH STREQUAL "arm64")
+      add_compile_options(/bigobj) # pintable.cpp exceeds the default object section limit
+   endif()
 
    # Intermediate dir where generated files (e.g. compiled DX9 shaders) are placed.
    # $(IntDir) is a Visual Studio macro; use $<CONFIG> for other multi-config generators.

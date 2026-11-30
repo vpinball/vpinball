@@ -125,11 +125,25 @@ __forceinline unsigned int quantizeUnsignedPercent(const float x)
     return min((unsigned int)(x * (float)Np1), N);
 }
 
+// Hardware half<->float conversion on ARM, except Raspberry Pi/RK3588 (tables for now). MSVC has no _Float16: NEON, ARM64 only
+#if (defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && !(defined(__RPI__) || defined(__RK3588__))
+ #if !defined(_MSC_VER) || defined(__clang__)
+  #define HALF_FLOAT_NATIVE
+  #define HALF_TO_FLOAT(h) ((float)ushort_as_half(h))
+  #define FLOAT_TO_HALF(f) half_as_ushort((_Float16)(f))
+ #elif defined(_M_ARM64)
+  #define HALF_FLOAT_NATIVE
+  #define HALF_FLOAT_NEON // Not constexpr: constant evaluation takes the software path
+  #define HALF_TO_FLOAT(h) vgetq_lane_f32(vcvt_f32_f16(vreinterpret_f16_u16(vdup_n_u16(h))), 0)
+  #define FLOAT_TO_HALF(f) vget_lane_u16(vreinterpret_u16_f16(vcvt_f16_f32(vdupq_n_f32(f))), 0)
+ #endif
+#endif
+
 // 16bit half-precision to IEEE 32bit single-precision
 inline float half2float(const uint16_t value)
 {
-#if (defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && !(defined(__RPI__) || defined(__RK3588__))
-   return (float)ushort_as_half(value);
+#if defined(HALF_FLOAT_NATIVE)
+   return HALF_TO_FLOAT(value);
 #else
    static constexpr uint32_t mantissa_table[2048] = {
 		0x00000000, 0x33800000, 0x34000000, 0x34400000, 0x34800000, 0x34A00000, 0x34C00000, 0x34E00000, 0x35000000, 0x35100000, 0x35200000, 0x35300000, 0x35400000, 0x35500000, 0x35600000, 0x35700000,
@@ -276,8 +290,8 @@ inline float half2float(const uint16_t value)
 // IEEE 32bit single-precision to 16bit half-precision
 inline uint16_t float2half(const float value) // could use _mm_cvtps_ph on F16C compatible CPUs
 {
-#if (defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && !(defined(__RPI__) || defined(__RK3588__))
-   return half_as_ushort((_Float16)value);
+#if defined(HALF_FLOAT_NATIVE)
+   return FLOAT_TO_HALF(value);
 #else
    static constexpr uint16_t base_table[512] = {
 		0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
@@ -337,8 +351,8 @@ inline uint16_t float2half(const float value) // could use _mm_cvtps_ph on F16C 
 }
 
 inline float half2float_noLUT(const uint16_t x) { // IEEE-754 16-bit floating-point format (without infinity/NaN!): 1-5-10, exp-15, +-131008.0, +-6.1035156E-5, +-5.9604645E-8, 3.311 digits
-#if (defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && !(defined(__RPI__) || defined(__RK3588__))
-   return (float)ushort_as_half(x);
+#if defined(HALF_FLOAT_NATIVE)
+   return HALF_TO_FLOAT(x);
 #else
    const unsigned int e = (x&0x7C00)>>10; // exponent
    const unsigned int m = (x&0x03FF)<<13; // mantissa
@@ -355,9 +369,13 @@ inline float half2float_noLUT(const uint16_t x) { // IEEE-754 16-bit floating-po
 // float2half() does no float math, so it has neither issue
 CONSTEXPR inline uint16_t float2half_noLUT(const float value)
 {
-#if (defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && !(defined(__RPI__) || defined(__RK3588__))
-   return half_as_ushort((_Float16)value);
+#if defined(HALF_FLOAT_NATIVE) && !defined(HALF_FLOAT_NEON)
+   return FLOAT_TO_HALF(value);
 #else
+#if defined(HALF_FLOAT_NEON)
+   if (!std::is_constant_evaluated())
+      return FLOAT_TO_HALF(value);
+#endif
    // see https://gist.github.com/rygorous/2156668, bugfixed though
    constexpr unsigned int f32infty_u = 255u << 23;
    constexpr unsigned int f16max_u = (127u + 16u) << 23;

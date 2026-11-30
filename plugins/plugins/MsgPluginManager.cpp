@@ -383,7 +383,9 @@ void MsgPluginManager::ScanPluginFolder(std::shared_ptr<MsgModuleLoader> loader,
    }
    std::string libraryKey;
 #if defined(_MSC_VER) || defined(__MINGW32__)
-#if (INTPTR_MAX == INT32_MAX)
+#if defined(_M_ARM64) || defined(__aarch64__) // ARM64EC (no _M_ARM64) loads the x64 DLLs
+   libraryKey = "windows.arm64"sv;
+#elif (INTPTR_MAX == INT32_MAX)
    libraryKey = "windows.x86"sv;
 #else
    libraryKey = "windows.x64"sv;

@@ -19,7 +19,9 @@
 
 namespace
 {
-#ifdef _WIN64
+#if defined(_M_ARM64)
+	constexpr DWORD kStackWalkMachine = IMAGE_FILE_MACHINE_ARM64;
+#elif defined(_WIN64)
 	constexpr DWORD kStackWalkMachine = IMAGE_FILE_MACHINE_AMD64;
 #else
 	constexpr DWORD kStackWalkMachine = IMAGE_FILE_MACHINE_I386;
@@ -37,7 +39,9 @@ namespace
 	void InitStackFrameFromContext(PCONTEXT context, STACKFRAME64& stackFrame)
 	{
 #if defined(_M_ARM64)
-#pragma message ( "Warning: No CPU stack debug implemented yet" )
+		stackFrame.AddrPC.Offset	= context->Pc;
+		stackFrame.AddrFrame.Offset = context->Fp;
+		stackFrame.AddrStack.Offset = context->Sp;
 #else
 #ifdef _WIN64
 		stackFrame.AddrPC.Offset	= context->Rip;
@@ -152,9 +156,13 @@ int StackTrace::GetCallStack(void* vcontext, Address* callStack, int maxDepth,
 							 int entriesToSkip)
 {
 #if defined(_M_ARM64)
-#pragma message ( "Warning: No CPU stack debug implemented yet" )
 	uintptr_t ebpReg[2];
 	uintptr_t espReg;
+	CONTEXT Context;
+	RtlCaptureContext(&Context);
+	ebpReg[1] = Context.Pc;
+	ebpReg[0] = Context.Fp;
+	espReg = Context.Sp;
 #else
 #ifndef _WIN64
 	uintptr_t* ebpReg;
@@ -213,7 +221,10 @@ int StackTrace::GetCallStack_Fast(Address* callStack, int maxDepth, int entriesT
 {
 	uintptr_t ebpReg;
 #if defined(_M_ARM64)
-#pragma message ( "Warning: No CPU stack debug implemented yet" )
+	// ARM64 frame record, as walked below: [fp] = caller's fp, [fp + 8] = return address
+	CONTEXT Context;
+	RtlCaptureContext(&Context);
+	ebpReg = Context.Fp;
 #else
 #ifndef _WIN64
 	__asm mov [ebpReg], ebp
