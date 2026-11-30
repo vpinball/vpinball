@@ -1,3 +1,5 @@
+// license:GPLv3+
+
 #pragma once
 
 #include "unordered_dense.h"
@@ -76,7 +78,8 @@ struct Vertex3D_NoTex2IdxComparator
 };
 
 template <>
-struct ankerl::unordered_dense::hash<std::pair<unsigned, unsigned>> {
+struct ankerl::unordered_dense::hash<std::pair<unsigned, unsigned>>
+{
    using is_avalanching = void;
 
    [[nodiscard]] auto operator()(std::pair<unsigned, unsigned> const& x) const noexcept -> uint64_t {
@@ -85,7 +88,8 @@ struct ankerl::unordered_dense::hash<std::pair<unsigned, unsigned>> {
 };
 
 template <>
-struct ankerl::unordered_dense::hash<std::pair<int, int>> {
+struct ankerl::unordered_dense::hash<std::pair<int, int>>
+{
    using is_avalanching = void;
 
    [[nodiscard]] auto operator()(std::pair<int, int> const& x) const noexcept -> uint64_t {
