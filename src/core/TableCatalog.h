@@ -116,7 +116,8 @@ public:
    // optional progress callback receives the number of entries discovered so far after each folder.
    void ScanPaths(const vector<std::filesystem::path>& roots, const std::function<void(size_t)>& progress = {}, vector<std::filesystem::path>* cacheFolders = nullptr);
 
-   // Loads a discovered entry's companion information and media paths on demand.
+   // Loads a discovered entry's companion information and media paths on demand. With reposition,
+   // the entry is moved to keep the catalog sorted. Returns the entry's index after the call.
    size_t EnsureEntryDetails(size_t index, bool reposition = false);
 
    // Loads every entry's deferred details then restores ordering by display title.
@@ -147,9 +148,10 @@ public:
 
    // Maintains the per-table cache folders below the scanned roots. maxRecentTables is negative
    // for unlimited, or the number of most recently used tables whose cache folders are kept.
+   // Only folders holding nothing but VPX cache files are removed. Stops early once abort is set.
    static TextureCacheCleanupResult CleanupTextureCaches(
       const vector<std::filesystem::path>& roots, const vector<Entry>& entries, bool discardStale, int maxRecentTables,
-	  const vector<std::filesystem::path>* scannedCacheFolders = nullptr, const std::atomic<bool>* abort = nullptr);
+      const vector<std::filesystem::path>* scannedCacheFolders = nullptr, const std::atomic<bool>* abort = nullptr);
 
    // A table file is either a '.vpx' file or a VPZ pack ('.vpz' archive file, or
    // a folder holding a 'manifest.json' file), detected by name only.

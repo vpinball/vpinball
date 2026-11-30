@@ -133,6 +133,11 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    // the very start of the Player. Released in the destructor.
    SDL_SetHint(SDL_HINT_WINDOW_ALLOW_TOPMOST, "0");
    SDL_SetHint(SDL_HINT_TRACKPAD_IS_TOUCH_ONLY, "1");
+   #ifdef _WIN32
+      // Window message key events carry the message time (~15.6 ms system tick steps): raw input reads them on a dedicated thread
+      // with precise timestamps. The SDL_WINDOWS_RAW_KEYBOARD environment variable overrides the setting
+      SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, g_settingsService.GetAppSettings().GetInput_RawKeyboard() ? "1" : "0");
+   #endif
    if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
    {
       PLOGE << "SDL_InitSubSystem(SDL_INIT_VIDEO) failed: " << SDL_GetError();
