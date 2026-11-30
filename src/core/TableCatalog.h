@@ -42,6 +42,7 @@ public:
       bool operator==(const Info&) const = default;
 
       string title;
+      string sortTitle;
       string description;
       vector<string> authors;
       string manufacturer;
@@ -84,7 +85,7 @@ public:
       bool isPack = false;
 
       string title; // Display title: Info.Title when provided, else the table file name
-      string sortTitle; // Stable ordering key while details are still deferred (updated when all details load)
+      string sortTitle; // Ordering key: lowercased Info.SortTitle when set, else display title (refreshed when details load)
       std::filesystem::path mediaFolder; // Folder scanned on demand for this table's media
       bool detailsLoaded = false;
 

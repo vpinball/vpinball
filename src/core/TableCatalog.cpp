@@ -359,7 +359,7 @@ size_t TableCatalog::EnsureEntryDetails(const size_t index, const bool repositio
    for (size_t i = 0; i < medias.size(); ++i)
       entry.medias[i] = medias[i];
    entry.detailsLoaded = true;
-   entry.sortTitle = lowerCase(entry.title);
+   entry.sortTitle = lowerCase(entry.info.sortTitle.empty() ? entry.title : entry.info.sortTitle);
 
    // Background scans load thousands of entries and order them as a batch. A foreground on demand
    // load instead keeps the sorted catalog valid immediately by moving only this entry.
@@ -382,7 +382,7 @@ void TableCatalog::LoadAllDetails()
    for (size_t i = 0; i < m_entries.size(); ++i)
       EnsureEntryDetails(i);
    for (Entry& entry : m_entries)
-      entry.sortTitle = lowerCase(entry.title);
+      entry.sortTitle = lowerCase(entry.info.sortTitle.empty() ? entry.title : entry.info.sortTitle);
    SortEntries();
 }
 
@@ -741,7 +741,7 @@ const TableCatalog::MediaSet& TableCatalog::GetMediaSet(const std::filesystem::p
 // Binary scan cache. This is intentionally a private, versioned format: it is not user data,
 // only a fast snapshot of the last scan, and may be invalidated freely when the layout changes.
 static constexpr char kCatalogCacheMagic[8] = { 'V', 'P', 'X', 'T', 'C', 'A', 'T', '1' };
-static constexpr uint32_t kCatalogCacheVersion = 2;
+static constexpr uint32_t kCatalogCacheVersion = 3;
 
 static vector<string> CatalogCacheRootKeys(const vector<std::filesystem::path>& roots)
 {
@@ -908,6 +908,7 @@ static void WriteCacheEntry(std::ostream& out, const TableCatalog::Entry& entry)
    WriteI64(out, entry.infoSize);
    WriteI64(out, entry.mediaFolderWriteTime);
    WriteString(out, entry.info.title);
+   WriteString(out, entry.info.sortTitle);
    WriteString(out, entry.info.description);
    WriteStringList(out, entry.info.authors);
    WriteString(out, entry.info.manufacturer);
@@ -934,7 +935,7 @@ static bool ReadCacheEntry(CatalogCacheReader& reader, TableCatalog::Entry& entr
    if (!reader.ReadPath(entry.tablePath) || !reader.ReadPath(entry.infoPath) || !reader.ReadBool(entry.hasInfoFile) || !reader.ReadBool(entry.isPack) || !reader.ReadString(entry.title)
       || !reader.ReadString(entry.sortTitle) || !reader.ReadPath(entry.mediaFolder) || !reader.ReadBool(entry.detailsLoaded) || !reader.ReadI64(entry.tableWriteTime)
       || !reader.ReadI64(entry.tableSize) || !reader.ReadI64(entry.infoWriteTime) || !reader.ReadI64(entry.infoSize) || !reader.ReadI64(entry.mediaFolderWriteTime)
-      || !reader.ReadString(entry.info.title) || !reader.ReadString(entry.info.description) || !reader.ReadStringList(entry.info.authors) || !reader.ReadString(entry.info.manufacturer)
+      || !reader.ReadString(entry.info.title) || !reader.ReadString(entry.info.sortTitle) || !reader.ReadString(entry.info.description) || !reader.ReadStringList(entry.info.authors) || !reader.ReadString(entry.info.manufacturer)
       || !reader.ReadI64(year) || !reader.ReadString(entry.info.vpsId) || !reader.ReadString(entry.info.ipdbId) || !reader.ReadI64(rating) || !reader.ReadBool(entry.user.favorite)
       || !reader.ReadString(entry.user.lastRun) || !reader.ReadI64(userStartCount) || !reader.ReadI64(userRunTime) || !reader.ReadStringList(entry.user.tags)
       || !reader.ReadString(entry.vpx.version) || !reader.ReadString(entry.vpx.lastRun) || !reader.ReadI64(vpxStartCount) || !reader.ReadI64(vpxRunTime))
@@ -1075,6 +1076,7 @@ void TableCatalog::ReadInfoFile(Entry& entry)
    if (const auto info = doc.find("Info"s); info != doc.end() && info->is_object())
    {
       entry.info.title = asString(info->value("Title"s, nlohmann::ordered_json()));
+      entry.info.sortTitle = asString(info->value("SortTitle"s, nlohmann::ordered_json()));
       entry.info.description = asString(info->value("Description"s, nlohmann::ordered_json()));
       entry.info.authors = asStringList(info->value("Authors"s, nlohmann::ordered_json()));
       entry.info.manufacturer = asString(info->value("Manufacturer"s, nlohmann::ordered_json()));
@@ -1124,6 +1126,10 @@ bool TableCatalog::SaveInfoFile(const Entry& entry)
    if (!info.is_object())
       info = nlohmann::ordered_json::object();
    info["Title"s] = entry.info.title;
+   if (!entry.info.sortTitle.empty())
+      info["SortTitle"s] = entry.info.sortTitle;
+   else
+      info.erase("SortTitle"s);
    info["Description"s] = entry.info.description;
    info["Authors"s] = entry.info.authors;
    info["Manufacturer"s] = entry.info.manufacturer;

@@ -25,7 +25,7 @@ private:
    // The fields exposed for edition, the comma separated lists held as plain strings
    struct EditableInfo
    {
-      string title, description, manufacturer, authors, tags;
+      string title, sortTitle, description, manufacturer, authors, tags;
       int year = 0, rating = 0;
       bool favorite = false;
    };

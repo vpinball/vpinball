@@ -150,6 +150,7 @@ The following is an example of the proposed information file format (fields coul
 {
 	"Info": {
 		"Title": "...",                    <= Display title
+		"SortTitle": "...",                <= Optional sort key (e.g. "Addams Family, The"), Title is used when absent
 		"Description": "...",              <= Additional short description
 		"Authors": ["xxx", "yyy"],         <= List of the authors
 		"Manufacturer": "...",             <= Reference to the manufacturer of the real table that inspired this file, or name that the authors chose to 'brand' themselves
