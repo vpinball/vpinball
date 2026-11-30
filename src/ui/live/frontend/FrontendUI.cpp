@@ -1332,7 +1332,12 @@ void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path
    // videos this keeps the decode session alive and the (persistent) sampler animates in place
    std::shared_ptr<Sampler> image;
    if (!want.empty())
-      image = m_media->Get(want, static_cast<unsigned int>(std::max(size.x, size.y)), static_cast<unsigned int>(std::max(size.x, size.y)));
+   {
+      // Decode bound in framebuffer pixels, not ImGui units (points on HiDPI displays)
+      const ImVec2 fbScale = ImGui::GetIO().DisplayFramebufferScale;
+      const unsigned int bound = static_cast<unsigned int>(std::max(size.x * fbScale.x, size.y * fbScale.y));
+      image = m_media->Get(want, bound, bound);
+   }
    if (want != pane.mediaPath)
    {
       if (image != nullptr || want.empty())
@@ -1501,8 +1506,8 @@ void FrontendUI::UpdateTheme()
          }
       // Theme underlay/overlay are drawn covering the theme layout fitted to the display:
       // request the decode bound that matches, they would else be limited to media cell size
-      const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
-      const unsigned int dispW = static_cast<unsigned int>(displaySize.x), dispH = static_cast<unsigned int>(displaySize.y);
+      const unsigned int dispW = static_cast<unsigned int>(io.DisplaySize.x * io.DisplayFramebufferScale.x);
+      const unsigned int dispH = static_cast<unsigned int>(io.DisplaySize.y * io.DisplayFramebufferScale.y);
       if (const std::filesystem::path underlay = FrontendTheme::SelectVariant(theme->folder, "underlay"s, aspect, true); !underlay.empty())
       {
          m_themeUnderlayPath = underlay;
@@ -1587,11 +1592,13 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
 
    // Theme media are requested on every frame: the fetch retries while they decode, and for
    // videos it keeps the decode session alive so the theme keeps animating
+   const unsigned int fbW = static_cast<unsigned int>(io.DisplaySize.x * io.DisplayFramebufferScale.x);
+   const unsigned int fbH = static_cast<unsigned int>(io.DisplaySize.y * io.DisplayFramebufferScale.y);
    if (!m_themeUnderlayPath.empty())
-      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeUnderlayPath, static_cast<unsigned int>(io.DisplaySize.x), static_cast<unsigned int>(io.DisplaySize.y)))
+      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeUnderlayPath, fbW, fbH))
          m_themeUnderlay = sampler;
    if (!hideJukeboxOverlays && !m_themeOverlayPath.empty())
-      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeOverlayPath, static_cast<unsigned int>(io.DisplaySize.x), static_cast<unsigned int>(io.DisplaySize.y)))
+      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeOverlayPath, fbW, fbH))
          m_themeOverlay = sampler;
    if (!m_jukeboxActive && !m_themeWheelEmptyPath.empty())
       if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeWheelEmptyPath))
