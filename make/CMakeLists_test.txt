@@ -102,6 +102,7 @@ set(VPX_TEST_SOURCES
    tests/ui/test-frontendjukebox.cpp
    tests/ui/test-frontendnavview.cpp
    tests/ui/test-frontendtheme.cpp
+   tests/ui/test-imguihelpers.cpp
    tests/ui/test-referenceimage.cpp
    tests/ui/test-scriptanalysis.cpp
    tests/ui/test-wallcircle.cpp

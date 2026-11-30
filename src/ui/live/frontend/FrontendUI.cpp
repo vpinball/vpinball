@@ -1332,7 +1332,13 @@ void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path
    // videos this keeps the decode session alive and the (persistent) sampler animates in place
    std::shared_ptr<Sampler> image;
    if (!want.empty())
-      image = m_media->Get(want, static_cast<unsigned int>(std::max(size.x, size.y)), static_cast<unsigned int>(std::max(size.x, size.y)));
+   {
+      // Square bound of the longest box side (orientation independent: autoRotate swaps the axes),
+      // in output raster pixels — logical units would decode at half resolution on Retina
+      const ImGuiIO &io = ImGui::GetIO();
+      const unsigned int decodeSize = std::max(UiToOutputPixels(size.x, io.DisplayFramebufferScale.x), UiToOutputPixels(size.y, io.DisplayFramebufferScale.y));
+      image = m_media->Get(want, decodeSize, decodeSize);
+   }
    if (want != pane.mediaPath)
    {
       if (image != nullptr || want.empty())
@@ -1501,8 +1507,8 @@ void FrontendUI::UpdateTheme()
          }
       // Theme underlay/overlay are drawn covering the theme layout fitted to the display:
       // request the decode bound that matches, they would else be limited to media cell size
-      const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
-      const unsigned int dispW = static_cast<unsigned int>(displaySize.x), dispH = static_cast<unsigned int>(displaySize.y);
+      const unsigned int dispW = UiToOutputPixels(io.DisplaySize.x, io.DisplayFramebufferScale.x);
+      const unsigned int dispH = UiToOutputPixels(io.DisplaySize.y, io.DisplayFramebufferScale.y);
       if (const std::filesystem::path underlay = FrontendTheme::SelectVariant(theme->folder, "underlay"s, aspect, true); !underlay.empty())
       {
          m_themeUnderlayPath = underlay;
@@ -1587,11 +1593,13 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
 
    // Theme media are requested on every frame: the fetch retries while they decode, and for
    // videos it keeps the decode session alive so the theme keeps animating
+   const unsigned int themeW = UiToOutputPixels(io.DisplaySize.x, io.DisplayFramebufferScale.x);
+   const unsigned int themeH = UiToOutputPixels(io.DisplaySize.y, io.DisplayFramebufferScale.y);
    if (!m_themeUnderlayPath.empty())
-      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeUnderlayPath, static_cast<unsigned int>(io.DisplaySize.x), static_cast<unsigned int>(io.DisplaySize.y)))
+      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeUnderlayPath, themeW, themeH))
          m_themeUnderlay = sampler;
    if (!hideJukeboxOverlays && !m_themeOverlayPath.empty())
-      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeOverlayPath, static_cast<unsigned int>(io.DisplaySize.x), static_cast<unsigned int>(io.DisplaySize.y)))
+      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeOverlayPath, themeW, themeH))
          m_themeOverlay = sampler;
    if (!m_jukeboxActive && !m_themeWheelEmptyPath.empty())
       if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeWheelEmptyPath))
@@ -1725,7 +1733,9 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
       const int kMin = -std::min(4, (count - 1) / 2), kMax = std::min(4, count / 2);
       const int wheelCenterColumn = std::clamp(static_cast<int>(floorf(bandCenter)), firstCol, lastCol);
       const float wheelCellHeight = (layout.wheelColumns[wheelCenterColumn].second - layout.wheelColumns[wheelCenterColumn].first) * imgH;
-      const unsigned int wheelDecodeSize = static_cast<unsigned int>(std::max(64.f, wheelCellHeight * 2.f));
+      // 2x supersampled on standard density displays; on HiDPI the framebuffer scale is the binding factor
+      const float wheelScale = std::max(2.f, std::max(io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y));
+      const unsigned int wheelDecodeSize = std::max(64u, UiToOutputPixels(wheelCellHeight, wheelScale));
       drawList->PushClipRect(ImVec2(offsetX + firstCol * scale, 0.f), ImVec2(offsetX + (lastCol + 1) * scale, io.DisplaySize.y), true);
       // Farthest items first so the centered item draws on top
       for (int d = std::max(-kMin, kMax); d >= 0; d--)
