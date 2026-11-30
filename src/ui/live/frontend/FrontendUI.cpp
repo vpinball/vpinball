@@ -1258,8 +1258,8 @@ void FrontendUI::DrawVRToggle()
 
 void FrontendUI::DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, const float alpha, const bool autoRotate) const
 {
-   // Landscape media is shown rotated by 90 degrees clockwise, portrait media as is
-   const bool rotate = autoRotate && image->GetWidth() > image->GetHeight();
+   // Landscape playfield media is rotated 90 degrees clockwise when shown in a portrait zone
+   const bool rotate = autoRotate && boxSize.x < boxSize.y && image->GetWidth() > image->GetHeight();
    const float imgAspect = rotate ? static_cast<float>(image->GetHeight()) / static_cast<float>(image->GetWidth())
                                   : static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight());
    const float boxAspect = boxSize.x / boxSize.y;
@@ -1275,8 +1275,8 @@ void FrontendUI::DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &
 
 void FrontendUI::DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, const float alpha, const bool autoRotate) const
 {
-   // Same rotation rule as DrawImage: landscape media is turned by 90 degrees clockwise
-   const bool rotate = autoRotate && image->GetWidth() > image->GetHeight();
+   // Same rotation rule as DrawImage
+   const bool rotate = autoRotate && boxSize.x < boxSize.y && image->GetWidth() > image->GetHeight();
    const float imgAspect = rotate ? static_cast<float>(image->GetHeight()) / static_cast<float>(image->GetWidth())
                                   : static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight());
    const float boxAspect = boxSize.x / boxSize.y;
