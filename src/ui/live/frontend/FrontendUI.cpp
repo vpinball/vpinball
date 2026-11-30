@@ -1349,6 +1349,8 @@ void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path
          pane.fadeStart = FrontendTimeMs();
       }
    }
+   else if (image != nullptr && image != pane.current)
+      pane.current = image; // Re-decoded at a larger bound (or a resized video stream): swap in place, no crossfade
    const float t = std::clamp(static_cast<float>(FrontendTimeMs() - pane.fadeStart) / 250.f, 0.f, 1.f);
    if (pane.previous != nullptr && t < 1.f)
       DrawImage(pane.previous, pos, size, 1.f - t, autoRotate);
