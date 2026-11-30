@@ -49,6 +49,19 @@ TEST_CASE("Settings")
       CHECK(settings.GetPlayerVR_AskToTurnOn() == askToTurnOn);
    }
 
+   SUBCASE("full scene anti aliasing uses five percent steps")
+   {
+      const auto prop = Settings::GetPlayer_AAFactor_Property();
+      CHECK(prop->m_step == doctest::Approx(0.05f));
+      CHECK(prop->GetValid(0.90f) == doctest::Approx(0.90f));
+      CHECK(prop->GetValid(0.95f) == doctest::Approx(0.95f));
+      CHECK(prop->GetValid(1.00f) == doctest::Approx(1.00f));
+      CHECK(prop->GetValid(1.05f) == doctest::Approx(1.05f));
+      CHECK(prop->GetValid(1.10f) == doctest::Approx(1.10f));
+      CHECK(prop->GetValid(1.02f) == doctest::Approx(1.00f));
+      CHECK(prop->GetValid(1.03f) == doctest::Approx(1.05f));
+   }
+
    SUBCASE("generic accessors match typed accessors")
    {
       Settings settings;
