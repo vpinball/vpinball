@@ -10,6 +10,13 @@
 #include "imgui/imgui.h"
 #include "imgui/imgui_internal.h" // ImFontBaked, ImTextCharFromUtf8
 
+// Output raster pixels a UI-space length covers. ImGui lays out in DisplaySize units, but the
+// renderer rasterizes scaled by io.DisplayFramebufferScale (2x on Retina/HiDPI): a length in
+// logical units covers scale-times more device pixels. Texture decode bounds must be requested
+// in output pixels — a logical-unit bound decodes at half resolution on Retina and the image
+// then upscales blurry. Rounds up and never returns 0 (a valid decode bound must be positive).
+inline unsigned int UiToOutputPixels(const float uiSize, const float framebufferScale) { return static_cast<unsigned int>(ImMax(1.f, ceilf(uiSize * framebufferScale))); }
+
 // Ink bounds of a text run, relative to the text origin, as (x0, y0, x1, y1). The bounds
 // union the visible glyphs' boxes with the origin point, so a run without ink is {0,0,0,0}.
 inline ImVec4 TextInkBounds(const char *text, const char *textEnd = nullptr)

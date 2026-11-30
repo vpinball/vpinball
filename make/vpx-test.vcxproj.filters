@@ -302,6 +302,9 @@
     <ClCompile Include="../../tests/ui/test-frontendtheme.cpp">
       <Filter>ui</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/ui/test-imguihelpers.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/ui/test-referenceimage.cpp">
       <Filter>ui</Filter>
     </ClCompile>
