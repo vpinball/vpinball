@@ -52,7 +52,10 @@ TEST_CASE("TableCatalog")
       })");
    writeFile(folderA / "medias"sv / "(Playfield) Attack From Mars.png"s);
    writeFile(folderA / "medias"sv / "(Wheel) Attack From Mars.png"s);
-   writeFile(folderA / "medias"sv / "(AudioLaunch) intro.mp3"s); // unsupported: audio is not rendered
+   writeFile(folderA / "medias"sv / "(AudioLaunch) intro.mp3"s);
+   writeFile(folderA / "medias"sv / "(Audio) music.ogg"s);
+   writeFile(folderA / "medias"sv / "(Audio) cover.png"s); // decoy: an image is not an audio media
+   writeFile(folderA / "medias"sv / "(Backglass) theme.mp3"s); // decoy: audio is not a visual media
    writeFile(folderA / "medias"sv / "(GameInfo) clip.f4v"s); // f4v is a supported video (PinballY convention)
    writeFile(folderA / "medias"sv / "(Playfield) clip.mp4"s); // video is favored over the still
    writeFile(folderA / "medias"sv / "(Topper) clip.mp4"s); // video media, played through the shared decoding service
@@ -193,7 +196,8 @@ TEST_CASE("TableCatalog")
       CHECK(entry->HasMedia(TableCatalog::MediaType::Playfield));
       CHECK(entry->HasMedia(TableCatalog::MediaType::Wheel));
       CHECK(!entry->HasMedia(TableCatalog::MediaType::Backglass));
-      CHECK(!entry->HasMedia(TableCatalog::MediaType::AudioLaunch)); // dropped: unsupported audio format
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::AudioLaunch).filename()) == "(AudioLaunch) intro.mp3"s);
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Audio).filename()) == "(Audio) music.ogg"s);
       CHECK(entry->HasMedia(TableCatalog::MediaType::Topper));
       CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) clip.mp4"s); // the video wins over the still
       CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Wheel).filename()) == "(Wheel) animated.png"s); // the animated image wins over the still

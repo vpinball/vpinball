@@ -136,6 +136,20 @@ void FrontendSettingsPage::BuildPage()
       [this]() { return g_settingsService.GetActiveSettings().GetFrontend_JukeboxHideOverlays(); }, //
       [this](bool v) { g_settingsService.GetActiveSettings().SetFrontend_JukeboxHideOverlays(v, false); }));
 
+   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Table audio"s));
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propFrontend_TableAudio, //
+      [this]() { return g_settingsService.GetActiveSettings().GetFrontend_TableAudio(); }, //
+      [this](bool v) { g_settingsService.GetActiveSettings().SetFrontend_TableAudio(v, false); }));
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propFrontend_TableAudioVolume, "%3d %%"s, //
+      [this]() { return g_settingsService.GetActiveSettings().GetFrontend_TableAudioVolume(); }, //
+      [this](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_TableAudioVolume(v, false); }));
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propFrontend_LaunchAudio, //
+      [this]() { return g_settingsService.GetActiveSettings().GetFrontend_LaunchAudio(); }, //
+      [this](bool v) { g_settingsService.GetActiveSettings().SetFrontend_LaunchAudio(v, false); }));
+
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Cache management"s));
 
    AddItem(std::make_unique<InGameUIItem>( //

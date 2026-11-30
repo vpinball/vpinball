@@ -3,6 +3,7 @@
 #include "core/stdafx.h"
 #include "FrontendUI.h"
 
+#include "audio/SoundPlayer.h"
 #include "core/player.h"
 #include "core/Settings.h"
 #include "core/SettingsService.h"
@@ -610,6 +611,11 @@ void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::
    g_settingsService.GetAppSettings().Save();
    m_navigationSaveAt = 0;
 
+   m_tableAudio.reset();
+   m_launchAudio.reset();
+   if (g_settingsService.GetActiveSettings().GetFrontend_LaunchAudio() && entry.HasMedia(TableCatalog::MediaType::AudioLaunch))
+      m_launchAudio = CreateAudioMedia(entry.GetMedia(TableCatalog::MediaType::AudioLaunch));
+
    // The table file is parsed on a worker thread: the load may take seconds on a full
    // featured table, and the loading screen keeps giving the user feedback meanwhile
    std::thread(
@@ -1088,6 +1094,67 @@ void FrontendUI::UpdateJukebox()
    }
 }
 
+std::unique_ptr<VPX::SoundPlayer> FrontendUI::CreateAudioMedia(const std::filesystem::path &path) const
+{
+   if (m_player == nullptr || m_player->m_audioPlayer == nullptr)
+      return nullptr;
+   std::unique_ptr<VPX::SoundPlayer> sound(VPX::SoundPlayer::Create(m_player->m_audioPlayer.get(), path));
+   if (sound != nullptr)
+   {
+      sound->SetMainVolume(m_player->m_backglassVolume, m_player->m_playfieldVolume, m_player->m_hapticVolume);
+      sound->SetVolume(static_cast<float>(g_settingsService.GetActiveSettings().GetFrontend_TableAudioVolume()) / 100.f);
+   }
+   return sound;
+}
+
+void FrontendUI::UpdateTableAudio()
+{
+   const Settings &settings = g_settingsService.GetActiveSettings();
+   std::filesystem::path wanted;
+   if (settings.GetFrontend_TableAudio() && m_tableLoad == nullptr && !m_liveUI.IsInGameUIOpened() && HasSelection())
+      if (const TableCatalog::Entry *const entry = ViewEntry(m_selected); entry != nullptr && entry->HasMedia(TableCatalog::MediaType::Audio))
+         wanted = entry->GetMedia(TableCatalog::MediaType::Audio);
+
+   // Started once the selection settles, so scrolling through the wheel does not start each table's audio
+   const uint32_t now = FrontendTimeMs();
+   if (wanted != m_tableAudioPath)
+   {
+      m_tableAudio.reset();
+      m_tableAudioPath = wanted;
+      m_tableAudioStartAt = now + 400;
+   }
+   if (m_tableAudioPath.empty())
+      return;
+
+   // Looped by reopening the media once it has played out
+   if (m_tableAudio != nullptr && m_tableAudioStarted && !m_tableAudio->IsPlaying())
+      m_tableAudio.reset();
+   if (m_tableAudio == nullptr)
+   {
+      if (static_cast<int32_t>(now - m_tableAudioStartAt) < 0)
+         return;
+      m_tableAudio = CreateAudioMedia(m_tableAudioPath);
+      m_tableAudioStarted = false;
+      m_tableAudioVolume = settings.GetFrontend_TableAudioVolume();
+      m_tableAudioMainVolume = m_player->m_backglassVolume;
+      return;
+   }
+   if (m_tableAudio->IsPlaying())
+      m_tableAudioStarted = true;
+
+   const int volume = settings.GetFrontend_TableAudioVolume();
+   if (volume != m_tableAudioVolume)
+   {
+      m_tableAudioVolume = volume;
+      m_tableAudio->SetVolume(static_cast<float>(volume) / 100.f);
+   }
+   if (m_player->m_backglassVolume != m_tableAudioMainVolume)
+   {
+      m_tableAudioMainVolume = m_player->m_backglassVolume;
+      m_tableAudio->SetMainVolume(m_player->m_backglassVolume, m_player->m_playfieldVolume, m_player->m_hapticVolume);
+   }
+}
+
 bool FrontendUI::ConsumeJukeboxButtonInput(const uint16_t deviceId, const uint16_t buttonId, const bool isPressed)
 {
    if (isPressed)
@@ -1330,6 +1397,7 @@ void FrontendUI::Update()
    UpdateNavView();
    UpdateJukebox();
    HandleInput();
+   UpdateTableAudio();
    PollCatalogScan();
 
    const ImGuiIO &io = ImGui::GetIO();

@@ -25,6 +25,11 @@ namespace VPX::InGameUI
 class LoadingPage;
 }
 
+namespace VPX
+{
+class SoundPlayer;
+}
+
 namespace VPX::Frontend
 {
 
@@ -274,6 +279,18 @@ private:
    bool m_hasInteractionTimestamp = false;
    uint32_t m_lastInteractionAt = 0;
    uint32_t m_jukeboxNextMoveAt = 0;
+
+   // Table audio medias: the selected table's (Audio) media loops once the selection settles,
+   // the (AudioLaunch) media plays once when a table is launched
+   void UpdateTableAudio();
+   std::unique_ptr<VPX::SoundPlayer> CreateAudioMedia(const std::filesystem::path &path) const;
+   std::unique_ptr<VPX::SoundPlayer> m_tableAudio;
+   std::unique_ptr<VPX::SoundPlayer> m_launchAudio;
+   std::filesystem::path m_tableAudioPath;
+   uint32_t m_tableAudioStartAt = 0;
+   bool m_tableAudioStarted = false;
+   int m_tableAudioVolume = -1;
+   float m_tableAudioMainVolume = -1.f;
 
    // XR: the OpenXR headset probe runs on the HMD monitor's worker thread (instance creation may
    // block for seconds while the runtime starts); the lease keeps it probing while this frontend
