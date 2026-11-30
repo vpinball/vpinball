@@ -656,10 +656,22 @@ TableCatalog::Entry TableCatalog::BuildEntry(const std::filesystem::path& tableP
 }
 
 
-// Media files other than still images and videos (audio, documents, ...) are dropped while scanning.
+// Media files other than still images, videos and audio (documents, ...) are dropped while scanning.
 // Stills are decoded through BaseTexture (stb plus FreeImage), videos and animated images (APNG)
-// through the shared VPX::MediaPlayer decoding service.
+// through the shared VPX::MediaPlayer decoding service, audio is streamed by the audio player.
 static bool IsSupportedMediaFile(const std::filesystem::path& path) { return TableCatalog::IsImageFile(path) || TableCatalog::IsVideoFile(path); }
+
+static bool IsAudioMediaType(const TableCatalog::MediaType type) { return type == TableCatalog::MediaType::Audio || type == TableCatalog::MediaType::AudioLaunch; }
+
+bool TableCatalog::IsAudioFile(const std::filesystem::path& path)
+{
+   static const char* const extensions[] = { ".mp3", ".ogg", ".opus", ".wav", ".flac" };
+   const string extension = lowerCase(PathToUTF8(path.extension()));
+   for (const char* const e : extensions)
+      if (extension == e)
+         return true;
+   return false;
+}
 
 bool TableCatalog::IsImageFile(const std::filesystem::path& path)
 {
@@ -689,7 +701,8 @@ TableCatalog::MediaSet TableCatalog::BuildMediaSet(const vector<std::filesystem:
    MediaSet medias;
    for (const std::filesystem::path& path : files)
    {
-      if (!IsSupportedMediaFile(path))
+      const bool audio = IsAudioFile(path);
+      if (!audio && !IsSupportedMediaFile(path))
          continue;
       const string filename = PathToUTF8(path.filename());
       if (!filename.starts_with('('))
@@ -699,7 +712,7 @@ TableCatalog::MediaSet TableCatalog::BuildMediaSet(const vector<std::filesystem:
          continue;
       const string typeName = filename.substr(1, close - 1);
       for (int type = 0; type < static_cast<int>(MediaType::Count); ++type)
-         if (StrCompareNoCase(typeName, GetMediaTypeName(static_cast<MediaType>(type))))
+         if (IsAudioMediaType(static_cast<MediaType>(type)) == audio && StrCompareNoCase(typeName, GetMediaTypeName(static_cast<MediaType>(type))))
          {
             // Animated medias (videos, animated images) are favored over stills: the
             // animation check opens the file, so it only runs when several candidates
@@ -728,7 +741,7 @@ const TableCatalog::MediaSet& TableCatalog::GetMediaSet(const std::filesystem::p
 // Binary scan cache. This is intentionally a private, versioned format: it is not user data,
 // only a fast snapshot of the last scan, and may be invalidated freely when the layout changes.
 static constexpr char kCatalogCacheMagic[8] = { 'V', 'P', 'X', 'T', 'C', 'A', 'T', '1' };
-static constexpr uint32_t kCatalogCacheVersion = 1;
+static constexpr uint32_t kCatalogCacheVersion = 2;
 
 static vector<string> CatalogCacheRootKeys(const vector<std::filesystem::path>& roots)
 {

@@ -32,6 +32,13 @@ on the cabinet's backglass window, and so on. When a media type has both a still
 animated media, the animated one is selected. Decoding starts when the media becomes visible and is
 paused when it scrolls out of view; sessions that stay unused are closed.
 
+The `(Audio)` and `(AudioLaunch)` slots accept an audio file (`.mp3`, `.ogg`, `.opus`, `.wav`,
+`.flac`), played on the backglass sound device at the backglass volume scaled by
+`Frontend.TableAudioVolume`. With `Frontend.TableAudio` enabled, the selected table's `(Audio)` media
+loops once the selection has been still for a moment; it stops when the selection changes, while a menu
+is open and when a table is launched. With `Frontend.LaunchAudio` enabled, the `(AudioLaunch)` media
+plays once when a table is launched.
+
 ## Settings
 
 | Setting | Description |
@@ -46,6 +53,9 @@ paused when it scrolls out of view; sessions that stay unused are closed.
 | Frontend.JukeboxIdleDelay | Seconds without meaningful frontend input before jukebox mode starts; 0 disables it (default 120) |
 | Frontend.JukeboxTablePeriod | Seconds each table is shown before jukebox mode advances to the next random table (default 10) |
 | Frontend.JukeboxHideOverlays | Hide the theme overlay media and the bottom input hint bar while jukebox mode is active (default enabled) |
+| Frontend.TableAudio | Play the selected table's `(Audio)` media while browsing (default enabled) |
+| Frontend.TableAudioVolume | Volume of the table audio medias in percent of the backglass volume (default 100) |
+| Frontend.LaunchAudio | Play a table's `(AudioLaunch)` media when it is launched (default enabled) |
 | Frontend.NavFilter | Filter applied to the displayed tables: 0 = none (default), 1 = favorites only, 2 = by tag, 3 = by manufacturer, 4 = by year |
 | Frontend.NavFilterValue | Value of the table filter: the tag, the manufacturer, or the decade start year (e.g. `1990`) depending on the filter type |
 | Frontend.NavSort | Sort key of the displayed tables: 0 = title (default), 1 = year, 2 = manufacturer, 3 = last played, 4 = play count |

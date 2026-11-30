@@ -184,6 +184,9 @@ public:
    // Whether a media file is a video (decoded through the shared media service, not BaseTexture)
    static bool IsVideoFile(const std::filesystem::path& path);
 
+   // Whether a media file is an audio file (Audio and AudioLaunch media types only)
+   static bool IsAudioFile(const std::filesystem::path& path);
+
    // Whether an image media file is animated (APNG). Animated images keep the still image naming
    // convention but are decoded like videos through the shared media service.
    static bool IsAnimatedImageFile(const std::filesystem::path& path);
