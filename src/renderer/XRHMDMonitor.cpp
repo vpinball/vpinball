@@ -127,12 +127,12 @@ void HMDMonitor::WorkerMain()
          }
       }
       lock.lock();
-      m_probeCreating = false;
       if (XR_SUCCEEDED(createResult) && created != XR_NULL_HANDLE)
       {
          if (m_leaseCount == 0 || m_exclusiveCount > 0 || m_runtimeLossSuspend)
          {
-            // Conditions changed while the runtime was starting: the instance must not stay alive
+            // Conditions changed while the runtime was starting: destroy the instance. m_probeCreating stays set
+            // until then, so a spuriously woken exclusive acquirer keeps waiting
             lock.unlock();
             xrDestroyInstance(created);
             lock.lock();
@@ -145,6 +145,7 @@ void HMDMonitor::WorkerMain()
          m_availability = Availability::Unavailable;
          PLOGD << "OpenXR HMD monitor: instance creation failed (" << static_cast<int>(createResult) << ")";
       }
+      m_probeCreating = false;
       m_cv.notify_all(); // m_probeCreating was cleared: releases a waiting exclusive acquirer
       if (m_probeInstance == XR_NULL_HANDLE)
          m_cv.wait_for(lock, std::chrono::milliseconds(10000)); // Creation failure backoff, measured from completion

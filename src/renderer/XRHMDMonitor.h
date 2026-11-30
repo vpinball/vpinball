@@ -33,7 +33,7 @@ public:
    enum class Availability
    {
       Unknown, // No probe result yet (probe in flight or not running)
-      Unavailable, // No runtime, or no HMD form factor on the active runtime
+      Unavailable, // No runtime, no HMD form factor on the active runtime, or a build without OpenXR support
       Available, // The active runtime reports a head mounted display
    };
 
@@ -91,7 +91,11 @@ private:
 #endif
    bool m_probeCreating = false; // The worker is inside or committed to an instance creation attempt
    bool m_runtimeLossSuspend = false; // Instance loss observed: no automatic recreation until all leases are released
+#if defined(ENABLE_XR)
    std::atomic<Availability> m_availability { Availability::Unknown };
+#else
+   std::atomic<Availability> m_availability { Availability::Unavailable }; // Never probed without OpenXR support
+#endif
 };
 
 }

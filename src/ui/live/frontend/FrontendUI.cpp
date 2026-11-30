@@ -1214,7 +1214,8 @@ void FrontendUI::RestartFrontendSession(const Player::VROverride vr)
 void FrontendUI::DrawVRToggle()
 {
 #ifdef ENABLE_XR
-   if (!IsVRAvailable())
+   // Hidden while a table loads, a menu is open or the jukebox captures input (drawn on top, it would stay clickable)
+   if (!IsVRAvailable() || m_tableLoad != nullptr || m_liveUI.IsInGameUIOpened() || IsJukeboxInputSuppressed())
       return;
 
    const ImGuiIO &io = ImGui::GetIO();
