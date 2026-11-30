@@ -353,6 +353,14 @@ void FlipperMoverObject::UpdateDisplacements(const float dtime)
    const float angleMin = min(m_angleStart, m_angleEnd);
    const float angleMax = max(m_angleStart, m_angleEnd);
 
+   // A stop closer than this along the motion is reached. Moving to the stop by the event time of GetHitTime leaves a remainder
+   // of about 2^-24 of the distance: next to a stop at angle 0 it stays representable, so each event left a 2^-24 smaller one, down
+   // to FLT_MIN, where the physics thread's FTZ/DAZ mode flushes m_angleSpeed * dtime to zero. The angle then never moved again and
+   // PhysicsSimulateCycle looped forever on the same 1e-38 event time (game frozen, e.g. by a post or diverter flipper ending at 0)
+   constexpr float stopSnap = 1e-6f;
+   if (m_angleSpeed > 0.f ? (m_angleCur > angleMax - stopSnap) : (m_angleSpeed < 0.f && m_angleCur < angleMin + stopSnap))
+      m_angleCur = m_angleSpeed > 0.f ? angleMax : angleMin;
+
    if (m_angleCur > angleMax)
       m_angleCur = angleMax;
    if (m_angleCur < angleMin)
