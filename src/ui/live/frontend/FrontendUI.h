@@ -288,7 +288,6 @@ private:
    std::unique_ptr<VPX::SoundPlayer> m_launchAudio;
    std::filesystem::path m_tableAudioPath;
    uint32_t m_tableAudioStartAt = 0;
-   bool m_tableAudioStarted = false;
    int m_tableAudioVolume = -1;
    float m_tableAudioMainVolume = -1.f;
 

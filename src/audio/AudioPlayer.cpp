@@ -571,7 +571,7 @@ void AudioPlayer::CloseAudioStream(const AudioStreamID& stream, bool afterEndOfS
 
 bool AudioPlayer::PlayMusic(const std::filesystem::path& filename)
 {
-   m_music = std::unique_ptr<SoundPlayer>(SoundPlayer::Create(this, filename));
+   m_music = std::unique_ptr<SoundPlayer>(SoundPlayer::Create(this, filename, true)); // Script music: fires MusicDone
    if (m_music)
    {
       m_music->SetVolume(m_musicVolume);

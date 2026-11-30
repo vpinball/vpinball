@@ -24,7 +24,8 @@ class SoundPlayer
 {
 public:
    static SoundPlayer* Create(const AudioPlayer* audioPlayer, Sound* sound, SoundOutTypes target);
-   static SoundPlayer* Create(const AudioPlayer* audioPlayer, const std::filesystem::path& filename);
+   // scriptEvents: fire MusicDone when the file ends (script music, not frontend medias)
+   static SoundPlayer* Create(const AudioPlayer* audioPlayer, const std::filesystem::path& filename, bool scriptEvents);
    ~SoundPlayer();
 
    // Plays the sound. Position is either given explicitly (hasPos, table units, z above the playfield)
@@ -37,7 +38,8 @@ public:
    float GetPosition() const;
    void SetPosition(float pos);
 
-   bool IsPlaying() const;
+   bool IsPlaying() const;     // Thread safe, false until initialized
+   void SetLooping(bool loop); // Endless gapless loop (no end event while looping)
 
    void SetMainVolume(float backglassVolume, float playfieldVolume, float hapticVolume);
    void SetVolume(float volume);
@@ -51,7 +53,7 @@ public:
 
 private:
    SoundPlayer(const AudioPlayer* audioPlayer, Sound* sound, SoundOutTypes target);
-   SoundPlayer(const AudioPlayer* audioPlayer, const std::filesystem::path& filename);
+   SoundPlayer(const AudioPlayer* audioPlayer, const std::filesystem::path& filename, bool scriptEvents);
 
    const class AudioPlayer* const m_audioPlayer;
    const SoundOutTypes m_outputTarget;
@@ -66,10 +68,11 @@ private:
    void UpdateDoppler(float x, float y, float z);
 
    std::unique_ptr<ma_decoder> m_decoder;
-   uint32_t m_sourceSampleRate = 0; // Sample rate of the file decoded by m_decoder (which outputs the engine rate), 0 without m_decoder
-   std::unique_ptr<ma_sound> m_sound;
+   uint32_t m_sourceSampleRate = 0;          // Sample rate of the file decoded by m_decoder (which outputs the engine rate), 0 without m_decoder
+   std::unique_ptr<ma_sound> m_sound;        // Created and initialized on the command thread
+   std::atomic<bool> m_soundReady { false }; // Set once m_sound is initialized: guards its reads from other threads
    std::unique_ptr<SpatialAudioSource> m_spatialSource;
-   std::unique_ptr<vpx_node> m_vpxMixNode; // Legacy channel mixing node, used when spatial audio is disabled
+   std::unique_ptr<vpx_node> m_vpxMixNode;   // Legacy channel mixing node, used when spatial audio is disabled
 
    // Doppler effect, estimated from successive position updates
    float m_pitchFactor = 1.f;
@@ -88,6 +91,7 @@ private:
    const std::shared_ptr<progschj::ThreadPool> m_commandQueue = SharedCommandQueue();
 
    const string m_callbackId;
+   const bool m_scriptEvents = true; // Fire MusicDone/SoundDone table script events when the sound ends
    static void OnSoundEnd(void* pUserData, ma_sound* pSound);
 };
 

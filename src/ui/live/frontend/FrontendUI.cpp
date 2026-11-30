@@ -1098,7 +1098,8 @@ std::unique_ptr<VPX::SoundPlayer> FrontendUI::CreateAudioMedia(const std::filesy
 {
    if (m_player == nullptr || m_player->m_audioPlayer == nullptr)
       return nullptr;
-   std::unique_ptr<VPX::SoundPlayer> sound(VPX::SoundPlayer::Create(m_player->m_audioPlayer.get(), path));
+   // Not script music: no MusicDone (it could reach the launched table's script)
+   std::unique_ptr<VPX::SoundPlayer> sound(VPX::SoundPlayer::Create(m_player->m_audioPlayer.get(), path, false));
    if (sound != nullptr)
    {
       sound->SetMainVolume(m_player->m_backglassVolume, m_player->m_playfieldVolume, m_player->m_hapticVolume);
@@ -1126,21 +1127,17 @@ void FrontendUI::UpdateTableAudio()
    if (m_tableAudioPath.empty())
       return;
 
-   // Looped by reopening the media once it has played out
-   if (m_tableAudio != nullptr && m_tableAudioStarted && !m_tableAudio->IsPlaying())
-      m_tableAudio.reset();
    if (m_tableAudio == nullptr)
    {
       if (static_cast<int32_t>(now - m_tableAudioStartAt) < 0)
          return;
       m_tableAudio = CreateAudioMedia(m_tableAudioPath);
-      m_tableAudioStarted = false;
+      if (m_tableAudio != nullptr)
+         m_tableAudio->SetLooping(true); // Gapless loop by the audio engine
       m_tableAudioVolume = settings.GetFrontend_TableAudioVolume();
       m_tableAudioMainVolume = m_player->m_backglassVolume;
       return;
    }
-   if (m_tableAudio->IsPlaying())
-      m_tableAudioStarted = true;
 
    const int volume = settings.GetFrontend_TableAudioVolume();
    if (volume != m_tableAudioVolume)
