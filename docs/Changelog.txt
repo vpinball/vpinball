@@ -2,7 +2,7 @@ VP 10.9.0 Changelog
 ------------------------
 
 Main highlighted features, detailed below:
-- VPX is now also available as part of a standalone player, and for a large variety of platforms: Linux, macOS (incl. HiDPI), iOS, Android (13+), Raspberry Pi, Windows, Web browser (via WebAssembly/WebGPU), ...
+- VPX is now also available as part of a standalone player, and for a large variety of platforms: Linux, macOS (incl. HiDPI), iOS, Android (13+), Raspberry Pi, Meta Quest, Windows, Web browser (via WebAssembly/WebGPU), ...
   The standalone player package includes all components needed to play tables. As it also exists for Windows, it can help remove some sporadic slowdown/stutters (due to VBScript scanning done by the OS, which is non-existant in the standalone build due to libwinevbs usage).
 - Major internal technical update: The BGFX variant is now the default flavor, the DX9 and OpenGL versions are deprecated and should not be used anymore, as these do not feature all of the new improvements.
 - Deep work on gameplay stability and latency has been performed, leading to much improved overall game stability, less latency, better framerates, and nudging.
@@ -60,7 +60,7 @@ FEATURES:
   . add -WinEdit command line option to explicitly start the Win32 editor (Windows editor builds only)
   . the deprecated -GLES command line option has been removed
   . the -Minimized and -ExtMinimized options are deprecated: they only applied to the legacy workflow of hosting play sessions in a minimized editor, while the player is now independent from the editor.
-    For frontend launchers, -Minimized combined with -Play still disables the pause menu (escape key exits), -ExtMinimized is ignored
+    For frontend launchers, -Minimized combined with -Play still disables the debugger, -ExtMinimized is ignored
   . the Win32 editor is now a pure editor: its 'Select Table on Start/on Player Close' (legacy frontend) and 'Load on Start' options were removed,
     tables are played from the mini frontend, from an external frontend, or with -Play
 
@@ -133,17 +133,22 @@ FEATURES:
   . nudge now also supports position sensors, allowing to use a joystick to nudge
   . more keyboard layouts are now supported (japanese keyboards, ...)
   . new actions have been added, for example to adjust the VR scene position
-  . the option to disable the 'Escape' key has been removed and replaced by a mapping like all other actions (it is used to open interactive exit)
+  . the option to disable the 'Escape' key has been removed and replaced by a mapping like all other actions (Exit Game, which exits the table directly, or goes back in the UI/frontend)
   . all key events are now broadcasted to the table's script, separately from the named action event (left flipper, right magna save, ...)
   . on the Windows platform, the presence of xinput.dll is not needed anymore, allowing to run VPX on Windows installs without the XBox Gaming Subsystem
   . on the Windows platform, the accessibility shortcuts are now fully disabled when playing
   . on the Windows platform, the Windows keys can now be used as a normal key input
+  . on the Windows platform, the keyboard is now read through raw input (lower latency); can be disabled again if problems arise ('Raw Keyboard Input' setting) e.g. if key remapping tools like AutoHotkey misbehave
   . a few hardware devices and generic layouts are automatically detected, when this happens, the user is supposed to apply the corresponding default mapping.
     Explicit support for some very old hardware has been removed (Microsoft's Sidewinder, UltraCade's UltraPin,...)
     Explicit support for newer hardware has been added (Pinscape, Arcade2TV-XR)
   . the hardware acceleration filter may not be enabled anymore for keyboard nudge (as it is not supposed to be used for keyboard nudge)
   The new input setup is stored along the old one to allow to use older versions of VPX together with newers.
   This change requires users to redefine their input settings in the new UI.
+
+- touch controls have been reworked: now 13 labelled touch areas (new: Extra Ball and Lockbar, magna saves moved below the flippers, nudge areas moved)
+  and shown with their names for a few seconds on the first table start.
+  this overlay can be toggled to appear permanently from the in-game menu and the input settings
 
 - add Wide Color Gamut output (a.k.a. HDR display) support (BGFX using DirectX output only):
   This comes with an additional video preference option to ignore all tonemappers in order to fully exploit the high dynamic range (its recommended to disable tonemapping, which is the default)
@@ -169,7 +174,8 @@ FEATURES:
     - by taking into account the headset latency when rendering
     - by providing the headset with information for live reprojection (depth data).
   . Correct colorspace for all headsets (no more washed out colors that needed hacks in the previous version),
-  . VPX's TweakUI is now fully supported in VR, which allows to adjust all settings in-game using the usual pinball controls, also supporting continuous recentering.
+  . the in-game UI is fully supported in VR, allowing to adjust all settings in-game, also supporting continuous recentering: it is shown on a panel fixed in space, operated by pointing and clicking with the VR controllers;
+    the non-interactive overlays (performance, notifications, plumb) are drawn on the table glass
   . (hacky) external window capture has been removed and replaced by the ability to use external plugin renderers in the 3D scene, using flashers. Tables using the
     legacy feature are automatically updated. This allows to use all plugins in 3D at full resolution (backglass, scoreview, PinUp player, dimmed segment, toppers,...).
     The legacy flasher 'VideoCap' script API is deprecated, and its use is reported by the table audit.
@@ -305,7 +311,7 @@ FIXES:
 
 - fix the DX9 texture filter/wrap settings being applied to the wrong sampler
 - DX9/OpenGL: fix GL normal maps lit from the wrong side, refraction on untextured parts, the sRGB decoding of DX9 color DMDs (as in 10.7),
-  DX9 ball reflection edge wrapping, GL stereo right eye normals
+  DX9 ball reflection edge wrapping, GL stereo right eye normals, GL stereo SMAA support
 
 - fix wrong primitive animation when using the endless-loop function (removing the need for NFozzy's workaround via script)
 
@@ -324,11 +330,16 @@ FIXES:
 
 - fix a duplicate collision at ramp entrances, and plungers with a very low 'Mech Strength' missing the release
 
+- fix a game freeze due to a flipper precision issue
+
 - add a per-table 'Physics Profile' option (in the table's physics properties, defaults to 10.8): existing tables keep the
   VPX 10.8 physics they were tuned for, while selecting the 10.9 profile enables the corrected physics engine behavior.
   New tables will use the 10.9 profile.
-  The 10.9 profile fixes the following bugs (all also apply to ball vs ball interactions, which did not exist in 10.8 and
-  always use the improved model whatever the selected profile):
+
+  NOTE: Look below for a helper section on how to move from 10.8 to 10.9 profile!
+
+  The 10.9 profile fixes the following bugs (the contact fixes also apply to ball vs ball contacts, which did not exist in 10.8
+  and always use the improved model whatever the selected profile):
   . slow shallow touches of walls and rigid polygons were dropped entirely (they reported a bogus hit time), so no contact
     was created until the ball actually penetrated, which could also corrupt the collision ordering
   . the friction of a contact was bounded by the gravity component alone, so it nearly vanished on walls and was dead on the top glass
@@ -339,16 +350,12 @@ FIXES:
   . a spinning ball could lose its support on a flipper contact, the centripetal acceleration of its material contact point
     being misread as the ball accelerating away
   . flipper inertia now uses the real flipper shape instead of the rod approximation (swing speed and kick/bounce response
-    change with it; the 10.8 profile keeps the rod model).
-    To keep the 10.8 swing speed under the 10.9 profile (the ball response then uses the real shape), multiply the flipper Strength,
-    including values set by the table script, by the ratio of the shape inertia to the rod one: about 0.90 for the default flipper
-    (base radius 21.5, end radius 13, length 130), 0.84 for 25/13/130, 0.75 for thin 15/6 flippers, 1.16 for 20/20/130 (as wide at the
-    end as at the base). Changing the Mass does not work, as it scales the swing and the ball response alike. See docs/PhysicsConstants.md
+    change with it; the 10.8 profile keeps the rod model)
   . contact forces handled the ball mass wrongly, so balls with a non-default mass rested/rolled differently on surfaces
     (no change for the default mass of 1)
   . very thin playfield triangles (nearly degenerate normals) could produce wrong collision responses
-  . gates now model the actual moving wire/plate instead of a pair of static line segments (plus a rigid blocking line and
-    post colliders for one-way gates): the collider is a trigger zone covering the wire/plate sweep between its angle
+  . gates now model the actual moving wire/plate instead of a pair of static line segments (plus a rigid blocking line for
+    one-way gates, and posts for shown brackets): the collider is a trigger zone covering the wire/plate sweep between its angle
     limits (shifted by a non-zero rest angle, one or both sides depending on the gate being one-way or two-way), and each
     ball inside it is tracked to solve the wire/plate angle matching the contact. The ball is only stopped when the wire
     cannot follow (closed side of a one-way gate, or pushed against an angle limit), giving more accurate pass-through and
@@ -357,7 +364,53 @@ FIXES:
   . trigger and kicker volume edges moved the ball forward by a bit of travel on each Hit/Unhit event
   . non-legacy kickers on raised surfaces practically never captured a slow ball (the capture height was scaled with the surface height)
   . gate and spinner edges and contact zones assumed the default ball size (25), so bigger balls clipped through their ends and
-    smaller ones hit beyond them
+    smaller ones hit beyond them, and used a fixed height window above the surface, so a high mounted gate or spinner blocked or
+    counted balls passing below it
+  . gates: a wire/plate pushed against an angle limit let the ball pass through it; the ball now bounces once with the gate's
+    elasticity/friction/scatter (no Hit event) and is pushed out of the wire/plate. Gate.TwoWay set by the script only changed
+    the Hit event side, it now also opens/closes the closed side of one-way gates (Gate.Collidable and Gate.Move apply to it)
+  . gate brackets collided as a thin post at each axis end (from the surface to the axle): their side plates holding the axle
+    now collide instead (shown brackets of visible gates only, invisible gates have none)
+  . a ball sliding on a flipper (contact, not collision) was gripped by only a tenth of the friction (step length dependent, as for
+    the other contacts above), a spinning ball's spin entered the flipper contact test, and a ball on a swinging flipper got
+    too little support from it (lagging behind, then bouncing off as a collision instead of being pushed)
+  . a ball resting on a flipper held on its stop got only part of the contact support (the flipper took the rest): the flipper
+    now stays static in the contact while the coil holds it (or the ball presses it into its stop)
+  . Flipper.Mass set by the script was reverted to the editor value when the flipper physics were updated (e.g. OverridePhysics)
+  . a fast ball already slightly inside a wall corner or a ramp/primitive edge was not hit by it, and could get through
+  . balls stacked on each other still jittered with a table gravity above 1.4x the default: the impact speed below which
+    ball vs ball collisions are treated as resting was fixed, it now scales with the gravity
+  . ramp side walls are now the exact sloped quads instead of rectangles subdivided along the slope whose height window
+    was swapped on the direction keeping the ball on the ramp, leaving dead zones near segment ends where the ball
+    escaped through the wall on steep sections (and phantom hits for balls rolling below raised parts)
+  . wall collision friction was bounded by the normal impulse before the bounce only, while friction also acts during the
+    rebound: it is now bounded by the whole bounce impulse (1+elasticity times the 10.8 bound), as for flipper collisions
+    (and now ball vs ball collisions); shallow hits lose more speed along the wall, more so on elastic walls
+  . ball vs ball collisions pushed the hit ball out by the overlap of its own previous collision instead of the current one,
+    and also moved a ball locked in a kicker; both balls are now moved by the current overlap, split by mass
+  . ball vs ball collisions had no friction, so no spin was exchanged between the balls (ball vs ball contacts already had it)
+  . ball vs ball collisions used a restitution of 0.8, low for hardened steel balls (about 0.9-0.95): it is now 0.9, so a ball
+    hitting a resting one head-on passes on 95% of its speed instead of 90%
+  . the resting ball spin heuristic (damping the spin of balls that barely moved recently) is disabled, the contact friction
+    now bleeds the spin of resting balls by itself: the heuristic stopped the spin of a ball pinned against a wall about 10x
+    faster than its friction would (~0.1 s instead of ~1 s), and kept a spinning ball from rolling off
+
+  MOVING A TABLE FROM 10.8 TO THE 10.9 PROFILE (what to check):
+  . flippers: to keep the 10.8 swing speed (the ball response then uses the real shape), multiply the flipper Strength,
+    including values set by the table script, by the ratio of the shape inertia to the rod one: about 0.90 for the default
+    flipper (base radius 21.5, end radius 13, length 130), 0.84 for 25/13/130, 0.75 for thin 15/6 flippers, 1.16 for 20/20/130
+    (as wide at the end as at the base). Changing the Mass does not work, as it scales the swing and the ball response alike.
+  . walls, rubbers, posts and ramps: dividing a material's friction by (1+elasticity) gives the 10.8 collision friction back
+    (exact without elasticity falloff, else approximate), but also lowers the resting/rolling contact friction on it, which the
+    10.9 profile already makes stronger on walls. Most affected are shallow hits on elastic grippy materials (orbits, ramp
+    walls, scoop/VUK walls: a 10 degree hit on elasticity 0.8 / friction 0.6 loses ~10% more speed), while steep hits on high
+    friction rubbers do not change
+  . kickers on raised surfaces now capture slow balls: re-check their hit accuracy and script workarounds for missed captures
+  . gate brackets: the side plates (shown brackets of visible gates) replace the axis end posts, invisible gates lose them:
+    re-check lanes where balls pass beside a gate's wire, and gates mounted high above the surface (balls now pass below them)
+  . gates and spinners: re-check one-way gates (the closed side only blocks while the wire/plate rests on its stop), gates
+    whose angle limit keeps the wire/plate from clearing the ball (it now bounces it), and the damping and elasticity tuning
+  . balls with a non-default mass now rest and roll like default ones: re-check script code compensating for it
 
 - the gate wire/plate is now pushed by the ball contact under all physics profiles (the ball pushes the wire/plate
   as it passes, instead of the wire/plate lagging the axis hit and clipping through the ball), without changing ball
@@ -367,9 +420,6 @@ FIXES:
   passes, the plate keeps spinning forward once the ball has left, and rests on a stopped ball instead of clipping through
   it), without changing ball behavior. Under the 10.8 profile the spin a passing ball leaves to the plate, hence the Spin
   events, match the 10.8 one
-  . ramp side walls are now the exact sloped quads instead of rectangles subdivided along the slope whose height window
-    was swapped on the direction keeping the ball on the ramp, leaving dead zones near segment ends where the ball
-    escaped through the wall on steep sections (and phantom hits for balls rolling below raised parts)
 
 - physics behavior changes that may make existing tables play slightly differently, but are more physically correct:
   . ball-ball contacts are now handled as resting contacts (like ball vs. playfield/walls), and the ball-ball contact normal is now evaluated at the actual hit time.
