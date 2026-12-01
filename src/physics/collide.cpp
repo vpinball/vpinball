@@ -168,8 +168,9 @@ float LineSeg::HitTestBasic(const BallS& ball, const float dtime, CollisionEvent
 
    const float hitz = ball.m_pos.z + ball.m_vel.z*hittime;   // check too high or low relative to ball rolling point at hittime
 
-   if (hitz + ball.m_radius*0.5f < m_hitBBox.zlow            // check limits of object's height and depth  
-    || hitz - ball.m_radius*0.5f > m_hitBBox.zhigh)
+   const float heightTolerance = m_ballRadiusHeightTolerance ? ball.m_radius : ball.m_radius*0.5f;
+   if (hitz + heightTolerance < m_hitBBox.zlow               // check limits of object's height and depth
+    || hitz - heightTolerance > m_hitBBox.zhigh)
    {
        return -1.0f;
    }
@@ -181,12 +182,7 @@ float LineSeg::HitTestBasic(const BallS& ball, const float dtime, CollisionEvent
    //coll.m_hitRigid = rigid;     // collision type
 
    // check for contact
-#ifdef NEW_PHYSICS
-   // also deeper embedded slow balls of rigid segments, so HandleStaticContact pushes them out (no C_EMBEDDED/C_DISP_GAIN)
-   coll.m_isContact = (fabsf(bnv) <= C_CONTACTVEL && (rigid ? bnd : fabsf(bnd)) <= (float)PHYS_TOUCH);
-#else
    coll.m_isContact = (fabsf(bnv) <= C_CONTACTVEL && fabsf(bnd) <= (float)PHYS_TOUCH);
-#endif
    if(coll.m_isContact)
       coll.m_hit_org_normalvelocity = bnv;
 
@@ -485,6 +481,8 @@ float HitLineZ::HitTest(const BallS &ball, const float dtime, CollisionEvent& co
          isContact = true;
          hittime = 0.f;
       }
+      else if (GetPhysicProfile() == PhysicProfile::V10_9)
+         hittime = std::max(0.0f, -bnd / bnv); // overlapping (bnd < 0) and approaching fast: hit now, as other colliders (V10_8: negative time, no hit)
       else
          hittime = /*std::max(0.0f,*/ -bnd / bnv /*)*/; // estimate based on distance and speed along distance
    }

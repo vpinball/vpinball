@@ -140,8 +140,8 @@ struct SwingLamina
    // angle would be reached by sweeping the lamina through the ball: the contact
    // then presses the lamina in place instead of being followed
    bool SolveContact(const float s, const float h, const float u, const float ballRadius, const float curApplied, float& applied, bool& blocked, Vertex3Ds& normal) const;
-   // True when the ball overlaps the lamina set at the given applied angle
-   bool Overlaps(const BallS& ball, const float applied, Vertex3Ds& normal, const float slack = 0.f) const;
+   // True when the ball overlaps the lamina set at the given applied angle (penetration: its depth, without the slack)
+   bool Overlaps(const BallS& ball, const float applied, Vertex3Ds& normal, const float slack = 0.f, float* const penetration = nullptr) const;
    // True when moving the lamina from curApplied to applied sweeps a lamina end
    // through the ball's center in the swing plane. The ball is given by its s
    // coordinate and its polar position around the pivot (rv = |(s, h)|,
@@ -169,7 +169,7 @@ struct SwingLamina
    float m_alongMin = 0.f, m_alongMax = 0.f; // lamina extent along the rod direction (0 = pivot, + = hanging)
    float m_halfThick= 0.f; // wire section radius / plate half thickness
    float m_sweepSMin = 0.f, m_sweepSMax = 0.f; // lamina tip sweep extents along m_normal (no margin)
-   float m_zoneZLow = 0.f, m_zoneZHigh = 0.f;  // legacy interaction zone z window (V10_8, and the gate's legacy axis segment footprint)
+   float m_zoneZLow = 0.f, m_zoneZHigh = 0.f;  // legacy interaction zone z window (V10_8; V10_9 only draws the zone at m_zoneZLow)
 };
 
 class SpinnerMoverObject final : public MoverObject
@@ -241,6 +241,10 @@ public:
    // Tracks the balls inside the crossing region and fires a Hit event on each
    // axis-plane crossing, like the legacy axis segment did (10.9 only)
    void TrackAxisCrossings();
+   // Direction (+1/-1 applied angle) in which a ball touching the wire/plate at swing-plane position (s, h) with the given contact
+   // normal pushes it, 0 when it cannot (contact on the pivot, grazing incidence). lever: displacement of the contact point along
+   // the normal per +1 rad of applied angle
+   int PushDirection(const float curApplied, const float s, const float h, const Vertex3Ds& normal, float& lever) const;
 
    Gate *m_pgate;
    HitGate* m_pHitGate = nullptr; // Collider owning this mover (set at construction, for hit events)

@@ -190,6 +190,9 @@ public:
    // V10_9 gate/spinner segments: a hit is accepted up to the ball radius past the segment ends
    // (instead of the segment being extended by a fixed PHYS_SKIN, which matched the default ball size only)
    bool m_ballRadiusEndTolerance = false;
+   // V10_9 (gate blocking segment, spinner axis segments): a ball hits when its center is within its radius of the height
+   // range, i.e. touches it (legacy: within half the ball radius)
+   bool m_ballRadiusHeightTolerance = false;
 };
 
 class HitCircle : public HitObject

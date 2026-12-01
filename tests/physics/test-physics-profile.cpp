@@ -157,6 +157,41 @@ TEST_CASE("PhysicsProfile: thin triangle normal")
 }
 
 // ---------------------------------------------------------------------------
+// A fast ball already overlapping an edge (HitLineZ, also used by HitLine3D): V10_8 returns a negative hit time (no hit),
+// V10_9 hits it now (0), as the other colliders do
+// ---------------------------------------------------------------------------
+
+TEST_CASE("PhysicsProfile: fast ball already overlapping an edge")
+{
+   for (const PhysicProfile profile : kProfiles)
+   {
+      CAPTURE(ProfileName(profile));
+      HitLineZ line(nullptr, Vertex2D(0.f, 0.f), 0.f, 100.f);
+      line.m_physicProfile = profile;
+      const BallS ball = MakeBallState(Vertex3Ds(24.f, 0.f, 50.f), Vertex3Ds(-10.f, 0.f, 0.f)); // 1 VPU inside, approaching fast
+      CollisionEvent coll;
+      const float hittime = line.HitTest(ball, 1.f, coll);
+      if (profile == PhysicProfile::V10_9)
+         CHECK(hittime == 0.f);
+      else
+         CHECK(hittime < 0.f);
+   }
+}
+
+// ---------------------------------------------------------------------------
+// V10_9 drops thin triangles by their smallest height (normal precision), not their area (former |e0 x e1|^2 < 0.01):
+// a long sliver is dropped, a small well-shaped triangle is kept
+// ---------------------------------------------------------------------------
+
+TEST_CASE("PhysicsProfile: thin triangles are judged by their height (10.9)")
+{
+   const Vertex3Ds sliver[3] = { Vertex3Ds(0.f, 0.f, 0.f), Vertex3Ds(1000.f, 0.f, 0.f), Vertex3Ds(500.f, 0.001f, 0.f) }; // area 0.5, height 0.001
+   CHECK(HitTriangle(nullptr, sliver, PhysicProfile::V10_9).m_normal.LengthSquared() == 0.f);
+   const Vertex3Ds compact[3] = { Vertex3Ds(0.f, 0.f, 0.f), Vertex3Ds(0.25f, 0.f, 0.f), Vertex3Ds(0.125f, 0.2165f, 0.f) }; // area 0.027, height 0.2165
+   CHECK(HitTriangle(nullptr, compact, PhysicProfile::V10_9).m_normal.LengthSquared() == doctest::Approx(1.f));
+}
+
+// ---------------------------------------------------------------------------
 // Static contacts: V10_8 computed the normal impulse in a mixed impulse/velocity unit, so a resting ball of mass m gained
 // m times the gravity compensation per step. V10_9 applies |g| dt (plus the approach cancellation) whatever the mass
 // ---------------------------------------------------------------------------
@@ -218,6 +253,36 @@ TEST_CASE("PhysicsProfile: wall contact friction")
       {
          CHECK(ball.m_d.m_vel.LengthSquared() == doctest::Approx(0.f));
          CHECK(ball.m_angularmomentum.y == doctest::Approx(500.f));
+      }
+   }
+}
+
+// ---------------------------------------------------------------------------
+// Wall collision friction bound: V10_8 mu m |vn| (pre-restitution), V10_9 mu m (1+e) |vn| (whole applied impulse, as for
+// flipper and ball/ball collisions). 45 degree hit, vn = vt = 10: stopping the slip takes vt / 3.5 = 2.857; friction 0.1 is
+// bound-limited (V10_8: 1, V10_9: 1.8), friction 0.6 stops the slip under both
+// ---------------------------------------------------------------------------
+
+TEST_CASE("PhysicsProfile: wall collision friction bound")
+{
+   for (const PhysicProfile profile : kProfiles)
+   {
+      CAPTURE(ProfileName(profile));
+      PhysicsTestHarness harness;
+      const PhysicProfile running = StartWithProfile(harness, profile);
+
+      for (const float friction : { 0.1f, 0.6f })
+      {
+         CAPTURE(friction);
+         HitBall ball;
+         ball.SetPhysics(harness.GetEngine());
+         ball.m_d.m_mass = 1.f;
+         ball.m_d.m_vel = Vertex3Ds(-10.f, 10.f, 0.f); // into the wall (normal +x), sliding along +y
+         ball.m_angularmomentum.SetZero();
+         ball.Collide3DWall(Vertex3Ds(1.f, 0.f, 0.f), 0.8f, 0.f, friction, 0.f);
+         CHECK(ball.m_d.m_vel.x == doctest::Approx(8.f));
+         const float expectedVt = friction > 0.5f ? 10.f - 10.f / 3.5f : (running == PhysicProfile::V10_9 ? 8.2f : 9.f);
+         CHECK(ball.m_d.m_vel.y == doctest::Approx(expectedVt).epsilon(0.001));
       }
    }
 }
@@ -469,5 +534,105 @@ TEST_CASE("PhysicsProfile: a ball nudged into a wall keeps contact")
       CHECK(d.m_pos.x > 101.f + DEFAULT_BALL_SIZE - 1.f); // did not sink into the wall
       CHECK(d.m_pos.x < 101.f + DEFAULT_BALL_SIZE + 5.f); // stays pressed against it
       CHECK(d.m_vel.Length() < 2.f); // no runaway velocity
+   }
+}
+
+// ---------------------------------------------------------------------------
+// A ball cradled on a held-up flipper stays put. V10_9 also keeps the flipper exactly on its stop: held there with a ball torque
+// below the coil's, it is static in the contact. V10_8 gave part of the support to the flipper, discarded by UpdateVelocities
+// putting it back on its stop
+// ---------------------------------------------------------------------------
+
+namespace
+{
+Flipper *AddCradleFlipper(PhysicsTestHarness &harness)
+{
+   Flipper *const part = Flipper::COMCreate();
+   part->Init(400.f, 1600.f, false);
+   part->SetName("CradleFlipper");
+   FlipperData &d = part->m_d;
+   d.m_BaseRadius = 13.f; d.m_EndRadius = 6.5f; d.m_FlipperRadiusMax = d.m_FlipperRadius = 130.f;
+   d.m_StartAngle = 121.f; d.m_EndAngle = 70.f;
+   harness.GetTable()->AddPart(part);
+   part->Release(); // owned by the table
+   return part;
+}
+
+HitFlipper *FindHitFlipper(Flipper *part)
+{
+   for (HitObject *const ho : part->GetHitObjects(false))
+      if (ho->GetType() == eFlipper)
+         return static_cast<HitFlipper *>(ho);
+   return nullptr;
+}
+} // namespace
+
+TEST_CASE("PhysicsProfile: a cradled ball and the held flipper")
+{
+   for (const PhysicProfile profile : kProfiles)
+   {
+      CAPTURE(ProfileName(profile));
+      PhysicsTestHarness harness;
+      harness.GetTable()->m_physicProfile = profile;
+      harness.SetGravity(6.5f, GRAVITYCONST);
+      Flipper *const part = AddCradleFlipper(harness);
+      harness.AddWallSegment(250.f, 1450.f, 385.f, 1585.f, 0.f, 100.f); // inlane guide ending at the flipper base
+      harness.Start();
+      HitFlipper *const hf = FindHitFlipper(part);
+      REQUIRE(hf != nullptr);
+      FlipperMoverObject &mover = hf->m_flipperMover;
+      mover.SetSolenoidState(true);
+      harness.AdvanceMs(300); // up on its stop
+      Ball *const ball = harness.AddBall(472.f, 1530.f, 0.f); // up-slope of the flipper: rolls onto it, then down to the guide
+      harness.AdvanceMs(2000);
+
+      const Vertex3Ds rest = ball->m_hitBall.m_d.m_pos;
+      float maxOffStop = 0.f;
+      for (int i = 0; i < 500; ++i)
+      {
+         harness.Step();
+         maxOffStop = max(maxOffStop, fabsf(mover.m_angleCur - mover.m_angleEnd));
+      }
+      INFO("max flipper angle off its stop ", maxOffStop, " rad");
+      CHECK((ball->m_hitBall.m_d.m_pos - rest).Length() < 0.5f); // cradled
+      if (harness.GetEngine()->GetPhysicProfile() == PhysicProfile::V10_9)
+         CHECK(maxOffStop == 0.f);
+   }
+}
+
+// V10_9 recomputes the flipper inertia from its mass on a physics update (e.g. OverridePhysics set by the script): a Mass set
+// by the script while playing must be kept, not reverted to the editor value
+TEST_CASE("PhysicsProfile: a flipper mass set by the script survives a physics update (10.9)")
+{
+   PhysicsTestHarness harness;
+   Flipper *const part = AddCradleFlipper(harness);
+   harness.Start();
+   REQUIRE(harness.GetEngine()->GetPhysicProfile() == PhysicProfile::V10_9);
+   part->put_Mass(0.5f);
+   part->put_OverridePhysics((PhysicsSet)0);
+   float mass = 0.f;
+   part->get_Mass(&mass);
+   CHECK(mass == doctest::Approx(0.5f));
+}
+
+// ---------------------------------------------------------------------------
+// Ball/ball restitution: V10_8 0.8, V10_9 C_BALL_BALL_RESTITUTION (0.9). Head-on on an equal resting ball: it gets (1+e)/2
+// of the speed (90% / 95%), the hitting ball keeps (1-e)/2
+// ---------------------------------------------------------------------------
+
+TEST_CASE("PhysicsProfile: ball/ball restitution")
+{
+   for (const PhysicProfile profile : kProfiles)
+   {
+      CAPTURE(ProfileName(profile));
+      PhysicsTestHarness harness;
+      Ball *const a = harness.AddBall(500.f, 1200.f, 0.f, 0.f, -10.f, 0.f);
+      a->m_hitBall.m_angularmomentum = Vertex3Ds(100.f, 0.f, 0.f); // rolling toward -y
+      Ball *const b = harness.AddBall(500.f, 1000.f, 0.f);
+      const PhysicProfile running = StartWithProfile(harness, profile);
+      REQUIRE(harness.AdvanceUntil([&] { return b->m_hitBall.m_d.m_vel.y < -1.f; }, 500));
+      const float e = running == PhysicProfile::V10_9 ? C_BALL_BALL_RESTITUTION : 0.8f;
+      CHECK(-b->m_hitBall.m_d.m_vel.y == doctest::Approx(10.f * (1.f + e) * 0.5f).epsilon(0.01));
+      CHECK(-a->m_hitBall.m_d.m_vel.y == doctest::Approx(10.f * (1.f - e) * 0.5f).epsilon(0.05));
    }
 }

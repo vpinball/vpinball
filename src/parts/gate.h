@@ -101,6 +101,7 @@ public:
 
 private:
    void GenerateBracketMesh(Vertex3D_NoTex2 *buf) const;
+   void AddBracketColliders(PhysicsEngine* physics, const float height); // V10_9 physics profile only
    void GenerateWireMesh(Vertex3D_NoTex2 *buf) const;
 
    Renderer *m_renderer = nullptr;

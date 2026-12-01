@@ -953,7 +953,13 @@ STDMETHODIMP Flipper::put_Mass(float newVal)
    if (m_phitflipper)
    {
       if (!(m_d.m_OverridePhysics || (m_ptable->m_overridePhysicsFlipper && m_ptable->m_overridePhysics)))
+      {
          m_phitflipper->m_flipperMover.SetMass(newVal);
+         // V10_9: also store it in m_d (as put_Strength does): UpdatePhysicsFromFlipper recomputes the inertia from it (e.g. on
+         // OverridePhysics written by the script), which would otherwise revert to the editor mass
+         if (m_phitflipper->m_flipperMover.GetPhysicProfile() == PhysicProfile::V10_9)
+            m_d.m_mass = newVal;
+      }
    }
    else
       m_d.m_mass = newVal;

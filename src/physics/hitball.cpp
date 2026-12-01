@@ -72,22 +72,15 @@ void HitBall::Collide3DWall(const Vertex3Ds& hitNormal, float elasticity, const 
    }
 #endif
 
-#ifndef NEW_PHYSICS
-   // magnitude of the impulse which is just sufficient to keep the ball from
-   // penetrating the wall (needed for friction computations): pre-restitution, see NEW_PHYSICS below
-   const float reactionImpulse = m_d.m_mass * fabsf(dot);
-#endif
-
    elasticity = ElasticityWithFalloff(elasticity, elastFalloff, dot);
+
+   // Coulomb friction cone bound. V10_9: the whole applied (post-restitution) normal impulse, as for flipper and ball/ball
+   // collisions (friction acts during the rebound too). V10_8: the pre-restitution impulse just stopping penetration,
+   // 1/(1+elasticity) of it (elastic grazing bounces lose less speed)
+   const float reactionImpulse = m_d.m_mass * fabsf(dot) * (GetPhysicProfile() == PhysicProfile::V10_9 ? 1.0f + elasticity : 1.0f);
+
    dot *= -(1.0f + elasticity);
    m_d.m_vel += dot * hitNormal; // apply collision impulse (along normal, so no torque)
-
-#ifdef NEW_PHYSICS
-   // Coulomb bound by the whole applied (post-restitution) normal impulse, like HitFlipper. Elastic bounces lose
-   // noticeably more speed than with the legacy bound tables are tuned on (VUK eject up to -23% height,
-   // 45 degree bounce at elasticity 0.8 -9% speed along the wall)
-   const float reactionImpulse = m_d.m_mass * fabsf(dot);
-#endif
 
    // compute friction impulse
 
@@ -244,20 +237,40 @@ void HitBall::Collide(const CollisionEvent& coll)
 #endif
    }
 
+   const bool profile109 = GetPhysicProfile() == PhysicProfile::V10_9;
+   // Resting-scale impact speed: below it no script event, no restitution, no overlap correction on shallow overlap.
+   // A stack gets about one step of gravity as impact every step. V10_9: at least 1.4 steps of gravity (0.25 at the default
+   // gravity, as V10_8). V10_8: 0.25, exceeded from 1.4x the default gravity on (stack jitter)
+   const float restingImpact = profile109 ? max(0.25f, 1.4f * m_physics->GetGravity().Length() * (float)PHYS_FACTOR) : 0.25f;
+
    // send ball/ball collision event to script function
-   if (dot < -0.25f) // only collisions with at least some small true impact velocity (no contacts)
+   if (dot < -restingImpact) // only collisions with at least some small true impact velocity (no contacts)
    {
       m_physics->GetTable()->InvokeBallBallCollisionCallback(this, pball, -dot);
       m_physics->PlayBallBallRumble(-dot);
    }
 
+   // Displacement correction, skipped for resting-scale impacts on shallow overlap: it pops the pair apart far enough for
+   // the following ball to re-approach as a new collision forever (resting stack jitter); contacts drain that overlap
+   if (profile109)
+   {
+      // Both balls by this collision's overlap, split by inverse mass (a frozen ball does not move). V10_8 (C_DISP_GAIN
+      // below): the other ball by half this overlap, this one by half the overlap of its own last collision (m_coll)
+      if (impactSpeed > restingImpact || coll.m_hitdistance < -0.5f)
+      {
+         const float invMassThis = m_d.m_lockedInKicker ? 0.f : 1.f / m_d.m_mass;
+         const float invMassOther = pball->m_d.m_lockedInKicker ? 0.f : 1.f / pball->m_d.m_mass;
+         const float edist = std::min(-C_BALL_SEPARATION_GAIN * coll.m_hitdistance, C_BALL_SEPARATION_LIMIT);
+         if (edist > 1.0e-4f && invMassThis + invMassOther > 0.f)
+         {
+            const float s = edist / (invMassThis + invMassOther);
+            pball->m_d.m_pos += (s * invMassOther) * vnormal;
+            m_d.m_pos -= (s * invMassThis) * vnormal;
+         }
+      }
+   }
 #ifdef C_DISP_GAIN
-   // For resting-scale impacts (below the script-event impact speed) on shallow
-   // overlap, skip the displacement correction: it pops the pair far enough
-   // apart that the following ball re-approaches as a new collision forever
-   // (the slow jitter loop of resting stacks). Persistent contacts handle the
-   // small residual overlap instead; deep embeds and real impacts keep it.
-   if (impactSpeed > 0.25f || coll.m_hitdistance < -0.5f)
+   else if (impactSpeed > 0.25f || coll.m_hitdistance < -0.5f)
    {
       float edist = -C_DISP_GAIN * coll.m_hitdistance;
       if (edist > 1.0e-4f)
@@ -281,27 +294,11 @@ void HitBall::Collide(const CollisionEvent& coll)
    }
 #endif
 
-#ifdef NEW_PHYSICS
-   // Separate overlapping balls along the normal, split by inverse mass (a frozen ball does not move), replacing C_DISP_GAIN:
-   // deeper overlaps stay collisions (see HitTest), a slow collision impulse alone would not separate them
-   if (coll.m_hitdistance < 0.f)
-   {
-      const float invMassThis = m_d.m_lockedInKicker ? 0.0f : 1.0f / m_d.m_mass;
-      const float invMassOther = 1.0f / pball->m_d.m_mass;
-      const float depth = std::min(-coll.m_hitdistance, C_EMBEDDISPLIMIT) / (invMassThis + invMassOther);
-      pball->m_d.m_pos += (depth * invMassOther) * vnormal;
-      m_d.m_pos -= (depth * invMassThis) * vnormal;
-   }
-#endif
-
    const float myInvMass = m_d.m_lockedInKicker ? 0.0f : 1.0f/m_d.m_mass; // frozen ball has infinite mass
    const float pballInvMass = 1.0f/pball->m_d.m_mass; //!! do same frozen mass thing for that one?
-   // Low speed impacts stay inelastic: a restitution bounce leaves the pair
-   // receding just above the contact velocity window, so balls resting in a
-   // stack would be kicked apart, re-approach above C_CONTACTVEL and bounce
-   // again forever (the slow jitter loop of resting stacks). -0.25 is the same
-   // impact scale used above to decide that a collision is worth a script event.
-   const float restitution = (dot < -0.25f) ? 0.8f : 0.0f;
+   // Resting-scale impacts stay inelastic: a restitution bounce leaves the pair receding just above C_CONTACTVEL, so a
+   // resting stack would be kicked apart, re-approach above C_CONTACTVEL and bounce forever (resting stack jitter)
+   const float restitution = (dot < -restingImpact) ? (profile109 ? C_BALL_BALL_RESTITUTION : 0.8f) : 0.0f;
    const float impulse = -(1.0f + restitution) * dot / (myInvMass + pballInvMass);
 
    if (!m_d.m_lockedInKicker)
@@ -316,9 +313,10 @@ void HitBall::Collide(const CollisionEvent& coll)
    pball->m_dynamic = C_DYNAMIC;
 #endif
 
-#ifdef NEW_PHYSICS
-   // Coulomb friction at the contact point, bounded by mu times the normal impulse (as in Collide3DWall),
-   // so that spin is exchanged/dissipated between balls (e.g. a ball resting on others)
+   // V10_9: Coulomb friction at the contact point, bounded by mu times the normal impulse (as in Collide3DWall): spin is
+   // exchanged/dissipated between the balls. V10_8: frictionless
+   if (!profile109)
+      return;
    const Vertex3Ds surfThis = m_d.m_radius * vnormal;          // contact point relative to this ball's center
    const Vertex3Ds surfOther = -pball->m_d.m_radius * vnormal; // contact point relative to the other ball's center
    const Vertex3Ds vslip = pball->SurfaceVelocity(surfOther) - SurfaceVelocity(surfThis);
@@ -338,7 +336,6 @@ void HitBall::Collide(const CollisionEvent& coll)
             ApplySurfaceImpulse(CrossProduct(surfThis, jt * tangent), jt * tangent);
       }
    }
-#endif
 }
 
 // Ball/ball contact: coll.m_ball touches this ball (both balls of a free pair report their own contact record)
@@ -370,10 +367,10 @@ void HitBall::HandleStaticContact(const CollisionEvent& coll, const float fricti
          // each neighbour's contact rewrite this velocity in a single pass, and
          // the chain never converges: balls in a stack end up oscillating at a
          // few 0.1/step, which displacements then turn into real overlap.
-         // Only a contact-scale approach is cancelled (plus the step of gravity a resting stack carries): a faster one
-         // comes from a collision earlier in this cycle, e.g. a ball hit into a resting pair, and must reach the other
-         // ball through their collision instead of being absorbed here (-> Newton's cradle)
-         const float maxCancel = C_CONTACTVEL + fmaxf(-m_physics->GetGravity().Dot(coll.m_hitnormal), 0.f) * (float)PHYS_FACTOR;
+         // Only a contact-scale approach is cancelled (plus the step of gravity and nudge a resting stack carries): a faster
+         // one comes from a collision earlier in this cycle, e.g. a ball hit into a resting pair, and must reach the other
+         // ball through their collision instead of being absorbed here (Newton's cradle)
+         const float maxCancel = C_CONTACTVEL + fmaxf(-(m_physics->GetGravity() + m_physics->GetFrameAcceleration()).Dot(coll.m_hitnormal), 0.f) * (float)PHYS_FACTOR;
          normalForce = std::max(0.0f, std::min(-normVel, maxCancel));
       }
       else
@@ -395,6 +392,11 @@ void HitBall::HandleStaticContact(const CollisionEvent& coll, const float fricti
             normalForce = std::max(0.0f, -(dot * dtime + coll.m_hit_org_normalvelocity)); // normal force is always nonnegative
       }
 
+      //!! TODO: a resting ball held by a wall, post or ball keeps turning slowly (~g_t*dt/R, ~6e-4 rad/VPT, ~3 deg/s at 6.5 deg):
+      // the normal impulse below anticipates the next step's gravity, which ApplyFriction (both branches) takes as real motion
+      // and turns into rolling spin. Removing the static branch does not help (measured). Suggestion: solve the contact
+      // velocities without the anticipation (target normal velocity 0, overlap handled positionally), iterating normal and
+      // friction impulses over all contacts of a ball (sequential impulses)
       // Add just enough to kill original normal velocity and counteract the external forces.
       m_d.m_vel += normalForce * coll.m_hitnormal;
 
@@ -407,23 +409,6 @@ void HitBall::HandleStaticContact(const CollisionEvent& coll, const float fricti
       // (ball/ball contacts always drain, they did not exist in 10.8)
       if ((other || profile109) && !m_d.m_lockedInKicker && coll.m_hitdistance < 0.f)
          m_d.m_pos += std::min(-0.5f * coll.m_hitdistance, 0.02f) * coll.m_hitnormal;
-
-#ifdef C_EMBEDVELLIMIT
-      // Embedded: leave the surface within one nominal physics step. The target normal velocity is set, not added,
-      // so it does not accumulate while the ball is still inside (a static surface keeps the gravity compensation above).
-      // Against another ball: relative to it, and only this ball's share (by inverse mass), its own contact record takes the rest
-      if (coll.m_hitdistance < 0.f)
-      {
-         const float pushOut = std::min(C_EMBEDVELLIMIT, -coll.m_hitdistance * (float)(1.0 / PHYS_FACTOR));
-         const float target = other ? pushOut : pushOut - (m_physics->GetGravity() + m_physics->GetFrameAcceleration()).Dot(coll.m_hitnormal) * dtime;
-         const float vn = (other ? m_d.m_vel - other->m_d.m_vel : m_d.m_vel).Dot(coll.m_hitnormal);
-         if (vn < target)
-         {
-            const float otherInvMass = (other && !other->m_d.m_lockedInKicker) ? 1.0f / other->m_d.m_mass : 0.f;
-            m_d.m_vel += ((target - vn) * (1.0f / m_d.m_mass) / (1.0f / m_d.m_mass + otherInvMass)) * coll.m_hitnormal;
-         }
-      }
-#endif
 
 #ifdef C_BALL_SPIN_HACK2 // hacky killing of ball spin
       float vell = m_vel.Length();
@@ -454,9 +439,9 @@ void HitBall::HandleStaticContact(const CollisionEvent& coll, const float fricti
 
 #ifdef NEW_PHYSICS
 // A point contact with Coulomb friction exerts no torque about its normal and dissipates nothing once the ball rolls,
-// so a ball could spin (or, wedged between contacts, keep driving itself) forever. Model the contact patch instead:
+// so a ball spinning in place, or rolling on a level surface, never stops. Model the contact patch instead:
 // spin friction about the normal and rolling resistance, bounded by the contact's normal impulse and never reversing
-// the rotation (this replaces the C_BALL_SPIN_HACK heuristics)
+// the rotation (constants not calibrated yet, see physconst.h)
 void HitBall::ApplyRotationalFriction(const Vertex3Ds& hitnormal, const float fricCoeff, const float normalImpulse, const HitBall* const other)
 {
    const float impulseN = m_d.m_mass * normalImpulse; // normal impulse of the contact this step
@@ -523,16 +508,17 @@ void HitBall::ApplyFriction(const Vertex3Ds& hitnormal, const float dtime, const
    //PLOGD << "Velocity: " << m_vel.Length() << " Angular velocity: " << (m_angularmomentum / Inertia()).Length() << " Surface velocity: " << surfVel.Length() << " Slippage: " << slipspeed;
    //if (slipspeed > 1e-6f)
 
-   bool slowContact;
+   bool slowContact = false;
 #ifdef C_BALL_SPIN_HACK
-   const float normVel = m_d.m_vel.Dot(hitnormal);
-   // V10_9: after the contact impulse above (see HandleStaticContact, sole caller), the residual normVel is ~ -m(g.n)dtime, i.e. an
-   // accidental test of the normal orientation that always selects the static branch on walls;
-   // limit the quench to support-like contacts so sliding balls on walls get slip-directed friction.
-   // V10_8: check for <=0.025 originated from ball<->rubber collisions pushing the ball upwards, but this is still not enough, some could even use <=0.2
-   slowContact = fixed ? (normVel <= 0.025f && hitnormal.z > 0.5f) : (normVel <= 0.025f);
-#else
-   slowContact = false;
+   // V10_8 only (V10_9: slip-directed, see physconst.h): after the contact impulse (HandleStaticContact, sole caller) the
+   // residual normVel is ~ -m(g.n)dtime, an accidental test of the normal orientation that selects the static branch on walls;
+   // ball/ball contacts (fixed) restrict it to support-like contacts.
+   // Check for <=0.025 originated from ball<->rubber collisions pushing the ball upwards, but this is still not enough, some could even use <=0.2
+   if (GetPhysicProfile() == PhysicProfile::V10_8)
+   {
+      const float normVel = m_d.m_vel.Dot(hitnormal);
+      slowContact = fixed ? (normVel <= 0.025f && hitnormal.z > 0.5f) : (normVel <= 0.025f);
+   }
 #endif
    if (slowContact || (slipspeed < C_PRECISION)) // slip speed zero - static friction case
    {

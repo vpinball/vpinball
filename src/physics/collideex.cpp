@@ -379,7 +379,7 @@ bool SwingLamina::SolveContact(const float s, const float h, const float u, cons
    return true;
 }
 
-bool SwingLamina::Overlaps(const BallS& ball, const float applied, Vertex3Ds& normal, const float slack) const
+bool SwingLamina::Overlaps(const BallS& ball, const float applied, Vertex3Ds& normal, const float slack, float* const penetration) const
 {
    const float u = (ball.m_pos.x - m_center.x) * m_tangent.x + (ball.m_pos.y - m_center.y) * m_tangent.y;
    const float ue = u - clamp(u, -m_halfSpan, m_halfSpan); // distance past the lamina ends, along the axis
@@ -395,6 +395,8 @@ bool SwingLamina::Overlaps(const BallS& ball, const float applied, Vertex3Ds& no
    const float nl = sqrtf(ns * ns + nh * nh + ue * ue);
    if (nl > r)
       return false;
+   if (penetration)
+      *penetration = r - slack - nl;
    if (nl < 1e-6f)
       normal = Vertex3Ds(m_normal.x, m_normal.y, 0.f);
    else
@@ -520,10 +522,22 @@ bool GateMoverObject::IsInCrossingRegion(const BallS& ball, float& s) const
 {
    const float u = (ball.m_pos.x - m_lamina.m_center.x) * m_lamina.m_tangent.x + (ball.m_pos.y - m_lamina.m_center.y) * m_lamina.m_tangent.y;
                s = (ball.m_pos.x - m_lamina.m_center.x) * m_lamina.m_normal.x  + (ball.m_pos.y - m_lamina.m_center.y) * m_lamina.m_normal.y;
-   // Same footprint as the legacy axis segment: its extent along the axis and its z window
-   // (the segment accepts a hit whose z stays within half a ball radius of its height range)
-   // The legacy segment was extended by PHYS_SKIN (the default ball radius): extended by the actual ball radius here
-   return fabsf(u) <= m_axisHalfSpan + ball.m_radius && ball.m_pos.z + ball.m_radius * 0.5f >= m_lamina.m_zoneZLow && ball.m_pos.z - ball.m_radius * 0.5f <= m_lamina.m_zoneZHigh;
+   // Along the axis: the legacy axis segment extent plus the actual ball radius (V10_8: PHYS_SKIN). In height: the wire/plate
+   // sweep below the axle (V10_8: a fixed ball diameter window above the surface, counting balls passing below a high gate)
+   return fabsf(u) <= m_axisHalfSpan + ball.m_radius && ball.m_pos.z + ball.m_radius >= m_lamina.GetSweepZLow() && ball.m_pos.z - ball.m_radius <= m_lamina.m_pivotZ;
+}
+
+int GateMoverObject::PushDirection(const float curApplied, const float s, const float h, const Vertex3Ds& normal, float& lever) const
+{
+   // lever: contact point displacement along the normal (wire/plate toward ball) per +1 rad of applied angle; the ball pushes
+   // the wire/plate in the direction moving the contact point away from it
+   const float ca = cosf(curApplied), sa = sinf(curApplied);
+   const float contactAlong = clamp(s * sa - h * ca, m_lamina.m_alongMin, m_lamina.m_alongMax);
+   const float ns = normal.x * m_lamina.m_normal.x + normal.y * m_lamina.m_normal.y;
+   lever = contactAlong * (ca * ns + sa * normal.z);
+   if (fabsf(lever) < 1e-3f)
+      return 0; // contact on the pivot or at grazing incidence: cannot push
+   return lever > 0.f ? -1 : 1;
 }
 
 void GateMoverObject::TrackAxisCrossings()
@@ -566,15 +580,14 @@ float HitGate::HitTest(const BallS& ball, const float dtime, CollisionEvent& col
 
    if (GetPhysicProfile() == PhysicProfile::V10_9)
    {
-      if (!m_pgate->m_d.m_twoWay)
-         return -1.0f; // the closed side of one-way gates is a dedicated one-sided rigid segment (see Gate::PhysicSetup)
-
       // The interaction zone only identifies the balls that may touch the wire/plate:
       // the contact is evaluated and dragged by the mover. A rigid hit is reported
-      // when the wire/plate cannot follow the ball (pushed beyond its limits)
+      // when the wire/plate cannot follow the ball (pushed beyond its limits), except on the closed side of a one-way
+      // gate (pushed onto its stop), left to its one-sided blocking segment (see Gate::PhysicSetup)
       if (ball.m_lockedInKicker)
          return -1.0f;
-      const float curApplied = m_pgate->m_d.m_twoWay ? m_gateMover.m_angle : -m_gateMover.m_angle;
+      const bool twoWay = m_pgate->m_d.m_twoWay;
+      const float curApplied = twoWay ? m_gateMover.m_angle : -m_gateMover.m_angle;
       float appliedAngle;
       bool blocked;
       Vertex3Ds normal;
@@ -585,19 +598,30 @@ float HitGate::HitTest(const BallS& ball, const float dtime, CollisionEvent& col
          if (blocked)
             return -1.0f;
          const float evalAngle = m_gateMover.ClampAppliedAngle(appliedAngle);
-         if (evalAngle == appliedAngle || !m_gateMover.m_lamina.Overlaps(ball, evalAngle, coll.m_hitnormal))
+         if (evalAngle == appliedAngle || (!twoWay && appliedAngle > evalAngle)) // can follow, or one-way closed side
             return -1.0f;
+         float penetration;
+         if (!m_gateMover.m_lamina.Overlaps(ball, evalAngle, coll.m_hitnormal, 0.f, &penetration))
+            return -1.0f;
+         if (ball.m_vel.Dot(coll.m_hitnormal) > C_LOWNORMVEL)
+            return -1.0f; // already moving away from the wire/plate
+         coll.m_hitdistance = -penetration; // pushed back out by Collide3DWall
          return 0.0f;
       }
-      // Not touching yet: detect the ball sweeping into contact during the step,
-      // and report a rigid hit if it comes from a side the wire cannot follow
+      // Not touching yet: detect the ball sweeping into contact during the step, and report a rigid hit if it pushes the
+      // wire/plate toward a limit it already stands on (it cannot get out of the ball's way)
       float s, h, u;
       const float t = m_gateMover.m_lamina.HitTestContact(ball, dtime, curApplied, s, h, u);
-      if (t < 0.f || !m_gateMover.m_lamina.SolveContact(s, h, u, ball.m_radius, curApplied, appliedAngle, blocked, normal))
+      if (t < 0.f || !m_gateMover.m_lamina.SolveContact(s, h, u, ball.m_radius, curApplied, appliedAngle, blocked, normal) || blocked)
          return -1.0f;
-      if (blocked || m_gateMover.ClampAppliedAngle(appliedAngle) == appliedAngle)
-         return -1.0f; // the wire/plate can follow (or is stopped by the ball): the mover handles it next step
+      float lever;
+      const int dir = m_gateMover.PushDirection(curApplied, s, h, normal, lever);
+      if (dir == 0 || (dir > 0 ? m_gateMover.ClampAppliedAngle(curApplied + 1e-3f) > curApplied : m_gateMover.ClampAppliedAngle(curApplied - 1e-3f) < curApplied))
+         return -1.0f; // the wire/plate can follow: the mover handles it next step
+      if (!twoWay && dir > 0)
+         return -1.0f; // one-way closed side
       coll.m_hitnormal = normal;
+      coll.m_hitdistance = 0.f;
       return t;
    }
 
@@ -620,9 +644,9 @@ void HitGate::Collide(const CollisionEvent& coll)
 {
    if (GetPhysicProfile() == PhysicProfile::V10_9)
    {
-      // The wire/plate cannot follow the ball past its limits: reflect it on the wire/plate at its clamped position
-      coll.m_ball->Collide3DWall(coll.m_hitnormal, m_elasticity, m_elasticityFalloff, m_friction, m_scatter);
-      FireHitEvent(coll.m_ball);
+      // The wire/plate cannot follow the ball past its limits: reflect the ball on it at its clamped position, with the gate's
+      // material read live (script changes apply). No Hit event: Hit events are the axis crossings (TrackAxisCrossings)
+      coll.m_ball->Collide3DWall(coll.m_hitnormal, m_pgate->m_d.m_elasticity, 0.f, m_pgate->m_d.m_friction, ANGTORAD(m_pgate->m_d.m_scatter));
       return;
    }
 
@@ -660,15 +684,17 @@ void HitGate::CalcHitBBox()
 {
    if (GetPhysicProfile() == PhysicProfile::V10_9)
    {
-      // The swept lamina (the ball's own box adds its radius), with the lamina half thickness and the contact slack (see IsInsideZone)
+      // The lamina swept to both sides, plus its half thickness and the contact slack (see IsInsideZone; the ball's box adds its
+      // radius): gates are static colliders, the box must hold whatever Gate.TwoWay and the angle limits become at runtime
       const SwingLamina& lm = m_gateMover.m_lamina;
       const float margin = lm.m_halfThick + 2.f;
+      const float reach = max(fabsf(lm.m_alongMin), fabsf(lm.m_alongMax));
       m_hitBBox.left = m_hitBBox.right = lm.m_center.x;
       m_hitBBox.top = m_hitBBox.bottom = lm.m_center.y;
       for (int i = 0; i < 4; ++i)
       {
          const Vertex2D p = lm.m_center + lm.m_tangent * ((i & 1) ? lm.m_halfSpan + margin : -(lm.m_halfSpan + margin))
-                          + lm.m_normal * ((i & 2) ? lm.m_sweepSMax + margin : lm.m_sweepSMin - margin);
+                          + lm.m_normal * ((i & 2) ? reach + margin : -(reach + margin));
          m_hitBBox.left   = min(m_hitBBox.left, p.x);
          m_hitBBox.right  = max(m_hitBBox.right, p.x);
          m_hitBBox.top    = min(m_hitBBox.top, p.y);
@@ -747,15 +773,11 @@ void GateMoverObject::UpdateDisplacements(const float dtime)
             Vertex3Ds normal;
             if (!m_lamina.EvalContact(pball->m_d, curApplied, appliedAngle, blocked, normal))
                continue;
-            // Rotating the wire/plate by +1 (applied) moves its contact point by lever along the contact normal
-            // (from the wire/plate toward the ball): it reaches into the ball when it moves along the normal faster than the ball
+            // The wire/plate reaches into the ball when its contact point moves along the normal faster than the ball
             const float s = (pball->m_d.m_pos.x - m_lamina.m_center.x) * m_lamina.m_normal.x + (pball->m_d.m_pos.y - m_lamina.m_center.y) * m_lamina.m_normal.y;
             const float h =  pball->m_d.m_pos.z - m_lamina.m_pivotZ;
-            const float ca = cosf(curApplied), sa = sinf(curApplied);
-            const float contactAlong = clamp(s * sa - h * ca, m_lamina.m_alongMin, m_lamina.m_alongMax);
-            const float ns = normal.x * m_lamina.m_normal.x + normal.y * m_lamina.m_normal.y;
-            const float lever = contactAlong * (ca * ns + sa * normal.z);
-            if (fabsf(lever) < 1e-3f)
+            float lever;
+            if (PushDirection(curApplied, s, h, normal, lever) == 0)
                continue; // contact on the pivot or at grazing incidence: cannot push
             const float minLever = 0.25f * m_lamina.m_alongMax;   // bounds the swing a contact close to the pivot gives
             const float effLever = lever >= 0.f ? max(lever, minLever) : min(lever, -minLever);
@@ -770,7 +792,8 @@ void GateMoverObject::UpdateDisplacements(const float dtime)
             if (wApplied * lever > ballSpeed) // reaches into the ball: takes the ball's speed
             {
                float wPushed = ballSpeed / effLever;
-               // Pushed against a limit: the wire/plate cannot follow (two-way gates then bounce the ball in HitTest, one-way gates block it with their segment)
+               // Pushed against a limit: the wire/plate cannot follow (V10_9: HitGate::HitTest bounces the ball, on the closed
+               // side of a one-way gate its blocking segment)
                if ((wPushed > 0.f && ClampAppliedAngle(curApplied + 1e-3f) <= curApplied) || (wPushed < 0.f && ClampAppliedAngle(curApplied - 1e-3f) >= curApplied))
                   wPushed = 0.f;
                bool apply = true;
@@ -802,12 +825,11 @@ void GateMoverObject::UpdateDisplacements(const float dtime)
       m_balls.clear();
       m_ballS.clear();
    }
-   // The one-way blocking segment stands for the wire/plate on its stop: it
-   // only stands while the wire/plate has fallen back to its rest position.
-   // A lifted wire/plate (pushed open, followed through or still swinging
-   // back) never blocks: a ball stopped under it can always roll back out
+   // The one-way blocking segment stands for the wire/plate resting on its stop: enabled only while it is back at rest (a lifted
+   // wire/plate never blocks: a ball stopped under it can always roll back out), the gate is collidable (HitGate::m_enabled, set by
+   // Gate.Collidable/Open/Move), not opened/moved by the script, and one-way (Gate.TwoWay can change at runtime)
    if (m_pHitGate->m_pblockseg)
-      m_pHitGate->m_pblockseg->m_enabled = m_pgate->m_d.m_collidable && m_angle <= m_angleMin + 1e-4f;
+      m_pHitGate->m_pblockseg->m_enabled = m_pHitGate->m_enabled && !m_open && !m_pgate->m_d.m_twoWay && m_angle <= m_angleMin + 1e-4f;
    if (m_pgate->m_d.m_twoWay)
    {
       if (fabsf(m_angle) > m_angleMax)
@@ -920,17 +942,23 @@ HitSpinner::HitSpinner(Spinner* const pspinner, const float height, PhysicProfil
    const float sn = sinf(radangle);
    const float cs = cosf(radangle);
 
-   m_lineseg[0].m_hitBBox.zlow = height;
-   m_lineseg[0].m_hitBBox.zhigh = height + (float)(2.0*PHYS_SKIN);
-   m_lineseg[1].m_hitBBox.zlow = height;
-   m_lineseg[1].m_hitBBox.zhigh = height + (float)(2.0*PHYS_SKIN);
+   // Height window: V10_9: the plate sweep around the axle, reached with the actual ball radius (m_ballRadiusHeightTolerance);
+   // V10_8: a fixed ball diameter above the surface, whatever the axle height
+   const bool profile109 = profile == PhysicProfile::V10_9;
+   const float plateReach = (0.2813f + 0.0275f) * pspinner->m_d.m_length; // see the lamina below
+   const float zlow = profile109 ? height + pspinner->m_d.m_height - plateReach : height;
+   const float zhigh = profile109 ? height + pspinner->m_d.m_height + plateReach : height + (float)(2.0*PHYS_SKIN);
+   m_lineseg[0].m_hitBBox.zlow = zlow;
+   m_lineseg[0].m_hitBBox.zhigh = zhigh;
+   m_lineseg[1].m_hitBBox.zlow = zlow;
+   m_lineseg[1].m_hitBBox.zhigh = zhigh;
+   m_lineseg[0].m_ballRadiusHeightTolerance = m_lineseg[1].m_ballRadiusHeightTolerance = profile109;
 
    m_lineseg[0].m_ObjType = eSpinner;
    m_lineseg[1].m_ObjType = eSpinner;
 
    // Oversize by the ball radius, this will prevent clipping through the edge of the spinner.
    // V10_9: by the actual ball radius at hit test time, V10_8: by PHYS_SKIN (the default ball radius)
-   const bool profile109 = profile == PhysicProfile::V10_9;
    const float extension = profile109 ? 0.f : (float)PHYS_SKIN;
    m_lineseg[0].m_ballRadiusEndTolerance = m_lineseg[1].m_ballRadiusEndTolerance = profile109;
    m_lineseg[0].v2.x = pspinner->m_d.m_vCenter.x + cs*(halflength + extension);
@@ -1258,11 +1286,7 @@ float Hit3DPoly::HitTest(const BallS& ball, const float dtime, CollisionEvent& c
       {
          if (profile109)
          {
-            if (fabsf(bnv) <= C_CONTACTVEL
-#ifndef NEW_PHYSICS
-               && bnd > (float)(-PHYS_TOUCH) // deeper: collide, so the legacy embed corrections push it out
-#endif
-            )
+            if (fabsf(bnv) <= C_CONTACTVEL && bnd > (float)(-PHYS_TOUCH)) // deeper: collide, so the embed corrections push it out
             {
                hittime = 0;
                isContact = true;
@@ -1513,12 +1537,15 @@ HitTriangle::HitTriangle(IEditable* const editable, const Vertex3Ds rgv[3], cons
    const Vertex3Ds e0 = m_rgv[2] - m_rgv[0];
    const Vertex3Ds e1 = m_rgv[1] - m_rgv[0];
    m_normal = CrossProduct(e0, e1);
-   // FIXME We have a precision issue were thin triangle can lead to wrong hit so we mark as degenerate if precision is too low. This threshold highly depends on VPX unit system.
    m_physicProfile = profile; // Before PhysicsEngine::AddCollider: the normal below depends on it
    if (profile == PhysicProfile::V10_9)
    {
-      float ls = m_normal.LengthSquared();
-      if (ls < 0.01f)
+      // The normal error is the vertex precision over the smallest height (|e0 x e1| / longest edge): e.g. ~0.1 rad for a
+      // 1000 VPU long, 0.001 high sliver (float precision ~1e-4 at that range). Thinner than C_THIN_TRIANGLE_HEIGHT: dropped
+      // (its edges/neighbors cover its sliver of area)
+      const float ls = m_normal.LengthSquared();
+      const float maxEdgeSq = max(max(e0.LengthSquared(), e1.LengthSquared()), (m_rgv[2] - m_rgv[1]).LengthSquared());
+      if (ls <= (float)(C_THIN_TRIANGLE_HEIGHT * C_THIN_TRIANGLE_HEIGHT) * maxEdgeSq)
          m_normal.SetZero();
       else
          m_normal /= sqrtf(ls);
@@ -1690,11 +1717,7 @@ float HitPlane::HitTest(const BallS& ball, const float dtime, CollisionEvent& co
    {
       if (bnd <= (float)PHYS_TOUCH)
       {
-         if (fabsf(bnv) <= C_CONTACTVEL
-#ifndef NEW_PHYSICS
-            && bnd >= (float)(-PHYS_TOUCH) // deeper: collide, so the legacy embed corrections push it out
-#endif
-         )
+         if (fabsf(bnv) <= C_CONTACTVEL && bnd >= (float)(-PHYS_TOUCH)) // deeper: collide, so the embed corrections push it out
          {
             hittime = 0;
             isContact = true;

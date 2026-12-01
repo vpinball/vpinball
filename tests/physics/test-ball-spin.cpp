@@ -1,22 +1,20 @@
 // license:GPLv3+
 //
 // Tests pinning the effect of C_BALL_SPIN_HACK, the heuristic that quenches
-// residual ball spin on resting balls. The define gates two things:
+// residual ball spin on resting balls (V10_8 profile only, see physconst.h).
+// The define gates two things:
 //
-// - in HitBall::ApplyFriction, the extra condition "(normVel <= 0.025 &&
-//   hitnormal.z > 0.5)" that forces the static (acceleration-directed)
-//   friction branch for resting support contacts, so contact friction
-//   responds to slip *acceleration* and not to slip *velocity*,
+// - in HitBall::ApplyFriction, the condition "normVel <= 0.025" (ball/ball
+//   contacts: also "hitnormal.z > 0.5") that forces the static
+//   (acceleration-directed) friction branch, so contact friction responds
+//   to slip *acceleration* and not to slip *velocity*,
 // - in PhysicsEngine::PhysicsSimulateCycle, the post-contact pass that damps
 //   m_angularmomentum of in-contact balls whose recent displacement is small
 //   relative to their horizontal spin: ratio = |Lxy|^2 / dist^2 over the
 //   last 80/90ms, damped by up to x0.23 per physics step above ratio 666.
 //
-// The engine has no rolling-resistance model: without some quench, residual
-// spin persists forever (frictionless case), gets injected by the static
-// friction on sloped playfields, or is converted back into motion by slip-
-// directed friction. These tests document what the hack does, which parts
-// are still reachable, and which behavior a replacement must keep.
+// V10_8 tests document the hack. V10_9 tests pin that the contact friction
+// alone bleeds the spin of resting balls (hack off).
 
 #include "core/stdafx.h"
 #include "../vpx-test.h"
@@ -59,10 +57,10 @@ HitBall MakeBall(PhysicsEngine *physics, const Vertex3Ds &vel, const Vertex3Ds &
 } // namespace
 
 // ---------------------------------------------------------------------------
-// The ApplyFriction half: on resting support contacts (normVel <= 0.025 with
-// a support-like normal), the hack forces the static friction branch, which
-// reacts to slip acceleration only. With the define removed, the dynamic
-// branch fires instead and answers the slip *velocity*: a resting ball with
+// V10_8. The ApplyFriction half: on contacts with normVel <= 0.025 (any normal
+// except for ball/ball contacts), the hack forces the static friction branch,
+// which reacts to slip acceleration only. Without it (define removed, or
+// V10_9), the dynamic branch answers the slip *velocity*: a resting ball with
 // residual spin is gripped back into motion (measured: vy = -0.055/step and
 // Lx -1.36/step for a 50 VPU/T slip), and a sliding ball is decelerated by
 // the contact (measured: -0.055/step on a 10 VPU/T slide).
@@ -71,6 +69,7 @@ HitBall MakeBall(PhysicsEngine *physics, const Vertex3Ds &vel, const Vertex3Ds &
 TEST_CASE("BallSpin: resting support contact friction ignores slip velocity")
 {
    PhysicsTestHarness harness;
+   harness.GetTable()->m_physicProfile = PhysicProfile::V10_8;
    harness.SetGravity(0.f, GRAVITYCONST);
    harness.Start();
    const float normalImpulse = GRAVITYCONST * (float)PHYS_FACTOR; // the Δv a resting contact applies per step
@@ -95,9 +94,7 @@ TEST_CASE("BallSpin: resting support contact friction ignores slip velocity")
 }
 
 // ---------------------------------------------------------------------------
-// Under the V10_9 profile the clause additionally requires a support-like
-// normal: wall contacts (hitnormal.z <= 0.5) keep the dynamic, slip-directed
-// branch.
+// V10_9 (no clause): wall contacts get the dynamic, slip-directed branch.
 // ---------------------------------------------------------------------------
 
 TEST_CASE("BallSpin: wall contacts keep slip-directed friction")
@@ -118,9 +115,9 @@ TEST_CASE("BallSpin: wall contacts keep slip-directed friction")
 // ---------------------------------------------------------------------------
 // The static branch impulse also applies the rolling-constraint torque: on a
 // sloped playfield a resting ball gains angular momentum from the contact
-// every step (here ~-0.14 of Lx per step at 6 degrees). This is what feeds
-// residual spin into resting balls on real (sloped) tables — the input the
-// engine-level quench exists to bleed.
+// every step (here ~-0.14 of Lx per step at 6 degrees). On a held ball this
+// spin makes the contact slip: V10_9 grips it back (dynamic branch), V10_8
+// relied on the quench.
 // ---------------------------------------------------------------------------
 
 TEST_CASE("BallSpin: sloped support contact pumps spin into a resting ball")
@@ -140,16 +137,12 @@ TEST_CASE("BallSpin: sloped support contact pumps spin into a resting ball")
 }
 
 // ---------------------------------------------------------------------------
-// Reachability: ApplyFriction is only ever called at the end of
-// HandleStaticContact, after the contact normal impulse. That impulse leaves
-// the residual normal velocity at -(g.n).dtime (~ +0.18 on the playfield,
-// above the 0.025 gate), so under the V10_9 profile the resting-support clause
-// never actually fires through the real call path: the ApplyFriction half of
-// the hack is dead code, and the PhysicsSimulateCycle quench is the only
-// live part. This test drives the full path to pin that.
+// A resting contact grips residual spin (dynamic branch). The V10_8 clause
+// would not fire here either: the contact normal impulse leaves a normal
+// velocity of -(g.n).dtime (~ +0.18 on the playfield, above the 0.025 gate).
 // ---------------------------------------------------------------------------
 
-TEST_CASE("BallSpin: the resting-contact clause does not fire through HandleStaticContact")
+TEST_CASE("BallSpin: a resting contact grips residual spin")
 {
    PhysicsTestHarness harness;
    harness.SetGravity(0.f, GRAVITYCONST);
@@ -164,15 +157,14 @@ TEST_CASE("BallSpin: the resting-contact clause does not fire through HandleStat
 
    ball.HandleStaticContact(coll, 0.3f, (float)PHYS_FACTOR);
 
-   // The contact impulse leaves vel.z at +|g|.dtime > 0.025: ApplyFriction
-   // then takes the dynamic branch like without the hack, gripping the slip.
+   // The contact impulse leaves vel.z at +|g|.dtime, ApplyFriction grips the slip
    CHECK(ball.m_d.m_vel.z == doctest::Approx(GRAVITYCONST * PHYS_FACTOR));
    CHECK(ball.m_d.m_vel.y < -0.01f); // spin was converted into a -y kick
    CHECK(ball.m_angularmomentum.x < 500.f); // and the spin decayed
 }
 
 // ---------------------------------------------------------------------------
-// The engine-level quench: for a ball in contact, Lxy^2 / displacement^2
+// V10_8. The engine-level quench: for a ball in contact, Lxy^2 / displacement^2
 // over the last ~90ms is damped once above 666. On a frictionless playfield
 // nothing else can change the angular momentum, so the quench is isolated:
 // - a slow slider is clamped down to ~sqrt(666 * dist^2) (~92 measured),
@@ -185,6 +177,7 @@ TEST_CASE("BallSpin: the resting-contact clause does not fire through HandleStat
 TEST_CASE("BallSpin: the quench only fires while recent motion is small")
 {
    PhysicsTestHarness harness;
+   harness.GetTable()->m_physicProfile = PhysicProfile::V10_8;
    harness.SetGravity(0.f, GRAVITYCONST);
    OverridePlayfieldPhysics(harness.GetTable(), 0.f, 0.25f);
 
@@ -212,36 +205,7 @@ TEST_CASE("BallSpin: the quench only fires while recent motion is small")
 }
 
 // ---------------------------------------------------------------------------
-// The quench divides by the squared displacement since ~90ms ago. A ball
-// that has not moved at all gives +inf, which is skipped by the infNaN
-// guard: a perfectly still ball keeps its spin forever. On a frictional
-// playfield this corner never lasts (collision friction converts spin into
-// creep, producing the displacement that enables the quench); it shows up
-// here on a frictionless playfield. Intended behavior is pinned with
-// should_fail: a resting ball should lose residual spin, however still it
-// is — a replacement mechanism (e.g. rolling resistance) would cover this
-// unconditionally.
-// ---------------------------------------------------------------------------
-
-TEST_CASE("BallSpin: a bit-still ball loses its residual spin" * doctest::should_fail())
-{
-   PhysicsTestHarness harness;
-   harness.SetGravity(0.f, GRAVITYCONST);
-   OverridePlayfieldPhysics(harness.GetTable(), 0.f, 0.25f);
-
-   Ball *const ball = harness.AddBall(500.f, 1000.f, 0.f);
-   ball->m_hitBall.m_angularmomentum = Vertex3Ds(500.f, 0.f, 0.f);
-   harness.Start();
-
-   harness.AdvanceMs(500); // well past the 90ms history window
-
-   // the ball never moved -> displacement is 0 -> ratio is +inf -> skipped:
-   // L stays at its full 500 instead of decaying
-   CHECK(ball->m_hitBall.m_angularmomentum.x < 250.f);
-}
-
-// ---------------------------------------------------------------------------
-// End-to-end effect on a real (frictional) playfield: collision-level
+// V10_8. End-to-end effect on a real (frictional) playfield: collision-level
 // friction keeps converting residual spin into motion, so a "resting" ball
 // that still spins does not stay still. The quench bleeds L fast enough that
 // the creep saturates low: measured stable creep ~3.9 VPU/T with L ~39, vs
@@ -251,6 +215,7 @@ TEST_CASE("BallSpin: a bit-still ball loses its residual spin" * doctest::should
 TEST_CASE("BallSpin: residual spin does not become a persistent creep")
 {
    PhysicsTestHarness harness;
+   harness.GetTable()->m_physicProfile = PhysicProfile::V10_8;
    harness.SetGravity(0.f, GRAVITYCONST);
 
    Ball *const ball = harness.AddBall(500.f, 1000.f, 0.f);
@@ -266,10 +231,8 @@ TEST_CASE("BallSpin: residual spin does not become a persistent creep")
 }
 
 // ---------------------------------------------------------------------------
-// Semantic contract any replacement for the hack must keep: a ball that
-// comes to rest holds no residual spin — on a sloped playfield the static
-// contact friction keeps pumping it (see "sloped support contact pumps
-// spin"), so something has to bleed it continuously.
+// V10_9: a ball coming to rest holds no residual spin, although the static
+// contact friction keeps pumping it on a slope (see "pumps spin").
 // ---------------------------------------------------------------------------
 
 TEST_CASE("BallSpin: a ball coming to rest keeps no residual spin")
@@ -295,4 +258,49 @@ TEST_CASE("BallSpin: a ball coming to rest keeps no residual spin")
    const Vertex3Ds rest = d.m_pos;
    harness.AdvanceMs(500);
    CHECK((d.m_pos - rest).Length() < 1.f);
+}
+
+// ---------------------------------------------------------------------------
+// V10_9: a spinning ball pinned against a wall by the slope loses its spin
+// through floor and wall friction in ~1 s (V10_8 quench: ~0.1 s), and stays
+// at the wall.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("BallSpin: a pinned spinning ball loses its spin through friction")
+{
+   PhysicsTestHarness harness;
+   harness.SetGravity(6.5f, GRAVITYCONST); // pushes the ball +y, into the wall
+   harness.AddWallSegment(300.f, 1400.f, 700.f, 1400.f, 0.f, 100.f);
+
+   Ball *const ball = harness.AddBall(500.f, 1374.f, 0.f);
+   ball->m_hitBall.m_angularmomentum = Vertex3Ds(500.f, 0.f, 0.f); // spin of a ball rolling toward -y, away from the wall: gravity holds it
+   harness.Start();
+
+   const auto angvel = [&]() { return (ball->m_hitBall.m_angularmomentum / ball->m_hitBall.Inertia()).Length(); };
+   harness.AdvanceMs(300);
+   CHECK(angvel() > 0.5f); // from 2: friction, no quench
+   CHECK(harness.AdvanceUntil([&]() { return angvel() < 0.05f; }, 1700)); // measured ~1.2 s in total
+   CHECK(ball->m_hitBall.m_d.m_pos.y == doctest::Approx(1374.f).epsilon(0.002));
+}
+
+// ---------------------------------------------------------------------------
+// V10_9: a ball spinning in place on a level playfield rolls off at 2/7 of its
+// spin (angular momentum about the contact point is conserved):
+// w0 = 2 -> v = 2/7 * w0 * r = 14.29. The V10_8 quench killed most of the spin
+// instead (see "persistent creep").
+// ---------------------------------------------------------------------------
+
+TEST_CASE("BallSpin: a spinning ball rolls off at 2/7 of its spin")
+{
+   PhysicsTestHarness harness(1000.f, 6000.f);
+   harness.SetGravity(0.f, GRAVITYCONST);
+
+   Ball *const ball = harness.AddBall(500.f, 5000.f, 0.f);
+   ball->m_hitBall.m_angularmomentum = Vertex3Ds(500.f, 0.f, 0.f);
+   harness.Start();
+
+   harness.AdvanceMs(1500); // rolls after ~1 s, moving toward -y: far from any wall
+   const BallS &d = ball->m_hitBall.m_d;
+   INFO("vel = ", d.m_vel.x, ' ', d.m_vel.y, ' ', d.m_vel.z);
+   CHECK(fabsf(d.m_vel.y) == doctest::Approx(2.f / 7.f * 2.f * DEFAULT_BALL_SIZE).epsilon(0.05));
 }

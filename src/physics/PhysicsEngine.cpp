@@ -632,7 +632,7 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
    // PLOGD << "Cycle " << dtime;
 
    int StaticCnts = STATICCNTS; // maximum number of static counts
-   unsigned int iterations = 0; // see the progress guard below
+   int stalledSteps = 0; // consecutive steps that did not change dtime (progress guard below)
    // it's okay to have this code outside of the inner loop, as the ball hitrects already include the maximum distance they can travel in that timespan
    m_hitoctree_dynamic.Update();
 
@@ -743,19 +743,19 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
       // now update displacements to collide-contact or end of physics frame
       // !!!!! 2) move objects to hittime
 
-      // Progress guard: the static count above only bounds runs of tiny ball events. Any other source of tiny steps (a flipper stop time,
-      // or a collider repeatedly reporting a time the movers never reach) could keep this loop from progressing: dtime -= hittime stops
-      // changing dtime once hittime is below half an ulp of it, and then the physics thread spins here forever (and the game freezes).
-      // A normal cycle takes a few tens of iterations at most; past the budget every step is at least STATICTIME, which ends the cycle
-      // within dtime / STATICTIME more iterations
-      if (++iterations > PHYSICS_MAX_CYCLE_ITERATIONS && hittime < STATICTIME)
+      // Progress guard: the static count above only bounds runs of tiny ball events. A step below half an ulp of dtime does not
+      // change it (dtime -= hittime), so a source repeating such times (e.g. a flipper stop) would spin here forever. After
+      // STATICCNTS stalled steps in a row, force STATICTIME steps (the ball event clamp), capped at dtime
+      if (dtime - hittime != dtime)
+         stalledSteps = 0;
+      else if (++stalledSteps > STATICCNTS)
       {
          if (!m_cycleGuardReported)
          {
             m_cycleGuardReported = true;
-            PLOGE << "Physics cycle not progressing after " << iterations << " iterations (step " << hittime << "), forcing minimum steps";
+            PLOGE << "Physics cycle not progressing (step " << hittime << " of " << dtime << "), forcing minimum steps";
          }
-         hittime = STATICTIME;
+         hittime = min(dtime, STATICTIME);
       }
 
       if (hittime > STATICTIME) StaticCnts = STATICCNTS; // allow more zeros next round
@@ -861,7 +861,9 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
       m_contacts.clear();
 
       #ifdef C_BALL_SPIN_HACK
-         // hacky killing of ball spin on resting balls (very low and very high spinning)
+         // hacky killing of ball spin on resting balls (very low and very high spinning). V10_8 only: the V10_9 contact
+         // friction bleeds the spin of resting balls (this quench stopped a pinned ball's spin ~10x faster)
+         if (m_physicProfile == PhysicProfile::V10_8)
          for (HitBall *const hitBall : m_vballs)
          {
             if (hitBall->m_coll.m_hitdistance >= (float)PHYS_TOUCH)

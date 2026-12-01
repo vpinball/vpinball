@@ -420,8 +420,13 @@ TEST_CASE("PhysicsEngine: column of 4 stacked balls comes to rest")
    // Ghostbusters-like situation: balls resting on the playfield one above the
    // other. A shaft exactly one ball wide keeps the column vertical, so the
    // only thing holding each ball is the ball-ball contact with the one below.
+   // Also at 2x gravity: stacked balls get about one step of gravity (|g| dt) as impact every step, above the fixed
+   // resting-scale impact speed (0.25) from 1.4x on, and the stack bounced (V10_9 scales the threshold with the gravity)
+   for (const float strength : { (float)GRAVITYCONST, 2.f * (float)GRAVITYCONST })
+   {
+   CAPTURE(strength);
    PhysicsTestHarness harness;
-   harness.SetGravity(0.f, GRAVITYCONST); // straight down: pure vertical stack
+   harness.SetGravity(0.f, strength); // straight down: pure vertical stack
 
    harness.AddWallSegment(474.f, 450.f, 474.f, 550.f, 0.f, 200.f);
    harness.AddWallSegment(526.f, 450.f, 526.f, 550.f, 0.f, 200.f);
@@ -462,10 +467,11 @@ TEST_CASE("PhysicsEngine: column of 4 stacked balls comes to rest")
    for (int b = 0; b < 4; ++b)
    {
       INFO("ball ", b, " z=", balls[b]->m_d.m_pos.z, " vz=", balls[b]->m_d.m_vel.z, " maxSpeed=", maxPerBall[b]);
-      CHECK(maxPerBall[b] < (b == 0 ? 0.25f : 0.05f));
+      CHECK(maxPerBall[b] < (b == 0 ? 0.25f * strength / (float)GRAVITYCONST : 0.05f));
    }
    for (int i = 0; i < 4; ++i)
       CHECK((balls[i]->m_d.m_pos - pos[i]).Length() < 0.5f);
+   }
 }
 
 TEST_CASE("PhysicsEngine: a ball hitting a resting pair passes the impulse on" * doctest::should_fail(!kFixPhysics))

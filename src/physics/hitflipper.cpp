@@ -348,18 +348,17 @@ void FlipperMoverObject::SetMass(const float m)
 
 void FlipperMoverObject::UpdateDisplacements(const float dtime)
 {
-   m_angleCur += m_angleSpeed*dtime; // move flipper angle
-
    const float angleMin = min(m_angleStart, m_angleEnd);
    const float angleMax = max(m_angleStart, m_angleEnd);
 
-   // A stop closer than this along the motion is reached. Moving to the stop by the event time of GetHitTime leaves a remainder
-   // of about 2^-24 of the distance: next to a stop at angle 0 it stays representable, so each event left a 2^-24 smaller one, down
-   // to FLT_MIN, where the physics thread's FTZ/DAZ mode flushes m_angleSpeed * dtime to zero. The angle then never moved again and
-   // PhysicsSimulateCycle looped forever on the same 1e-38 event time (game frozen, e.g. by a post or diverter flipper ending at 0)
-   constexpr float stopSnap = 1e-6f;
-   if (m_angleSpeed > 0.f ? (m_angleCur > angleMax - stopSnap) : (m_angleSpeed < 0.f && m_angleCur < angleMin + stopSnap))
+   // A step reaching the stop (dtime >= GetHitTime) lands exactly on it: m_angleSpeed * hittime falls ~2^-24 of the distance
+   // short, and next to a stop at angle 0 each event leaves a smaller remainder, down to FLT_MIN where FTZ/DAZ stalls the angle
+   // and PhysicsSimulateCycle loops forever on the same event time
+   const float stopTime = GetHitTime();
+   if (stopTime >= 0.f && dtime >= stopTime)
       m_angleCur = m_angleSpeed > 0.f ? angleMax : angleMin;
+   else
+      m_angleCur += m_angleSpeed*dtime; // move flipper angle
 
    if (m_angleCur > angleMax)
       m_angleCur = angleMax;
@@ -1155,12 +1154,23 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
       const Vertex3Ds normalDeriv = CrossZ(m_flipperMover.m_angleSpeed, normal);
 
       // relative acceleration in the normal direction
-      // V10_9: the gap closes with the acceleration of the ball's center, not of its material contact point: the centripetal
-      // term of the latter (w x (w x rB), >= 0 along the normal for any spin) read as accelerating away, and a spinning
-      // ball lost its support (early out, or a weaker contact impulse). Friction below keeps the material point (slip)
-      const float normAcc
-         = (m_flipperMover.GetPhysicProfile() == PhysicProfile::V10_9 ? (pball->m_physics->GetGravity() + pball->m_physics->GetFrameAcceleration() - aF).Dot(normal) : arel.Dot(normal))
-         + 2.0f * normalDeriv.Dot(vrel);
+      // V10_9: gap g = (c - p).n - R between the ball center c and the flipper surface point p (n body-fixed: exact on the faces):
+      // g'' = (a_c - a_p).n + 2 (v_c - v_p).n' + (c - p).n'', the last term being -R w^2 (n'' = alpha x n - w^2 n, c - p = R n),
+      // so a ball turning with the flipper keeps its gap.
+      //!! TODO: on the end/base circles the normal follows the ball, not the flipper: the gap acceleration then misses
+      // |v_rel,t - w (R + r)|^2 / (R + r) (r: circle radius, v_rel,t: tangential velocity of the ball center relative to the circle
+      // center), so a ball sliding over the tip gets too much support. Needs the touched feature (face, end, base) recorded in the
+      // CollisionEvent by HitTest; do it together with end cap contacts (HitTestFlipperEnd rejects resting contacts, see the
+      // should_fail test "The flipper end cap provides the same contact support")
+      // V10_8: uses the ball's material contact point instead of its center, and omits -R w^2. The material point's centripetal
+      // term (w x (w x rB), >= 0 along n for any spin) reads as separating, so a spinning ball loses its support (early out or a
+      // weaker impulse), and its spin enters the n' term; without -R w^2 (e.g. ~6 VPU/VPT^2 late in a stroke, against a drive of
+      // ~35) a ball on a swinging flipper lags behind and bounces off as a collision. Friction below keeps the material point (slip)
+      const bool profile109 = m_flipperMover.GetPhysicProfile() == PhysicProfile::V10_9;
+      const float normAcc = profile109
+         ? (pball->m_physics->GetGravity() + pball->m_physics->GetFrameAcceleration() - aF).Dot(normal) + 2.0f * normalDeriv.Dot(pball->m_d.m_vel - vF)
+            - pball->m_d.m_radius * (m_flipperMover.m_angleSpeed * m_flipperMover.m_angleSpeed)
+         : arel.Dot(normal) + 2.0f * normalDeriv.Dot(vrel);
 
       if (normAcc >= 0.f) // objects accelerating away from each other, nothing to do
          return;
@@ -1170,7 +1180,16 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
       const Vertex3Ds aBc = invMass * normal;
       const Vertex3Ds cross = CrossProduct(rF, -normal);
       const Vertex3Ds aFc = CrossProduct(cross / m_flipperMover.m_inertia, rF);
-      const float contactForceAcc = normal.Dot(aBc - aFc);
+      // V10_9: a flipper on its stop stays static when the ball presses it into the stop (rigid), or pushes it off the stop
+      // (against the coil) with less torque than the coil holds it with (cradled ball): the ball takes the whole support and
+      // friction. V10_8 treats it as free: the ball gets only part of the support (~44% for a default flipper), the flipper's
+      // share (and part of the friction) is discarded when UpdateVelocities puts it back on its stop; the normal velocity reset
+      // below covers the support shortfall
+      bool flipperStatic = false;
+      if (profile109 && m_flipperMover.m_isInContact)
+         flipperStatic = cross.z * m_flipperMover.m_contactTorque >= 0.f
+            || (-normAcc * pball->m_d.m_mass) * fabsf(cross.z) <= fabsf(m_flipperMover.m_contactTorque);
+      const float contactForceAcc = flipperStatic ? normal.Dot(aBc) : normal.Dot(aBc - aFc);
 
       assert(contactForceAcc > 0.f);
 
@@ -1179,7 +1198,8 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
       const float j = -normAcc / contactForceAcc;
 
       pball->m_d.m_vel += ((j * dtime) * invMass - coll.m_hit_org_normalvelocity) * normal; // kill any existing normal velocity
-      m_flipperMover.ApplyImpulse((j * dtime) * cross);
+      if (!flipperStatic)
+         m_flipperMover.ApplyImpulse((j * dtime) * cross);
 
       // apply friction
 
@@ -1205,7 +1225,7 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
          numer = -slipDir.Dot(arel);
          crossF = CrossProduct(rF, slipDir);
          // V10_8 had a sign quirk here (a negative flipper inertia in the static friction response)
-         denomF = slipDir.Dot(CrossProduct(crossF / (m_flipperMover.GetPhysicProfile() == PhysicProfile::V10_9 ? m_flipperMover.m_inertia : -m_flipperMover.m_inertia), rF));
+         denomF = slipDir.Dot(CrossProduct(crossF / (profile109 ? m_flipperMover.m_inertia : -m_flipperMover.m_inertia), rF));
       }
       else // nonzero slip speed - dynamic friction case
       {
@@ -1216,12 +1236,22 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
          denomF = slipDir.Dot(CrossProduct(crossF / m_flipperMover.m_inertia, rF));
       }
 
+      if (flipperStatic)
+         denomF = 0.f;
       const Vertex3Ds crossB = CrossProduct(rB, slipDir);
       const float denomB = invMass + slipDir.Dot(CrossProduct(crossB / pball->Inertia(), rB));
-      const float fric = clamp(numer / (denomB + denomF), -maxFric, maxFric);
+      // Dynamic case, V10_9: the full slip-removing impulse, bounded by mu * j * dtime; V10_8: dtime times it (sliding friction
+      // depends on the step length, as in HitBall::ApplyFriction). Static case: numer is an acceleration, times dtime
+      const float fricImpulse = (profile109 && slipspeed >= C_PRECISION)
+         ? clamp(numer / (denomB + denomF), -maxFric * dtime, maxFric * dtime)
+         : dtime * clamp(numer / (denomB + denomF), -maxFric, maxFric);
 
-      pball->ApplySurfaceImpulse((dtime * fric) * crossB, (dtime * fric) * slipDir);
-      m_flipperMover.ApplyImpulse(-(dtime * fric) * crossF);
+      pball->ApplySurfaceImpulse(fricImpulse * crossB, fricImpulse * slipDir);
+      if (!flipperStatic)
+         m_flipperMover.ApplyImpulse(-fricImpulse * crossF);
+#ifdef NEW_PHYSICS
+      pball->ApplyRotationalFriction(normal, m_friction, (j * dtime) * invMass); // spin and rolling friction on the flipper too
+#endif
    }
 }
 

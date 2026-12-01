@@ -372,6 +372,161 @@ TEST_CASE("Gate: limits and tracking (10.9)")
    }
 }
 
+TEST_CASE("Gate: script control (10.9)")
+{
+   SUBCASE("a one-way gate made non-collidable at runtime lets balls through its closed side")
+   {
+      PhysicsTestHarness harness;
+      harness.SetGravity(0.f, 0.f);
+      Gate *const gate = AddTestGate(harness, false);
+      Ball *const ball = harness.AddBall(500.f, 700.f, 0.f, 0.f, 30.f, 0.f); // closed side
+      harness.Start();
+      gate->put_Collidable(VARIANT_FALSE);
+
+      CHECK(harness.AdvanceUntil([&] { return ball->m_hitBall.m_d.m_pos.y > 1400.f; }, 800));
+   }
+
+   SUBCASE("a one-way gate closed by Move does not block (Move turns collision off)")
+   {
+      PhysicsTestHarness harness;
+      harness.SetGravity(0.f, 0.f);
+      Gate *const gate = AddTestGate(harness, false);
+      Ball *const ball = harness.AddBall(500.f, 400.f, 0.f, 0.f, 30.f, 0.f); // closed side, arrives after the move ended
+      harness.Start();
+      gate->Move(-1, 0.f, 0.f);
+
+      CHECK(harness.AdvanceUntil([&] { return ball->m_hitBall.m_d.m_pos.y > 1400.f; }, 1000));
+   }
+
+   SUBCASE("the bounding box of a one-way gate covers both sides of the axle")
+   {
+      // Gates are static colliders: the box is not updated when the script makes the gate two-way, so it must already cover
+      // the wire swung to the closed side (ball boxes usually overlap it anyway, except for slow balls pushing a long wire there)
+      PhysicsTestHarness harness;
+      Gate *const gate = AddTestGate(harness, false, 0.f, 60.f);
+      harness.Start();
+      HitGate *hg = nullptr;
+      for (HitObject *const hobj : gate->GetHitObjects(false))
+         if (HitGate *const h = dynamic_cast<HitGate *>(hobj); h)
+            hg = h;
+      REQUIRE(hg != nullptr);
+      const float reach = 0.352f * 90.f * sinf(ANGTORAD(60.f)); // wire tip offset at the 60 degree limit, either side of the axle (y = 1000)
+      CHECK(hg->m_hitBBox.top < 1000.f - reach);
+      CHECK(hg->m_hitBBox.bottom > 1000.f + reach);
+   }
+
+   SUBCASE("a one-way gate switched to two-way at runtime lets balls through its former closed side")
+   {
+      PhysicsTestHarness harness;
+      harness.SetGravity(0.f, 0.f);
+      Gate *const gate = AddTestGate(harness, false);
+      Ball *const ball = harness.AddBall(500.f, 700.f, 0.f, 0.f, 30.f, 0.f); // closed side
+      harness.Start();
+      gate->put_TwoWay(VARIANT_TRUE);
+
+      const float peak = MaxAngleDuring(harness, gate, 160);
+      CHECK(peak > 60.f); // the wire swings with the ball
+      CHECK(harness.AdvanceUntil([&] { return ball->m_hitBall.m_d.m_pos.y > 1400.f; }, 800));
+   }
+}
+
+TEST_CASE("Gate: wire/plate at its limit (10.9)")
+{
+   SUBCASE("a two-way gate at its limit bounces the ball once, and does not keep it inside the wire")
+   {
+      PhysicsTestHarness harness;
+      harness.SetGravity(0.f, 0.f);
+      Gate *const gate = AddTestGate(harness, true, 0.f, 45.f);
+      Ball *const ball = harness.AddBall(500.f, 1300.f, 0.f, 0.f, -30.f, 0.f);
+      harness.Start();
+      GateHitCounter counter;
+      CountGateHits(gate, counter);
+
+      CHECK(harness.AdvanceUntil([&] { return ball->m_hitBall.m_d.m_vel.y > 0.f; }, 500)); // bounced
+      const float rebound = ball->m_hitBall.m_d.m_vel.y;
+      harness.AdvanceMs(50);
+      CHECK(ball->m_hitBall.m_d.m_vel.y == doctest::Approx(rebound)); // a single bounce, nothing pushing it again
+      CHECK(counter.m_hits <= 2); // axis crossings only, no Hit for the bounce
+   }
+
+   SUBCASE("a one-way gate at its open limit bounces the ball")
+   {
+      PhysicsTestHarness harness;
+      harness.SetGravity(0.f, 0.f);
+      Gate *const gate = AddTestGate(harness, false, 0.f, 45.f);
+      Ball *const ball = harness.AddBall(500.f, 1300.f, 0.f, 0.f, -30.f, 0.f); // open side
+      harness.Start();
+
+      const float peak = MaxAngleDuring(harness, gate, 200);
+      CHECK(peak == doctest::Approx(45.f).epsilon(0.1));
+      CHECK(ball->m_hitBall.m_d.m_vel.y > 0.f);
+      CHECK(ball->m_hitBall.m_d.m_pos.y > 900.f); // a wire clamped at 45 deg does not clear a full size ball
+   }
+
+   SUBCASE("the bounce uses the gate's elasticity")
+   {
+      float rebound[2];
+      for (int i = 0; i < 2; ++i)
+      {
+         PhysicsTestHarness harness;
+         harness.SetGravity(0.f, 0.f);
+         Gate *const gate = AddTestGate(harness, true, 0.f, 45.f);
+         gate->m_d.m_elasticity = i == 0 ? 0.2f : 0.8f;
+         gate->m_d.m_friction = 0.f;
+         Ball *const ball = harness.AddBall(500.f, 1300.f, 0.f, 0.f, -30.f, 0.f);
+         harness.Start();
+         harness.AdvanceUntil([&] { return ball->m_hitBall.m_d.m_vel.y > 0.f; }, 500);
+         rebound[i] = ball->m_hitBall.m_d.m_vel.Length();
+      }
+      INFO("rebound speeds ", rebound[0], ' ', rebound[1]);
+      CHECK(rebound[1] > 2.f * rebound[0]);
+   }
+}
+
+TEST_CASE("Gate: geometry (10.9)")
+{
+   SUBCASE("a one-way gate mounted high lets a playfield ball pass below its closed side")
+   {
+      PhysicsTestHarness harness;
+      harness.SetGravity(0.f, 0.f);
+      Gate *const gate = AddTestGate(harness, false);
+      gate->m_d.m_height = 120.f; // wire tip at 120 - 0.352 * 90 = 88, above the ball top (50)
+      Ball *const ball = harness.AddBall(500.f, 700.f, 0.f, 0.f, 30.f, 0.f); // closed side
+      harness.Start();
+      GateHitCounter counter;
+      CountGateHits(gate, counter);
+
+      CHECK(harness.AdvanceUntil([&] { return ball->m_hitBall.m_d.m_pos.y > 1400.f; }, 800));
+      CHECK(ball->m_hitBall.m_d.m_vel.y == doctest::Approx(30.f));
+      CHECK(counter.m_hits == 0);
+   }
+
+   SUBCASE("a ball passing beside the wire hits a bracket side plate")
+   {
+      // Axle at 40: the side plates (30.2 to 31.4 along the axis: 0.335 / 0.349 * 90) reach down to 40 - 0.05 * 90 = 35.5. A ball
+      // 50 along the axis clears the wire (half span 0.24 * 90 = 21.6), but its upper part hits the plate's lower outer edge and
+      // is deflected outward (+x). An invisible gate has no bracket collider
+      for (const int bracket : { 0, 1, 2 }) // none, shown, shown on an invisible gate
+      {
+         CAPTURE(bracket);
+         PhysicsTestHarness harness;
+         harness.SetGravity(0.f, 0.f);
+         Gate *const gate = AddTestGate(harness, true);
+         gate->m_d.m_height = 40.f;
+         gate->m_d.m_showBracket = bracket != 0;
+         gate->m_d.m_visible = bracket != 2;
+         Ball *const ball = harness.AddBall(550.f, 1300.f, 0.f, 0.f, -30.f, 0.f);
+         harness.Start();
+
+         harness.AdvanceMs(300);
+         if (bracket == 1)
+            CHECK(ball->m_hitBall.m_d.m_vel.x > 1.f); // deflected away from the plate
+         else
+            CHECK(ball->m_hitBall.m_d.m_vel.y == doctest::Approx(-30.f)); // untouched
+      }
+   }
+}
+
 TEST_CASE("Gate: legacy rigid segments (10.8)")
 {
    SUBCASE("one-way gate blocks the closed side and lets the open side through")

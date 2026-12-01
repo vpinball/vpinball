@@ -341,13 +341,14 @@ TEST_CASE("Unequal-mass ball/ball collision conserves momentum")
    Ball *const still = harness.AddBall(600.f, 500.f, 0.f);
    harness.Start();
 
-   harness.AdvanceMs(50);
+   harness.AdvanceMs(35); // collision at ~25 ms, the hit ball reaches the table side at ~50 ms
 
    const BallS &dMoving = moving->m_hitBall.m_d;
    const BallS &dStill = still->m_hitBall.m_d;
-   // restitution 0.8, m=4 vs m=1: still takes v' = 1.8*4*100/5 = 144, moving keeps 64
-   CHECK(dStill.m_vel.x == doctest::Approx(144.f).epsilon(0.15));
-   CHECK(dMoving.m_vel.x == doctest::Approx(64.f).epsilon(0.15));
+   // m=4 at 100 on m=1, restitution e: still gets (1+e)*4/5*100 (e = 0.9: 152), moving keeps (4-e)/5*100 (62)
+   const float e = harness.GetEngine()->GetPhysicProfile() == PhysicProfile::V10_9 ? C_BALL_BALL_RESTITUTION : 0.8f;
+   CHECK(dStill.m_vel.x == doctest::Approx((1.f + e) * 80.f).epsilon(0.15));
+   CHECK(dMoving.m_vel.x == doctest::Approx((4.f - e) * 20.f).epsilon(0.15));
    CHECK(4.f * dMoving.m_vel.x + dStill.m_vel.x == doctest::Approx(400.f).epsilon(0.1)); // momentum
 }
 
