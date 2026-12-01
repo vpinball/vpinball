@@ -31,6 +31,61 @@ namespace VPX::Frontend
 
 static uint32_t FrontendTimeMs() { return static_cast<uint32_t>(SDL_GetTicks()); }
 
+static TableCatalog::MediaType GetCaptureMediaType(const CaptureSpec::DisplayId display, const int width, const int height)
+{
+   switch (display)
+   {
+   case CaptureSpec::DisplayId::Backglass: return TableCatalog::MediaType::Backglass;
+   case CaptureSpec::DisplayId::ScoreView: return height > 0 && width >= height * 2 ? TableCatalog::MediaType::DMD : TableCatalog::MediaType::FullDMD;
+   case CaptureSpec::DisplayId::Topper: return TableCatalog::MediaType::Topper;
+   case CaptureSpec::DisplayId::Playfield:
+   default: return TableCatalog::MediaType::Playfield;
+   }
+}
+
+static std::filesystem::path GetCaptureTargetFile(const TableCatalog::Entry &entry, const CaptureSpec::DisplayId display, const int width, const int height, const CaptureSpec::Mode mode)
+{
+   std::error_code ec;
+   const string baseName = PathToUTF8(std::filesystem::is_directory(entry.tablePath, ec) ? entry.tablePath.filename() : entry.tablePath.stem());
+   const TableCatalog::MediaType type = GetCaptureMediaType(display, width, height);
+   const string extension = mode == CaptureSpec::Mode::Still ? ".webp"s : ".f4v"s;
+   return entry.mediaFolder / std::format("({}) {}{}", TableCatalog::GetMediaTypeName(type), baseName, extension);
+}
+
+static void ApplyCaptureSpecToTable(PinTable *table, const CaptureSpec &spec)
+{
+   Settings &tableSettings = table->GetSettings();
+   bool enabledOutput[4] = { false, false, false, false };
+   for (const CaptureSpec::Display &display : spec.displays)
+   {
+      const int output = static_cast<int>(CaptureSpec::GetWindowId(display.id));
+      enabledOutput[output] = true;
+      if (display.width > 0 && display.height > 0)
+      {
+         tableSettings.SetWindow_Width(output, display.width, true);
+         tableSettings.SetWindow_Height(output, display.height, true);
+      }
+   }
+   for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; output++)
+      tableSettings.SetWindow_Mode(output, enabledOutput[output] ? VPX::RenderOutput::OM_WINDOW : VPX::RenderOutput::OM_DISABLED, true);
+
+   tableSettings.SetPlayer_Stereo3D(STEREO_OFF, true);
+   tableSettings.SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
+   tableSettings.SetPlayer_MaxFramerate(0.f, true);
+   tableSettings.SetPlayer_MusicVolume(0, true);
+   tableSettings.SetPlayer_SoundVolume(0, true);
+   tableSettings.SetPlayer_HapticVolume(0, true);
+
+   ViewSetupID viewOverride = BG_INVALID;
+   if (spec.playfieldViewMode == "desktop"s)
+      viewOverride = BG_DESKTOP;
+   else if (spec.playfieldViewMode == "cabinet"s)
+      viewOverride = BG_FULLSCREEN;
+   else if (spec.playfieldViewMode == "fullSingleScreen"s || spec.playfieldViewMode == "fss"s)
+      viewOverride = BG_FSS;
+   table->SetViewSetupOverride(viewOverride);
+}
+
 
 FrontendUI::FrontendUI(LiveUI &liveUI)
    : m_liveUI(liveUI)
@@ -600,11 +655,114 @@ void FrontendUI::LaunchSession(const Player::PlayMode playMode, const std::files
    BeginTableLoad(*entry, playMode, vr);
 }
 
-void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::PlayMode playMode, const Player::VROverride vr)
+bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error)
+{
+   if (g_isMobile)
+   {
+      error = "Table media capture is only supported on desktop platforms"s;
+      return false;
+   }
+   if (m_tableLoad)
+   {
+      error = "A table is already being loaded"s;
+      return false;
+   }
+   if (!TableCatalog::TableExists(entry))
+   {
+      error = "The selected table no longer exists"s;
+      Rescan();
+      return false;
+   }
+   // Loose tables share a 'medias' folder beside their table files. The folder is only indexed
+   // when it exists, so derive it when the scan did not see it yet; capture creates it on demand.
+   TableCatalog::Entry captureEntry = entry;
+   if (captureEntry.mediaFolder.empty() && !captureEntry.isPack && !captureEntry.tablePath.empty())
+      captureEntry.mediaFolder = captureEntry.tablePath.parent_path() / "medias"s;
+   if (captureEntry.mediaFolder.empty())
+   {
+      error = "The selected table does not have a media folder"s;
+      return false;
+   }
+   std::error_code ec;
+   std::filesystem::create_directories(captureEntry.mediaFolder, ec);
+   if (ec)
+   {
+      error = "Failed to create the table media folder"s;
+      return false;
+   }
+
+   const Settings &settings = g_settingsService.GetActiveSettings();
+   const auto spec = std::make_shared<CaptureSpec>();
+   spec->table = entry.tablePath;
+   spec->hide = true;
+   spec->progressEvents = false;
+   spec->startupWaitSeconds = settings.GetFrontend_CaptureStartupWait();
+   spec->mode = settings.GetFrontend_CaptureMode() == 1 ? CaptureSpec::Mode::Still : CaptureSpec::Mode::Video;
+   switch (settings.GetFrontend_CapturePlayfieldViewMode())
+   {
+   case 1: spec->playfieldViewMode = "desktop"s; break;
+   case 2: spec->playfieldViewMode = "cabinet"s; break;
+   case 3: spec->playfieldViewMode = "fullSingleScreen"s; break;
+   default: break;
+   }
+   spec->video.fps = settings.GetFrontend_CaptureVideoFPS();
+   spec->video.maxFrames = std::max(1, settings.GetFrontend_CaptureVideoLength() * spec->video.fps);
+   spec->video.trimToLoop = true;
+   spec->video.output = CaptureSpec::VideoOutput::F4v;
+   spec->video.crf = settings.GetFrontend_CaptureVideoCRF();
+   if (spec->mode == CaptureSpec::Mode::Video)
+   {
+      std::error_code tempEc;
+      const std::filesystem::path tempDir = std::filesystem::temp_directory_path(tempEc);
+      if (!tempEc)
+         spec->workDir = tempDir / std::format("VPXMediaCapture-{}-{}", std::chrono::system_clock::now().time_since_epoch().count(), std::hash<std::thread::id> {}(std::this_thread::get_id()));
+   }
+   static constexpr const char *presets[] = { "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow" };
+   spec->video.preset = presets[std::clamp(settings.GetFrontend_CaptureVideoPreset(), 0, 8)];
+
+   const auto addDisplay = [&](CaptureSpec::DisplayId id, bool enabled, int width, int height)
+   {
+      if (!enabled)
+         return;
+      CaptureSpec::Display display;
+      display.id = id;
+      display.width = width;
+      display.height = height;
+      int typeWidth = width;
+      int typeHeight = height;
+      if ((typeWidth <= 0 || typeHeight <= 0) && id == CaptureSpec::DisplayId::ScoreView)
+      {
+         typeWidth = settings.GetWindow_Width(VPXWindowId::VPXWINDOW_ScoreView);
+         typeHeight = settings.GetWindow_Height(VPXWindowId::VPXWINDOW_ScoreView);
+      }
+      display.file = GetCaptureTargetFile(captureEntry, id, typeWidth, typeHeight, spec->mode);
+      spec->displays.push_back(display);
+   };
+   addDisplay(CaptureSpec::DisplayId::Playfield, settings.GetFrontend_CapturePlayfieldEnabled(), settings.GetFrontend_CapturePlayfieldWidth(), settings.GetFrontend_CapturePlayfieldHeight());
+   addDisplay(CaptureSpec::DisplayId::Backglass, settings.GetFrontend_CaptureBackglassEnabled(), settings.GetFrontend_CaptureBackglassWidth(), settings.GetFrontend_CaptureBackglassHeight());
+   addDisplay(CaptureSpec::DisplayId::ScoreView, settings.GetFrontend_CaptureScoreViewEnabled(), settings.GetFrontend_CaptureScoreViewWidth(), settings.GetFrontend_CaptureScoreViewHeight());
+   addDisplay(CaptureSpec::DisplayId::Topper, settings.GetFrontend_CaptureTopperEnabled(), settings.GetFrontend_CaptureTopperWidth(), settings.GetFrontend_CaptureTopperHeight());
+
+   string validationError;
+   if (!spec->Validate(validationError))
+   {
+      error = validationError;
+      return false;
+   }
+
+   // Captures are rendered through regular desktop output windows, even when they are started
+   // from a VR frontend session. They run in-process: the frontend session is replaced by the
+   // capture session, then the frontend host loops back to a fresh frontend when it ends.
+   BeginTableLoad(entry, Player::PlayMode::CaptureAttract, Player::VROverride::ForceOff, spec);
+   return true;
+}
+
+void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::PlayMode playMode, const Player::VROverride vr, const std::shared_ptr<CaptureSpec> &captureSpec)
 {
    const auto load = std::make_shared<PendingTableLoad>();
    load->playMode = playMode;
    load->vr = vr;
+   load->captureSpec = captureSpec;
    load->title = entry.title;
    const std::filesystem::path tablePath = entry.tablePath;
    m_tableLoad = load;
@@ -1388,7 +1546,9 @@ void FrontendUI::Update()
       load->abandoned.store(true, std::memory_order_release);
       if (table != nullptr)
       {
-         m_player->RequestSessionRestart(table, load->playMode, load->vr, false);
+         if (load->captureSpec)
+            ApplyCaptureSpecToTable(table, *load->captureSpec);
+         m_player->RequestSessionRestart(table, load->playMode, load->vr, false, load->captureSpec);
       }
       else
       {

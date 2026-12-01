@@ -342,7 +342,12 @@ int RenderView::GetDisplayHeight() const
    return (m_renderer->m_stereo3D == STEREO_TB || m_renderer->m_stereo3D == STEREO_INT || m_renderer->m_stereo3D == STEREO_FLIPPED_INT) ? (h * 2) : h;
 }
 
-float RenderView::GetDisplayAspectRatio() const { return (float)((double)GetDisplayWidth() / (double)GetDisplayHeight()); }
+float RenderView::GetDisplayAspectRatio() const
+{
+   int w, h;
+   GetOutputAreaSize(w, h);
+   return w > 0 && h > 0 ? static_cast<float>(w) / static_cast<float>(h) : (float)((double)GetDisplayWidth() / (double)GetDisplayHeight());
+}
 
 // Lazily recomputes the tables camera / rotation / scale when its inputs (view setup, view mode,
 // stereo mode, output aspect, fly camera offsets) have been invalidated since the last evaluation
@@ -368,10 +373,7 @@ void RenderView::EnsureLayout()
    constexpr bool stereo = false;
 #endif
    // A view outputting to a sub-rect of its target (editor panes) is framed on its own aspect, not the display's
-   int outW = 0, outH = 0;
-   GetOutputAreaSize(outW, outH);
-   const float aspect = outW > 0 && outH > 0 ? static_cast<float>(outW) / static_cast<float>(outH) : GetDisplayAspectRatio();
-   viewSetup.ComputeMVP(r->m_table, aspect, stereo, m_mvp, vec3(r->m_cam.x, r->m_cam.y, r->m_cam.z), r->m_inc);
+   viewSetup.ComputeMVP(r->m_table, GetDisplayAspectRatio(), stereo, m_mvp, vec3(r->m_cam.x, r->m_cam.y, r->m_cam.z), r->m_inc);
    for (unsigned int eye = 0; eye < m_mvp.m_nEyes; eye++)
       m_isStaticPrepassDirty |= !(m_mvp.GetView(eye) == m_initialMVP.GetView(eye)) || !(m_mvp.GetProj(eye) == m_initialMVP.GetProj(eye));
    m_initialMVP = m_mvp;

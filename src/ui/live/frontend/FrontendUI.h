@@ -66,6 +66,8 @@ public:
    // feedback while it parses, then requests the host to end this frontend session and start
    // a play or edit session on it.
    void LaunchSession(Player::PlayMode playMode, const std::filesystem::path &tablePath = {});
+   // Starts an in-process capture session for the entry using the persisted frontend capture settings.
+   bool CaptureMedia(const TableCatalog::Entry &entry, string &error);
    static void OpenTableFile(const std::filesystem::path &tablePath) { s_openTableFile = tablePath; }
    // Restarts the frontend session on the same synthetic table with a different VR mode, to enter
    // (ForceOn) or leave (ForceOff) XR. In XR, LiveUI is submitted to the HMD as a head locked quad
@@ -344,9 +346,10 @@ private:
       std::atomic<bool> abandoned { false };
       Player::PlayMode playMode = Player::PlayMode::Play;
       Player::VROverride vr = Player::VROverride::Auto;
+      std::shared_ptr<CaptureSpec> captureSpec;
       string title;
    };
-   void BeginTableLoad(const TableCatalog::Entry &entry, Player::PlayMode playMode, Player::VROverride vr);
+   void BeginTableLoad(const TableCatalog::Entry &entry, Player::PlayMode playMode, Player::VROverride vr, const std::shared_ptr<CaptureSpec> &captureSpec = nullptr);
    std::shared_ptr<PendingTableLoad> m_tableLoad;
    static inline std::filesystem::path s_openTableFile;
    // The loading screen is rendered by the frontend itself while the file parses (the in-game UI

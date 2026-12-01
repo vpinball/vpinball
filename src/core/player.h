@@ -13,6 +13,7 @@
 #include "math/vector.h"
 #include "unordered_dense.h"
 
+#include "core/CaptureSpec.h"
 #include "core/ScriptInterpreter.h"
 #include "input/InputManager.h"
 #include "plugins/ControllerPlugin.h"
@@ -25,6 +26,7 @@
 #include "utils/wintimer.h"
 #include "VPXPluginAPIImpl.h"
 
+class AttractCapture;
 class Ball;
 class BaseTexture;
 class Flasher;
@@ -88,7 +90,16 @@ public:
       ForceOff // Do not create a VR device whatever the setting says
    };
 
-   Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride = VROverride::Auto);
+   struct CaptureRuntimeOptions
+   {
+      bool hideWindows = false;
+      bool allowOversizedWindows = false;
+      bool forceWindowedOutput = false;
+      int playfieldWidth = 0;
+      int playfieldHeight = 0;
+   };
+
+   Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride = VROverride::Auto, const CaptureRuntimeOptions *captureOptions = nullptr);
    ~Player();
 
    void LockForegroundWindow(const bool enable);
@@ -146,7 +157,7 @@ public:
    // live editor). With suspend = true, the current session (and any already suspended sessions of the
    // same base table) is pushed onto the suspended stack carried over to the new session, and restored
    // when the new session ends.
-   void RequestSessionRestart(PinTable *table, PlayMode playMode, VROverride vr, bool suspend);
+   void RequestSessionRestart(PinTable *table, PlayMode playMode, VROverride vr, bool suspend, const std::shared_ptr<CaptureSpec> &captureSpec = nullptr);
 
    // A session switch request pending at game loop end, taken over by the host (see TakeTableSwitch)
    struct SessionSwitch
@@ -156,6 +167,8 @@ public:
       VROverride vr = VROverride::Auto; // VR override to apply to the new session
       bool openEditor = false; // Open the editor UI in the new session (suspended session had it opened)
       vector<StackedTable> suspended; // Suspended sessions carried over (references are owned)
+      CaptureRuntimeOptions captureOptions;
+      std::shared_ptr<CaptureSpec> captureSpec;
    };
 
    // To be called by the host after the game loop has ended: if the session was ended by a session
@@ -475,7 +488,23 @@ public:
 
    int m_nFrameToCapture = 0;
    int m_frameCaptureFPS = 0;
-   bool m_cutCaptureToLoop = true;
+   CaptureRuntimeOptions m_captureOptions;
+   std::unique_ptr<CaptureSpec> m_captureSpec;
+   std::shared_ptr<AttractCapture> m_attractCapture;
+
+   struct CaptureResult
+   {
+      CaptureSpec::DisplayId display = CaptureSpec::DisplayId::Playfield;
+      vector<std::filesystem::path> frames;
+      std::filesystem::path outputFile;
+      int width = 0;
+      int height = 0;
+      int frameRate = 0;
+      bool framesEncoded = false;
+      string error;
+   };
+   vector<CaptureResult> m_captureResults;
+   bool m_captureFailed = false;
 
    CComObject<ScriptInterpreter>* m_scriptInterpreter = nullptr;
    unsigned int m_nScriptErrorNotification = 0;

@@ -52,7 +52,8 @@ private:
 class Window final
 {
 public:
-   Window(const string& title, const Settings& settings, VPXWindowId windowId); // OS Window
+   Window(const string& title, const Settings& settings, VPXWindowId windowId, bool allowOversized = false, int overridePixelWidth = 0, int overridePixelHeight = 0,
+      bool forceWindowed = false); // OS Window
    Window(const int width, const int height); // VR Output
    ~Window();
 
@@ -171,7 +172,7 @@ public:
       OM_EMBEDDED, // Output is embedded in the playfield window
    };
    OutputMode GetMode() const;
-   void SetMode(const Settings& settings, OutputMode mode);
+   void SetMode(const Settings& settings, OutputMode mode, bool allowOversizedWindow = false, bool forceWindowed = false);
 
    Window* GetWindow() const;
    EmbeddedWindow* GetEmbeddedWindow() const;

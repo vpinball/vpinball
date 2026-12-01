@@ -8,6 +8,7 @@
 #endif
 #include <ctime>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <array>
 #include <filesystem>
@@ -17,6 +18,7 @@
 #include "core/editablereg.h"
 #include "core/VPApp.h"
 #include "core/VPXPluginAPIImpl.h"
+#include "media/H264F4VEncoder.h"
 #include "parts/ball.h"
 #include "parts/flasher.h"
 #include "parts/light.h"
@@ -104,7 +106,7 @@ using namespace VPX;
 #endif
 
 
-Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride)
+Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride, const CaptureRuntimeOptions *captureOptions)
    : m_ptable(table)
    , m_playMode(playMode)
    , m_pluginAPI(m_pluginManager)
@@ -119,6 +121,9 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
         table->GetSettings().GetPlayer_SoundDeviceHaptic(), static_cast<VPX::SoundConfigTypes>(table->GetSettings().GetPlayer_Sound3DHaptic())))
    , m_resURIResolver(m_pluginManager.GetMsgAPI(), m_pluginAPI.GetVPXEndPointId(), true, true, true)
 {
+   if (captureOptions != nullptr)
+      m_captureOptions = *captureOptions;
+
    // For the time being, lots of access are made through the global singleton, so ensure we are unique, and define it as soon as needed
    assert(g_pplayer == nullptr);
    g_pplayer = this;
@@ -314,7 +319,8 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
       }
       else
       {
-         m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield);
+         m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield, m_captureOptions.allowOversizedWindows,
+            m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight, m_captureOptions.forceWindowedOutput);
 
          const float pfRefreshRate = m_playfieldWnd->GetRefreshRate();
          m_maxFramerate = m_ptable->GetSettings().GetPlayer_MaxFramerate();
@@ -372,9 +378,15 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    m_frameMutexHeld = true; // The render device constructor locked the frame mutex for the game thread
 #endif
 
-   m_backglassOutput.SetMode(m_ptable->GetSettings(), static_cast<RenderOutput::OutputMode>(m_ptable->GetSettings().GetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass)));
-   m_scoreViewOutput.SetMode(m_ptable->GetSettings(), static_cast<RenderOutput::OutputMode>(m_ptable->GetSettings().GetWindow_Mode(VPXWindowId::VPXWINDOW_ScoreView)));
-   m_topperOutput.SetMode(m_ptable->GetSettings(), static_cast<RenderOutput::OutputMode>(m_ptable->GetSettings().GetWindow_Mode(VPXWindowId::VPXWINDOW_Topper)));
+   m_backglassOutput.SetMode(
+      m_ptable->GetSettings(), static_cast<RenderOutput::OutputMode>(m_ptable->GetSettings().GetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass)), m_captureOptions.allowOversizedWindows,
+      m_captureOptions.forceWindowedOutput);
+   m_scoreViewOutput.SetMode(
+      m_ptable->GetSettings(), static_cast<RenderOutput::OutputMode>(m_ptable->GetSettings().GetWindow_Mode(VPXWindowId::VPXWINDOW_ScoreView)), m_captureOptions.allowOversizedWindows,
+      m_captureOptions.forceWindowedOutput);
+   m_topperOutput.SetMode(
+      m_ptable->GetSettings(), static_cast<RenderOutput::OutputMode>(m_ptable->GetSettings().GetWindow_Mode(VPXWindowId::VPXWINDOW_Topper)), m_captureOptions.allowOversizedWindows,
+      m_captureOptions.forceWindowedOutput);
    #if defined(ENABLE_BGFX)
    // Ancillary windows are created hidden and only shown when rendering them (in VR mode, they are only rendered when the desktop display shows the other displays)
    if (m_backglassOutput.GetMode() == VPX::RenderOutput::OM_WINDOW)
@@ -456,8 +468,11 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    m_renderer->DisableStaticPrePass(false);
 
    // Show the window (before rendering static part to avoid delaying too long)
-   m_playfieldWnd->Show();
-   m_playfieldWnd->RaiseAndFocus();
+   if (!m_captureOptions.hideWindows)
+   {
+      m_playfieldWnd->Show();
+      m_playfieldWnd->RaiseAndFocus();
+   }
 
    m_physics->StartPhysics();
 
@@ -1252,6 +1267,8 @@ void Player::ShutdownTableSession()
    }
 
    // Save modified settings if any
+   if (m_playMode == PlayMode::CaptureAttract)
+      m_ptable->GetSettings().SetModified(false);
    m_ptable->GetSettings().Save();
 
    // Save the used textures for the next plays (once the editor was opened, they were saved just before it, see SaveUsedTextures)
@@ -1369,7 +1386,7 @@ void Player::SetTable(PinTable *const table, const TableTransition transition)
    m_pendingTableStack = (transition == TableTransition::Stack);
 }
 
-void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMode, const VROverride vr, const bool suspend)
+void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMode, const VROverride vr, const bool suspend, const std::shared_ptr<CaptureSpec> &captureSpec)
 {
    if (table == nullptr)
       return;
@@ -1408,6 +1425,20 @@ void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMod
    m_pendingSwitch.table = table;
    m_pendingSwitch.playMode = playMode;
    m_pendingSwitch.vr = vr;
+   m_pendingSwitch.captureSpec = captureSpec;
+   if (captureSpec)
+   {
+      m_pendingSwitch.captureOptions.hideWindows = captureSpec->hide;
+      m_pendingSwitch.captureOptions.allowOversizedWindows = true;
+      m_pendingSwitch.captureOptions.forceWindowedOutput = true;
+      for (const CaptureSpec::Display &display : captureSpec->displays)
+         if (display.id == CaptureSpec::DisplayId::Playfield)
+         {
+            m_pendingSwitch.captureOptions.playfieldWidth = display.width;
+            m_pendingSwitch.captureOptions.playfieldHeight = display.height;
+            break;
+         }
+   }
    // Set the closing state directly, bypassing SetCloseState's stacked session handling which would
    // pop back to the previous table instead of ending the session
    m_closing = CS_STOP_PLAY;
@@ -1575,6 +1606,7 @@ Player::~Player()
 {
    assert(g_pplayer == this && g_pplayer->m_closing != CS_CLOSED);
 
+   m_attractCapture.reset();
    m_closing = CS_CLOSED;
    PLOGI << "Closing player...";
 
@@ -2234,8 +2266,9 @@ void Player::ProcessOSMessages(const bool isInitialized)
 class AttractCapture
 {
 public:
-   explicit AttractCapture(Player* player)
+   explicit AttractCapture(Player *player)
       : m_player(player)
+      , m_spec(*player->m_captureSpec)
       , m_lightStates(player->m_nFrameToCapture)
    {
       m_nLights = 0;
@@ -2243,29 +2276,137 @@ public:
          if (edit->GetItemType() == eItemLight)
             m_nLights++;
 
-      m_captureRequestMask = 1;
-      #if defined(ENABLE_BGFX)
-         if (m_player->m_backglassOutput.GetMode() == RenderOutput::OutputMode::OM_WINDOW)
-            m_captureRequestMask |= 2;
-      #endif
+      for (const CaptureSpec::Display &display : m_spec.displays)
+      {
+         CaptureOutput output;
+         output.display = display;
+         output.window = nullptr;
+         VPX::RenderOutput *renderOutput = nullptr;
+         switch (display.id)
+         {
+         case CaptureSpec::DisplayId::Playfield: output.window = m_player->m_playfieldWnd; break;
+         case CaptureSpec::DisplayId::Backglass: renderOutput = &m_player->m_backglassOutput; break;
+         case CaptureSpec::DisplayId::ScoreView: renderOutput = &m_player->m_scoreViewOutput; break;
+         case CaptureSpec::DisplayId::Topper: renderOutput = &m_player->m_topperOutput; break;
+         }
+         const bool legacyOptionalBackglass = display.width == -1 && display.height == -1 && display.id == CaptureSpec::DisplayId::Backglass;
+         if (renderOutput != nullptr)
+         {
+            if (renderOutput->GetMode() == VPX::RenderOutput::OM_WINDOW)
+               output.window = renderOutput->GetWindow();
+            else if (!legacyOptionalBackglass)
+               m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' is not a dedicated output window"s;
+         }
+         if (output.window == nullptr)
+         {
+            if (!legacyOptionalBackglass && m_initializationError.empty())
+               m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' is not available"s;
+            if (legacyOptionalBackglass)
+               continue;
+         }
+
+         output.finalFile = output.display.file;
+         output.captureFile = output.display.file;
+         if (m_spec.mode == CaptureSpec::Mode::Still)
+            output.captureFile = GetTemporaryCaptureFile(output.finalFile);
+         if (m_spec.mode == CaptureSpec::Mode::Video && output.display.sequencePrefix.empty())
+         {
+            std::filesystem::path stem = output.display.file.stem();
+            stem += "_";
+            const std::filesystem::path frameDir = m_spec.workDir.empty() ? output.display.file.parent_path() : m_spec.workDir;
+            output.display.sequencePrefix = frameDir / stem;
+         }
+         const std::filesystem::path dir = m_spec.mode == CaptureSpec::Mode::Still ? output.display.file.parent_path() : output.display.sequencePrefix.parent_path();
+         if (!dir.empty())
+         {
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+         }
+         if (output.display.width > 0 && output.display.height > 0 && (output.window->GetPixelWidth() != output.display.width || output.window->GetPixelHeight() != output.display.height))
+         {
+            m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' size is "s + std::to_string(output.window->GetPixelWidth()) + "x"s
+               + std::to_string(output.window->GetPixelHeight()) + " instead of the requested "s + std::to_string(output.display.width) + "x"s + std::to_string(output.display.height);
+         }
+         m_outputs.push_back(output);
+      }
+      if (m_outputs.empty() && m_initializationError.empty())
+         m_initializationError = "Capture specification does not resolve to any output window"s;
+
+      if (m_spec.hide)
+      {
+         m_progressWindow = SDL_CreateWindow("VPX Media Capture", 520, 88, SDL_WINDOW_BORDERLESS | SDL_WINDOW_UTILITY);
+         if (m_progressWindow != nullptr)
+            m_progressRenderer = SDL_CreateRenderer(m_progressWindow, nullptr);
+      }
+   }
+
+   ~AttractCapture()
+   {
+      if (m_progressRenderer != nullptr)
+         SDL_DestroyRenderer(m_progressRenderer);
+      if (m_progressWindow != nullptr)
+         SDL_DestroyWindow(m_progressWindow);
+      std::error_code ec;
+      for (const CaptureOutput &output : m_outputs)
+      {
+         if (m_spec.mode == CaptureSpec::Mode::Still)
+            std::filesystem::remove(output.captureFile, ec);
+         else
+         {
+            for (int i = 1; i <= m_player->m_nFrameToCapture; i++)
+            {
+               std::filesystem::remove(GetFilename(output, i, true), ec);
+               if (m_spec.video.output == CaptureSpec::VideoOutput::F4v)
+                  std::filesystem::remove(GetFilename(output, i, false), ec);
+            }
+            if (m_spec.video.output == CaptureSpec::VideoOutput::F4v)
+               std::filesystem::remove(GetTemporaryCaptureFile(output.finalFile), ec);
+         }
+      }
+      if (!m_spec.workDir.empty())
+         std::filesystem::remove(m_spec.workDir, ec);
    }
 
    void Update()
    {
       std::lock_guard lock(m_captureMutex);
 
+      if (!m_initializationError.empty())
+      {
+         PLOGE << m_initializationError;
+         Player::CaptureResult result;
+         result.error = m_initializationError;
+         m_player->m_captureResults.push_back(result);
+         m_player->m_captureFailed = true;
+         m_player->SetCloseState(Player::CloseState::CS_STOP_PLAY);
+         return;
+      }
+
       // Physics timestamps are only initialized when the game starts: skip the update until then
       // (the initial quick render triggers a game logic update before StartPhysics is called)
       if (!m_player->m_physics->IsStarted())
          return;
 
+      // Finalization can be expensive (video encoding): run it on the game thread instead of
+      // blocking the render thread inside the screenshot completion callback.
+      if (m_captureComplete)
+      {
+         if (!m_finished)
+            FinishCapture();
+         m_player->SetCloseState(Player::CloseState::CS_STOP_PLAY);
+         return;
+      }
+
       m_player->m_physics->UpdatePhysics(max(m_captureTime, m_player->m_physics->GetCurrentTime()));
       m_player->FireTimers(-2);
 
-      // Fast forward to capture start time (startup +30s)
-      while (m_player->m_physics->GetCurrentTime() < m_player->m_physics->GetStartTime() + 30u * 1000000)
+      const uint64_t startupLength = static_cast<uint64_t>(m_spec.startupWaitSeconds) * 1000000;
+      const uint64_t startupEnd = m_player->m_physics->GetStartTime() + startupLength;
+
+      // Fast forward to capture start time
+      while (m_player->m_physics->GetCurrentTime() < startupEnd)
       {
-         m_captureTime = min(m_captureTime + 1000000 / 120, m_player->m_physics->GetStartTime() + 30u * 1000000 + PHYSICS_STEPTIME);
+         m_captureTime = min(m_captureTime + 1000000 / 120, startupEnd + PHYSICS_STEPTIME);
          m_player->m_overall_frames++;
          const float diff_time_msec = (float)(m_player->m_time_msec - m_player->m_last_frame_time_msec);
          m_player->m_last_frame_time_msec = m_player->m_time_msec;
@@ -2279,6 +2420,15 @@ public:
          m_player->m_pluginManager.ProcessAsyncCallbacks();
          m_captureStartupEndTime = SDL_GetTicksNS() / 1000;
          m_captureStartupEndPhysicsTime = m_player->m_physics->GetCurrentTime();
+         m_startupInitialized = true;
+      }
+
+      if (!m_startupInitialized)
+      {
+         m_captureStartupEndTime = SDL_GetTicksNS() / 1000;
+         m_captureStartupEndPhysicsTime = m_player->m_physics->GetCurrentTime();
+         m_startupInitialized = true;
+         EmitProgress("warmup", 0, 1);
       }
 
       // Run 1s of normal emulation to stabilize
@@ -2291,35 +2441,90 @@ public:
       else if (!m_captureRequested && m_player->GetCloseState() == Player::CS_PLAYING)
       {
          m_captureRequested = true;
-         switch (m_captureRequestMask)
+         vector<VPX::Window *> windows;
+         vector<std::filesystem::path> filenames;
+         for (const CaptureOutput &output : m_outputs)
          {
-         case 1:
-            m_player->m_renderer->m_renderDevice->CaptureScreenshot(
-               { m_player->m_playfieldWnd }, { GetFilename(VPXWindowId::VPXWINDOW_Playfield, m_captureFrameNumber, true) },
-               [this](bool success) { OnCapture(success); }, 1);
-            break;
-         case 3:
-            m_player->m_renderer->m_renderDevice->CaptureScreenshot(
-               { m_player->m_playfieldWnd, m_player->m_backglassOutput.GetWindow() },
-               { GetFilename(VPXWindowId::VPXWINDOW_Playfield, m_captureFrameNumber, true), GetFilename(VPXWindowId::VPXWINDOW_Backglass, m_captureFrameNumber, true) },
-               [this](bool success) { OnCapture(success); }, 1);
-            break;
+            windows.push_back(output.window);
+            filenames.push_back(GetFilename(output, m_captureFrameNumber, true));
          }
+         // Screenshot completion is asynchronous in multithreaded rendering. Do not keep this capture
+         // alive through the callback: if the session is closed before completion, the player and its
+         // output windows may already be gone when the render thread answers.
+         std::weak_ptr<AttractCapture> weakCapture = m_player->m_attractCapture;
+         m_player->m_renderer->m_renderDevice->CaptureScreenshot(
+            windows, filenames, [weakCapture](bool success)
+            {
+               if (const std::shared_ptr<AttractCapture> capture = weakCapture.lock())
+                  capture->OnCapture(success);
+            },
+            1);
       }
    }
 
 private:
+   struct CaptureOutput
+   {
+      CaptureSpec::Display display;
+      VPX::Window *window = nullptr;
+      std::filesystem::path finalFile;
+      std::filesystem::path captureFile;
+   };
+
+   static std::filesystem::path GetTemporaryCaptureFile(const std::filesystem::path &target)
+   {
+      return target.parent_path() / PathFromUTF8(PathToUTF8(target.stem()) + ".capturetmp"s + PathToUTF8(target.extension()));
+   }
+
+   static bool InstallCaptureFile(const std::filesystem::path &temporary, const std::filesystem::path &target, string &error)
+   {
+#ifdef _WIN32
+      if (MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0)
+         return true;
+      error = "Failed to install capture output '"s + PathToUTF8(target) + "' (error #"s + std::to_string(GetLastError()) + ")"s;
+      return false;
+#else
+      std::error_code ec;
+      std::filesystem::rename(temporary, target, ec);
+      if (!ec)
+         return true;
+      error = "Failed to install capture output '"s + PathToUTF8(target) + "': "s + ec.message();
+      return false;
+#endif
+   }
+
+   void EmitProgress(const string &phase, int frame, int total) const
+   {
+      if (m_progressRenderer != nullptr)
+      {
+         const float progress = total <= 0 ? 0.f : std::clamp(static_cast<float>(frame) / static_cast<float>(total), 0.f, 1.f);
+         SDL_SetRenderDrawColor(m_progressRenderer, 24, 24, 30, 255);
+         SDL_RenderClear(m_progressRenderer);
+         SDL_FRect bar { 20.f, 34.f, 480.f * progress, 20.f };
+         SDL_FRect frameRect { 20.f, 34.f, 480.f, 20.f };
+         SDL_SetRenderDrawColor(m_progressRenderer, 70, 70, 82, 255);
+         SDL_RenderFillRect(m_progressRenderer, &frameRect);
+         SDL_SetRenderDrawColor(m_progressRenderer, 80, 170, 255, 255);
+         SDL_RenderFillRect(m_progressRenderer, &bar);
+         SDL_RenderPresent(m_progressRenderer);
+      }
+      if (!m_spec.progressEvents)
+         return;
+      std::cout << "VPXCAPTURE {\"event\":\"progress\",\"phase\":\"" << phase << "\",\"frame\":" << frame << ",\"total\":" << total << '}' << std::endl;
+   }
+
    void OnCapture(bool success)
    {
-      #ifdef ENABLE_BGFX
+#ifdef ENABLE_BGFX
       // OpenGL & DirectX are single threaded and this lock would fail
       std::lock_guard lock(m_captureMutex);
-      #endif
+#endif
 
       if (!success)
       {
-         PLOGE << "Screenshot capture failed. Attract video capture cancelled.";
-         m_player->SetCloseState(Player::CloseState::CS_CLOSE_APP);
+         PLOGE << "Screenshot capture failed. Capture cancelled.";
+         m_player->m_captureFailed = true;
+         m_player->SetCloseState(Player::CloseState::CS_STOP_PLAY);
          return;
       }
 
@@ -2332,9 +2537,9 @@ private:
       {
          if (edit->GetItemType() == eItemLight)
          {
-            Light* const light = static_cast<Light*>(edit);
-            const float state = (light->m_d.m_intensity * light->m_d.m_intensity_scale) == 0.f ? 0.f :
-               saturate(light->m_currentIntensity / (light->m_d.m_intensity * light->m_d.m_intensity_scale));
+            Light *const light = static_cast<Light *>(edit);
+            const float state
+               = (light->m_d.m_intensity * light->m_d.m_intensity_scale) == 0.f ? 0.f : saturate(light->m_currentIntensity / (light->m_d.m_intensity * light->m_d.m_intensity_scale));
             m_lightStates[m_captureFrameNumber - 1].push_back(state);
             if (static_cast<int>(state * 9.f) == 0)
                ss << ' ';
@@ -2344,7 +2549,8 @@ private:
       }
 
       // Evaluate best loop against previous frames
-      if (int minLoopLength = max(5, m_player->m_nFrameToCapture / 4); m_captureFrameNumber > minLoopLength)
+      const bool detectLoop = m_spec.mode == CaptureSpec::Mode::Video && m_spec.video.trimToLoop && m_nLights > 0;
+      if (int minLoopLength = max(5, m_player->m_nFrameToCapture / 4); detectLoop && m_captureFrameNumber > minLoopLength)
       {
          float lowestDistance = FLT_MAX;
          int bestStart = -1;
@@ -2373,86 +2579,201 @@ private:
 
       // Step simulation & request next frame
       PLOGI << "Captured frame #" << std::setw(2) << m_captureFrameNumber << ", State of " << m_nLights << " lights : " << ss.str();
+      EmitProgress("capture", m_captureFrameNumber, m_player->m_nFrameToCapture);
       m_captureFrameNumber++;
-      m_captureTime += 1000000 / m_player->m_frameCaptureFPS;
+      m_captureTime += 1000000 / max(1, m_player->m_frameCaptureFPS);
       if (m_captureFrameNumber <= m_player->m_nFrameToCapture)
          return;
 
-      // Capture is finished, process result and exit
-      m_player->SetCloseState(Player::CloseState::CS_CLOSE_APP);
-      if (!m_player->m_cutCaptureToLoop)
+      // Capture is finished: finalize from the next game logic update (see Update)
+      m_captureComplete = true;
+   }
+
+   void FinishCapture()
+   {
+      if (m_spec.mode == CaptureSpec::Mode::Still)
       {
-         for (int w = 0; w < 2; w++)
+         for (const CaptureOutput &output : m_outputs)
          {
-            const VPXWindowId wndId = w == 0 ? VPXWindowId::VPXWINDOW_Playfield : VPXWindowId::VPXWINDOW_Backglass;
-            if (wndId == VPXWindowId::VPXWINDOW_Backglass && ((m_captureRequestMask & 2) == 0))
-               continue;
-            for (int i = 1; i <= m_player->m_nFrameToCapture; i++)
-               std::filesystem::rename(GetFilename(wndId, i, true), GetFilename(wndId, i, false));
+            Player::CaptureResult result;
+            result.display = output.display.id;
+            result.outputFile = output.finalFile;
+            result.width = output.window->GetPixelWidth();
+            result.height = output.window->GetPixelHeight();
+            string installError;
+            if (!InstallCaptureFile(output.captureFile, output.finalFile, installError))
+            {
+               result.error = installError;
+               m_player->m_captureFailed = true;
+               PLOGE << installError;
+               std::error_code ec;
+               std::filesystem::remove(output.captureFile, ec);
+            }
+            m_player->m_captureResults.push_back(result);
          }
+         m_finished = true;
          return;
       }
 
-      // Evaluate the less lit frame to use it as the first of our loop since playback loop stutters are a bit less obvious on dark frames
-      float minLightFrame = FLT_MAX;
+      bool useDetectedLoop = m_spec.video.trimToLoop && m_bestLoopStart >= 0 && m_bestLoopEnd > m_bestLoopStart;
       int minLightFrameIndex = -1;
-      for (int i = m_bestLoopStart; i < m_bestLoopEnd; i++)
+      if (useDetectedLoop)
       {
-         float totalLight = 0.f;
-         for (int k = 0; k < m_nLights; k++)
-            totalLight += m_lightStates[i][k];
-         if (totalLight < minLightFrame)
-         {
-            minLightFrame = totalLight;
-            minLightFrameIndex = i - m_bestLoopStart;
-         }
-      }
-
-      PLOGI << "Truncating captured sequence to the best loop found from #" << (m_bestLoopStart + 1) << " to #" << m_bestLoopEnd; // Exclude last frame to actually get a loop
-      for (int w = 0; w < 2; w++)
-      {
-         const VPXWindowId wndId = w == 0 ? VPXWindowId::VPXWINDOW_Playfield : VPXWindowId::VPXWINDOW_Backglass;
-         if (wndId == VPXWindowId::VPXWINDOW_Backglass && ((m_captureRequestMask & 2) == 0))
-            continue;
-         for (int i = 0; i < m_bestLoopStart; i++)
-            std::filesystem::remove(GetFilename(wndId, i + 1, true));
+         // Evaluate the less lit frame to use it as the first of our loop since playback loop stutters are a bit less obvious on dark frames
+         float minLightFrame = FLT_MAX;
          for (int i = m_bestLoopStart; i < m_bestLoopEnd; i++)
-            std::filesystem::rename(GetFilename(wndId, i + 1, true), GetFilename(wndId, i - m_bestLoopStart + 1, true));
-         for (int i = m_bestLoopEnd; i <= m_player->m_nFrameToCapture; i++)
-            std::filesystem::remove(GetFilename(wndId, i + 1, true));
-         for (int i = 0; i < m_bestLoopEnd - m_bestLoopStart; i++)
-            if (i < minLightFrameIndex)
-               std::filesystem::rename(GetFilename(wndId, i + 1, true), GetFilename(wndId, i - minLightFrameIndex + 1 + (m_bestLoopEnd - m_bestLoopStart), false));
+         {
+            float totalLight = 0.f;
+            for (int k = 0; k < m_nLights; k++)
+               totalLight += m_lightStates[i][k];
+            if (totalLight < minLightFrame)
+            {
+               minLightFrame = totalLight;
+               minLightFrameIndex = i - m_bestLoopStart;
+            }
+         }
+         useDetectedLoop = minLightFrameIndex >= 0;
+      }
+      if (m_spec.video.trimToLoop && !useDetectedLoop)
+         PLOGW << "No valid attract loop could be detected from light states. Keeping the full capture sequence.";
+
+      for (const CaptureOutput &output : m_outputs)
+      {
+         Player::CaptureResult result;
+         result.display = output.display.id;
+         result.outputFile = output.finalFile;
+         result.width = output.window->GetPixelWidth();
+         result.height = output.window->GetPixelHeight();
+         result.frameRate = m_spec.video.fps;
+         result.framesEncoded = m_spec.video.output == CaptureSpec::VideoOutput::F4v;
+         bool framesReady = true;
+         const auto renameFile = [this, &framesReady](const std::filesystem::path &from, const std::filesystem::path &to)
+         {
+            string renameError;
+            if (!InstallCaptureFile(from, to, renameError))
+            {
+               PLOGE << renameError;
+               m_player->m_captureFailed = true;
+               framesReady = false;
+               return false;
+            }
+            return true;
+         };
+
+         int finalFrameCount = m_player->m_nFrameToCapture;
+         if (!useDetectedLoop)
+         {
+            for (int i = 1; i <= m_player->m_nFrameToCapture; i++)
+               renameFile(GetFilename(output, i, true), GetFilename(output, i, false));
+         }
+         else
+         {
+            finalFrameCount = m_bestLoopEnd - m_bestLoopStart;
+            PLOGI << "Truncating captured sequence to the best loop found from #" << (m_bestLoopStart + 1) << " to #" << m_bestLoopEnd; // Exclude last frame to actually get a loop
+            for (int i = 0; i < m_bestLoopStart; i++)
+               std::filesystem::remove(GetFilename(output, i + 1, true));
+            for (int i = m_bestLoopStart; i < m_bestLoopEnd; i++)
+               renameFile(GetFilename(output, i + 1, true), GetFilename(output, i - m_bestLoopStart + 1, true));
+            for (int i = m_bestLoopEnd; i <= m_player->m_nFrameToCapture; i++)
+               std::filesystem::remove(GetFilename(output, i + 1, true));
+            for (int i = 0; i < finalFrameCount; i++)
+               if (i < minLightFrameIndex)
+                  renameFile(GetFilename(output, i + 1, true), GetFilename(output, i - minLightFrameIndex + 1 + finalFrameCount, false));
+               else
+                  renameFile(GetFilename(output, i + 1, true), GetFilename(output, i - minLightFrameIndex + 1, false));
+         }
+
+         vector<std::filesystem::path> frames;
+         if (framesReady)
+            for (int i = 1; i <= finalFrameCount; i++)
+               frames.push_back(GetFilename(output, i, false));
+
+         if (framesReady && m_spec.video.output == CaptureSpec::VideoOutput::F4v)
+         {
+            const std::filesystem::path temporaryVideo = GetTemporaryCaptureFile(output.finalFile);
+            string encodeError;
+            const bool encoded = H264F4VEncoder::EncodeF4V(
+               frames, result.width, result.height, m_spec.video.fps, m_spec.video.crf, m_spec.video.preset, temporaryVideo,
+               [this](int frame, int total) { EmitProgress("encode", frame, total); }, encodeError);
+            if (encoded)
+            {
+               string installError;
+               if (!InstallCaptureFile(temporaryVideo, output.finalFile, installError))
+               {
+                  result.error = installError;
+                  PLOGE << installError;
+                  std::error_code ec;
+                  std::filesystem::remove(temporaryVideo, ec);
+               }
+            }
             else
-               std::filesystem::rename(GetFilename(wndId, i + 1, true), GetFilename(wndId, i - minLightFrameIndex + 1, false));
+            {
+               result.error = encodeError;
+               PLOGE << "Failed to encode capture video: " << encodeError;
+               std::error_code ec;
+               std::filesystem::remove(temporaryVideo, ec);
+            }
+            if (!result.error.empty())
+            {
+               m_player->m_captureFailed = true;
+               framesReady = false;
+            }
+         }
+
+         if (m_spec.video.output == CaptureSpec::VideoOutput::F4v)
+            for (const std::filesystem::path &frame : frames)
+            {
+               std::error_code ec;
+               std::filesystem::remove(frame, ec);
+            }
+         else
+            result.frames = frames;
+
+         if (!framesReady && result.error.empty())
+            result.error = "Failed to finalize the captured frame sequence"s;
+         m_player->m_captureResults.push_back(result);
+      }
+      m_finished = true;
+      if (!m_spec.workDir.empty())
+      {
+         std::error_code ec;
+         std::filesystem::remove(m_spec.workDir, ec); // Remove the transient frame folder when it is empty
       }
    }
 
-   std::filesystem::path GetFilename(VPXWindowId id, int index, bool isTmp) const
+   std::filesystem::path GetFilename(const CaptureOutput &output, int index, bool isTmp) const
    {
+      if (m_spec.mode == CaptureSpec::Mode::Still)
+         return output.captureFile;
+
       // The critical path is disk access and memory management:
       // - png is well compressed but far too slow
       // - bmp is fast to save but huge on disk (multiple times faster than png, but huge)
       // - qoi is both faster to save and small enough on disk (twice faster than bmp)
       // So we use qoi as it offers a good balance and is lossless and supported by all major video tools (ffmpeg, vlc,...)
-      return m_player->m_ptable->m_filename.parent_path() / "Capture"sv
-         / std::format("{}_{:05}{}.qoi",
-            (id == VPXWindowId::VPXWINDOW_Playfield        ? "Playfield"
-                  : id == VPXWindowId::VPXWINDOW_Backglass ? "Backglass"
-                                                           : "Unknown"), index, (isTmp ? "_tmp" : ""));
+      std::filesystem::path filename = output.display.sequencePrefix.filename();
+      filename += std::format("{:05}{}.qoi", index, isTmp ? "_tmp" : "");
+      return output.display.sequencePrefix.parent_path() / filename;
    };
 
    Player *const m_player;
+   const CaptureSpec m_spec;
 
    std::mutex m_captureMutex;
-
-   int m_captureRequestMask;
+   vector<CaptureOutput> m_outputs;
+   string m_initializationError;
    int m_captureFrameNumber = 1;
    bool m_captureRequested = false;
+   bool m_captureComplete = false;
+   bool m_finished = false;
 
    uint64_t m_captureTime = SDL_GetTicksNS() / 1000;
    uint64_t m_captureStartupEndTime = SDL_GetTicksNS() / 1000;
    uint64_t m_captureStartupEndPhysicsTime = SDL_GetTicksNS() / 1000;
+   bool m_startupInitialized = false;
+
+   SDL_Window *m_progressWindow = nullptr;
+   SDL_Renderer *m_progressRenderer = nullptr;
 
    int m_nLights;
    vector<vector<float>> m_lightStates;
@@ -2475,12 +2796,11 @@ void Player::UpdateGameLogic()
    if (m_closing == CS_PLAYING || m_closing == CS_USER_INPUT)
       ProcessTableTransitions();
 
-   if (m_playMode == PlayMode::CaptureAttract && m_nFrameToCapture > 0)
+   if (m_playMode == PlayMode::CaptureAttract && m_nFrameToCapture > 0 && m_captureSpec != nullptr)
    {
-      static std::unique_ptr<AttractCapture> capture;
-      if (capture == nullptr)
-         capture = std::make_unique<AttractCapture>(this);
-      capture->Update();
+      if (m_attractCapture == nullptr)
+         m_attractCapture = std::make_shared<AttractCapture>(this);
+      m_attractCapture->Update();
    }
    else if (!IsEditorMode())
    {

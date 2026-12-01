@@ -5,6 +5,8 @@
 
 #include "core/AppCommands.h"
 
+#include <fstream>
+
 #include "doctest.h"
 
 // Command line parsing tests. Only successful parse paths can be tested in-process: command
@@ -118,5 +120,30 @@ TEST_CASE("AppCommands")
       const auto* play2 = dynamic_cast<PlayTableCommand*>(cmdLine2.m_command.get());
       REQUIRE(play2 != nullptr);
       CHECK_FALSE(play2->m_disablePauseMenu);
+   }
+
+   SUBCASE("legacy capture attract command")
+   {
+      const string tablePath = PathToUTF8(GetAssetPath() / "test000-default-table.vpx");
+      CommandLineProcessor cmdLine;
+      const char* args[] = { "vpx", "-CaptureAttract", "10", "30", tablePath.c_str(), "noloop" };
+      cmdLine.ProcessCommandLine(6, args);
+      REQUIRE(cmdLine.m_command != nullptr);
+      CHECK(dynamic_cast<CaptureAttractCommand*>(cmdLine.m_command.get()) != nullptr);
+   }
+
+   SUBCASE("specification driven capture attract command")
+   {
+      const std::filesystem::path specPath = GetTestTmpDir() / "capture-attract.json";
+      std::filesystem::create_directories(specPath.parent_path());
+      std::ofstream output(specPath, std::ios::binary | std::ios::trunc);
+      output << "{}";
+      output.close();
+      const string specFile = PathToUTF8(specPath);
+      CommandLineProcessor cmdLine;
+      const char* args[] = { "vpx", "-CaptureAttract", specFile.c_str() };
+      cmdLine.ProcessCommandLine(3, args);
+      REQUIRE(cmdLine.m_command != nullptr);
+      CHECK(dynamic_cast<CaptureAttractCommand*>(cmdLine.m_command.get()) != nullptr);
    }
 }

@@ -40,6 +40,14 @@ void FrontendMediaManagerPage::BuildPage()
 
    const std::filesystem::path tablePath = selected->tablePath;
 
+   AddItem(std::make_unique<InGameUIItem>("Capture media"s, "Captures the enabled display medias with the frontend capture settings."s,
+      [this, &frontend, entry = *selected]() mutable
+      {
+         string error;
+         if (!frontend.CaptureMedia(entry, error))
+            m_player->m_liveUI->PushNotification(error, 5000);
+      }));
+
    for (int type = 0; type < static_cast<int>(TableCatalog::MediaType::Count); type++)
    {
       const auto mediaType = static_cast<TableCatalog::MediaType>(type);
