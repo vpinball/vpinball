@@ -34,7 +34,7 @@ protected:
    CComObject<PinTable>* LoadTable();
 
    std::filesystem::path m_tableIniFileName;
-   const std::filesystem::path m_tableFilename;
+   std::filesystem::path m_tableFilename;
 };
 
 class ExportVBSCommand : public TableBasedCommand
@@ -113,13 +113,17 @@ class CaptureAttractCommand : public TableBasedCommand
 {
 public:
    CaptureAttractCommand(const std::filesystem::path& tableFilename, int nFrames, int framesPerSecond, bool cutToLoop);
+   explicit CaptureAttractCommand(const std::filesystem::path& specFilename);
    ~CaptureAttractCommand() override = default;
    void Execute() override;
+   int GetExitCode() const override { return m_exitCode; }
 
 private:
    int m_nFrames = 0; // Number of frames to capture for attract mode capture, 0 = disabled
    int m_framesPerSecond = 0;
    bool m_cutToLoop = true;
+   std::filesystem::path m_specFilename;
+   int m_exitCode = 0;
 };
 
 class ValidateTournamentCommand : public TableBasedCommand

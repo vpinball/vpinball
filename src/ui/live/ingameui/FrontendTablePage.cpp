@@ -33,6 +33,13 @@ void FrontendTablePage::BuildPage()
       const std::filesystem::path tablePath = selected->tablePath;
       AddItem(std::make_unique<InGameUIItem>("Play"s, ""s, [&frontend, tablePath]() { frontend.LaunchSession(Player::PlayMode::Play, tablePath); }));
       AddItem(std::make_unique<InGameUIItem>("Edit in live editor"s, ""s, [&frontend, tablePath]() { frontend.LaunchSession(Player::PlayMode::FullEdit, tablePath); }));
+      AddItem(std::make_unique<InGameUIItem>("Capture media"s, "Captures the enabled display medias with the frontend capture settings."s,
+         [this, &frontend, entry = *selected]() mutable
+         {
+            string error;
+            if (!frontend.CaptureMedia(entry, error))
+               m_player->m_liveUI->PushNotification(error, 5000);
+         }));
    }
    AddItem(std::make_unique<InGameUIItem>("Rescan tables"s, ""s,
       [this, &frontend]()

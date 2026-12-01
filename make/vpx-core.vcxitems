@@ -882,6 +882,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/math/matrix.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/math/Mesh.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/math/MeshGLTF.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/media/H264F4VEncoder.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/media/MediaPlayer.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/parts/ball.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/parts/bumper.cpp" />
@@ -1172,6 +1173,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/utils/bulb.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/utils/CrashHandler.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/AppCommands.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/core/CaptureSpec.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/def.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/utils/fileio.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/utils/JSONSerializer.cpp" />
@@ -1793,6 +1795,7 @@
     <ClInclude Include="$(SolutionDir)/../../plugins/plugins/ResURIResolver.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/VPApp.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/AppCommands.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/core/CaptureSpec.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/def.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/dispid.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/resourceid.h" />
@@ -1845,6 +1848,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/math/MeshUtils.h" />
     <ClInclude Include="$(SolutionDir)/../../src/math/vector.h" />
     <ClInclude Include="$(SolutionDir)/../../src/math/ModelViewProj.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/media/H264F4VEncoder.h" />
     <ClInclude Include="$(SolutionDir)/../../src/media/LibAv.h" />
     <ClInclude Include="$(SolutionDir)/../../src/media/MediaPlayer.h" />
     <ClInclude Include="$(SolutionDir)/../../src/meshes/ballMesh.h" />

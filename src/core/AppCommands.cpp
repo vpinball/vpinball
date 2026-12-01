@@ -4,6 +4,7 @@
 #include "AppCommands.h"
 
 #include "extern.h"
+#include "core/CaptureSpec.h"
 #include "core/TournamentFile.h"
 #include "core/VPApp.h"
 #include "parts/Material.h"
@@ -24,6 +25,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <nlohmann/json.hpp>
 
 
 // A Visual Pinball table is an OLE compound file (CFB) or a VPZ pack (a folder holding a
@@ -326,6 +328,8 @@ void FrontendCommand::Execute()
 {
    // The frontend's next session starts in the VR state the last ended session was actually in
    Player::VROverride resumeVR = Player::VROverride::Auto;
+   Player::VROverride captureReturnVR = Player::VROverride::Auto;
+   string captureFeedback;
    for (;;)
    {
       // Host a frontend session on a synthetic empty table, then follow the session switches it
@@ -349,23 +353,56 @@ void FrontendCommand::Execute()
          const Player::PlayMode sessionMode = sessionSwitch.playMode;
          const Player::VROverride sessionVR = sessionSwitch.vr;
          const bool openEditor = sessionSwitch.openEditor;
+         const Player::CaptureRuntimeOptions captureOptions = sessionSwitch.captureOptions;
+         const std::shared_ptr<CaptureSpec> captureSpec = sessionSwitch.captureSpec;
          vector<Player::StackedTable> suspended = std::move(sessionSwitch.suspended);
          sessionSwitch = Player::SessionSwitch();
          {
             LoadProgress loadProgress;
-            auto player = std::make_unique<Player>(sessionTable, sessionMode, loadProgress, sessionVR);
+            auto player = std::make_unique<Player>(sessionTable, sessionMode, loadProgress, sessionVR, captureSpec ? &captureOptions : nullptr);
+            if (captureSpec)
+            {
+               player->m_captureSpec = std::make_unique<CaptureSpec>(*captureSpec);
+               player->m_nFrameToCapture = captureSpec->mode == CaptureSpec::Mode::Still ? 1 : captureSpec->video.maxFrames;
+               player->m_frameCaptureFPS = captureSpec->video.fps;
+            }
             player->AdoptSuspendedSessions(std::move(suspended));
             {
                ScopedUserMessageSink msgSink(player->m_liveUI);
                if (openEditor)
                   player->m_liveUI->OpenEditorUI();
+               if (sessionMode == Player::PlayMode::Frontend && !captureFeedback.empty())
+               {
+                  player->m_liveUI->PushNotification(captureFeedback, 6000);
+                  player->m_liveUI->m_frontendUI.Rescan();
+                  captureFeedback.clear();
+               }
                player->GameLoop();
             }
             player->TakeTableSwitch(sessionSwitch);
+            if (sessionMode == Player::PlayMode::Frontend)
+               captureReturnVR = player->IsVR() ? Player::VROverride::ForceOn : Player::VROverride::Auto;
+            if (sessionMode == Player::PlayMode::CaptureAttract)
+            {
+               if (player->m_captureResults.empty())
+                  player->m_captureFailed = true;
+               if (player->m_captureFailed)
+               {
+                  captureFeedback = "Table media capture failed"s;
+                  for (const Player::CaptureResult &result : player->m_captureResults)
+                     if (!result.error.empty())
+                     {
+                        captureFeedback = "Table media capture failed: "s + result.error;
+                        break;
+                     }
+               }
+               else
+                  captureFeedback = "Table media capture complete"s;
+            }
             // A session that ends without a switch sends the host back to the frontend, which
             // resumes in the VR state the ended session was actually in (XR frontend round trip)
             if (sessionSwitch.table == nullptr)
-               resumeVR = player->IsVR() ? Player::VROverride::ForceOn : Player::VROverride::Auto;
+               resumeVR = sessionMode == Player::PlayMode::CaptureAttract ? captureReturnVR : player->IsVR() ? Player::VROverride::ForceOn : Player::VROverride::Auto;
          }
          sessionTable->Release();
       }
@@ -383,18 +420,163 @@ CaptureAttractCommand::CaptureAttractCommand(const std::filesystem::path& tableF
 {
 }
 
+CaptureAttractCommand::CaptureAttractCommand(const std::filesystem::path& specFilename)
+   : TableBasedCommand(std::filesystem::path())
+   , m_specFilename(specFilename)
+{
+}
+
+static void EmitCaptureProtocolError(const string& message)
+{
+   nlohmann::ordered_json event;
+   event["event"] = "error";
+   event["message"] = message;
+   std::cout << "VPXCAPTURE " << event.dump() << std::endl;
+}
+
 void CaptureAttractCommand::Execute()
 {
-   PLOGI << "Video capture mode requested for " << m_nFrames << " frames at " << m_framesPerSecond << "FPS from table '" << m_tableFilename << "' " << (m_cutToLoop ? "with " : "without ")
-         << "loop truncation";
+   CaptureSpec spec;
+   const bool specDriven = !m_specFilename.empty();
+   if (specDriven)
+   {
+      try
+      {
+         spec = CaptureSpec::Load(m_specFilename);
+      }
+      catch (const std::exception& e)
+      {
+         EmitCaptureProtocolError(e.what());
+         PLOGE << "Invalid capture specification: " << e.what();
+         m_exitCode = 1;
+         return;
+      }
+      m_tableFilename = spec.table;
+   }
+   else
+   {
+      spec = CaptureSpec::CreateLegacy(m_tableFilename, m_nFrames, m_framesPerSecond, m_cutToLoop);
+   }
+
+   if (!std::filesystem::exists(m_tableFilename) || !IsTableFile(m_tableFilename))
+   {
+      const string message = "Capture table file '"s + PathToUTF8(m_tableFilename) + "' was not found or is not a Visual Pinball table"s;
+      if (spec.progressEvents)
+         EmitCaptureProtocolError(message);
+      PLOGE << message;
+      m_exitCode = 1;
+      return;
+   }
+
+   PLOGI << "Capture mode requested for " << spec.video.maxFrames << " frames at " << spec.video.fps << "FPS from table '" << m_tableFilename << "' "
+         << (spec.video.trimToLoop ? "with " : "without ") << "loop truncation";
+
    CComObject<PinTable>* table = LoadTable();
+   if (specDriven)
+   {
+      Settings& tableSettings = table->GetSettings();
+      bool enabledOutput[4] = { false, false, false, false };
+      for (const CaptureSpec::Display& display : spec.displays)
+      {
+         const int output = static_cast<int>(CaptureSpec::GetWindowId(display.id));
+         enabledOutput[output] = true;
+         if (display.width > 0 && display.height > 0)
+         {
+            tableSettings.SetWindow_Width(output, display.width, true);
+            tableSettings.SetWindow_Height(output, display.height, true);
+         }
+      }
+      for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; output++)
+         tableSettings.SetWindow_Mode(output, enabledOutput[output] ? VPX::RenderOutput::OM_WINDOW : VPX::RenderOutput::OM_DISABLED, true);
+
+      tableSettings.SetPlayer_Stereo3D(STEREO_OFF, true);
+      tableSettings.SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
+      tableSettings.SetPlayer_MaxFramerate(0.f, true);
+      tableSettings.SetPlayer_MusicVolume(0, true);
+      tableSettings.SetPlayer_SoundVolume(0, true);
+      tableSettings.SetPlayer_HapticVolume(0, true);
+
+      ViewSetupID viewOverride = BG_INVALID;
+      if (spec.playfieldViewMode == "desktop"s)
+         viewOverride = BG_DESKTOP;
+      else if (spec.playfieldViewMode == "cabinet"s)
+         viewOverride = BG_FULLSCREEN;
+      else if (spec.playfieldViewMode == "fullSingleScreen"s || spec.playfieldViewMode == "fss"s)
+         viewOverride = BG_FSS;
+      else if (!spec.playfieldViewMode.empty() && spec.playfieldViewMode != "default"s)
+      {
+         PLOGW << "Unknown capture playfield view mode '" << spec.playfieldViewMode << "', using the table default";
+      }
+      table->SetViewSetupOverride(viewOverride);
+   }
+
    LoadProgress loadProgress;
-   auto player = std::make_unique<Player>(table, Player::PlayMode::CaptureAttract, loadProgress);
+   Player::CaptureRuntimeOptions captureOptions;
+   captureOptions.hideWindows = spec.hide;
+   captureOptions.allowOversizedWindows = specDriven;
+   captureOptions.forceWindowedOutput = specDriven;
+   if (specDriven)
+      for (const CaptureSpec::Display& display : spec.displays)
+         if (display.id == CaptureSpec::DisplayId::Playfield)
+         {
+            captureOptions.playfieldWidth = display.width;
+            captureOptions.playfieldHeight = display.height;
+            break;
+         }
+   auto player = std::make_unique<Player>(table, Player::PlayMode::CaptureAttract, loadProgress, specDriven ? Player::VROverride::ForceOff : Player::VROverride::Auto, &captureOptions);
    ScopedUserMessageSink msgSink(nullptr); // Batch capture: report user messages to the log only
-   player->m_nFrameToCapture = m_nFrames;
-   player->m_frameCaptureFPS = m_framesPerSecond;
-   player->m_cutCaptureToLoop = m_cutToLoop;
+   player->m_captureSpec = std::make_unique<CaptureSpec>(spec);
+   player->m_nFrameToCapture = spec.mode == CaptureSpec::Mode::Still ? 1 : spec.video.maxFrames;
+   player->m_frameCaptureFPS = spec.video.fps;
    player->GameLoop();
+   if (player->m_captureResults.empty())
+      player->m_captureFailed = true;
+
+   string captureError;
+   for (const Player::CaptureResult& result : player->m_captureResults)
+      if (!result.error.empty())
+      {
+         captureError = result.error;
+         break;
+      }
+   if (player->m_captureFailed && captureError.empty())
+      captureError = "Capture failed"s;
+
+   if (spec.progressEvents)
+   {
+      nlohmann::ordered_json event;
+      if (player->m_captureFailed)
+      {
+         event["event"] = "error";
+         event["message"] = captureError.empty() ? "Capture failed"s : captureError;
+      }
+      else
+      {
+         event["event"] = "done";
+         event["outputs"] = nlohmann::ordered_json::array();
+         for (const Player::CaptureResult& result : player->m_captureResults)
+         {
+            nlohmann::ordered_json output;
+            output["display"] = CaptureSpec::GetDisplayId(result.display);
+            std::filesystem::path path = result.outputFile;
+            if (path.empty())
+               for (const CaptureSpec::Display& display : spec.displays)
+                  if (display.id == result.display)
+                  {
+                     path = display.sequencePrefix;
+                     break;
+                  }
+            output["path"] = PathToUTF8(path);
+            output["width"] = result.width;
+            output["height"] = result.height;
+            event["outputs"].push_back(output);
+         }
+      }
+      std::cout << "VPXCAPTURE " << event.dump() << std::endl;
+   }
+   if (player->m_captureFailed)
+      m_exitCode = 1;
+
    player = nullptr;
    table->Release();
 }
@@ -556,7 +738,7 @@ static const CommandLineOption options[] = {
    { OPTION_FRONTEND_EXIT, "exit"s, ""s }, // (ab)used by frontend, not handled by us
    { OPTION_AUDIT, "Audit"s, "[table filename] Audit the table"s },
    { OPTION_CONVERT, "Convert"s, "[source path] [target path]  Convert a table between the .vpx and VPZ pack formats (a folder path selects folder pack mode)"s },
-   { OPTION_CAPTURE_ATTRACT, "CaptureAttract"s, "Capture an attract mode video"s },
+   { OPTION_CAPTURE_ATTRACT, "CaptureAttract"s, "Capture attract mode media (<frames> <fps> <table> [noloop], or <spec.json>)"s },
    { OPTION_CUSTOM1, "c1"s, "Custom value 1"s },
    { OPTION_CUSTOM2, "c2"s, "Custom value 2"s },
    { OPTION_CUSTOM3, "c3"s, "Custom value 3"s },
@@ -831,6 +1013,21 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
 
       case OPTION_CAPTURE_ATTRACT:
       {
+         if (i + 1 < nArgs)
+         {
+            const std::filesystem::path specFileName = GetPathFromArg(szArglist[i + 1]);
+            if (lowerCase(PathToUTF8(specFileName.extension())) == ".json"s)
+            {
+               if (!FileExists(specFileName))
+               {
+                  OnCommandLineError("Command Line Error"s, "Capture specification file '" + PathToUTF8(specFileName) + "' was not found");
+                  exit(1);
+               }
+               commands.push_back(std::make_unique<CaptureAttractCommand>(specFileName));
+               i++;
+               break;
+            }
+         }
          if (i + 3 >= nArgs)
          {
             OnCommandLineError("Command Line Error"s, "Option '"s + szArglist[i] + "' must be followed by the number of frames to capture, the framerate and a valid table file path");

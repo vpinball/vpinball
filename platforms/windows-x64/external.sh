@@ -31,6 +31,7 @@ echo "  LIBVNI_SHA: ${LIBVNI_SHA}"
 echo "  LIBALTSOUND_SHA: ${LIBALTSOUND_SHA}"
 echo "  LIBDOF_SHA: ${LIBDOF_SHA}"
 echo "  FFMPEG_SHA: ${FFMPEG_SHA}"
+echo "  X264_SHA: ${X264_SHA}"
 echo "  LIBWINEVBS_SHA: ${LIBWINEVBS_SHA}"
 echo "  LIBMYSOFA_SHA: ${LIBMYSOFA_SHA}"
 echo "  LIBOGG_SHA: ${LIBOGG_SHA}"
@@ -504,14 +505,52 @@ if [ "${LIBDOF_EXPECTED_SHA}" != "${LIBDOF_FOUND_SHA}" ]; then
 fi
 
 #
+# build x264
+#
+
+# x264 is statically linked into the FFmpeg binaries to provide in-process H.264 encoding
+X264_EXPECTED_SHA="${X264_SHA}_002"
+X264_FOUND_SHA="$([ -f x264/cache.txt ] && cat x264/cache.txt || echo "")"
+
+if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
+   echo "Building x264. Expected: ${X264_EXPECTED_SHA}, Found: ${X264_FOUND_SHA}"
+
+   rm -rf x264
+   mkdir x264
+   cd x264
+
+   curl -sL https://code.videolan.org/videolan/x264/-/archive/${X264_SHA}/x264-${X264_SHA}.tar.gz -o x264-${X264_SHA}.tar.gz
+   tar xzf x264-${X264_SHA}.tar.gz
+   mv x264-${X264_SHA} x264
+   cd x264
+   CURRENT_DIR="$(pwd)"
+   "${MSYS2_PATH}/usr/bin/bash.exe" -l -c "
+      cd \"${CURRENT_DIR}\" &&
+      ./configure \
+         --prefix=\"${CURRENT_DIR}/../install\" \
+         --enable-static \
+         --enable-pic \
+         --disable-cli \
+         --disable-opencl &&
+      make -j$(nproc) &&
+      make install
+   "
+   cd ..
+
+   echo "$X264_EXPECTED_SHA" > cache.txt
+
+   cd ..
+fi
+
+#
 # build ffmpeg
 #
 
-# Decoding of local media files only: no network (protocols, TLS), encoders or muxers. Library autodetection is off, so
+# Local media decoding and H.264/F4V capture encoding only: no network (protocols, TLS). Library autodetection is off, so
 # what happens to be installed on the build machine is never linked in (libcurl was, with FFmpeg 9.1)
 # Windows: native threads, and the MinGW runtime (libgcc, winpthread) and zlib linked statically, so the DLLs only
 # depend on system DLLs
-FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_003"
+FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_${X264_SHA}_005"
 FFMPEG_FOUND_SHA="$([ -f ffmpeg/cache.txt ] && cat ffmpeg/cache.txt || echo "")"
 
 if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
@@ -528,16 +567,21 @@ if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
    CURRENT_DIR="$(pwd)"
    "${MSYS2_PATH}/usr/bin/bash.exe" -l -c "
       cd \"${CURRENT_DIR}\" &&
-      ./configure \
+      PKG_CONFIG_PATH=\"${CURRENT_DIR}/../../x264/install/lib/pkgconfig\" ./configure \
          --enable-shared \
          --disable-static \
          --disable-programs \
          --disable-autodetect \
          --enable-zlib \
+         --enable-gpl \
+         --enable-version3 \
+         --enable-libx264 \
          --enable-w32threads \
          --disable-network \
          --disable-encoders \
+         --enable-encoder=libx264 \
          --disable-muxers \
+         --enable-muxer=f4v \
          --disable-doc \
          --disable-debug \
          --disable-avdevice \

@@ -47,6 +47,9 @@
     <ClCompile Include="../../tests/core/test-appcommands.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/core/test-capturespec.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/core/test-def.cpp">
       <Filter>core</Filter>
     </ClCompile>

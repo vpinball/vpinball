@@ -232,6 +232,25 @@ PropEnum(Frontend, NavFilter, "Table Filter"s, "Filter applied to the tables dis
 PropString(Frontend, NavFilterValue, "Table Filter Value"s, "Value of the frontend table filter (tag, manufacturer or decade start year depending on the filter type)"s, ""s);
 PropEnum(Frontend, NavSort, "Table Sort"s, "Sort key of the tables displayed in the frontend"s, int, 0, "Title"s, "Year"s, "Manufacturer"s, "Last played"s, "Play count"s);
 PropBool(Frontend, NavSortAscending, "Table Sort Ascending"s, "Sort frontend tables in ascending order of the sort key"s, true);
+PropEnum(Frontend, CaptureMode, "Capture Mode"s, "Type of table media captured by the frontend"s, int, 0, "Video"s, "Still image"s);
+PropInt(Frontend, CaptureStartupWait, "Capture Startup Wait"s, "Seconds of attract mode simulated before capture starts"s, 0, 300, 30);
+PropInt(Frontend, CaptureVideoLength, "Capture Video Length"s, "Maximum target video length in seconds (attract loop detection may produce a shorter video)"s, 1, 300, 30);
+PropInt(Frontend, CaptureVideoFPS, "Capture Video FPS"s, "Frames per second of captured videos"s, 1, 120, 30);
+PropInt(Frontend, CaptureVideoCRF, "Capture Video CRF"s, "x264 constant rate factor (lower is higher quality/larger files)"s, 0, 51, 20);
+PropEnum(Frontend, CaptureVideoPreset, "Capture Video Preset"s, "x264 compression preset (slower presets compress better)"s, int, 5, "ultrafast"s, "superfast"s, "veryfast"s, "faster"s, "fast"s, "medium"s, "slow"s, "slower"s, "veryslow"s);
+PropEnum(Frontend, CapturePlayfieldViewMode, "Capture Playfield View"s, "Playfield view mode override used for captures"s, int, 0, "Table default"s, "Desktop"s, "Cabinet"s, "Full single screen"s);
+PropBool(Frontend, CapturePlayfieldEnabled, "Capture Playfield"s, "Include the playfield in table media captures"s, true);
+PropInt(Frontend, CapturePlayfieldWidth, "Capture Playfield Width"s, "Playfield capture width in pixels (0 = automatic/current output size)"s, 0, 8192, 0);
+PropInt(Frontend, CapturePlayfieldHeight, "Capture Playfield Height"s, "Playfield capture height in pixels (0 = automatic/current output size)"s, 0, 8192, 0);
+PropBool(Frontend, CaptureBackglassEnabled, "Capture Backglass"s, "Include the backglass in table media captures"s, false);
+PropInt(Frontend, CaptureBackglassWidth, "Capture Backglass Width"s, "Backglass capture width in pixels (0 = automatic/current output size)"s, 0, 8192, 0);
+PropInt(Frontend, CaptureBackglassHeight, "Capture Backglass Height"s, "Backglass capture height in pixels (0 = automatic/current output size)"s, 0, 8192, 0);
+PropBool(Frontend, CaptureScoreViewEnabled, "Capture Score View"s, "Include the score view in table media captures"s, false);
+PropInt(Frontend, CaptureScoreViewWidth, "Capture Score View Width"s, "Score view capture width in pixels (0 = automatic/current output size)"s, 0, 8192, 0);
+PropInt(Frontend, CaptureScoreViewHeight, "Capture Score View Height"s, "Score view capture height in pixels (0 = automatic/current output size)"s, 0, 8192, 0);
+PropBool(Frontend, CaptureTopperEnabled, "Capture Topper"s, "Include the topper in table media captures"s, false);
+PropInt(Frontend, CaptureTopperWidth, "Capture Topper Width"s, "Topper capture width in pixels (0 = automatic/current output size)"s, 0, 8192, 0);
+PropInt(Frontend, CaptureTopperHeight, "Capture Topper Height"s, "Topper capture height in pixels (0 = automatic/current output size)"s, 0, 8192, 0);
 
 // UI & input settings
 PropString(Input, Devices, "Devices"s, "List of known devices"s, ""s);

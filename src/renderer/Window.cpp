@@ -85,11 +85,11 @@ Window::Window(const int width, const int height)
    m_backBuffer = nullptr;
 }
 
-Window::Window(const string& title, const Settings& settings, VPXWindowId windowId)
+Window::Window(const string& title, const Settings& settings, VPXWindowId windowId, bool allowOversized, int overridePixelWidth, int overridePixelHeight, bool forceWindowed)
    : m_windowId(windowId)
    , m_isVR(false)
 {
-   m_windowMode = g_isMobile ? WindowMode::BorderlessFullscreen : static_cast<WindowMode>(settings.GetWindow_FullScreen(m_windowId));
+   m_windowMode = g_isMobile ? WindowMode::BorderlessFullscreen : forceWindowed ? WindowMode::Windowed : static_cast<WindowMode>(settings.GetWindow_FullScreen(m_windowId));
    
    // Both fullscreen and windowed modes are anchored to a user selected display
    const string configuredDisplay = settings.GetWindow_Display((int)m_windowId);
@@ -155,20 +155,25 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
       }
       else
       {
-         m_width = static_cast<int>(roundf(static_cast<float>(settings.GetWindow_Width(m_windowId)) / selectedDisplay.videomode.pixelDensity));
-         m_height = static_cast<int>(roundf(static_cast<float>(settings.GetWindow_Height(m_windowId)) / selectedDisplay.videomode.pixelDensity));
+         const int requestedWidth = overridePixelWidth > 0 ? overridePixelWidth : settings.GetWindow_Width(m_windowId);
+         const int requestedHeight = overridePixelHeight > 0 ? overridePixelHeight : settings.GetWindow_Height(m_windowId);
+         m_width = static_cast<int>(roundf(static_cast<float>(requestedWidth) / selectedDisplay.videomode.pixelDensity));
+         m_height = static_cast<int>(roundf(static_cast<float>(requestedHeight) / selectedDisplay.videomode.pixelDensity));
       }
 
-      // Constrain window to screen
-      if (m_width > selectedDisplay.videomode.width)
+      // Constrain window to screen, except for offscreen capture surfaces
+      if (!allowOversized)
       {
-         m_height = (m_height * selectedDisplay.videomode.width) / m_width;
-         m_width = selectedDisplay.videomode.width;
-      }
-      if (m_height > selectedDisplay.videomode.height)
-      {
-         m_width = (m_width * selectedDisplay.videomode.height) / m_height;
-         m_height = selectedDisplay.videomode.height;
+         if (m_width > selectedDisplay.videomode.width)
+         {
+            m_height = (m_height * selectedDisplay.videomode.width) / m_width;
+            m_width = selectedDisplay.videomode.width;
+         }
+         if (m_height > selectedDisplay.videomode.height)
+         {
+            m_width = (m_width * selectedDisplay.videomode.height) / m_height;
+            m_height = selectedDisplay.videomode.height;
+         }
       }
       wnd_x += (selectedDisplay.videomode.width - m_width) / 2;
       wnd_y += (selectedDisplay.videomode.height - m_height) / 2;
@@ -196,12 +201,12 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
    }
 
    // Create the window
-   assert(selectedDisplay.left <= wnd_x);
-   assert(selectedDisplay.top <= wnd_y);
-   assert(fullscreenDisplayMode || (m_width > 0 && m_width <= selectedDisplay.videomode.width));
-   assert(fullscreenDisplayMode || (m_height > 0 && m_height <= selectedDisplay.videomode.height));
-   assert(fullscreenDisplayMode || (wnd_x + m_width) <= (selectedDisplay.left + selectedDisplay.videomode.width));
-   assert(fullscreenDisplayMode || (wnd_y + m_height) <= (selectedDisplay.top + selectedDisplay.videomode.height));
+   assert(allowOversized || selectedDisplay.left <= wnd_x);
+   assert(allowOversized || selectedDisplay.top <= wnd_y);
+   assert(fullscreenDisplayMode || allowOversized || (m_width > 0 && m_width <= selectedDisplay.videomode.width));
+   assert(fullscreenDisplayMode || allowOversized || (m_height > 0 && m_height <= selectedDisplay.videomode.height));
+   assert(fullscreenDisplayMode || allowOversized || (wnd_x + m_width) <= (selectedDisplay.left + selectedDisplay.videomode.width));
+   assert(fullscreenDisplayMode || allowOversized || (wnd_y + m_height) <= (selectedDisplay.top + selectedDisplay.videomode.height));
    SDL_PropertiesID props;
    if (g_isMobile && g_isIOS) // Window is already externally created
    {
@@ -564,7 +569,7 @@ RenderOutput::RenderOutput(VPXWindowId windowId)
 
 RenderOutput::OutputMode RenderOutput::GetMode() const { return m_mode; }
 
-void RenderOutput::SetMode(const Settings& settings, OutputMode mode)
+void RenderOutput::SetMode(const Settings& settings, OutputMode mode, bool allowOversizedWindow, bool forceWindowed)
 {
 #if defined(ENABLE_BGFX) && !defined(__EMSCRIPTEN__)
    constexpr bool isSingleView = g_isMobile;
@@ -611,7 +616,7 @@ void RenderOutput::SetMode(const Settings& settings, OutputMode mode)
                : m_windowId == VPXWindowId::VPXWINDOW_ScoreView                             ? "Visual Pinball Score View"s
                : m_windowId == VPXWindowId::VPXWINDOW_Topper                                ? "Visual Pinball Topper"s
                                                                                             : "Visual Pinball"s,
-            settings, m_windowId);
+            settings, m_windowId, allowOversizedWindow, 0, 0, forceWindowed);
       }
       break;
    }

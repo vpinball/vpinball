@@ -150,6 +150,63 @@ void FrontendSettingsPage::BuildPage()
       [this]() { return g_settingsService.GetActiveSettings().GetFrontend_LaunchAudio(); }, //
       [this](bool v) { g_settingsService.GetActiveSettings().SetFrontend_LaunchAudio(v, false); }));
 
+   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Media capture"s));
+   AddItem(std::make_unique<InGameUIItem>(
+      Settings::m_propFrontend_CaptureMode, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureMode(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureMode(v, false); }));
+   AddItem(std::make_unique<InGameUIItem>(
+      Settings::m_propFrontend_CaptureStartupWait, "%d s"s, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureStartupWait(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureStartupWait(v, false); }));
+   AddItem(std::make_unique<InGameUIItem>(
+      Settings::m_propFrontend_CaptureVideoLength, "%d s"s, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureVideoLength(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureVideoLength(v, false); }));
+   AddItem(std::make_unique<InGameUIItem>(
+      Settings::m_propFrontend_CaptureVideoFPS, "%d"s, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureVideoFPS(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureVideoFPS(v, false); }));
+   AddItem(std::make_unique<InGameUIItem>(
+      Settings::m_propFrontend_CaptureVideoCRF, "%d"s, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureVideoCRF(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureVideoCRF(v, false); }));
+   AddItem(std::make_unique<InGameUIItem>(
+      Settings::m_propFrontend_CaptureVideoPreset, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureVideoPreset(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureVideoPreset(v, false); }));
+   AddItem(std::make_unique<InGameUIItem>(
+      Settings::m_propFrontend_CapturePlayfieldViewMode, []() { return g_settingsService.GetActiveSettings().GetFrontend_CapturePlayfieldViewMode(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CapturePlayfieldViewMode(v, false); }));
+
+   const auto addCaptureDisplay = [this](auto enabledProp, auto widthProp, auto heightProp, auto enabledGet, auto enabledSet, auto widthGet, auto widthSet, auto heightGet, auto heightSet)
+   {
+      AddItem(std::make_unique<InGameUIItem>(enabledProp, enabledGet, enabledSet));
+      AddItem(std::make_unique<InGameUIItem>(widthProp, "%d px"s, widthGet, widthSet));
+      AddItem(std::make_unique<InGameUIItem>(heightProp, "%d px"s, heightGet, heightSet));
+   };
+   addCaptureDisplay(
+      Settings::m_propFrontend_CapturePlayfieldEnabled, Settings::m_propFrontend_CapturePlayfieldWidth, Settings::m_propFrontend_CapturePlayfieldHeight,
+      []() { return g_settingsService.GetActiveSettings().GetFrontend_CapturePlayfieldEnabled(); }, [](bool v)
+      { g_settingsService.GetActiveSettings().SetFrontend_CapturePlayfieldEnabled(v, false); }, []() { return g_settingsService.GetActiveSettings().GetFrontend_CapturePlayfieldWidth(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CapturePlayfieldWidth(v, false); },
+      []() { return g_settingsService.GetActiveSettings().GetFrontend_CapturePlayfieldHeight(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CapturePlayfieldHeight(v, false); });
+   addCaptureDisplay(
+      Settings::m_propFrontend_CaptureBackglassEnabled, Settings::m_propFrontend_CaptureBackglassWidth, Settings::m_propFrontend_CaptureBackglassHeight,
+      []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureBackglassEnabled(); }, [](bool v)
+      { g_settingsService.GetActiveSettings().SetFrontend_CaptureBackglassEnabled(v, false); }, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureBackglassWidth(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureBackglassWidth(v, false); },
+      []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureBackglassHeight(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureBackglassHeight(v, false); });
+   addCaptureDisplay(
+      Settings::m_propFrontend_CaptureScoreViewEnabled, Settings::m_propFrontend_CaptureScoreViewWidth, Settings::m_propFrontend_CaptureScoreViewHeight,
+      []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureScoreViewEnabled(); }, [](bool v)
+      { g_settingsService.GetActiveSettings().SetFrontend_CaptureScoreViewEnabled(v, false); }, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureScoreViewWidth(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureScoreViewWidth(v, false); },
+      []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureScoreViewHeight(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureScoreViewHeight(v, false); });
+   addCaptureDisplay(
+      Settings::m_propFrontend_CaptureTopperEnabled, Settings::m_propFrontend_CaptureTopperWidth, Settings::m_propFrontend_CaptureTopperHeight, []()
+      { return g_settingsService.GetActiveSettings().GetFrontend_CaptureTopperEnabled(); }, [](bool v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureTopperEnabled(v, false); },
+      []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureTopperWidth(); }, [](int, int v)
+      { g_settingsService.GetActiveSettings().SetFrontend_CaptureTopperWidth(v, false); }, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureTopperHeight(); },
+      [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureTopperHeight(v, false); });
+
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Cache management"s));
 
    AddItem(std::make_unique<InGameUIItem>( //

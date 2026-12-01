@@ -16,6 +16,7 @@ set(VPX_TEST_SOURCES
    plugins/upscaledmd/xbrz/xbrz.cpp
    tests/audio/test-audioplayer.cpp
    tests/core/test-appcommands.cpp
+   tests/core/test-capturespec.cpp
    tests/core/test-def.cpp
    tests/core/test-editablereg.cpp
    tests/core/test-filelocator.cpp
