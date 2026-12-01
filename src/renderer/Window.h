@@ -170,6 +170,7 @@ public:
       OM_DISABLED, // Output is disabled
       OM_WINDOW, // Output is a native system window (maybe a window, exclusive fullscreen, VR headset,...)
       OM_EMBEDDED, // Output is embedded in the playfield window
+      OM_CAPTURE, // Output is an offscreen render target (media capture only, never persisted)
    };
    OutputMode GetMode() const;
    void SetMode(const Settings& settings, OutputMode mode, bool allowOversizedWindow = false, bool forceWindowed = false);
@@ -191,6 +192,8 @@ private:
    OutputMode m_mode = OutputMode::OM_DISABLED;
    std::unique_ptr<Window> m_window = nullptr;
    std::unique_ptr<EmbeddedWindow> m_embeddedWindow = nullptr;
+   mutable int m_captureWidth = 0;
+   mutable int m_captureHeight = 0;
 };
 
 }

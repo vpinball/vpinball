@@ -368,6 +368,8 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    try
    {
       m_renderer = std::make_unique<Renderer>(m_ptable, m_playfieldWnd, m_videoSyncMode, stereo3D);
+      if (m_captureOptions.offscreenPlayfieldOutput)
+         m_renderer->EnableCapturePlayfieldOutput(m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight);
    }
    catch (HRESULT hr)
    {
@@ -815,7 +817,14 @@ void Player::InitTableSession(const bool isInitial)
    if (m_tblMirrorEnabled)
    {
       m_audioPlayer->SetMirrored(true);
-      int rotation = (int)(m_ptable->GetViewSetup().GetRotation(m_renderer->m_stereo3D, m_playfieldWnd->GetWidth(), m_playfieldWnd->GetHeight())) / 90;
+      int viewportWidth = m_playfieldWnd->GetWidth();
+      int viewportHeight = m_playfieldWnd->GetHeight();
+      if (const RenderTarget *const captureTarget = m_renderer->GetCapturePlayfieldTarget(); captureTarget != nullptr)
+      {
+         viewportWidth = captureTarget->GetWidth();
+         viewportHeight = captureTarget->GetHeight();
+      }
+      int rotation = (int)(m_ptable->GetViewSetup().GetRotation(m_renderer->m_stereo3D, viewportWidth, viewportHeight)) / 90;
       m_renderer->SetFlip(rotation == 0 || rotation == 2 ? ModelViewProj::FLIPX : ModelViewProj::FLIPY);
    }
 
@@ -1431,6 +1440,7 @@ void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMod
       m_pendingSwitch.captureOptions.hideWindows = captureSpec->hide;
       m_pendingSwitch.captureOptions.allowOversizedWindows = true;
       m_pendingSwitch.captureOptions.forceWindowedOutput = true;
+      m_pendingSwitch.captureOptions.offscreenPlayfieldOutput = CaptureSpec::UseOffscreenOutputs();
       for (const CaptureSpec::Display &display : captureSpec->displays)
          if (display.id == CaptureSpec::DisplayId::Playfield)
          {
@@ -2284,7 +2294,11 @@ public:
          VPX::RenderOutput *renderOutput = nullptr;
          switch (display.id)
          {
-         case CaptureSpec::DisplayId::Playfield: output.window = m_player->m_playfieldWnd; break;
+         case CaptureSpec::DisplayId::Playfield:
+            output.renderTarget = m_player->m_renderer->GetCapturePlayfieldTarget();
+            if (output.renderTarget == nullptr)
+               output.window = m_player->m_playfieldWnd;
+            break;
          case CaptureSpec::DisplayId::Backglass: renderOutput = &m_player->m_backglassOutput; break;
          case CaptureSpec::DisplayId::ScoreView: renderOutput = &m_player->m_scoreViewOutput; break;
          case CaptureSpec::DisplayId::Topper: renderOutput = &m_player->m_topperOutput; break;
@@ -2294,10 +2308,14 @@ public:
          {
             if (renderOutput->GetMode() == VPX::RenderOutput::OM_WINDOW)
                output.window = renderOutput->GetWindow();
+#ifdef ENABLE_BGFX
+            else if (renderOutput->GetMode() == VPX::RenderOutput::OM_CAPTURE)
+               output.renderTarget = m_player->m_renderer->GetCaptureAncillaryTarget(CaptureSpec::GetWindowId(display.id));
+#endif
             else if (!legacyOptionalBackglass)
                m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' is not a dedicated output window"s;
          }
-         if (output.window == nullptr)
+         if (output.window == nullptr && output.renderTarget == nullptr)
          {
             if (!legacyOptionalBackglass && m_initializationError.empty())
                m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' is not available"s;
@@ -2322,10 +2340,10 @@ public:
             std::error_code ec;
             std::filesystem::create_directories(dir, ec);
          }
-         if (output.display.width > 0 && output.display.height > 0 && (output.window->GetPixelWidth() != output.display.width || output.window->GetPixelHeight() != output.display.height))
+         if (output.display.width > 0 && output.display.height > 0 && (output.GetWidth() != output.display.width || output.GetHeight() != output.display.height))
          {
-            m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' size is "s + std::to_string(output.window->GetPixelWidth()) + "x"s
-               + std::to_string(output.window->GetPixelHeight()) + " instead of the requested "s + std::to_string(output.display.width) + "x"s + std::to_string(output.display.height);
+            m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' size is "s + std::to_string(output.GetWidth()) + "x"s
+               + std::to_string(output.GetHeight()) + " instead of the requested "s + std::to_string(output.display.width) + "x"s + std::to_string(output.display.height);
          }
          m_outputs.push_back(output);
       }
@@ -2442,18 +2460,25 @@ public:
       {
          m_captureRequested = true;
          vector<VPX::Window *> windows;
+         vector<RenderTarget *> renderTargets;
          vector<std::filesystem::path> filenames;
          for (const CaptureOutput &output : m_outputs)
          {
             windows.push_back(output.window);
+            renderTargets.push_back(output.renderTarget);
             filenames.push_back(GetFilename(output, m_captureFrameNumber, true));
          }
          // Screenshot completion is asynchronous in multithreaded rendering. Do not keep this capture
          // alive through the callback: if the session is closed before completion, the player and its
          // output windows may already be gone when the render thread answers.
          std::weak_ptr<AttractCapture> weakCapture = m_player->m_attractCapture;
+#ifdef ENABLE_BGFX
+         m_player->m_renderer->m_renderDevice->CaptureScreenshot(
+            windows, renderTargets, filenames, [weakCapture](bool success)
+#else
          m_player->m_renderer->m_renderDevice->CaptureScreenshot(
             windows, filenames, [weakCapture](bool success)
+#endif
             {
                if (const std::shared_ptr<AttractCapture> capture = weakCapture.lock())
                   capture->OnCapture(success);
@@ -2467,8 +2492,12 @@ private:
    {
       CaptureSpec::Display display;
       VPX::Window *window = nullptr;
+      RenderTarget *renderTarget = nullptr;
       std::filesystem::path finalFile;
       std::filesystem::path captureFile;
+
+      int GetWidth() const { return window != nullptr ? window->GetPixelWidth() : renderTarget->GetWidth(); }
+      int GetHeight() const { return window != nullptr ? window->GetPixelHeight() : renderTarget->GetHeight(); }
    };
 
    static std::filesystem::path GetTemporaryCaptureFile(const std::filesystem::path &target)
@@ -2598,8 +2627,8 @@ private:
             Player::CaptureResult result;
             result.display = output.display.id;
             result.outputFile = output.finalFile;
-            result.width = output.window->GetPixelWidth();
-            result.height = output.window->GetPixelHeight();
+            result.width = output.GetWidth();
+            result.height = output.GetHeight();
             string installError;
             if (!InstallCaptureFile(output.captureFile, output.finalFile, installError))
             {
@@ -2642,8 +2671,8 @@ private:
          Player::CaptureResult result;
          result.display = output.display.id;
          result.outputFile = output.finalFile;
-         result.width = output.window->GetPixelWidth();
-         result.height = output.window->GetPixelHeight();
+         result.width = output.GetWidth();
+         result.height = output.GetHeight();
          result.frameRate = m_spec.video.fps;
          result.framesEncoded = m_spec.video.output == CaptureSpec::VideoOutput::F4v;
          bool framesReady = true;

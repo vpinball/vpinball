@@ -142,6 +142,7 @@ void Settings::UpdateDefaults()
       switch (mode)
       {
       case VPX::RenderOutput::OutputMode::OM_DISABLED: break;
+      case VPX::RenderOutput::OutputMode::OM_CAPTURE: break; // Runtime-only capture output, never a persisted setting
 
       case VPX::RenderOutput::OutputMode::OM_WINDOW:
       {

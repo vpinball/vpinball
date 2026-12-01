@@ -428,11 +428,44 @@ if [ "${LIBALTSOUND_EXPECTED_SHA}" != "${LIBALTSOUND_FOUND_SHA}" ]; then
 fi
 
 #
+# build x264
+#
+
+# x264 is linked into FFmpeg to provide in-process H.264 capture encoding
+X264_EXPECTED_SHA="${X264_SHA}_002"
+X264_FOUND_SHA="$([ -f x264/cache.txt ] && cat x264/cache.txt || echo "")"
+
+if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
+   echo "Building x264. Expected: ${X264_EXPECTED_SHA}, Found: ${X264_FOUND_SHA}"
+   rm -rf x264
+   mkdir x264
+   cd x264
+   curl -sL https://code.videolan.org/videolan/x264/-/archive/${X264_SHA}/x264-${X264_SHA}.tar.gz -o x264-${X264_SHA}.tar.gz
+   tar xzf x264-${X264_SHA}.tar.gz
+   mv x264-${X264_SHA} x264
+   cd x264
+   CC=emcc AR=emar RANLIB=emranlib STRIP=emstrip emconfigure ./configure \
+      --prefix="$(pwd)/../install" \
+      --host=x86_64-gnu \
+      --enable-static \
+      --enable-pic \
+      --disable-cli \
+      --disable-opencl \
+      --disable-asm \
+      --disable-thread
+   emmake make -j${NUM_PROCS}
+   emmake make install
+   cd ..
+   echo "$X264_EXPECTED_SHA" > cache.txt
+   cd ..
+fi
+
+#
 # build ffmpeg
 #
 
-# Decoding of local media files only: no network (protocols), encoders or muxers
-FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_001"
+# Local media decoding and H.264/F4V capture encoding only: no network (protocols)
+FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_${X264_SHA}_003"
 FFMPEG_FOUND_SHA="$([ -f ffmpeg/cache.txt ] && cat ffmpeg/cache.txt || echo "")"
 
 if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
@@ -446,7 +479,7 @@ if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
    tar xzf FFmpeg-${FFMPEG_SHA}.tar.gz
    mv FFmpeg-${FFMPEG_SHA} ffmpeg
    cd ffmpeg
-   emconfigure ./configure \
+   EM_PKG_CONFIG_PATH="$(pwd)/../../x264/install/lib/pkgconfig" emconfigure ./configure \
       --cc=emcc \
       --cxx=em++ \
       --ar=emar \
@@ -462,8 +495,13 @@ if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
       --disable-shared \
       --disable-programs \
       --disable-network \
+      --enable-gpl \
+      --enable-version3 \
+      --enable-libx264 \
       --disable-encoders \
+      --enable-encoder=libx264 \
       --disable-muxers \
+      --enable-muxer=f4v \
       --disable-doc \
       --disable-avdevice \
       --disable-avfilter \
@@ -677,6 +715,8 @@ mkdir -p ../../../third-party/include/libwinevbs/atl/include
 cp libwinevbs/libwinevbs/include/libwinevbs.h ../../../third-party/include/libwinevbs/
 cp -r libwinevbs/libwinevbs/wine/include/* ../../../third-party/include/libwinevbs/wine/include/
 cp -r libwinevbs/libwinevbs/atl/include/* ../../../third-party/include/libwinevbs/atl/include/
+
+cp x264/install/lib/libx264.a ../../../third-party/build-libs/wasm-wasm64
 
 for LIB in libavcodec libavformat libavutil libswresample libswscale; do
    cp -a ffmpeg/ffmpeg/${LIB}/${LIB}.a ../../../third-party/build-libs/wasm-wasm64

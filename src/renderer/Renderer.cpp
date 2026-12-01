@@ -375,6 +375,25 @@ void Renderer::SetTable(PinTable* const table)
    // them will be needed if table switching is extended to unrelated tables.
 }
 
+RenderTarget* Renderer::EnableCapturePlayfieldOutput(int width, int height)
+{
+#ifdef ENABLE_BGFX
+   if (width <= 0)
+      width = m_renderDevice->m_outputWnd[0]->GetPixelWidth();
+   if (height <= 0)
+      height = m_renderDevice->m_outputWnd[0]->GetPixelHeight();
+   width = clamp(width, 1, 8192);
+   height = clamp(height, 1, 8192);
+   if (m_capturePlayfieldRT == nullptr || m_capturePlayfieldRT->GetWidth() != width || m_capturePlayfieldRT->GetHeight() != height)
+      m_capturePlayfieldRT = std::make_unique<RenderTarget>(m_renderDevice, SurfaceType::RT_DEFAULT, "Playfield.Capture"s, width, height, colorFormat::RGBA8, false, 1,
+         "Fatal Error: unable to create playfield capture render target");
+   m_primaryView->SetOutputRenderTarget(m_capturePlayfieldRT.get());
+   return m_capturePlayfieldRT.get();
+#else
+   return nullptr;
+#endif
+}
+
 Renderer::~Renderer()
 {
    m_gpu_profiler.Shutdown();
@@ -1816,6 +1835,18 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
       outputX = 0;
       outputY = 0;
    }
+   else if (output.GetMode() == VPX::RenderOutput::OM_CAPTURE)
+   {
+      outputW = max(1, output.GetWidth());
+      outputH = max(1, output.GetHeight());
+      outputX = 0;
+      outputY = 0;
+      std::unique_ptr<RenderTarget>& captureRT = m_captureAncillaryRT[window];
+      if (captureRT == nullptr || captureRT->GetWidth() != outputW || captureRT->GetHeight() != outputH)
+         captureRT = std::make_unique<RenderTarget>(m_renderDevice, SurfaceType::RT_DEFAULT, hdrRTName + ".Capture"s, outputW, outputH, colorFormat::RGBA8, false, 1,
+            "Fatal Error: unable to create ancillary capture render target");
+      outputRT = captureRT.get();
+   }
 #endif
    else
    {
@@ -1883,6 +1914,10 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
    else if (output.GetMode() == VPX::RenderOutput::OM_EMBEDDED)
    {
       rd->SetRenderTarget(renderPassName, outputRT, true, true);
+   }
+   else if (output.GetMode() == VPX::RenderOutput::OM_CAPTURE)
+   {
+      rd->SetRenderTarget(renderPassName, outputRT, false, true);
    }
    return rd->GetCurrentRenderTarget();
 }
@@ -2195,7 +2230,7 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
    }
 
    rd->ResetRenderState();
-   if (output.GetMode() == VPX::RenderOutput::OM_WINDOW)
+   if (output.GetMode() == VPX::RenderOutput::OM_WINDOW || output.GetMode() == VPX::RenderOutput::OM_CAPTURE)
       rd->Clear(clearType::TARGET | clearType::ZBUFFER, 0x00000000);
 
    bool rendered = false;

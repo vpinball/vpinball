@@ -486,8 +486,9 @@ void CaptureAttractCommand::Execute()
             tableSettings.SetWindow_Height(output, display.height, true);
          }
       }
+      const VPX::RenderOutput::OutputMode captureMode = CaptureSpec::UseOffscreenOutputs() ? VPX::RenderOutput::OM_CAPTURE : VPX::RenderOutput::OM_WINDOW;
       for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; output++)
-         tableSettings.SetWindow_Mode(output, enabledOutput[output] ? VPX::RenderOutput::OM_WINDOW : VPX::RenderOutput::OM_DISABLED, true);
+         tableSettings.SetWindow_Mode(output, enabledOutput[output] ? captureMode : VPX::RenderOutput::OM_DISABLED, true);
 
       tableSettings.SetPlayer_Stereo3D(STEREO_OFF, true);
       tableSettings.SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
@@ -515,6 +516,7 @@ void CaptureAttractCommand::Execute()
    captureOptions.hideWindows = spec.hide;
    captureOptions.allowOversizedWindows = specDriven;
    captureOptions.forceWindowedOutput = specDriven;
+   captureOptions.offscreenPlayfieldOutput = specDriven && CaptureSpec::UseOffscreenOutputs();
    if (specDriven)
       for (const CaptureSpec::Display& display : spec.displays)
          if (display.id == CaptureSpec::DisplayId::Playfield)

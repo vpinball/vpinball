@@ -252,6 +252,8 @@ public:
    vector<VPX::Window*> m_outputWnd;
 
    void CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay = 3);
+   // Capture a mix of window backbuffers (non-null entries in wnd) and offscreen render targets (non-null entries in renderTargets)
+   void CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<RenderTarget*>& renderTargets, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay = 3);
 
    string m_GPU_name;
    string m_driver_name;
@@ -290,10 +292,25 @@ private:
    int m_screenshotFrameDelay = 0;
    bool m_screenshotSuccess = true;
    vector<VPX::Window*> m_screenshotWindow;
+   vector<RenderTarget*> m_screenshotRenderTarget;
    vector<std::filesystem::path> m_screenshotFilename;
    std::function<void(bool)> m_screenshotCallback = [](bool) { };
    #if defined(ENABLE_BGFX)
    void OnScreenshotCaptured(const char* filePath, uint32_t width, uint32_t height, uint32_t pitch, bgfx::TextureFormat::Enum format, const void* data, uint32_t size, bool yflip);
+   struct RenderTargetScreenshot
+   {
+      std::filesystem::path filename;
+      bgfx::TextureHandle texture = BGFX_INVALID_HANDLE;
+      vector<uint8_t> data;
+      uint32_t readyFrame = 0;
+      int width = 0;
+      int height = 0;
+      bool pending = false;
+   };
+   vector<RenderTargetScreenshot> m_screenshotTargetReadback;
+   void RequestRenderTargetScreenshot(size_t index);
+   void ProcessRenderTargetScreenshots();
+   void DestroyRenderTargetScreenshotTextures();
    #if defined(ENABLE_XR)
    void RequestVRScreenshot(RenderTarget* vrRenderTarget, const std::filesystem::path& filename);
    void ProcessVRScreenshot();

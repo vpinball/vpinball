@@ -699,7 +699,7 @@ jobs:
     steps:
       - run: |
           sudo apt-get update
-          sudo apt install bison libx11-dev libgl1-mesa-dev libglu1-mesa-dev
+          sudo apt install bison pkg-config libx11-dev libgl1-mesa-dev libglu1-mesa-dev
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git ${{ runner.temp }}/emsdk
           ${{ runner.temp }}/emsdk/emsdk install 6.0.13
           ${{ runner.temp }}/emsdk/emsdk activate 6.0.13

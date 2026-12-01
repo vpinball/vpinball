@@ -535,12 +535,42 @@ if [ "${LIBWINEVBS_EXPECTED_SHA}" != "${LIBWINEVBS_FOUND_SHA}" ]; then
 fi
 
 #
+# build x264
+#
+
+# x264 is linked into FFmpeg to provide in-process H.264 capture encoding
+X264_EXPECTED_SHA="${X264_SHA}_001"
+X264_FOUND_SHA="$([ -f x264/cache.txt ] && cat x264/cache.txt || echo "")"
+
+if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
+   echo "Building x264. Expected: ${X264_EXPECTED_SHA}, Found: ${X264_FOUND_SHA}"
+   rm -rf x264
+   mkdir x264
+   cd x264
+   curl -sL https://code.videolan.org/videolan/x264/-/archive/${X264_SHA}/x264-${X264_SHA}.tar.gz -o x264-${X264_SHA}.tar.gz
+   tar xzf x264-${X264_SHA}.tar.gz
+   mv x264-${X264_SHA} x264
+   cd x264
+   if [[ $(uname) == "Linux" ]]; then
+      X264_TOOLCHAIN=${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64
+   elif [[ $(uname) == "Darwin" ]]; then
+      X264_TOOLCHAIN=${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/darwin-x86_64
+   fi
+   CC=${X264_TOOLCHAIN}/bin/aarch64-linux-android33-clang    AR=${X264_TOOLCHAIN}/bin/llvm-ar    RANLIB=${X264_TOOLCHAIN}/bin/llvm-ranlib    STRIP=${X264_TOOLCHAIN}/bin/llvm-strip    ./configure       --prefix="$(pwd)/../install"       --host=aarch64-linux-android       --enable-static       --enable-pic       --disable-cli       --disable-opencl
+   make -j${NUM_PROCS}
+   make install
+   cd ..
+   echo "$X264_EXPECTED_SHA" > cache.txt
+   cd ..
+fi
+
+#
 # build ffmpeg
 #
 
 # Decoding of local media files only: no network (protocols, TLS), encoders or muxers. Library autodetection is off, so
 # what happens to be installed on the build machine is never linked in (libcurl was, with FFmpeg 9.1)
-FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_002"
+FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_${X264_SHA}_001"
 FFMPEG_FOUND_SHA="$([ -f ffmpeg/cache.txt ] && cat ffmpeg/cache.txt || echo "")"
 
 if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
@@ -559,7 +589,7 @@ if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
    elif [[ $(uname) == "Darwin" ]]; then
       TOOLCHAIN=${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/darwin-x86_64
    fi
-   ./configure \
+   PKG_CONFIG_PATH="$(pwd)/../../x264/install/lib/pkgconfig" ./configure \
       --enable-cross-compile \
       --target-os=android \
       --arch=aarch64 \
@@ -578,8 +608,13 @@ if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
       --disable-autodetect \
       --enable-zlib \
       --disable-network \
+      --enable-gpl \
+      --enable-version3 \
+      --enable-libx264 \
       --disable-encoders \
+      --enable-encoder=libx264 \
       --disable-muxers \
+      --enable-muxer=f4v \
       --disable-doc \
       --disable-avdevice \
       --disable-avfilter \
