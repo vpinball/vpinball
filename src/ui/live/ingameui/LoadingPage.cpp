@@ -78,11 +78,28 @@ namespace
    }
 }
 
+// Look of the loading screens (logo, wire net), picked once per table load: the LOADING page picks it, the following PREPARING
+// page reuses it (another instance: the frontend renders LOADING, the player opens PREPARING).
+// Not from rand_mt, which also drives the physics
+static struct LoadingLook
+{
+   int logoIndex = 0; // 1..4: vpinball-logo1..4
+   uint32_t netSeed = 0;
+} s_loadingLook;
+
 LoadingPage::LoadingPage(string caption, std::function<float()> progressOverride)
    : InGameUIPage("Loading & Compressing textures..."s, ""s, SaveMode::None)
    , m_caption(std::move(caption))
    , m_progressOverride(std::move(progressOverride))
 {
+   if (m_caption == "LOADING"s || s_loadingLook.logoIndex == 0)
+   {
+      std::random_device rd;
+      s_loadingLook.logoIndex = 1 + static_cast<int>(rd() % 4);
+      s_loadingLook.netSeed = rd();
+   }
+   m_logoIndex = s_loadingLook.logoIndex;
+   m_netSeed = s_loadingLook.netSeed;
 }
 
 bool LoadingPage::CanSkipCompression() const
@@ -116,7 +133,7 @@ void LoadingPage::OpenSkipOptions()
 void LoadingPage::GenerateWireNet(const ImVec2& size)
 {
    m_netGenerated = true;
-   std::mt19937 rng(std::random_device {}());
+   std::mt19937 rng(m_netSeed); // Per-load seed (see LoadingLook)
 
    // The dot count is derived from the display area to keep a constant net density whatever the resolution / DPI scale
    const int nDots = std::clamp(static_cast<int>(size.x * size.y / 16000.f), 40, 400);
@@ -269,10 +286,10 @@ void LoadingPage::RenderLoadingScreen(const ImVec4& rect)
       drawList->AddCircleFilled(c, dotRadius * (1.f + 0.4f * l), IM_COL32(shade, shade, shade + 6, 140 + static_cast<int>(l * 60.f)));
    }
 
-   // Logo, horizontally centered in the upper mid of the screen: one of vpinball-logo1..4 picked at random (not with rand_mt, as it also drives the physics)
+   // Logo, horizontally centered in the upper mid of the screen: one of vpinball-logo1..4, picked at random per load (see LoadingLook)
    if (!m_logo && !m_logoLoadFailed)
    {
-      const string logoFile = "vpinball-logo" + std::to_string(1 + std::random_device{}() % 4) + ".webp";
+      const string logoFile = "vpinball-logo" + std::to_string(m_logoIndex) + ".webp";
       if (std::shared_ptr<const BaseTexture> tex = BaseTexture::CreateFromFile(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, logoFile)); tex != nullptr)
          m_logo = std::make_shared<Sampler>(m_player->m_renderer->m_renderDevice, "InGameUILoadingLogo"s, tex, false);
       else

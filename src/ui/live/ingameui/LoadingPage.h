@@ -48,8 +48,10 @@ private:
    string m_caption;
    std::function<float()> m_progressOverride;
 
-   // Wire/dot constellation backdrop: randomly generated once per loading screen
-   // instance (a fresh pattern each load), then static for its lifetime
+   // Logo and wire/dot constellation backdrop, picked at random once per load (see LoadingLook in the .cpp);
+   // the net is generated once from its seed
+   int m_logoIndex = 1;
+   uint32_t m_netSeed = 0;
    vector<ImVec2> m_netDots; // normalized [0,1] coordinates
    vector<std::pair<int, int>> m_netWires;
    vector<float> m_netDotThresholds; // progress value lighting each dot (FLT_MAX = never lit)
