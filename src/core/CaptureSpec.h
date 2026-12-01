@@ -66,6 +66,9 @@ public:
    void Save(const std::filesystem::path& filename) const;
    bool Validate(string& error) const;
 
+   // Platforms with a single application surface cannot create ancillary output windows: capture them offscreen instead
+   static bool UseOffscreenOutputs();
+
    static string GetDisplayId(DisplayId id);
    static bool TryParseDisplayId(const string& value, DisplayId& id);
    static VPXWindowId GetWindowId(DisplayId id);

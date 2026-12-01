@@ -50,6 +50,15 @@ bool IsX264Preset(const string& preset)
 
 } // namespace
 
+bool CaptureSpec::UseOffscreenOutputs()
+{
+#ifdef __EMSCRIPTEN__
+   return true;
+#else
+   return g_isMobile;
+#endif
+}
+
 CaptureSpec CaptureSpec::CreateLegacy(const std::filesystem::path& table, int frames, int fps, bool trimToLoop)
 {
    CaptureSpec spec;

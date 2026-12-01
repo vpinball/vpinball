@@ -966,6 +966,7 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
 
    if(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator")
       target_link_libraries(vpinball PUBLIC
+         x264
          freetype
          harfbuzz
          bz2
@@ -1096,6 +1097,7 @@ elseif(PLATFORM STREQUAL "wasm")
       avutil
       swresample
       swscale
+      x264
       z
       m
       AltSoundPlugin

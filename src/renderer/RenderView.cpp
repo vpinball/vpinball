@@ -100,7 +100,7 @@ void RenderView::ReleaseTargets()
    ReleaseAORenderTargets();
 }
 
-RenderTarget* RenderView::GetOutput() const { return m_outputWnd ? m_outputWnd->GetBackBuffer() : nullptr; }
+RenderTarget* RenderView::GetOutput() const { return m_outputTarget != nullptr ? m_outputTarget : (m_outputWnd ? m_outputWnd->GetBackBuffer() : nullptr); }
 
 void RenderView::SetRenderSize(const int width, const int height, const int sourceWidth, const int sourceHeight, const float aaFactor)
 {

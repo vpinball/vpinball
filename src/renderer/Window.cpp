@@ -619,6 +619,26 @@ void RenderOutput::SetMode(const Settings& settings, OutputMode mode, bool allow
             settings, m_windowId, allowOversizedWindow, 0, 0, forceWindowed);
       }
       break;
+
+   case OM_CAPTURE:
+      m_embeddedWindow = nullptr;
+      prevWindow = std::move(m_window);
+      m_window = nullptr;
+      m_captureWidth = settings.GetWindow_Width(m_windowId);
+      m_captureHeight = settings.GetWindow_Height(m_windowId);
+      if ((m_captureWidth <= 0 || m_captureWidth >= 16384 || m_captureHeight <= 0 || m_captureHeight >= 16384) && g_pplayer != nullptr && g_pplayer->m_playfieldWnd != nullptr)
+      {
+         // Mobile single-view sessions do not have meaningful ancillary output defaults: derive them like embedded outputs
+         const int pfWidth = max(1, g_pplayer->m_playfieldWnd->GetPixelWidth());
+         const int pfHeight = max(1, g_pplayer->m_playfieldWnd->GetPixelHeight());
+         if (m_captureWidth <= 0 || m_captureWidth >= 16384)
+            m_captureWidth = max(1, pfWidth / 4);
+         if (m_captureHeight <= 0 || m_captureHeight >= 16384)
+            m_captureHeight = max(1, min(pfWidth * 4 / 9, pfHeight));
+      }
+      m_captureWidth = clamp(m_captureWidth, 1, 8192);
+      m_captureHeight = clamp(m_captureHeight, 1, 8192);
+      break;
    }
    if (prevWindow && g_pplayer)
    {
@@ -640,6 +660,8 @@ int RenderOutput::GetWidth() const
 {
    if (m_mode == OM_EMBEDDED)
       return m_embeddedWindow->GetWidth();
+   else if (m_mode == OM_CAPTURE)
+      return m_captureWidth;
    else if (m_mode == OM_WINDOW)
       return m_window->GetPixelWidth();
    else
@@ -650,6 +672,8 @@ void RenderOutput::SetWidth(int v) const
 {
    if (m_mode == OM_EMBEDDED)
       m_embeddedWindow->SetWidth(v);
+   else if (m_mode == OM_CAPTURE)
+      m_captureWidth = v;
    else
       assert(false);
 }
@@ -658,6 +682,8 @@ int RenderOutput::GetHeight() const
 {
    if (m_mode == OM_EMBEDDED)
       return m_embeddedWindow->GetHeight();
+   else if (m_mode == OM_CAPTURE)
+      return m_captureHeight;
    else if (m_mode == OM_WINDOW)
       return m_window->GetPixelHeight();
    else
@@ -668,6 +694,8 @@ void RenderOutput::SetHeight(int v) const
 {
    if (m_mode == OM_EMBEDDED)
       m_embeddedWindow->SetHeight(v);
+   else if (m_mode == OM_CAPTURE)
+      m_captureHeight = v;
    else
       assert(false);
 }

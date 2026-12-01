@@ -42,7 +42,18 @@ public:
 
    // Output: a window backbuffer, possibly shared with other views, each view drawing to its own
    // normalized sub area of it (e.g. multiple editor views inside a single window's backbuffer)
-   void SetOutputWindow(VPX::Window* wnd) { m_outputWnd = wnd; } // Must be set before the first Render (the target chain is created lazily from it)
+   void SetOutputWindow(VPX::Window* wnd)
+   {
+      m_outputWnd = wnd;
+      m_outputTarget = nullptr;
+      InvalidateLayout();
+   } // Must be set before the first Render (the target chain is created lazily from it)
+   void SetOutputRenderTarget(RenderTarget* target)
+   {
+      m_outputWnd = nullptr;
+      m_outputTarget = target;
+      InvalidateLayout();
+   } // Offscreen output owned by the caller, also set before the first Render
    void SetOutputArea(const vec4& area)
    {
       if (!(m_outputArea == area))
@@ -226,6 +237,7 @@ private:
 
    // Output
    VPX::Window* m_outputWnd = nullptr;
+   RenderTarget* m_outputTarget = nullptr; // Offscreen output when set (non owning), taking precedence over the output window
    vec4 m_outputArea = vec4(0.f, 0.f, 1.f, 1.f); // Normalized [left, top, right, bottom] area of the output this view draws to
    bool m_deferResize = false; // Keep the current render targets when the output area resizes (e.g. splitter drag): the render is stretched to the new area until the resize is applied
    int m_renderWidth = 0, m_renderHeight = 0; // Render size without supersampling (AAFactor) applied
