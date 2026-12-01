@@ -60,7 +60,7 @@ public:
    ~PlayTableCommand() override = default;
    void Execute() override;
 
-   bool m_disablePauseMenu = false; // Legacy -Minimized: escape key exits instead of opening the pause menu
+   bool m_disablePauseMenu = false; // Legacy -Minimized: disables the debugger (escape always exits)
 };
 
 class AuditTableCommand : public TableBasedCommand

@@ -536,7 +536,7 @@ static const CommandLineOption options[] = {
    { OPTION_UNREGSERVER, "UnregServer"s, "Unregister VP functions"s },
    { OPTION_REGSERVER, "RegServer"s, "Register VP functions"s },
 #endif
-   { OPTION_MINIMIZED, "Minimized"s, "[Deprecated] With Play: disable the pause menu, escape key exits"s },
+   { OPTION_MINIMIZED, "Minimized"s, "[Deprecated] With Play: disable the debugger"s },
    { OPTION_EXTMINIMIZED, "ExtMinimized"s, "[Deprecated, no effect: silently ignored]"s },
 #ifdef VPX_ENABLE_WIN32_EDITOR
    { OPTION_WIN_EDIT, "WinEdit"s, "[opt filename]  Start the Win32 editor, optionally loading the given file"s },
@@ -714,7 +714,7 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
          break;
       #endif
 
-      // Deprecated, still accepted for frontend launchers: -Minimized keeps disabling the pause menu (escape key exits) with -Play
+      // Deprecated, still accepted for frontend launchers: -Minimized keeps disabling the debugger with -Play
       case OPTION_MINIMIZED:
          disablePauseMenu = true;
          break;

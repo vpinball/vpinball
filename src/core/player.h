@@ -457,7 +457,7 @@ private:
 public:
    bool m_showDebugger = false; // Set to request opening the LiveUI debugger window (consumed by the player loop)
 
-   bool m_disablePauseMenu = false; // Pause menu (in-game UI) and debugger opening disabled; set by the legacy -Minimized command line option
+   bool m_disablePauseMenu = false; // Debugger (and user input close request) opening disabled; set by the legacy -Minimized command line option
 
    bool m_debugBalls = false;    // Draw balls in the foreground via 'O' key
 

@@ -11,7 +11,7 @@ VPX supports the following command line options:
 | -UnregServer   | Unregister VP functions (Windows editor build only) |
 | -RegServer     | Register VP functions (Windows editor build only) |
 | | |
-| -Minimized               | Deprecated. With -Play: pause menu disabled, escape key exits |
+| -Minimized               | Deprecated. With -Play: debugger disabled |
 | -ExtMinimized            | Deprecated, no effect: silently ignored |
 | | |
 | -LessCPUthreads          | Limit the amount of parallel execution |
