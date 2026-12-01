@@ -36,6 +36,16 @@
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>
         </dict>
+        <dict>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>vpz</string>
+            </array>
+            <key>CFBundleTypeName</key>
+            <string>Visual Pinball X Table Pack</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+        </dict>
     </array>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.games</string>
