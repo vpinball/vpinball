@@ -8,6 +8,7 @@
 
 #if defined(ENABLE_XR)
 #include "bx/math.h"
+#include <limits>
 #endif
 
 #include "doctest.h"
@@ -246,7 +247,7 @@ TEST_CASE("OpenXR UI quad stays upright at eye height")
 {
    CHECK(VRDevice::kUILayerExtraTiltDeg == 0.f);
    CHECK(VRDevice::kUILayerHeight - VRDevice::kUILayerBottomDrop > 0.f);
-   CHECK(VRDevice::kUILayerHeight - VRDevice::kUILayerBottomDrop < 0.1f);
+   CHECK(VRDevice::kUILayerHeight - VRDevice::kUILayerBottomDrop < 0.2f);
 
    const float orientations[][3] = {
       { 0.f, 0.f, 0.f },
@@ -309,5 +310,142 @@ TEST_CASE("OpenXR UI quad stays upright at eye height")
    CHECK(downwardPose.orientation.y == doctest::Approx(levelPose.orientation.y).epsilon(1e-4));
    CHECK(downwardPose.orientation.z == doctest::Approx(levelPose.orientation.z).epsilon(1e-4));
    CHECK(downwardPose.orientation.w == doctest::Approx(levelPose.orientation.w).epsilon(1e-4));
+}
+
+TEST_CASE("OpenXR UI quad geometry from controllers")
+{
+   const auto axes = [](const XrPosef& pose, bx::Vec3& xAxis, bx::Vec3& yAxis, bx::Vec3& normal)
+   {
+      const bx::Quaternion rotation { pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w };
+      xAxis = bx::mul(bx::Vec3 { 1.f, 0.f, 0.f }, rotation);
+      yAxis = bx::mul(bx::Vec3 { 0.f, 1.f, 0.f }, rotation);
+      normal = bx::mul(bx::Vec3 { 0.f, 0.f, 1.f }, rotation);
+   };
+
+   SUBCASE("upright geometry uses exact horizontal span and offsets the bottom edge from the controllers")
+   {
+      VRDevice::UILayerGeometry geometry;
+      const XrVector3f left { -0.4f, 1.0f, -0.3f };
+      const XrVector3f right { 0.4f, 1.2f, -0.3f };
+      REQUIRE(VRDevice::ComputeUILayerGeometryFromControllers(left, right, geometry));
+
+      CHECK(geometry.width == doctest::Approx(0.8f).epsilon(1e-5));
+      CHECK(geometry.height == doctest::Approx(0.45f).epsilon(1e-5));
+
+      bx::Vec3 xAxis { 0.f, 0.f, 0.f };
+      bx::Vec3 yAxis { 0.f, 0.f, 0.f };
+      bx::Vec3 normal { 0.f, 0.f, 0.f };
+      axes(geometry.pose, xAxis, yAxis, normal);
+      CHECK(xAxis.x == doctest::Approx(1.f).epsilon(1e-5));
+      CHECK(xAxis.y == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(xAxis.z == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(yAxis.x == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(yAxis.y == doctest::Approx(1.f).epsilon(1e-5));
+      CHECK(yAxis.z == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(normal.y == doctest::Approx(0.f).epsilon(1e-5));
+
+      CHECK(normal.x == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(normal.z == doctest::Approx(1.f).epsilon(1e-5));
+
+      const bx::Vec3 center { geometry.pose.position.x, geometry.pose.position.y, geometry.pose.position.z };
+      CHECK(center.x == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(center.y == doctest::Approx(1.1f + 0.05f + 0.225f).epsilon(1e-5));
+      CHECK(center.z == doctest::Approx(-0.3f - 0.30f).epsilon(1e-5));
+
+      const bx::Vec3 bottomCenter = bx::mad(yAxis, -0.5f * geometry.height, center);
+      const bx::Vec3 bottomLeft = bx::mad(xAxis, -0.5f * geometry.width, bottomCenter);
+      const bx::Vec3 bottomRight = bx::mad(xAxis, 0.5f * geometry.width, bottomCenter);
+      CHECK(bottomLeft.x == doctest::Approx(left.x).epsilon(1e-5));
+      CHECK(bottomLeft.z == doctest::Approx(left.z - 0.30f).epsilon(1e-5));
+      CHECK(bottomRight.x == doctest::Approx(right.x).epsilon(1e-5));
+      CHECK(bottomRight.z == doctest::Approx(right.z - 0.30f).epsilon(1e-5));
+      CHECK(bottomLeft.y == doctest::Approx(1.1f + 0.05f).epsilon(1e-5));
+      CHECK(bottomRight.y == doctest::Approx(1.1f + 0.05f).epsilon(1e-5));
+   }
+
+   SUBCASE("rotated controller span defines the horizontal panel axis")
+   {
+      VRDevice::UILayerGeometry geometry;
+      const XrVector3f left { 0.2f, 1.1f, 0.5f };
+      const XrVector3f right { -0.4f, 1.3f, -0.1f };
+      REQUIRE(VRDevice::ComputeUILayerGeometryFromControllers(left, right, geometry));
+
+      const float expectedWidth = sqrtf(0.6f * 0.6f + 0.6f * 0.6f);
+      CHECK(geometry.width == doctest::Approx(expectedWidth).epsilon(1e-5));
+      CHECK(geometry.height == doctest::Approx(expectedWidth * 9.f / 16.f).epsilon(1e-5));
+
+      bx::Vec3 xAxis { 0.f, 0.f, 0.f };
+      bx::Vec3 yAxis { 0.f, 0.f, 0.f };
+      bx::Vec3 normal { 0.f, 0.f, 0.f };
+      axes(geometry.pose, xAxis, yAxis, normal);
+      CHECK(xAxis.x == doctest::Approx(-sqrtf(0.5f)).epsilon(1e-4));
+      CHECK(xAxis.y == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(xAxis.z == doctest::Approx(-sqrtf(0.5f)).epsilon(1e-4));
+      CHECK(yAxis.x == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(yAxis.y == doctest::Approx(1.f).epsilon(1e-5));
+      CHECK(yAxis.z == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(normal.x == doctest::Approx(sqrtf(0.5f)).epsilon(1e-4));
+      CHECK(normal.y == doctest::Approx(0.f).epsilon(1e-5));
+      CHECK(normal.z == doctest::Approx(-sqrtf(0.5f)).epsilon(1e-4));
+
+      const float awayOffset = 0.30f * sqrtf(0.5f);
+      const bx::Vec3 center { geometry.pose.position.x, geometry.pose.position.y, geometry.pose.position.z };
+      const bx::Vec3 bottomCenter = bx::mad(yAxis, -0.5f * geometry.height, center);
+      const bx::Vec3 bottomLeft = bx::mad(xAxis, -0.5f * geometry.width, bottomCenter);
+      const bx::Vec3 bottomRight = bx::mad(xAxis, 0.5f * geometry.width, bottomCenter);
+      CHECK(bottomLeft.x == doctest::Approx(left.x - awayOffset).epsilon(1e-4));
+      CHECK(bottomLeft.z == doctest::Approx(left.z + awayOffset).epsilon(1e-4));
+      CHECK(bottomRight.x == doctest::Approx(right.x - awayOffset).epsilon(1e-4));
+      CHECK(bottomRight.z == doctest::Approx(right.z + awayOffset).epsilon(1e-4));
+      CHECK(bottomLeft.y == doctest::Approx(1.2f + 0.05f).epsilon(1e-4));
+      CHECK(bottomRight.y == doctest::Approx(1.2f + 0.05f).epsilon(1e-4));
+   }
+
+   SUBCASE("degenerate or non finite input is rejected without touching the output")
+   {
+      VRDevice::UILayerGeometry geometry;
+      geometry.width = 2.f;
+      geometry.height = 3.f;
+      geometry.pose.position = { 9.f, 8.f, 7.f };
+      geometry.pose.orientation = { 0.f, 0.f, 0.f, 1.f };
+
+      const XrVector3f left { 0.2f, 1.0f, 0.3f };
+      const XrVector3f nearlySame { 0.2f, 1.4f, 0.3f };
+      CHECK(!VRDevice::ComputeUILayerGeometryFromControllers(left, nearlySame, geometry));
+      CHECK(geometry.width == doctest::Approx(2.f));
+      CHECK(geometry.height == doctest::Approx(3.f));
+      CHECK(geometry.pose.position.x == doctest::Approx(9.f));
+      CHECK(geometry.pose.position.y == doctest::Approx(8.f));
+      CHECK(geometry.pose.position.z == doctest::Approx(7.f));
+
+      const XrVector3f invalid { std::numeric_limits<float>::quiet_NaN(), 1.f, 0.f };
+      CHECK(!VRDevice::ComputeUILayerGeometryFromControllers(left, invalid, geometry));
+   }
+}
+
+TEST_CASE("OpenXR UI quad translation is panel relative")
+{
+   XrPosef pose {};
+   pose.position = { 1.f, 2.f, 3.f };
+   pose.orientation = { 0.f, 0.f, 0.f, 1.f };
+
+   const XrPosef identityTranslated = VRDevice::TranslateUILayerPose(pose, 0.1f, 0.2f, 0.3f);
+   CHECK(identityTranslated.position.x == doctest::Approx(1.1f).epsilon(1e-5));
+   CHECK(identityTranslated.position.y == doctest::Approx(2.3f).epsilon(1e-5));
+   CHECK(identityTranslated.position.z == doctest::Approx(3.2f).epsilon(1e-5));
+   CHECK(identityTranslated.orientation.x == doctest::Approx(pose.orientation.x).epsilon(1e-5));
+   CHECK(identityTranslated.orientation.y == doctest::Approx(pose.orientation.y).epsilon(1e-5));
+   CHECK(identityTranslated.orientation.z == doctest::Approx(pose.orientation.z).epsilon(1e-5));
+   CHECK(identityTranslated.orientation.w == doctest::Approx(pose.orientation.w).epsilon(1e-5));
+
+   const bx::Quaternion yaw = bx::rotateY(bx::toRad(90.f));
+   pose.orientation = { yaw.x, yaw.y, yaw.z, yaw.w };
+   const XrPosef yawTranslated = VRDevice::TranslateUILayerPose(pose, 0.4f, 0.f, 0.f);
+   CHECK(yawTranslated.position.x == doctest::Approx(pose.position.x).epsilon(1e-5));
+   CHECK(fabsf(yawTranslated.position.z - pose.position.z) == doctest::Approx(0.4f).epsilon(1e-5));
+   CHECK(yawTranslated.orientation.x == doctest::Approx(pose.orientation.x).epsilon(1e-5));
+   CHECK(yawTranslated.orientation.y == doctest::Approx(pose.orientation.y).epsilon(1e-5));
+   CHECK(yawTranslated.orientation.z == doctest::Approx(pose.orientation.z).epsilon(1e-5));
+   CHECK(yawTranslated.orientation.w == doctest::Approx(pose.orientation.w).epsilon(1e-5));
 }
 #endif

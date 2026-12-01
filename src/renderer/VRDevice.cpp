@@ -33,9 +33,10 @@ extern marker_series series;
       #undef _near
    #endif
    #include "bx/math.h"
-   #include <map>
-   #include <vector>
-   #include <time.h>
+#include <cmath>
+#include <map>
+#include <vector>
+#include <time.h>
 
 static inline const char* GetXRErrorString(XrInstance xrInstance, XrResult result)
 {
@@ -1107,6 +1108,53 @@ XrPosef VRDevice::ComputeUILayerPose(const XrPosef& headPose)
    return pose;
 }
 
+bool VRDevice::ComputeUILayerGeometryFromControllers(const XrVector3f& leftControllerPos, const XrVector3f& rightControllerPos, UILayerGeometry& geometry)
+{
+   const auto isFinite = [](const XrVector3f& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+   if (!isFinite(leftControllerPos) || !isFinite(rightControllerPos))
+      return false;
+
+   const float dx = rightControllerPos.x - leftControllerPos.x;
+   const float dz = rightControllerPos.z - leftControllerPos.z;
+   const float widthSq = dx * dx + dz * dz;
+   constexpr float minHorizontalSpanSquared = 1e-4f; // Reject degenerate geometry below roughly 1cm without imposing a user-visible size clamp
+   if (widthSq < minHorizontalSpanSquared)
+      return false;
+
+   UILayerGeometry result;
+   result.width = sqrtf(widthSq);
+   result.height = result.width * (kUILayerHeight / kUILayerWidth);
+   const float axisX = dx / result.width;
+   const float axisZ = dz / result.width;
+   const float yaw = atan2f(-axisZ, axisX);
+   const bx::Quaternion orientation = bx::rotateY(yaw);
+   result.pose.orientation = { orientation.x, orientation.y, orientation.z, orientation.w };
+
+   // The controller span defines the bottom edge direction and width. Place that edge slightly above the
+   // controllers and away from the viewer (the panel normal points back toward the viewer) so that the panel
+   // floats in front of the hands instead of intersecting them.
+   const bx::Vec3 panelNormal = bx::mul(bx::Vec3 { 0.f, 0.f, 1.f }, orientation);
+   const bx::Vec3 bottomCenter = bx::mad(panelNormal, -kUILayerControllerAwayDistance,
+      bx::Vec3 { 0.5f * (leftControllerPos.x + rightControllerPos.x), 0.5f * (leftControllerPos.y + rightControllerPos.y) + kUILayerControllerBottomLift,
+         0.5f * (leftControllerPos.z + rightControllerPos.z) });
+   result.pose.position = { bottomCenter.x, bottomCenter.y + 0.5f * result.height, bottomCenter.z };
+   geometry = result;
+   return true;
+}
+
+XrPosef VRDevice::TranslateUILayerPose(const XrPosef& pose, float rightMeters, float frontMeters, float upMeters)
+{
+   const bx::Quaternion rotation { pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w };
+   const bx::Vec3 xAxis = bx::mul(bx::Vec3 { 1.f, 0.f, 0.f }, rotation);
+   const bx::Vec3 yAxis = bx::mul(bx::Vec3 { 0.f, 1.f, 0.f }, rotation);
+   const bx::Vec3 normal = bx::mul(bx::Vec3 { 0.f, 0.f, 1.f }, rotation);
+   XrPosef translated = pose;
+   translated.position.x += xAxis.x * rightMeters + normal.x * frontMeters + yAxis.x * upMeters;
+   translated.position.y += xAxis.y * rightMeters + normal.y * frontMeters + yAxis.y * upMeters;
+   translated.position.z += xAxis.z * rightMeters + normal.z * frontMeters + yAxis.z * upMeters;
+   return translated;
+}
+
 // Resolves the pose of the UI quad (anchored in the tracking space while
 // interactive, head locked otherwise), converts its corners to scene
 // coordinates for in-scene rendering, and raycasts the controller aim poses
@@ -1134,6 +1182,22 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
          device->m_uiQuadSceneValid = quadSceneValid;
       }
    } publish { this, pointer, quadScene, quadSceneValid };
+
+   // Consume input-thread adjustment requests on every frame, including early-out frames, so that
+   // movements requested while the UI is being hidden do not leak into its next appearance
+   float pendingRightCm;
+   float pendingFrontCm;
+   float pendingUpCm;
+   {
+      const std::lock_guard lock(m_uiLayerAdjustmentMutex);
+      pendingRightCm = m_pendingUILayerOffsetRightCm;
+      pendingFrontCm = m_pendingUILayerOffsetFrontCm;
+      pendingUpCm = m_pendingUILayerOffsetUpCm;
+      m_pendingUILayerOffsetRightCm = 0.f;
+      m_pendingUILayerOffsetFrontCm = 0.f;
+      m_pendingUILayerOffsetUpCm = 0.f;
+   }
+   const bool uiLayerInteractive = m_uiLayerInteractive.load();
    if (!m_showUILayer || m_viewSpace == XR_NULL_HANDLE || m_referenceSpace == XR_NULL_HANDLE)
       return;
 
@@ -1150,18 +1214,68 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
       return true;
    };
 
+   if (!uiLayerInteractive)
+   {
+      m_uiLayerPoseValid = false;
+      m_uiLayerWidth = kUILayerWidth;
+      m_uiLayerHeight = kUILayerHeight;
+   }
+
    // The UI quad is anchored in the tracking space when it becomes interactive: placed in
-   // front of the user's head on first show, then room locked until hidden (a
-   // fixed surface is far easier to point at than a head-locked one)
-   if (m_uiLayerInteractive && (m_uiLayerReanchor.exchange(false) || !m_uiLayerPoseValid))
+   // front of the user's head on first show or recenter, then room locked except for explicit
+   // user repositioning (a fixed surface is far easier to point at than a head-locked one)
+   if (uiLayerInteractive && (m_uiLayerReanchor.exchange(false) || !m_uiLayerPoseValid))
+   {
       m_uiLayerPoseValid = locateHeadLockedQuadPose(m_uiLayerPose);
+      if (m_uiLayerPoseValid)
+      {
+         m_uiLayerWidth = kUILayerWidth;
+         m_uiLayerHeight = kUILayerHeight;
+      }
+   }
+
+   // While controller positioning is active, it continuously owns the interactive panel geometry:
+   // the controller grip positions horizontally define its bottom edge direction and width, placed slightly
+   // above the controllers and away from the viewer, and it stays upright. Manual nudges are discarded in this mode, as they are for table positioning.
+   if (uiLayerInteractive && m_controllerRecenterEnabled.load())
+   {
+      const auto locateControllerPosition = [this, predictedDisplayTime](XrSpace space, XrVector3f& position)
+      {
+         if (space == XR_NULL_HANDLE)
+            return false;
+         XrSpaceLocation location { XR_TYPE_SPACE_LOCATION };
+         if (xrLocateSpace(space, m_referenceSpace, predictedDisplayTime, &location) != XR_SUCCESS || !(location.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT))
+            return false;
+         position = location.pose.position;
+         return true;
+      };
+      XrVector3f leftControllerPos {};
+      XrVector3f rightControllerPos {};
+      UILayerGeometry controllerGeometry;
+      if (locateControllerPosition(m_leftControllerSpace, leftControllerPos) && locateControllerPosition(m_rightControllerSpace, rightControllerPos)
+         && ComputeUILayerGeometryFromControllers(leftControllerPos, rightControllerPos, controllerGeometry))
+      {
+         m_uiLayerPose = controllerGeometry.pose;
+         m_uiLayerWidth = controllerGeometry.width;
+         m_uiLayerHeight = controllerGeometry.height;
+         m_uiLayerPoseValid = true;
+      }
+   }
+   else if (uiLayerInteractive && m_uiLayerPoseValid && (pendingRightCm != 0.f || pendingFrontCm != 0.f || pendingUpCm != 0.f))
+   {
+      m_uiLayerPose = TranslateUILayerPose(m_uiLayerPose, pendingRightCm / 100.f, pendingFrontCm / 100.f, pendingUpCm / 100.f);
+   }
 
    // Resolve the quad pose in reference space: room locked from the anchored pose while
    // interactive, head locked (a fixed offset in front of the view) otherwise
    XrPosef quadPose;
-   if (m_uiLayerInteractive && m_uiLayerPoseValid)
+   float quadWidth = kUILayerWidth;
+   float quadHeight = kUILayerHeight;
+   if (uiLayerInteractive && m_uiLayerPoseValid)
    {
       quadPose = m_uiLayerPose;
+      quadWidth = m_uiLayerWidth;
+      quadHeight = m_uiLayerHeight;
    }
    else if (!locateHeadLockedQuadPose(quadPose))
    {
@@ -1181,17 +1295,17 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
    const SceneLayout::SpaceTransform& space = g_pplayer->m_ptable->GetSceneLayout().GetSpaceTransform(VPX::SpaceReference::Playfield);
    const Matrix3D refToScene = Matrix3D::MatrixScale(1.f / vpuToWorldScale) * Matrix3D::MatrixInverse(space.m_transform);
    const bx::Vec3 corners[4] = { //
-      bx::mad(quadXAxis, -0.5f * kUILayerWidth, bx::mad(quadYAxis, 0.5f * kUILayerHeight, quadCenter)), // Top left
-      bx::mad(quadXAxis, 0.5f * kUILayerWidth, bx::mad(quadYAxis, 0.5f * kUILayerHeight, quadCenter)), // Top right
-      bx::mad(quadXAxis, -0.5f * kUILayerWidth, bx::mad(quadYAxis, -0.5f * kUILayerHeight, quadCenter)), // Bottom left
-      bx::mad(quadXAxis, 0.5f * kUILayerWidth, bx::mad(quadYAxis, -0.5f * kUILayerHeight, quadCenter))
+      bx::mad(quadXAxis, -0.5f * quadWidth, bx::mad(quadYAxis, 0.5f * quadHeight, quadCenter)), // Top left
+      bx::mad(quadXAxis, 0.5f * quadWidth, bx::mad(quadYAxis, 0.5f * quadHeight, quadCenter)), // Top right
+      bx::mad(quadXAxis, -0.5f * quadWidth, bx::mad(quadYAxis, -0.5f * quadHeight, quadCenter)), // Bottom left
+      bx::mad(quadXAxis, 0.5f * quadWidth, bx::mad(quadYAxis, -0.5f * quadHeight, quadCenter))
    }; // Bottom right
    for (int i = 0; i < 4; i++)
       quadScene[i] = refToScene * Vertex3Ds(corners[i].x, corners[i].y, corners[i].z);
    quadSceneValid = true;
 
    // The pointer raycast only runs while the UI is interactive (InGame UI opened and anchored)
-   if (!m_uiLayerInteractive || !m_uiLayerPoseValid)
+   if (!uiLayerInteractive || !m_uiLayerPoseValid)
       return;
 
    struct HandPointer
@@ -1202,7 +1316,7 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
       bool valid = false;
       bool onQuad = false;
    };
-   const auto locateHand = [this, predictedDisplayTime, &quadCenter, &quadXAxis, &quadYAxis, &quadNormal](XrSpace space)
+   const auto locateHand = [this, predictedDisplayTime, &quadCenter, &quadXAxis, &quadYAxis, &quadNormal, &quadWidth, &quadHeight](XrSpace space)
    {
       HandPointer hand;
       if (space == XR_NULL_HANDLE)
@@ -1229,8 +1343,8 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
       hand.hit[1] = hit.y;
       hand.hit[2] = hit.z;
       const bx::Vec3 rel = bx::sub(hit, quadCenter);
-      hand.u = bx::dot(rel, quadXAxis) / kUILayerWidth + 0.5f;
-      hand.v = 0.5f - bx::dot(rel, quadYAxis) / kUILayerHeight;
+      hand.u = bx::dot(rel, quadXAxis) / quadWidth + 0.5f;
+      hand.v = 0.5f - bx::dot(rel, quadYAxis) / quadHeight;
       hand.valid = true;
       hand.onQuad = hand.u >= 0.f && hand.u <= 1.f && hand.v >= 0.f && hand.v <= 1.f;
       return hand;
@@ -1405,11 +1519,12 @@ void VRDevice::RenderFrame(RenderDevice* rd, const std::function<void(RenderTarg
          constexpr float zNear = 0.1f; // 10cm in front of player
          const float zFar = max(5.f, m_sceneSize * vpuToWorldScale); // This could be fairly optimized for better accuracy (as well as use an optimized depth buffer for rendering)
 
-         // Continuous space positioning based on controller pose (for setup where controllers can be placed along a VR cabinet and used for XR play)
+         // Continuous table positioning based on controller pose (for setup where controllers can be placed along a VR cabinet and used for XR play)
          // The controllers physically define the lockbar: they adjust the room positioning (offset and yaw), and when a
          // custom lockbar width is defined, the distance between them also sets the lockbar width. The lockbar height
-         // stays a user setting or table authored data.
-         if (m_controllerRecenterEnabled)
+         // stays a user setting or table authored data. While an interactive UI panel is shown, the same mode positions
+         // the panel instead (see UpdateUIPointer) and must not move the room.
+         if (m_controllerRecenterEnabled.load() && !m_uiLayerInteractive.load())
          {
             bool leftControllerActive = false;
             XrSpaceLocation leftSpaceLocation { XR_TYPE_SPACE_LOCATION };
@@ -1711,6 +1826,31 @@ void VRDevice::RecenterRoom()
 #if defined(ENABLE_XR)
    m_headsetRecenterPending = true;
    m_controllerRecenterEnabled = false;
+#endif
+}
+
+void VRDevice::OffsetUILayer(float rightCm, float frontCm, float upCm)
+{
+#if defined(ENABLE_XR)
+   const std::lock_guard lock(m_uiLayerAdjustmentMutex);
+   m_pendingUILayerOffsetRightCm += rightCm;
+   m_pendingUILayerOffsetFrontCm += frontCm;
+   m_pendingUILayerOffsetUpCm += upCm;
+#endif
+}
+
+void VRDevice::RecenterUILayer()
+{
+#if defined(ENABLE_XR)
+   // As for room recentering, cancel continuous controller positioning so that it does not immediately override the recenter
+   m_controllerRecenterEnabled = false;
+   {
+      const std::lock_guard lock(m_uiLayerAdjustmentMutex);
+      m_pendingUILayerOffsetRightCm = 0.f;
+      m_pendingUILayerOffsetFrontCm = 0.f;
+      m_pendingUILayerOffsetUpCm = 0.f;
+   }
+   m_uiLayerReanchor = true;
 #endif
 }
 

@@ -230,6 +230,9 @@ void VRSettingsPage::BuildPage()
 #ifdef ENABLE_XR
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Cabinet positioning using controllers"s));
 
+   if (m_player->m_vrDevice->IsControllerRecenterEnabled() && m_player->m_vrDevice->IsUILayerInteractive())
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "Controller positioning is currently adjusting the interactive UI panel; close the UI to adjust the cabinet"s));
+
    addGlobalOnlyItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayerVR_ControllerCabYOffset, 1.f, "%4.1f cm"s, //
       [this]() { return m_player->m_vrDevice->GetControllerCabYOffset(); }, //
