@@ -1186,7 +1186,10 @@ void InputManager::CreateInputActions()
             action.SetRepeatPeriod(-1);
          else
          {
-            m_player->m_vrDevice->RecenterRoom();
+            if (m_player->m_vrDevice->IsUILayerInteractive())
+               m_player->m_vrDevice->RecenterUILayer();
+            else
+               m_player->m_vrDevice->RecenterRoom();
             action.SetRepeatPeriod(wasPressed ? 5 : 250); // Single recenter then continuous if kept pressed
          }
       }));
@@ -1200,7 +1203,10 @@ void InputManager::CreateInputActions()
             else
             {
                const float scale = wasPressed ? 0.1f : 1.f;
-               m_player->m_vrDevice->OffsetRoom(scale * direction.x, scale * direction.y, scale * direction.z);
+               if (m_player->m_vrDevice->IsUILayerInteractive())
+                  m_player->m_vrDevice->OffsetUILayer(scale * direction.x, scale * direction.y, scale * direction.z);
+               else
+                  m_player->m_vrDevice->OffsetRoom(scale * direction.x, scale * direction.y, scale * direction.z);
                action.SetRepeatPeriod(wasPressed ? 5 : 250); // Single step then continuous slow move if kept pressed
             }
          }));

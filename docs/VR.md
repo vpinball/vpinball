@@ -69,6 +69,21 @@ clicking, and dragging on that UI; their Input Manager mappings are suspended. T
 when no controller points at the panel. Non-interactive overlays (performance, notifications, plumb) are
 rendered on the table glass.
 
+While an interactive UI panel is shown, the VR view-positioning actions adjust the panel instead of the table:
+
+- **Align VR view** places it upright in front of your head again and restores its default size.
+- **View move keys** nudge it relative to its own orientation: left/right along the panel, up/down vertically,
+  and front/back along its normal (front moves toward the viewer).
+- **Align VR view using controllers** continuously positions the panel from both controller grip positions while
+  the mode is enabled. The horizontal spacing of the controllers exactly defines the panel width, its height keeps
+  a 16:9 ratio, and the panel stays upright. Its bottom edge floats 5 cm above the average controller height and
+  30 cm away from you along the direction defined by the controller span. Disabling the mode freezes the last
+  position and size.
+
+The panel placement is not saved: hiding the UI or recentering it restores the default placement and size. Close
+the interactive UI to use the same controls for table positioning again. If controller positioning is still enabled
+when the UI closes, it resumes continuously positioning the table.
+
 
 ## Space references
 
@@ -130,6 +145,8 @@ Cabinet models may be imprecise about where the lockbar ends relative to the pla
 These are saved per table, never globally.
 
 ### Adjusting while playing
+
+When no interactive UI panel is shown, the positioning controls adjust the table and room:
 
 - **View move keys** (numpad 8/2 for up/down by default, plus bindable front/back/left/right): nudge
   the room offset. Use them to fix small tracking drifts without leaving the table.

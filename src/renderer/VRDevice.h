@@ -168,7 +168,7 @@ public:
    bool IsOverridingLockbarWidth() const { return m_overrideLockbarWidth; }
    // While controller view centering is active with a custom lockbar width, the width is measured from the controllers every frame
 #ifdef ENABLE_XR
-   bool IsMeasuringLockbarWidth() const { return m_controllerRecenterEnabled && m_overrideLockbarWidth; }
+   bool IsMeasuringLockbarWidth() const { return m_controllerRecenterEnabled.load() && !m_uiLayerInteractive.load() && m_overrideLockbarWidth; }
 #else
    bool IsMeasuringLockbarWidth() const { return false; }
 #endif
@@ -210,6 +210,10 @@ public:
 
    void OffsetRoom(float dx, float dy, float dz);
    void RecenterRoom();
+   // UI panel positioning correction in centimeters, in the panel frame: x is the panel's right as seen
+   // by the viewer, y is along the panel normal toward the viewer, z is vertical up
+   void OffsetUILayer(float rightCm, float frontCm, float upCm);
+   void RecenterUILayer();
    float GetRoomYaw() const { return m_roomYaw; }
    const Vertex3Ds& GetRoomOffset() const { return m_roomOffset; }
    const Vertex3Ds& GetTableOffset() const { return m_tableOffset; }
@@ -246,7 +250,7 @@ public:
 
    // The UI quad is head locked while it only shows overlays (performance, notifications), and room locked while
    // interactive (InGame UI opened, pointed at with the controllers): anchored in front of the headset when it becomes
-   // interactive, then fixed until it is not anymore. Called on the logic thread, consumed on the render thread
+   // interactive, then fixed except for explicit user repositioning. Called on the logic thread, consumed on the render thread
    void SetShowUILayer(bool show, bool interactive)
    {
       if (show && interactive && !m_uiLayerInteractive)
@@ -290,6 +294,11 @@ private:
    std::atomic<bool> m_showUILayer { false };
    std::atomic<bool> m_uiLayerInteractive { false };
    std::atomic<bool> m_uiLayerReanchor { true }; // Set by the logic thread, consumed by the render thread
+   // Logic-thread requested panel movements in centimeters (right/front/up), consumed by the render thread
+   std::mutex m_uiLayerAdjustmentMutex;
+   float m_pendingUILayerOffsetRightCm = 0.f;
+   float m_pendingUILayerOffsetFrontCm = 0.f;
+   float m_pendingUILayerOffsetUpCm = 0.f;
    // Room-locked pose of the interactive UI quad in the tracking reference space (render thread only)
 #ifdef ENABLE_XR
    XrPosef m_uiLayerPose {};
@@ -330,9 +339,24 @@ public:
    static constexpr float kUILayerHeight = kUILayerWidth * 9.f / 16.f; // 16:9, matching the desktop UI layout
    static constexpr float kUILayerBottomDrop = kUILayerHeight - 0.15f; // Bottom edge below eye level, with the top edge slightly above eye level
    static constexpr float kUILayerExtraTiltDeg = 0.f; // Optional backward tilt around the bottom edge (zero keeps the quad upright)
+   static constexpr float kUILayerControllerBottomLift = 0.05f; // Bottom edge height above the average controller height
+   static constexpr float kUILayerControllerAwayDistance = 0.30f; // Bottom edge distance away from the viewer along the controller-span orientation
+
+   struct UILayerGeometry
+   {
+      XrPosef pose {};
+      float width = kUILayerWidth;
+      float height = kUILayerHeight;
+   };
+
    // Pose of the UI panel for a head pose in the same reference space. Only head yaw is used so that the
    // panel stays upright, with its horizontal edges parallel to the gravity-aligned ground plane of the OpenXR tracking space.
    static XrPosef ComputeUILayerPose(const XrPosef& headPose);
+   // Upright UI panel geometry whose bottom edge direction and width are defined by the two controller positions.
+   // The bottom edge is placed slightly above the controllers and away from the viewer; the height keeps the 16:9 ratio.
+   static bool ComputeUILayerGeometryFromControllers(const XrVector3f& leftControllerPos, const XrVector3f& rightControllerPos, UILayerGeometry& geometry);
+   // Translates a UI panel pose along its own horizontal/right, normal/front and vertical/up axes
+   static XrPosef TranslateUILayerPose(const XrPosef& pose, float rightMeters, float frontMeters, float upMeters);
    // Controller pointer raycast against the UI quad: computed per frame on
    // the render thread, read on the logic thread (same write/read split as
    // m_uiQuadScene - a frame of staleness is fine for a pointer)
@@ -361,7 +385,7 @@ public:
    Matrix3D* GetVisibilityMaskProjs() { return &m_nextProj[0]; }
 
    void EnableControllerRecenter(bool enable) { m_controllerRecenterEnabled = enable; }
-   bool IsControllerRecenterEnabled() const { return m_controllerRecenterEnabled; }
+   bool IsControllerRecenterEnabled() const { return m_controllerRecenterEnabled.load(); }
 
    enum class SwapchainType : uint8_t
    {
@@ -406,6 +430,8 @@ private:
    std::vector<std::unique_ptr<RenderTarget>> m_swapchainRenderTargets;
    unsigned int m_uiSurfaceWidth = 0; // Virtual resolution of the UI panel (16:9): the layout space of the world-space UI quad
    unsigned int m_uiSurfaceHeight = 0;
+   float m_uiLayerWidth = kUILayerWidth; // Physical size of the interactive UI panel in meters (render thread only)
+   float m_uiLayerHeight = kUILayerHeight;
    // UI quad corners in scene coordinates (VPU): staged on the render thread, published under m_uiPointerMutex, copied out by GetUIQuadScene
    Vertex3Ds m_uiQuadScene[4];
    bool m_uiQuadSceneValid = false;
@@ -416,8 +442,8 @@ private:
    XrSpace m_referenceSpace = XR_NULL_HANDLE;
    XrSpace m_viewSpace = XR_NULL_HANDLE; // Head-locked space for the UI quad
 
-   bool m_headsetRecenterPending = false;
-   bool m_controllerRecenterEnabled = false;
+   std::atomic<bool> m_headsetRecenterPending { false };
+   std::atomic<bool> m_controllerRecenterEnabled { false };
    XrSpace m_leftControllerSpace = XR_NULL_HANDLE;
    XrSpace m_rightControllerSpace = XR_NULL_HANDLE;
    XrSpace m_leftAimSpace = XR_NULL_HANDLE;
