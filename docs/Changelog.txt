@@ -337,6 +337,10 @@ FIXES:
   New tables will use the 10.9 profile.
 
   NOTE: Look below for a helper section on how to move from 10.8 to 10.9 profile!
+  Also, changing the profile from 10.8 to 10.9 in the editors (Win32 and Live) opens a step by step conversion wizard: it converts the
+  flippers to keep their 10.8 behavior (default) or only their 10.8 swing, can restore the 10.8 collision friction of elastic
+  rubbers, lists the parts and script lines to check by hand, and what to re-test (the whole conversion is one undo step)
+  (changing it back from 10.9 to 10.8 only warns about the elements to re-tweak).
 
   The 10.9 profile fixes the following bugs (the contact fixes also apply to ball vs ball contacts, which did not exist in 10.8
   and always use the improved model whatever the selected profile):
@@ -366,9 +370,10 @@ FIXES:
   . gate and spinner edges and contact zones assumed the default ball size (25), so bigger balls clipped through their ends and
     smaller ones hit beyond them, and used a fixed height window above the surface, so a high mounted gate or spinner blocked or
     counted balls passing below it
-  . gates: a wire/plate pushed against an angle limit let the ball pass through it; the ball now bounces once with the gate's
-    elasticity/friction/scatter (no Hit event) and is pushed out of the wire/plate. Gate.TwoWay set by the script only changed
-    the Hit event side, it now also opens/closes the closed side of one-way gates (Gate.Collidable and Gate.Move apply to it)
+  . gates: a wire/plate pushed against an angle limit let the ball pass through it; the ball is now stopped there (it wedges
+    under the wire/plate or rebounds only slightly, with the gate's elasticity/friction/scatter, no Hit event) and is pushed
+    out of the wire/plate. Gate.TwoWay set by the script only changed the Hit event side, it now also opens/closes the closed
+    side of one-way gates (Gate.Collidable and Gate.Move apply to it)
   . gate brackets collided as a thin post at each axis end (from the surface to the axle): their side plates holding the axle
     now collide instead (shown brackets of visible gates only, invisible gates have none)
   . a ball sliding on a flipper (contact, not collision) was gripped by only a tenth of the friction (step length dependent, as for
@@ -396,20 +401,21 @@ FIXES:
     faster than its friction would (~0.1 s instead of ~1 s), and kept a spinning ball from rolling off
 
   MOVING A TABLE FROM 10.8 TO THE 10.9 PROFILE (what to check):
-  . flippers: to keep the 10.8 swing speed (the ball response then uses the real shape), multiply the flipper Strength,
-    including values set by the table script, by the ratio of the shape inertia to the rod one: about 0.90 for the default
-    flipper (base radius 21.5, end radius 13, length 130), 0.84 for 25/13/130, 0.75 for thin 15/6 flippers, 1.16 for 20/20/130
-    (as wide at the end as at the base). Changing the Mass does not work, as it scales the swing and the ball response alike.
+  . flippers: with k the ratio of the shape inertia to the rod one (about 0.90 for the default flipper: base radius 21.5,
+    end radius 13, length 130; 0.84 for 25/13/130, 0.75 for thin 15/6 flippers, 1.16 for 20/20/130, as wide at the end as at
+    the base), dividing the flipper Mass by k keeps both the 10.8 swing and ball response (same moment of inertia), while
+    multiplying the Strength by k keeps only the 10.8 swing (the ball response then uses the real shape). Values set by the
+    table script need the same factor. The conversion wizard does either for the editor values.
   . walls, rubbers, posts and ramps: dividing a material's friction by (1+elasticity) gives the 10.8 collision friction back
     (exact without elasticity falloff, else approximate), but also lowers the resting/rolling contact friction on it, which the
     10.9 profile already makes stronger on walls. Most affected are shallow hits on elastic grippy materials (orbits, ramp
-    walls, scoop/VUK walls: a 10 degree hit on elasticity 0.8 / friction 0.6 loses ~10% more speed), while steep hits on high
-    friction rubbers do not change
+    walls, scoop/VUK walls: a 10 degree hit on elasticity 0.8 / friction 0.6 keeps 0.86 instead of 0.91 of its speed), while
+    steep hits on high friction rubbers do not change
   . kickers on raised surfaces now capture slow balls: re-check their hit accuracy and script workarounds for missed captures
   . gate brackets: the side plates (shown brackets of visible gates) replace the axis end posts, invisible gates lose them:
     re-check lanes where balls pass beside a gate's wire, and gates mounted high above the surface (balls now pass below them)
   . gates and spinners: re-check one-way gates (the closed side only blocks while the wire/plate rests on its stop), gates
-    whose angle limit keeps the wire/plate from clearing the ball (it now bounces it), and the damping and elasticity tuning
+    whose angle limit keeps the wire/plate from clearing the ball (it now stops the ball), and the damping and elasticity tuning
   . balls with a non-default mass now rest and roll like default ones: re-check script code compensating for it
 
 - the gate wire/plate is now pushed by the ball contact under all physics profiles (the ball pushes the wire/plate

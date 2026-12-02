@@ -58,7 +58,7 @@ This is the force (actually, torque) with which the solenoid accelerates the fli
 
 A reasonable range for this is 1000-3000, obviously depending a lot on the era of flippers being simulated and the desired speed of the game.
 
-Mass and Strength values here assume the 10.8 physics profile, which models the flipper inertia as a rod. With the 10.9 profile the inertia follows the flipper shape, so the same Strength gives a different swing speed; to keep the 10.8 swing, scale Strength by 3 * I_shape / r^2 (see PhysicsConstants.md).
+Mass and Strength values here assume the 10.8 physics profile, which models the flipper inertia as a rod. With the 10.9 profile the inertia follows the flipper shape, so the same Mass and Strength give a different swing speed and ball response. With k = 3 * I_shape / r^2: dividing Mass by k keeps the 10.8 swing and ball response, multiplying Strength by k only the 10.8 swing (see PhysicsConstants.md). Changing a table to the 10.9 profile in the editors opens a conversion wizard that divides Mass by k by default.
 
 ##### Elasticity and Elasticity Falloff
 

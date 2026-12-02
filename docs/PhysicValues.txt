@@ -3,7 +3,8 @@ The "Scatter Angle" (basically the 'randomness' of physics interactions) is used
 for all elements, set the "Scatter Angle" of elements to 5 and limit the behavior/impact of the "Game Difficulty" by setting it to 10-20% or higher to control the overall gameplay difficulty.
 
 Flipper Mass/Strength values below assume the 10.8 physics profile (flipper inertia modeled as a rod). With the 10.9 profile (table Physics page > Physics Profile),
-the flipper inertia follows the flipper shape, so the swing speed differs; to keep the 10.8 swing, scale Strength by 3 * I_shape / r^2 (see PhysicsConstants.md).
+the flipper inertia follows the flipper shape. With k = 3 * I_shape / r^2: Mass / k keeps the 10.8 swing and ball response, Strength * k only the 10.8 swing.
+Changing a table to the 10.9 profile in the editors opens a conversion wizard that applies Mass / k by default.
 
 Playfield:
 ----------
