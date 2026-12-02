@@ -73,6 +73,7 @@ public:
    void SetCleanPoint(SaveDirtyState sds) final;
    void StartUndo();
    void StopUndo();
+   PinUndo &GetUndo() { return m_undo; } // For edits recording their own actions (e.g. the physics profile wizard)
 
    // Multi-selection manipulation: applies the transform to all the selected parts at once
    Vertex2D GetMultiSelCenter() const;

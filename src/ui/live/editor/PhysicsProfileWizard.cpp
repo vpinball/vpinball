@@ -154,7 +154,7 @@ void PhysicsProfileWizard::RenderFindings()
       const AuditSeverityStyle style = GetAuditSeverityStyle(item.severity);
       ImGui::TextColored(style.color, "%s %s", style.icon, GetAuditSeverityName(item.severity));
       ImGui::SameLine();
-      ImGui::TextDisabled("·  %s", GetAuditItemSubject(item).c_str());
+      ImGui::TextDisabled("Â·  %s", GetAuditItemSubject(item).c_str());
       WrappedText(item.details);
       ImGui::Spacing();
       if (item.part != nullptr && item.part->GetItemType() != eItemTable && ImGui::Button(ICON_LC_VIDEO " Frame part"))

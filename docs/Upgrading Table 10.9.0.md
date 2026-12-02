@@ -136,10 +136,10 @@ Speed a rolling ball keeps along an elastic rubber (elasticity 0.8, falloff 0.4,
 
 | Hit angle | 10.8 | 10.9 | 10.9, friction / (1 + elasticity) |
 |---|---|---|---|
-| 5° | 0.96 | 0.93 | 0.96 |
-| 10° | 0.91 | 0.86 | 0.91 |
-| 20° | 0.80 | 0.75 | 0.80 |
-| 30° and more | same | same | same |
+| 5Â° | 0.96 | 0.93 | 0.96 |
+| 10Â° | 0.91 | 0.86 | 0.91 |
+| 20Â° | 0.80 | 0.75 | 0.80 |
+| 30Â° and more | same | same | same |
 
 Dividing the friction by (1 + elasticity) gives the 10.8 collision friction back (exact without elasticity falloff), but also lowers the friction of balls resting or rolling against the part. The 10.9 bound is the physically correct one. The wizard option applies it to the collidable rubbers with an elasticity of at least 0.5 (parts using a physics material get their own copy of its values). Walls, ramps and primitives are not changed by the wizard, as their material also drives the rolling and sliding on their tops and floors.
 
