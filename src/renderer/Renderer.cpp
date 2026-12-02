@@ -375,6 +375,23 @@ void Renderer::SetTable(PinTable* const table)
    // them will be needed if table switching is extended to unrelated tables.
 }
 
+RenderTarget* Renderer::EnableCaptureAncillaryOutput(VPXWindowId window, int width, int height)
+{
+#ifdef ENABLE_BGFX
+   assert(VPXWindowId::VPXWINDOW_Backglass <= window && window <= VPXWindowId::VPXWINDOW_Topper);
+   static std::array<string, 3> hdrRTNames = { "BackglassBackBuffer"s, "ScoreViewBackBuffer"s, "TopperBackBuffer"s };
+   width = clamp(width, 1, 8192);
+   height = clamp(height, 1, 8192);
+   std::unique_ptr<RenderTarget>& captureRT = m_captureAncillaryRT[window];
+   if (captureRT == nullptr || captureRT->GetWidth() != width || captureRT->GetHeight() != height)
+      captureRT = std::make_unique<RenderTarget>(m_renderDevice, SurfaceType::RT_DEFAULT, hdrRTNames[window - VPXWindowId::VPXWINDOW_Backglass] + ".Capture"s, width, height,
+         colorFormat::RGBA8, false, 1, "Fatal Error: unable to create ancillary capture render target");
+   return captureRT.get();
+#else
+   return nullptr;
+#endif
+}
+
 RenderTarget* Renderer::EnableCapturePlayfieldOutput(int width, int height)
 {
 #ifdef ENABLE_BGFX
@@ -388,6 +405,7 @@ RenderTarget* Renderer::EnableCapturePlayfieldOutput(int width, int height)
       m_capturePlayfieldRT = std::make_unique<RenderTarget>(m_renderDevice, SurfaceType::RT_DEFAULT, "Playfield.Capture"s, width, height, colorFormat::RGBA8, false, 1,
          "Fatal Error: unable to create playfield capture render target");
    m_primaryView->SetOutputRenderTarget(m_capturePlayfieldRT.get());
+   m_primaryView->SetRenderLiveUI(false);
    return m_capturePlayfieldRT.get();
 #else
    return nullptr;
@@ -416,6 +434,9 @@ Renderer::~Renderer()
    m_deadViews.clear();
    m_renderViews.clear();
    m_activeView = nullptr;
+   for (int window = 0; window <= VPXWindowId::VPXWINDOW_Topper; window++)
+      m_captureAncillaryRT[window] = nullptr;
+   m_capturePlayfieldRT = nullptr;
    delete m_renderDevice;
 }
 
@@ -1562,6 +1583,9 @@ void Renderer::Render3DScene()
       g_pplayer->m_liveUI->RenderUI();
    }
 
+   if (g_pplayer->m_playMode == Player::PlayMode::CaptureAttract && m_capturePlayfieldRT != nullptr)
+      RenderUIScene();
+
    if (g_pplayer->GetProfilingMode() == PF_ENABLED)
       m_gpu_profiler.Timestamp(GTS_PostProcess);
 }
@@ -1841,11 +1865,7 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
       outputH = max(1, output.GetHeight());
       outputX = 0;
       outputY = 0;
-      std::unique_ptr<RenderTarget>& captureRT = m_captureAncillaryRT[window];
-      if (captureRT == nullptr || captureRT->GetWidth() != outputW || captureRT->GetHeight() != outputH)
-         captureRT = std::make_unique<RenderTarget>(m_renderDevice, SurfaceType::RT_DEFAULT, hdrRTName + ".Capture"s, outputW, outputH, colorFormat::RGBA8, false, 1,
-            "Fatal Error: unable to create ancillary capture render target");
-      outputRT = captureRT.get();
+      outputRT = EnableCaptureAncillaryOutput(window, outputW, outputH);
    }
 #endif
    else
@@ -2287,7 +2307,7 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
          // (thereby activated) before the playfield's own show & raise can be demoted by the window manager
          // (minimized or left behind it), a state that would otherwise never be repaired (issue #4202).
          // A minimized window is only restored shortly after that show: one minimized later by the user stays minimized
-         if (g_pplayer->m_playfieldWnd->IsVisible())
+         if (g_pplayer->m_playfieldWnd->IsVisible() && g_pplayer->m_playMode != Player::PlayMode::CaptureAttract)
          {
             constexpr uint32_t demotionRepairDelay = 3000; // [ms]
             if (!wnd->IsVisible())

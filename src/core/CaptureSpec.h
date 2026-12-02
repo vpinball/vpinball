@@ -66,7 +66,7 @@ public:
    void Save(const std::filesystem::path& filename) const;
    bool Validate(string& error) const;
 
-   // Platforms with a single application surface cannot create ancillary output windows: capture them offscreen instead
+   // Whether capture outputs can be rendered to offscreen targets instead of OS windows
    static bool UseOffscreenOutputs();
 
    static string GetDisplayId(DisplayId id);

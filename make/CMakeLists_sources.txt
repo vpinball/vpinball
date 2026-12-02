@@ -301,6 +301,8 @@ set(VPX_SOURCES
    src/renderer/XRHMDMonitor.h
    src/renderer/XRVulkanBackend.h
 
+   src/ui/CaptureProgressScreen.cpp
+   src/ui/CaptureProgressScreen.h
    src/ui/EditorClipboard.cpp
    src/ui/EditorClipboard.h
    src/ui/VPXFileFeedback.h

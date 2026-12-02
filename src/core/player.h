@@ -29,6 +29,7 @@
 class AttractCapture;
 class Ball;
 class BaseTexture;
+class CaptureProgressScreen;
 class Flasher;
 class HitTimer;
 class IEditable;
@@ -98,6 +99,7 @@ public:
       bool offscreenPlayfieldOutput = false;
       int playfieldWidth = 0;
       int playfieldHeight = 0;
+      int uiRotationQuarterTurns = 0;
    };
 
    Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride = VROverride::Auto, const CaptureRuntimeOptions *captureOptions = nullptr);
@@ -492,6 +494,7 @@ public:
    CaptureRuntimeOptions m_captureOptions;
    std::unique_ptr<CaptureSpec> m_captureSpec;
    std::shared_ptr<AttractCapture> m_attractCapture;
+   std::unique_ptr<CaptureProgressScreen> m_captureProgressScreen;
 
    struct CaptureResult
    {

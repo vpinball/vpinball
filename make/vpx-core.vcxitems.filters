@@ -525,6 +525,9 @@
     <ClCompile Include="$(SolutionDir)/../../src/renderer/XRHMDMonitor.cpp">
       <Filter>renderer</Filter>
     </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/ui/CaptureProgressScreen.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/ui/EditorClipboard.cpp">
       <Filter>ui</Filter>
     </ClCompile>
@@ -1795,6 +1798,9 @@
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/renderer/XRVulkanBackend.h">
       <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/ui/CaptureProgressScreen.h">
+      <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/EditorClipboard.h">
       <Filter>ui</Filter>

@@ -198,6 +198,7 @@ public:
    const vec4& GetAncillaryContentBounds(VPXWindowId window) const { return m_ancillaryContentBounds[window]; }
    void ResetAncillaryContentBounds(VPXWindowId window) { m_ancillaryContentBounds[window] = vec4(0.f, 0.f, 0.f, 0.f); }
    RenderTarget* GetCaptureAncillaryTarget(VPXWindowId window) const { return m_captureAncillaryRT[window].get(); }
+   RenderTarget* EnableCaptureAncillaryOutput(VPXWindowId window, int width, int height);
    RenderTarget* EnableCapturePlayfieldOutput(int width, int height);
    RenderTarget* GetCapturePlayfieldTarget() const { return m_capturePlayfieldRT.get(); }
 

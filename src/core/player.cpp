@@ -36,6 +36,7 @@
 #include "renderer/trace.h"
 #include "renderer/typedefs3D.h"
 #include "renderer/VRDevice.h"
+#include "ui/CaptureProgressScreen.h"
 #include "ui/live/LiveUI.h"
 #include "ui/live/ingameui/HomePage.h"
 #include "ui/live/ingameui/StartupWizardModel.h"
@@ -319,8 +320,10 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
       }
       else
       {
-         m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield, m_captureOptions.allowOversizedWindows,
-            m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight, m_captureOptions.forceWindowedOutput);
+         const bool captureUsesPlayfieldWindow = !m_captureOptions.offscreenPlayfieldOutput;
+         m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield, captureUsesPlayfieldWindow && m_captureOptions.allowOversizedWindows,
+            captureUsesPlayfieldWindow ? m_captureOptions.playfieldWidth : 0, captureUsesPlayfieldWindow ? m_captureOptions.playfieldHeight : 0,
+            captureUsesPlayfieldWindow && m_captureOptions.forceWindowedOutput);
 
          const float pfRefreshRate = m_playfieldWnd->GetRefreshRate();
          m_maxFramerate = m_ptable->GetSettings().GetPlayer_MaxFramerate();
@@ -413,6 +416,10 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    //----------------------------------------------------------------------------------
 
    m_liveUI = new LiveUI(m_renderer->m_renderDevice);
+   // Media capture renders to dedicated offscreen targets: the playfield window can therefore
+   // safely host the progress UI without contaminating the captured frames.
+   if (m_playMode == PlayMode::CaptureAttract && m_renderer->GetCapturePlayfieldTarget() != nullptr)
+      m_captureProgressScreen = std::make_unique<CaptureProgressScreen>(this);
    // Route the texture manager memory pressure notifications to the in-game UI
    m_renderer->m_renderDevice->m_texMan.m_notify = [this](const string& message, int lengthMs, unsigned int reuseId) -> unsigned int {
       return m_liveUI ? m_liveUI->PushNotification(message, lengthMs, reuseId) : 0u;
@@ -536,7 +543,7 @@ void Player::BeginStartupLoadingScreen()
 {
 #ifdef ENABLE_BGFX
    // Not in the Android/iOS apps (libvpinball), which show their own loading screen during the whole startup, fed by m_loadProgress
-   if (g_isMobile || IsEditorMode() || m_playMode == PlayMode::CaptureAttract)
+   if (g_isMobile || IsEditorMode())
       return;
 #ifdef _WIN32
    // The script start can block the main thread for seconds: keep the loading screen instead of the '(Not Responding)' ghost
@@ -546,7 +553,7 @@ void Player::BeginStartupLoadingScreen()
    m_isLoading = true;
    m_isStartupLoading = true;
    m_startupLoadingPhase = "Initializing physics"s;
-   if (!m_liveUI->m_inGameUI.IsOpened())
+   if (m_playMode != PlayMode::CaptureAttract && !m_liveUI->m_inGameUI.IsOpened())
       m_liveUI->m_inGameUI.Open("progress/preparing"s);
    m_playfieldWnd->Show();
    m_playfieldWnd->RaiseAndFocus();
@@ -568,6 +575,8 @@ void Player::UpdateStartupLoadingScreen(const string& phase)
    for (const uint64_t start = SDL_GetTicksNS() / 1000; SDL_GetTicksNS() / 1000 - start < 100000;)
    {
       ProcessOSMessages();
+      if (m_playMode == PlayMode::CaptureAttract)
+         m_pininput.ProcessInput();
       if (rd->m_frameRequested && !rd->m_framePending && rd->m_frameMutex.try_lock())
       {
          m_frameMutexHeld = true;
@@ -591,7 +600,8 @@ void Player::EndStartupLoadingScreen()
       return;
    // No final loading frame: the loading page would resume the play that the session start just paused (see InGameUI::Update),
    // before the physics start. The last loading frame stays on screen until the first game frame.
-   m_liveUI->m_inGameUI.Close(); // While m_isLoading: no play state change, no option event. The page is erased once its closing animation ends
+   if (m_liveUI->m_inGameUI.IsOpened())
+      m_liveUI->m_inGameUI.Close(); // While m_isLoading: no play state change, no option event. The page is erased once its closing animation ends
    m_isStartupLoading = false;
    m_isLoading = false;
 }
@@ -1441,6 +1451,7 @@ void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMod
       m_pendingSwitch.captureOptions.allowOversizedWindows = true;
       m_pendingSwitch.captureOptions.forceWindowedOutput = true;
       m_pendingSwitch.captureOptions.offscreenPlayfieldOutput = CaptureSpec::UseOffscreenOutputs();
+      m_pendingSwitch.captureOptions.uiRotationQuarterTurns = m_liveUI != nullptr ? m_liveUI->GetUIOrientation() : 0;
       for (const CaptureSpec::Display &display : captureSpec->displays)
          if (display.id == CaptureSpec::DisplayId::Playfield)
          {
@@ -1617,6 +1628,7 @@ Player::~Player()
    assert(g_pplayer == this && g_pplayer->m_closing != CS_CLOSED);
 
    m_attractCapture.reset();
+   m_captureProgressScreen.reset();
    m_closing = CS_CLOSED;
    PLOGI << "Closing player...";
 
@@ -2310,7 +2322,7 @@ public:
                output.window = renderOutput->GetWindow();
 #ifdef ENABLE_BGFX
             else if (renderOutput->GetMode() == VPX::RenderOutput::OM_CAPTURE)
-               output.renderTarget = m_player->m_renderer->GetCaptureAncillaryTarget(CaptureSpec::GetWindowId(display.id));
+               output.renderTarget = m_player->m_renderer->EnableCaptureAncillaryOutput(CaptureSpec::GetWindowId(display.id), renderOutput->GetWidth(), renderOutput->GetHeight());
 #endif
             else if (!legacyOptionalBackglass)
                m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' is not a dedicated output window"s;
@@ -2345,21 +2357,31 @@ public:
             m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' size is "s + std::to_string(output.GetWidth()) + "x"s
                + std::to_string(output.GetHeight()) + " instead of the requested "s + std::to_string(output.display.width) + "x"s + std::to_string(output.display.height);
          }
+         if (output.renderTarget != nullptr && m_player->m_captureProgressScreen != nullptr)
+            m_player->m_captureProgressScreen->SetPreview(display.id, output.GetWidth(), output.GetHeight(), output.renderTarget);
          m_outputs.push_back(output);
       }
       if (m_outputs.empty() && m_initializationError.empty())
          m_initializationError = "Capture specification does not resolve to any output window"s;
 
+#ifndef ENABLE_BGFX
+      // Legacy single-window renderers can not show the capture UI without contaminating
+      // window captures, so they keep the former minimal progress window.
       if (m_spec.hide)
       {
          m_progressWindow = SDL_CreateWindow("VPX Media Capture", 520, 88, SDL_WINDOW_BORDERLESS | SDL_WINDOW_UTILITY);
          if (m_progressWindow != nullptr)
             m_progressRenderer = SDL_CreateRenderer(m_progressWindow, nullptr);
       }
+#endif
    }
 
    ~AttractCapture()
    {
+      // A finalization in flight must complete before teardown: it writes the capture state
+      // and results this object owns (the session close then proceeds without its outputs)
+      if (m_finalizeThread.joinable())
+         m_finalizeThread.join();
       if (m_progressRenderer != nullptr)
          SDL_DestroyRenderer(m_progressRenderer);
       if (m_progressWindow != nullptr)
@@ -2389,6 +2411,8 @@ public:
    {
       std::lock_guard lock(m_captureMutex);
 
+      RenderLegacyProgress();
+
       if (!m_initializationError.empty())
       {
          PLOGE << m_initializationError;
@@ -2405,12 +2429,31 @@ public:
       if (!m_player->m_physics->IsStarted())
          return;
 
-      // Finalization can be expensive (video encoding): run it on the game thread instead of
-      // blocking the render thread inside the screenshot completion callback.
+      // Finalization can be expensive (video encoding): it runs on a worker thread so the game
+      // loop keeps rendering the progress UI meanwhile. The session is only closed once the
+      // worker is done and its results are adopted back on this thread.
       if (m_captureComplete)
       {
-         if (!m_finished)
-            FinishCapture();
+         if (!m_finalizeStarted)
+         {
+            m_finalizeStarted = true;
+            m_finalizeThread = std::thread(
+               [this]()
+               {
+                  FinishCapture();
+                  m_finalizeDone.store(true, std::memory_order_release);
+               });
+            return;
+         }
+         if (!m_finalizeDone.load(std::memory_order_acquire))
+            return; // Encode running on its worker: keep the session alive, rendering the progress UI
+         if (m_finalizeThread.joinable())
+            m_finalizeThread.join();
+         for (Player::CaptureResult &result : m_finalizeResults)
+            m_player->m_captureResults.push_back(std::move(result));
+         m_finalizeResults.clear();
+         if (m_finalizeFailed)
+            m_player->m_captureFailed = true;
          m_player->SetCloseState(Player::CloseState::CS_STOP_PLAY);
          return;
       }
@@ -2422,8 +2465,18 @@ public:
       const uint64_t startupEnd = m_player->m_physics->GetStartTime() + startupLength;
 
       // Fast forward to capture start time
+      uint64_t nextInputPoll = 0;
       while (m_player->m_physics->GetCurrentTime() < startupEnd)
       {
+         const uint64_t inputNow = SDL_GetTicksNS() / 1000;
+         if (inputNow >= nextInputPoll)
+         {
+            m_player->ProcessOSMessages();
+            m_player->m_pininput.ProcessInput();
+            if (m_player->GetCloseState() != Player::CS_PLAYING)
+               return;
+            nextInputPoll = inputNow + 20000;
+         }
          m_captureTime = min(m_captureTime + 1000000 / 120, startupEnd + PHYSICS_STEPTIME);
          m_player->m_overall_frames++;
          const float diff_time_msec = (float)(m_player->m_time_msec - m_player->m_last_frame_time_msec);
@@ -2522,24 +2575,41 @@ private:
 #endif
    }
 
-   void EmitProgress(const string &phase, int frame, int total) const
+   void EmitProgress(const string &phase, int frame, int total)
    {
-      if (m_progressRenderer != nullptr)
+      const float progress = total <= 0 ? 0.f : std::clamp(static_cast<float>(frame) / static_cast<float>(total), 0.f, 1.f);
       {
-         const float progress = total <= 0 ? 0.f : std::clamp(static_cast<float>(frame) / static_cast<float>(total), 0.f, 1.f);
-         SDL_SetRenderDrawColor(m_progressRenderer, 24, 24, 30, 255);
-         SDL_RenderClear(m_progressRenderer);
-         SDL_FRect bar { 20.f, 34.f, 480.f * progress, 20.f };
-         SDL_FRect frameRect { 20.f, 34.f, 480.f, 20.f };
-         SDL_SetRenderDrawColor(m_progressRenderer, 70, 70, 82, 255);
-         SDL_RenderFillRect(m_progressRenderer, &frameRect);
-         SDL_SetRenderDrawColor(m_progressRenderer, 80, 170, 255, 255);
-         SDL_RenderFillRect(m_progressRenderer, &bar);
-         SDL_RenderPresent(m_progressRenderer);
+         std::lock_guard stateLock(m_progressStateMutex);
+         m_progressPhase = phase;
+         m_progressValue = progress;
       }
+      if (m_player->m_captureProgressScreen != nullptr)
+         m_player->m_captureProgressScreen->SetProgress(phase, progress);
       if (!m_spec.progressEvents)
          return;
       std::cout << "VPXCAPTURE {\"event\":\"progress\",\"phase\":\"" << phase << "\",\"frame\":" << frame << ",\"total\":" << total << '}' << std::endl;
+   }
+
+   // The legacy minimal progress window, drawn on the main thread from the latest emitted
+   // progress state (the finalization encode reports its progress from its worker thread)
+   void RenderLegacyProgress()
+   {
+      if (m_progressRenderer == nullptr)
+         return;
+      float progress;
+      {
+         std::lock_guard stateLock(m_progressStateMutex);
+         progress = m_progressValue;
+      }
+      SDL_SetRenderDrawColor(m_progressRenderer, 24, 24, 30, 255);
+      SDL_RenderClear(m_progressRenderer);
+      SDL_FRect bar { 20.f, 34.f, 480.f * progress, 20.f };
+      SDL_FRect frameRect { 20.f, 34.f, 480.f, 20.f };
+      SDL_SetRenderDrawColor(m_progressRenderer, 70, 70, 82, 255);
+      SDL_RenderFillRect(m_progressRenderer, &frameRect);
+      SDL_SetRenderDrawColor(m_progressRenderer, 80, 170, 255, 255);
+      SDL_RenderFillRect(m_progressRenderer, &bar);
+      SDL_RenderPresent(m_progressRenderer);
    }
 
    void OnCapture(bool success)
@@ -2633,14 +2703,13 @@ private:
             if (!InstallCaptureFile(output.captureFile, output.finalFile, installError))
             {
                result.error = installError;
-               m_player->m_captureFailed = true;
+               m_finalizeFailed = true;
                PLOGE << installError;
                std::error_code ec;
                std::filesystem::remove(output.captureFile, ec);
             }
-            m_player->m_captureResults.push_back(result);
+            m_finalizeResults.push_back(result);
          }
-         m_finished = true;
          return;
       }
 
@@ -2666,6 +2735,16 @@ private:
       if (m_spec.video.trimToLoop && !useDetectedLoop)
          PLOGW << "No valid attract loop could be detected from light states. Keeping the full capture sequence.";
 
+      // The encode progress accumulates over all the captured outputs (same frame count each,
+      // the loop trimming being output independent), so the bar does not restart per output
+      int encodeOutputCount = 0;
+      for (const CaptureOutput &output : m_outputs)
+         if (m_spec.video.output == CaptureSpec::VideoOutput::F4v)
+            encodeOutputCount++;
+      const int framesPerOutput = useDetectedLoop ? m_bestLoopEnd - m_bestLoopStart : m_player->m_nFrameToCapture;
+      const int encodeTotalFrames = framesPerOutput * encodeOutputCount;
+      int encodeOutputIndex = 0;
+
       for (const CaptureOutput &output : m_outputs)
       {
          Player::CaptureResult result;
@@ -2682,7 +2761,7 @@ private:
             if (!InstallCaptureFile(from, to, renameError))
             {
                PLOGE << renameError;
-               m_player->m_captureFailed = true;
+               m_finalizeFailed = true;
                framesReady = false;
                return false;
             }
@@ -2721,9 +2800,11 @@ private:
          {
             const std::filesystem::path temporaryVideo = GetTemporaryCaptureFile(output.finalFile);
             string encodeError;
+            const int outputFrameBase = encodeOutputIndex * framesPerOutput;
             const bool encoded = H264F4VEncoder::EncodeF4V(
                frames, result.width, result.height, m_spec.video.fps, m_spec.video.crf, m_spec.video.preset, temporaryVideo,
-               [this](int frame, int total) { EmitProgress("encode", frame, total); }, encodeError);
+               [this, outputFrameBase, encodeTotalFrames](int frame, int total) { EmitProgress("encode", outputFrameBase + frame, encodeTotalFrames); }, encodeError);
+            encodeOutputIndex++;
             if (encoded)
             {
                string installError;
@@ -2744,7 +2825,7 @@ private:
             }
             if (!result.error.empty())
             {
-               m_player->m_captureFailed = true;
+               m_finalizeFailed = true;
                framesReady = false;
             }
          }
@@ -2760,9 +2841,8 @@ private:
 
          if (!framesReady && result.error.empty())
             result.error = "Failed to finalize the captured frame sequence"s;
-         m_player->m_captureResults.push_back(result);
+         m_finalizeResults.push_back(result);
       }
-      m_finished = true;
       if (!m_spec.workDir.empty())
       {
          std::error_code ec;
@@ -2794,7 +2874,18 @@ private:
    int m_captureFrameNumber = 1;
    bool m_captureRequested = false;
    bool m_captureComplete = false;
-   bool m_finished = false;
+   // Finalization (file installation, video encoding) runs on a worker thread once the capture
+   // completes, so the game loop keeps rendering the progress UI; its results are adopted back
+   // on the main thread when it is done
+   std::thread m_finalizeThread;
+   std::atomic<bool> m_finalizeDone { false };
+   bool m_finalizeStarted = false;
+   vector<Player::CaptureResult> m_finalizeResults;
+   bool m_finalizeFailed = false;
+
+   std::mutex m_progressStateMutex;
+   string m_progressPhase = "preparing"s;
+   float m_progressValue = 0.f;
 
    uint64_t m_captureTime = SDL_GetTicksNS() / 1000;
    uint64_t m_captureStartupEndTime = SDL_GetTicksNS() / 1000;
@@ -2827,9 +2918,13 @@ void Player::UpdateGameLogic()
 
    if (m_playMode == PlayMode::CaptureAttract && m_nFrameToCapture > 0 && m_captureSpec != nullptr)
    {
-      if (m_attractCapture == nullptr)
-         m_attractCapture = std::make_shared<AttractCapture>(this);
-      m_attractCapture->Update();
+      m_pininput.ProcessInput();
+      if (GetCloseState() == CS_PLAYING)
+      {
+         if (m_attractCapture == nullptr)
+            m_attractCapture = std::make_shared<AttractCapture>(this);
+         m_attractCapture->Update();
+      }
    }
    else if (!IsEditorMode())
    {

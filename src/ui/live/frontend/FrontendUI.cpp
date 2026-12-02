@@ -747,9 +747,9 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error)
       return false;
    }
 
-   // Captures are rendered through regular desktop output windows, even when they are started
-   // from a VR frontend session. They run in-process: the frontend session is replaced by the
-   // capture session, then the frontend host loops back to a fresh frontend when it ends.
+   // Captures run on the desktop renderer, even when they are started from a VR frontend
+   // session. They run in-process: the frontend session is replaced by the capture session,
+   // then the frontend host loops back to a fresh frontend when it ends.
    BeginTableLoad(entry, Player::PlayMode::CaptureAttract, Player::VROverride::ForceOff, spec);
    return true;
 }
