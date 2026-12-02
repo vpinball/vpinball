@@ -18,6 +18,7 @@
 #include "renderer/Sampler.h"
 #include "renderer/Texture.h"
 #include "renderer/VRDevice.h"
+#include "ui/CaptureProgressScreen.h"
 
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_sdl3.h"
@@ -557,6 +558,8 @@ void LiveUI::NewFrame()
       // Rotation from the render size like the 3D view (see RenderView), not from the display size above, which depends on SDL's window size
       if (m_renderer->m_stereo3D == STEREO_VR)
          m_rotate = 0;
+      else if (m_player->m_playMode == Player::PlayMode::CaptureAttract && m_player->m_captureOptions.offscreenPlayfieldOutput)
+         m_rotate = m_player->m_captureOptions.uiRotationQuarterTurns;
       else
          m_rotate = static_cast<int>(m_player->m_ptable->GetViewSetup().GetRotation(stereoMode, static_cast<int>(renderWidth), static_cast<int>(renderHeight)) / 90.0f);
       if (m_rotate == 1 || m_rotate == 3)
@@ -1044,29 +1047,38 @@ void LiveUI::RenderOverlayVR(const ModelViewProj &playfieldMVP)
 
 void LiveUI::BuildMainUI(const int width, const int height)
 {
-   UpdateTouchUI();
+   if (m_player->m_playMode != Player::PlayMode::CaptureAttract)
+      UpdateTouchUI();
 
    ImGui::PushFont(m_baseFont, m_baseFont->LegacySize);
 
-   // Mini frontend (drawn first so that in-game UI pages, e.g. settings, render on top of it)
-   if (m_player->m_playMode == Player::PlayMode::Frontend)
-      m_frontendUI.Update();
-
-   // Tweak UI (aligned to playfield view, using custom flipper controls)
-   m_inGameUI.Update();
-
-   // Debugger tool window (may be opened along other UIs)
-   m_debuggerUI.Update();
-
-   if (m_editorUI.IsOpened())
-   { // Editor UI (aligned to desktop, using traditional mouse interaction)
-      SetupImGuiStyle(true);
-      m_editorUI.RenderUI();
-      SetupImGuiStyle(false);
+   if (m_player->m_playMode == Player::PlayMode::CaptureAttract)
+   {
+      if (m_player->m_captureProgressScreen != nullptr)
+         m_player->m_captureProgressScreen->Render();
    }
-   else if (!m_inGameUI.IsOpened() && m_player->m_playMode != Player::PlayMode::Frontend)
-   { // No UI displayed: process ball control & throw balls
-      m_ballControl.Update(width, height);
+   else
+   {
+      // Mini frontend (drawn first so that in-game UI pages, e.g. settings, render on top of it)
+      if (m_player->m_playMode == Player::PlayMode::Frontend)
+         m_frontendUI.Update();
+
+      // Tweak UI (aligned to playfield view, using custom flipper controls)
+      m_inGameUI.Update();
+
+      // Debugger tool window (may be opened along other UIs)
+      m_debuggerUI.Update();
+
+      if (m_editorUI.IsOpened())
+      { // Editor UI (aligned to desktop, using traditional mouse interaction)
+         SetupImGuiStyle(true);
+         m_editorUI.RenderUI();
+         SetupImGuiStyle(false);
+      }
+      else if (!m_inGameUI.IsOpened() && m_player->m_playMode != Player::PlayMode::Frontend)
+      { // No UI displayed: process ball control & throw balls
+         m_ballControl.Update(width, height);
+      }
    }
 
    ImGui::PopFont();
@@ -1241,7 +1253,7 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
 
 void LiveUI::RenderUIInternal(const float sdrWhitePQ, const bool withOverlay)
 {
-   if (m_player == nullptr || m_player->GetCloseState() != Player::CS_PLAYING || m_rd->GetCurrentPass() == nullptr || m_player->m_playMode == Player::PlayMode::CaptureAttract)
+   if (m_player == nullptr || m_player->GetCloseState() != Player::CS_PLAYING || m_rd->GetCurrentPass() == nullptr)
       return;
 
    // Main (interactive) layer

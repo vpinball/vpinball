@@ -52,10 +52,10 @@ bool IsX264Preset(const string& preset)
 
 bool CaptureSpec::UseOffscreenOutputs()
 {
-#ifdef __EMSCRIPTEN__
+#ifdef ENABLE_BGFX
    return true;
 #else
-   return g_isMobile;
+   return false;
 #endif
 }
 

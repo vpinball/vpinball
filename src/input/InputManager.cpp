@@ -542,6 +542,11 @@ void InputManager::ProcessInput()
 
    UpdateRumble();
 
+   // Capture sessions only poll input to honor the exit-game cancellation binding. Gameplay,
+   // autostart and UI management inputs must not perturb the scripted attract sequence.
+   if (m_player->m_playMode == Player::PlayMode::CaptureAttract)
+      return;
+
    // Handle automatic start
    if (m_player->m_ptable->m_tblAutoStartEnabled)
       Autostart(m_player->m_ptable->m_tblAutoStart, m_player->m_ptable->m_tblAutoStartRetry);
@@ -667,21 +672,25 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
    if (isPressed && (deviceId == m_keyboardDeviceId || deviceId == m_mouseDeviceId) && m_player->m_liveUI->IsEditorUIOpened() && m_player->m_ptable->m_liveBaseTable == nullptr)
       return;
 
+   const bool captureInputOnly = m_player->m_playMode == Player::PlayMode::CaptureAttract;
+   const InputAction* captureCancelAction = captureInputOnly && m_exitGameActionId < m_inputActions.size() ? m_inputActions[m_exitGameActionId].get() : nullptr;
+
    uint32_t id = deviceId << 16 | buttonId;
    if (!IsXRMappingInputSuspended(deviceId))
    {
       if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
       {
          // A press completing a chord wins over shorter bindings it also completes (longest binding wins)
-         if (isPressed && std::ranges::any_of(it->second, [](const ButtonMapping* m) { return !m->IsPressed(); }))
+         if (!captureInputOnly && isPressed && std::ranges::any_of(it->second, [](const ButtonMapping* m) { return !m->IsPressed(); }))
             InputAction::ResolveChordPriority(m_inputActions, id, [](const ButtonMapping&) { return true; });
          for (ButtonMapping* mapping : it->second)
-            mapping->SetPressed(isPressed);
+            if (!captureInputOnly || mapping->GetMappingHandler() == captureCancelAction)
+               mapping->SetPressed(isPressed);
       }
    }
 
    // Special handling for keyboard events to trigger custom KeyDown/KeyUp events in the script based on Windows DirectInput key codes
-   if (deviceId == m_keyboardDeviceId)
+   if (!captureInputOnly && deviceId == m_keyboardDeviceId)
    {
       const unsigned char dik = GetDirectInputKeyFromSDLScancode(static_cast<SDL_Scancode>(buttonId));
       if (dik != 0 && (isPressed ? !m_player->m_liveUI->IsInGameUIOpened() : m_scriptKeysDown.test(dik)))
@@ -819,24 +828,30 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
          return;
    }
 
+   const bool captureInputOnly = m_player->m_playMode == Player::PlayMode::CaptureAttract;
+   const InputAction* captureCancelAction = captureInputOnly && m_exitGameActionId < m_inputActions.size() ? m_inputActions[m_exitGameActionId].get() : nullptr;
+
    if (!IsXRMappingInputSuspended(deviceId))
    {
-      if (auto it = m_sensorMappings.find(id); it != m_sensorMappings.end())
-         for (auto mapping : it->second)
-            mapping->SetAxisPosition(timestampNs, position);
+      if (!captureInputOnly)
+         if (auto it = m_sensorMappings.find(id); it != m_sensorMappings.end())
+            for (auto mapping : it->second)
+               mapping->SetAxisPosition(timestampNs, position);
 
       if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
       {
          // Same longest-binding-wins priority as PushButtonEvent, with the per-mapping threshold state
-         if (std::ranges::any_of(it->second, [position](const ButtonMapping* m) { return !m->IsPressed() && m->ComputeAxisPressed(position); }))
+         if (!captureInputOnly && std::ranges::any_of(it->second, [position](const ButtonMapping* m) { return !m->IsPressed() && m->ComputeAxisPressed(position); }))
             InputAction::ResolveChordPriority(m_inputActions, id, [position](const ButtonMapping& m) { return m.ComputeAxisPressed(position); });
          for (ButtonMapping* mapping : it->second)
-            mapping->SetAxisPosition(position);
+            if (!captureInputOnly || mapping->GetMappingHandler() == captureCancelAction)
+               mapping->SetAxisPosition(position);
       }
    }
 
-   for (const auto& listener : m_axisListeners)
-      listener();
+   if (!captureInputOnly)
+      for (const auto& listener : m_axisListeners)
+         listener();
 
    if (m_buttonCaptureState == 1)
    {
@@ -902,8 +917,8 @@ void InputManager::PushTouchEvent(float relativeX, float relativeY, uint64_t tim
       return;
 
    // The frontend is not a playfield: the gameplay touch regions (menu strip, nudges, flippers,...)
-   // would fire their actions on top of its own UI
-   if (m_player->m_playMode == Player::PlayMode::Frontend)
+   // would fire their actions on top of its own UI. Captures do not accept gameplay input either.
+   if (m_player->m_playMode == Player::PlayMode::Frontend || m_player->m_playMode == Player::PlayMode::CaptureAttract)
       return;
 
    // While a menu is open, touches go to the UI (the overlay hides the regions): only releases apply
@@ -1093,7 +1108,11 @@ void InputManager::CreateInputActions()
          {
             if (isPressed && m_buttonCaptureState != 0)
                return;
-            if (isPressed && m_player->m_liveUI->IsInGameUIOpened())
+            if (isPressed && m_player->m_playMode == Player::PlayMode::CaptureAttract)
+            {
+               m_player->SetCloseState(Player::CS_STOP_PLAY);
+            }
+            else if (isPressed && m_player->m_liveUI->IsInGameUIOpened())
             {
                m_player->m_liveUI->m_inGameUI.OnUINavigateBack();
             }
@@ -1118,7 +1137,7 @@ void InputManager::CreateInputActions()
       std::make_unique<InputAction>(this, "InGameUI"s, "Toggle InGame UI"s, keyMapping(SDL_SCANCODE_F12),
          [this](const InputAction&, bool, bool isPressed)
          {
-            if (isPressed && m_buttonCaptureState != 0)
+            if (isPressed && (m_buttonCaptureState != 0 || m_player->m_playMode == Player::PlayMode::CaptureAttract))
                return;
             if (isPressed && !m_player->m_liveUI->IsOpened())
             {
@@ -1251,7 +1270,7 @@ void InputManager::CreateInputActions()
    AddAction(std::make_unique<InputAction>(this, "DebugBalls"s, "Debug Balls"s, keyMapping(SDL_SCANCODE_O),
       [this](const InputAction&, bool, bool isPressed)
       {
-         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed)
+         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed || m_player->m_playMode == Player::PlayMode::CaptureAttract)
             return;
          m_player->m_debugBalls = !m_player->m_debugBalls;
       }));
@@ -1260,7 +1279,7 @@ void InputManager::CreateInputActions()
       [this](const InputAction&, bool, bool isPressed)
       {
          m_gameStartedOnce = true; // disable autostart as player as requested debugger instead
-         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed)
+         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed || m_player->m_playMode == Player::PlayMode::CaptureAttract)
             return;
          m_player->m_showDebugger = true;
       }));
