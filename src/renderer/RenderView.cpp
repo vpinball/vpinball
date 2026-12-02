@@ -1087,16 +1087,20 @@ void RenderView::DrawBackground()
 #ifdef ENABLE_XR
       if (std::shared_ptr<MeshBuffer> mask = g_pplayer->m_vrDevice->GetVisibilityMask(); mask)
       {
-         static constexpr Vertex3Ds pos { 0.f, 0.f, 200000.0f }; // Very high depth bias to ensure being rendered before other opaque parts (which are sorted front to back)
+         // Very high depth bias to ensure being rendered before other opaque parts. The sort depth of a draw is depthBias - z
+         // (see RenderDevice::DrawMesh), so the bias must be passed as a depth bias: a z of 200000 sorted the mask after them.
+         static constexpr Vertex3Ds pos { 0.f, 0.f, 0.f };
          rd->ResetRenderState();
          rd->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
          rd->SetRenderState(RenderState::COLORWRITEENABLE, RenderState::RS_FALSE);
          rd->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_TRUE);
          rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_TRUE);
-         rd->SetRenderState(RenderState::ZFUNC, RenderState::Z_ALWAYS);
+         // Drawn first after the depth clear, so 'less or equal' passes everywhere like 'always', but keeps the hierarchical depth
+         // rejection that some drivers (Turnip's LRZ) disable for the rest of the pass after a depth write with an always-pass test
+         rd->SetRenderState(RenderState::ZFUNC, RenderState::Z_LESSEQUAL);
          rd->m_basicShader->SetMatrix(ShaderUniform::matWorldViewProj, g_pplayer->m_vrDevice->GetVisibilityMaskProjs(), 2);
          rd->m_basicShader->SetTechnique(ShaderTechnique::vr_mask);
-         rd->DrawMesh(rd->m_basicShader, false, pos, 0, mask, RenderDevice::TRIANGLELIST, 0, mask->m_ib->m_count);
+         rd->DrawMesh(rd->m_basicShader, false, pos, 200000.f, mask, RenderDevice::TRIANGLELIST, 0, mask->m_ib->m_count);
          UpdateBasicShaderMatrix();
       }
 #endif
