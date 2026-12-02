@@ -15,6 +15,7 @@
 #include "renderer/trace.h"
 #include "utils/objloader.h"
 #include "utils/color.h"
+#include "renderer/MeshSimplifier.h"
 
 #include "forsyth.h"
 #include "progmesh.h"
@@ -868,7 +869,7 @@ void Primitive::RenderSetup(Renderer *renderer)
    if (m_mesh.NumVertices() > 0 && !m_mesh.m_indices.empty())
    {
       std::shared_ptr<VertexBuffer> vertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, (unsigned int)m_mesh.NumVertices(), nullptr, !(m_d.m_staticRendering || m_mesh.m_animationFrames.empty()));
-      std::shared_ptr<IndexBuffer> indexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_mesh.m_indices);
+      std::shared_ptr<IndexBuffer> indexBuffer = VPX::MeshSimplifier::CreateIndexBuffer(m_renderer->m_renderDevice, m_mesh, m_meshLevels); // The mesh, then its simplified levels
       m_meshBuffer = std::make_shared<MeshBuffer>(GetName(), vertexBuffer, indexBuffer, true);
 
       // Compute and upload mesh to let a chance for renderdevice to share the buffers with other static objects
@@ -981,6 +982,17 @@ void Primitive::Render(const unsigned int renderMask)
       }
    }
 
+   // The index range drawn: the full mesh, or the level of its simplified mesh that cannot be told from it at this distance
+   uint32_t drawFirst = 0, drawCount = m_groupdRendering ? m_numGroupIndices : (uint32_t)m_mesh.NumIndices();
+   // A layer simplified with the part under it draws the level that part draws (its full mesh if the part lost its levels)
+   if (Primitive* const leader = m_meshLevels && m_meshLevels->leader ? m_meshLevels->leader : this; !isUIPass && !m_groupdRendering && m_meshLevels && leader->m_meshLevels)
+   {
+      int renderWidth, renderHeight;
+      m_renderer->GetRenderSize(renderWidth, renderHeight);
+      VPX::MeshSimplifier::Get().SelectRange(m_meshLevels.get(), m_mesh, leader->m_mesh, leader->m_fullMatrix, m_renderer->GetMVP(), renderHeight, isReflectionPass,
+         leader->m_meshLevel, drawFirst, drawCount);
+   }
+
    if (isUIPass)
    {
       // FIXME use correct point for depth sorting
@@ -1052,7 +1064,7 @@ void Primitive::Render(const unsigned int renderMask)
       m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::staticColor_Alpha, color.x * color.w, color.y * color.w, color.z * color.w, color.w);
       m_renderer->m_renderDevice->m_basicShader->SetTechnique(lightmap ? (img ? ShaderTechnique::unshaded_with_texture_shadow : ShaderTechnique::unshaded_without_texture_shadow)
                                                  : (img ? ShaderTechnique::unshaded_with_texture : ShaderTechnique::unshaded_without_texture));
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_d.m_vPosition, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_groupdRendering ? m_numGroupIndices : (uint32_t)m_mesh.NumIndices());
+      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_d.m_vPosition, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, drawFirst, drawCount);
    }
    else
    {
@@ -1118,7 +1130,7 @@ void Primitive::Render(const unsigned int renderMask)
                // OpenGL & BGFX shaders derive doReflections from the reflection factor: null it so that only the reflection pass applies it
                m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::mirrorNormal_factor, n.x, n.y, n.z, 0.f);
                m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive && !m_d.m_staticRendering, m_d.m_vPosition, m_d.m_depthBias,
-                  m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_groupdRendering ? m_numGroupIndices : (uint32_t)m_mesh.NumIndices());
+                  m_meshBuffer, RenderDevice::TRIANGLELIST, drawFirst, drawCount);
                m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::mirrorNormal_factor, n.x, n.y, n.z, m_d.m_reflectionStrength);
                is_reflection_only_pass = true;
             }
@@ -1147,7 +1159,7 @@ void Primitive::Render(const unsigned int renderMask)
             is_reflection_only_pass // The reflection pass is an additive (so transparent) pass to be drawn after the opaque one
          || refractions // Refractions must be rendered back to front since they rely on what is behind
          || (mat->m_bOpacityActive && !m_d.m_staticRendering /* && !m_renderer->m_renderDevice->GetRenderState().IsOpaque() */), // We can not use the real render state opaque state since Blood Machine and other tables use depth masks
-         m_d.m_vPosition, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_groupdRendering ? m_numGroupIndices : (uint32_t)m_mesh.NumIndices());
+         m_d.m_vPosition, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, drawFirst, drawCount);
    }
 
    // Draw the front of the primitive if backface enabled
@@ -1155,8 +1167,7 @@ void Primitive::Render(const unsigned int renderMask)
    {
       m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, cullMode);
       m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_d.m_vPosition, m_d.m_depthBias, 
-         m_meshBuffer, RenderDevice::TRIANGLELIST, 0,
-         m_groupdRendering ? m_numGroupIndices : (uint32_t)m_mesh.NumIndices());
+         m_meshBuffer, RenderDevice::TRIANGLELIST, drawFirst, drawCount);
    }
 
    // Restore state

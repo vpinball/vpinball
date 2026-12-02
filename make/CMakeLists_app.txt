@@ -25,6 +25,8 @@ if(PLATFORM STREQUAL "windows")
       third-party/include/bc6h/basisu_bc6h.cpp
       third-party/include/bc7f/basisu_bc7f.cpp
       third-party/include/textedit/TextEditor.cpp
+      third-party/include/meshoptimizer/allocator.cpp
+      third-party/include/meshoptimizer/simplifier.cpp
       src/core/generated/vpinball_standalone_i.c
       PROPERTIES SKIP_PRECOMPILE_HEADERS ON
    )

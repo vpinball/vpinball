@@ -16,6 +16,7 @@
 
 class HitObject;
 class MeshBuffer;
+namespace VPX { struct MeshLevels; }
 
 // Indices for RotAndTra:
 //     RotX = 0
@@ -306,6 +307,9 @@ public:
 
    bool m_lockedByLS = false;
    bool m_inPlayState = false;
+
+   std::shared_ptr<VPX::MeshLevels> m_meshLevels; // Simplified levels of the render mesh, made while the table loads (see renderer/MeshSimplifier.h)
+   int m_meshLevel = -1; // Level drawn in the main view at the last frame (-1: the full mesh)
 
 private:
    Renderer *m_renderer = nullptr;

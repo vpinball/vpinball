@@ -3,6 +3,7 @@
 #include "core/stdafx.h"
 #include "GraphicSettingsPage.h"
 
+#include "renderer/MeshSimplifier.h"
 #include "renderer/Renderer.h"
 #include "ui/live/LiveUI.h"
 
@@ -355,6 +356,30 @@ void GraphicSettingsPage::BuildPage()
          g_settingsService.GetActiveSettings().SetPlayer_MaxTexDimension(v, false);
          NotifySavedForNextStart();
       }));
+
+   // The levels are made while the table loads: switched live for a table loaded with the setting on, otherwise applied on the next start
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propPlayer_SimplifyMeshes, //
+      []() { return VPX::MeshSimplifier::Get().IsEnabled(); }, //
+      [this](bool v)
+      {
+         VPX::MeshSimplifier::Get().SetEnabled(v);
+         if (v && !VPX::MeshSimplifier::Get().WasLoadedEnabled())
+            NotifyApplyOnNextStart();
+         OnStaticRenderDirty(); // Static parts are drawn once, with the level of that time
+         RequestRebuild();
+      }));
+   if (VPX::MeshSimplifier::Get().IsEnabled())
+   {
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propPlayer_SimplifyMeshesError, 1.f, "%4.2f px"s, //
+         []() { return VPX::MeshSimplifier::Get().GetAllowedPixels(); }, //
+         [this](float, float v)
+         {
+            VPX::MeshSimplifier::Get().SetAllowedPixels(v);
+            OnStaticRenderDirty();
+         }));
+   }
 
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_PFReflection, //

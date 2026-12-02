@@ -249,6 +249,8 @@ set(VPX_SOURCES
    src/renderer/IndexBuffer.h
    src/renderer/MeshBuffer.cpp
    src/renderer/MeshBuffer.h
+   src/renderer/MeshSimplifier.cpp
+   src/renderer/MeshSimplifier.h
    src/renderer/Renderable.h
    src/renderer/Renderer.cpp
    src/renderer/Renderer.h
@@ -568,6 +570,9 @@ set(VPX_SOURCES
    third-party/include/forsyth.h
    third-party/include/gpuprofiler.cpp
    third-party/include/gpuprofiler.h
+   third-party/include/meshoptimizer/allocator.cpp
+   third-party/include/meshoptimizer/meshoptimizer.h
+   third-party/include/meshoptimizer/simplifier.cpp
    third-party/include/hid-report-parser/hid_report_parser.cpp
    third-party/include/hid-report-parser/hid_report_parser.h
    third-party/include/imgui/imconfig.h
