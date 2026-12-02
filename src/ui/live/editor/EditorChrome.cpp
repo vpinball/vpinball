@@ -307,21 +307,29 @@ void EditorChrome::RenderMenuBar()
       }
       if (!editor.IsInspectMode() && ImGui::BeginMenu("Tools"))
       {
-         if (ImGui::BeginMenu(ICON_LC_LIGHTBULB " Light States"))
+         if (ImGui::BeginMenu(ICON_LC_LIGHTBULB " Light States", !editor.m_table->IsLocked()))
          {
             // The editor does not run the table script (which usually sets the lamp states): set the light state of the table or of a collection here
-            // (same update as the State property: persisted value + emitted intensity + live play state)
-            const auto setStates = [](const vector<IEditable *> &parts, const float state)
+            // (same update as the State property: persisted value + emitted intensity + live play state), as one undo step
+            const auto setStates = [&editor](const vector<IEditable *> &parts, const float state, const char *stateName)
             {
+               vector<Light *> lights;
                for (IEditable *const part : parts)
                   if (part->GetItemType() == eItemLight && !part->IsUILocked())
-                  {
-                     Light *const light = static_cast<Light *>(part);
-                     light->m_d.m_state = state;
-                     light->m_currentIntensity = light->m_d.m_intensity * light->m_d.m_intensity_scale * light->m_d.m_state;
-                     light->m_currentFilamentTemperature = bulb_emission_to_filament_temperature(state);
-                     light->setInPlayState(state > 1.f ? (float)LightStateBlinking : state);
-                  }
+                     lights.push_back(static_cast<Light *>(part));
+               if (lights.empty())
+                  return; // No empty undo step
+               editor.m_undo.BeginUndo();
+               for (Light *const light : lights)
+               {
+                  editor.m_undo.MarkForUndo(light);
+                  light->m_d.m_state = state;
+                  light->m_currentIntensity = light->m_d.m_intensity * light->m_d.m_intensity_scale * light->m_d.m_state;
+                  light->m_currentFilamentTemperature = bulb_emission_to_filament_temperature(state);
+                  light->setInPlayState(state > 1.f ? (float)LightStateBlinking : state);
+               }
+               editor.m_undo.SetLabel("Light States: "s + stateName);
+               editor.m_undo.EndUndo();
             };
             const float states[] = { 0.f, 0.706f, 1.f };
             const char *stateNames[] = { "Off", "0.706 (lamp top)", "On" };
@@ -329,7 +337,7 @@ void EditorChrome::RenderMenuBar()
             {
                for (int i = 0; i < 3; i++)
                   if (ImGui::MenuItem(stateNames[i]))
-                     setStates(editor.m_table->GetParts(), states[i]);
+                     setStates(editor.m_table->GetParts(), states[i], stateNames[i]);
                ImGui::EndMenu();
             }
             for (auto *const collection : editor.m_table->GetCollections())
@@ -341,7 +349,7 @@ void EditorChrome::RenderMenuBar()
                {
                   for (int i = 0; i < 3; i++)
                      if (ImGui::MenuItem(stateNames[i]))
-                        setStates(collection->GetParts(), states[i]);
+                        setStates(collection->GetParts(), states[i], stateNames[i]);
                   ImGui::EndMenu();
                }
             }
