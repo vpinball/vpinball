@@ -86,7 +86,7 @@ void FrontendNavigationPage::BuildPage()
       if (!stored.empty() && std::ranges::find(values, stored) == values.end())
       {
          values.push_back(stored);
-         labels.push_back("Custom: "s + stored);
+         labels.push_back("Custom: " + stored);
       }
       const auto indexOf = [values](const string &v)
       {
@@ -95,7 +95,7 @@ void FrontendNavigationPage::BuildPage()
       };
       const string typeLabel = filterType == NavFilter::Tag ? "Tag"s : filterType == NavFilter::Manufacturer ? "Manufacturer"s : "Decade"s;
       if (values.empty())
-         AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "No "s + lowerCase(typeLabel) + " was found in the catalog tables scanned so far."s));
+         AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "No " + lowerCase(typeLabel) + " was found in the catalog tables scanned so far."));
       else
          AddItem(std::make_unique<InGameUIItem>(
             VPX::Properties::EnumPropertyDef(""s, ""s, typeLabel,

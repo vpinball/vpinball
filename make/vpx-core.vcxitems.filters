@@ -264,6 +264,9 @@
     <ClCompile Include="$(SolutionDir)/../../src/core/TableAudit.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/core/PhysicsProfileMigration.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/core/TableCatalog.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -565,6 +568,9 @@
       <Filter>ui\live\editor</Filter>
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/AuditDialog.cpp">
+      <Filter>ui\live\editor</Filter>
+    </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/PhysicsProfileWizard.cpp">
       <Filter>ui\live\editor</Filter>
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintContextMenu.cpp">
@@ -1008,6 +1014,9 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/NotesDialog.cpp">
       <Filter>ui\win\dialogs</Filter>
     </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/PhysicsProfileWizardDialog.cpp">
+      <Filter>ui\win\dialogs</Filter>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/PhysicsOptionsDialog.cpp">
       <Filter>ui\win\dialogs</Filter>
     </ClCompile>
@@ -1389,6 +1398,9 @@
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/core/TableAudit.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/core/PhysicsProfileMigration.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/core/TableCatalog.h">
@@ -1827,6 +1839,9 @@
       <Filter>ui\live\editor</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/AuditDialog.h">
+      <Filter>ui\live\editor</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/PhysicsProfileWizard.h">
       <Filter>ui\live\editor</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintPane.h">
@@ -2298,6 +2313,9 @@
       <Filter>ui\win\dialogs</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/NotesDialog.h">
+      <Filter>ui\win\dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/PhysicsProfileWizardDialog.h">
       <Filter>ui\win\dialogs</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/RenderProbeDialog.h">

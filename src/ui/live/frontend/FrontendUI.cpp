@@ -1980,7 +1980,7 @@ void FrontendUI::DrawInfoPane(const TableCatalog::Entry *const selected, const I
    }
    if (!selected->vpx.lastRun.empty())
    {
-      const string line = "Last played: "s + selected->vpx.lastRun.substr(0, 10);
+      const string line = "Last played: " + selected->vpx.lastRun.substr(0, 10);
       drawList->AddText(font, lineSize, ImVec2(pos.x + pad, y), dimCol, line.c_str());
       y += lineSize * 1.3f;
    }

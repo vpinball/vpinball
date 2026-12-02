@@ -699,9 +699,12 @@ void StartupWizardPage::RenderDisplayPreview(const ImVec4& rect) const
       dl->AddRect(pos, pos + size, edge, 4.f, 0, 1.5f);
       string label = display.displayName;
       if (const VPXWindowId output = m_model->GetDisplayMainOutput(i); output <= VPXWindowId::VPXWINDOW_Topper)
-         label += "\n"s + OutputName(output);
+      {
+         label += '\n';
+         label += OutputName(output);
+      }
       else if (!active)
-         label += "\nInactive"s;
+         label += "\nInactive";
       dl->AddText(ImGui::GetFont(), std::max(12.f, ImGui::GetFontSize() * 0.8f), pos + ImVec2(6.f, 6.f), IM_COL32(255, 255, 255, active ? 255 : 130), label.c_str());
    }
 }

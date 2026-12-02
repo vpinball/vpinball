@@ -126,22 +126,11 @@ void LineSegSlingshot::Animate()
 //            VisualPinball.Unity/VisualPinball.Unity/VPT/Gate/GateCollider.cs
 //            VisualPinball.Unity/VisualPinball.Unity/VPT/Gate/GateDisplacementSystem.cs
 
-HitGate::HitGate(Gate* const pgate, const float height, PhysicProfile profile)
-   : HitObject(pgate)
-   , m_pgate(pgate)
-   , m_lineseg { LineSeg(pgate), LineSeg(pgate) }
+// Colliding part of the hanging wire/plate in object space, scaled by the gate length (derived from src/meshes/gate*.h).
+// Used by the ball-tracking animation under all profiles, and by the contact collider under V10_9
+void HitGate::GetLaminaShape(const GateType type, float& halfSpan, float& depth, float& halfThick)
 {
-   const float radangle = ANGTORAD(pgate->m_d.m_rotation);
-   const float sn = sinf(radangle);
-   const float cs = cosf(radangle);
-
-   // Colliding part of the hanging wire/plate, in object space (render mesh units,
-   // scaled by the gate length): extent along the axis, hanging depth and section
-   // radius (wire) / half thickness (plate) - derived from src/meshes/gate*.h
-   // Used by the ball-tracking animation under all profiles, and by the contact
-   // collider model under the 10.9 profile.
-   float halfSpan, depth, halfThick;
-   switch (pgate->m_d.m_type)
+   switch (type)
    {
    case GateWireW:
       halfSpan = 0.240f;
@@ -164,6 +153,19 @@ HitGate::HitGate(Gate* const pgate, const float height, PhysicProfile profile)
       halfThick = 0.005f;
       break;
    }
+}
+
+HitGate::HitGate(Gate* const pgate, const float height, PhysicProfile profile)
+   : HitObject(pgate)
+   , m_pgate(pgate)
+   , m_lineseg { LineSeg(pgate), LineSeg(pgate) }
+{
+   const float radangle = ANGTORAD(pgate->m_d.m_rotation);
+   const float sn = sinf(radangle);
+   const float cs = cosf(radangle);
+
+   float halfSpan, depth, halfThick;
+   GetLaminaShape(pgate->m_d.m_type, halfSpan, depth, halfThick);
    GateMoverObject& mv = m_gateMover;
    SwingLamina& lm = mv.m_lamina;
    lm.m_tangent = Vertex2D(cs, sn);

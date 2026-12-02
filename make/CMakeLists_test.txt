@@ -77,6 +77,7 @@ set(VPX_TEST_SOURCES
    tests/physics/test-physics-defects.cpp
    tests/physics/test-physics-engine.cpp
    tests/physics/test-physics-profile.cpp
+   tests/physics/test-physics-profile-migration.cpp
    tests/physics/test-quadtree.cpp
    tests/physics/test-spinner-physics.cpp
    tests/plugins/alphadmd/test-alphanumeric.cpp

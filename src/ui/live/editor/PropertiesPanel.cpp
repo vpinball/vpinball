@@ -479,8 +479,9 @@ void PropertiesPanel::RenderItemTab(PropertyPane &props, const bool uniformPartS
       // A locked table is read-only: the pane still shows its (disabled) properties so that the header's lock toggle can unlock it
       TableProperties(props);
       props.EndEditScope();
-      if (props.GetModifiedField() > 0)
+      if (props.GetModifiedField() > 0 && !m_profileChangeDeferred)
          editor.m_table->SetNonUndoableDirty(SaveDirtyState::Dirty);
+      m_profileChangeDeferred = false;
       return;
    }
    if (editor.IsInspectMode() && editor.m_selection.GetType() != Selection::S_IMAGE
@@ -535,8 +536,9 @@ void PropertiesPanel::RenderItemTab(PropertyPane &props, const bool uniformPartS
       case Selection::S_SOUND: SoundProperties(props, editor.m_selection.GetSound()); break;
       case Selection::S_COLLECTION: CollectionProperties(props, editor.m_selection.GetCollection()); break;
       }
-      if (editor.m_selection.GetType() != Selection::S_EDITABLE && props.GetModifiedField() > 0)
+      if (editor.m_selection.GetType() != Selection::S_EDITABLE && props.GetModifiedField() > 0 && !m_profileChangeDeferred)
          editor.m_table->SetNonUndoableDirty(SaveDirtyState::Dirty);
+      m_profileChangeDeferred = false;
    }
 }
 
@@ -934,11 +936,28 @@ void PropertiesPanel::TableProperties(PropertyPane &props)
 
    if (props.BeginSection("Physics"s))
    {
+      // Changes through the conversion wizard (10.8 to 10.9) or a warning (10.9 to 10.8), each one undo step. Disabled while
+      // inspecting: the wizard edits the startup table and the live physics can not change
+      const bool inspect = m_editor.IsInspectMode();
+      ImGui::BeginDisabled(inspect);
       props.Combo<PinTable>(
          table, "Physics Profile"s, vector<string> { "10.8"s, "10.9"s }, //
          [](const PinTable *table) { return (int)table->m_physicProfile; }, //
-         [](PinTable *table, int v) { table->m_physicProfile = (PhysicProfile)v; },
-         "Physics engine behavior: 10.8 reproduces VPX 10.8 physics, 10.9 enables the corrected physics (see physconst.h). A change applies the next time the table is played");
+         [this](PinTable *table, int v)
+         {
+            const PhysicProfile profile = (PhysicProfile)v;
+            if (profile == table->m_physicProfile || table != m_editor.m_table || m_editor.IsInspectMode())
+               return;
+            m_profileChangeDeferred = true;
+            if (profile == PhysicProfile::V10_9)
+               m_editor.m_physicsProfileWizard.Show();
+            else
+               m_editor.m_physicsProfileWizard.ShowDowngradeWarning();
+         },
+         inspect ? "Physics engine behavior. Not available while inspecting a live table: stop the play test to change it"
+                 : "Physics engine behavior: 10.8 reproduces VPX 10.8 physics, 10.9 enables the corrected physics (see physconst.h). Changing to 10.9 "
+                   "opens a conversion wizard. A change applies the next time the table is played");
+      ImGui::EndDisabled();
       props.Separator("Physics Constants"s);
       props.InputFloat<PinTable>(
          table, "Gravity Constant"s, //

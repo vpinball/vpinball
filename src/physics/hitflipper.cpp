@@ -91,14 +91,29 @@ void FlipperMoverObject::UpdateInertia()
 
    const float ratio = (baser - endr) / flipr;
 
+   m_zeroAngNorm.x = sqrtf(1.0f - ratio*ratio); // F2 norm, used in Green's transform, in FPM time search // = sinf(M_PI/2 - fa) = cos(fa)
+   m_zeroAngNorm.y = -ratio; // F1 norm, change sign of x component, i.e -zeroAngNorm.x // = -cosf(M_PI/2 - fa)
+
+   m_inertiaShape = ComputeInertiaShape(baser, endr, flipr);
+
+   const float mass = (m_pflipper->m_d.m_OverridePhysics || (m_pflipper->m_ptable->m_overridePhysicsFlipper && m_pflipper->m_ptable->m_overridePhysics)) ? m_pflipper->m_d.m_OverrideMass : m_pflipper->m_d.m_mass;
+   m_inertia = mass * m_inertiaShape;
+   m_angularMomentum = m_angleSpeed * m_inertia; // keep the angular speed if the mass changes at runtime (e.g. OverridePhysics toggled)
+
+   // Differs from the rod model (mass * flipr^2 / 3) older tables were tuned against: smaller for tapered flippers, larger
+   // for near-uniform ones, changing swing speed and kick/bounce. V10_8 keeps the rod model. With k = 3 * m_inertiaShape / flipr^2,
+   // Mass / k keeps the legacy swing and response, Strength * k only the swing (see PhysicsProfileMigration)
+}
+
+float FlipperMoverObject::ComputeInertiaShape(const float baser, const float endr, const float flipr)
+{
+   const float ratio = (baser - endr) / flipr;
+
    //!! compute things in double??
 
    const float fa    = asinf(ratio); // face-to-centerline angle (center to center)
    const float sinFa = ratio;
    const float cosFa = sqrtf(1.0f - ratio*ratio); // = cos(fa)
-
-   m_zeroAngNorm.x =  cosFa; // F2 norm, used in Green's transform, in FPM time search // = sinf(M_PI/2 - fa)
-   m_zeroAngNorm.y = -ratio; // F1 norm, change sign of x component, i.e -zeroAngNorm.x // = -cosf(M_PI/2 - fa)
 
    // Moment of inertia: model the flipper as the convex hull of base and end
    // circles -- an isosceles trapezoid plus two circular segments -- with
@@ -144,20 +159,7 @@ void FlipperMoverObject::UpdateInertia()
    const float I_e       = I_e_local + A_e * ((flipr + d_e)*(flipr + d_e) - d_e*d_e);
 
    const float A_total = A_t + A_b + A_e;
-   m_inertiaShape = (I_t + I_b + I_e) / A_total;
-
-   const float mass = (m_pflipper->m_d.m_OverridePhysics || (m_pflipper->m_ptable->m_overridePhysicsFlipper && m_pflipper->m_ptable->m_overridePhysics)) ? m_pflipper->m_d.m_OverrideMass : m_pflipper->m_d.m_mass;
-   m_inertia = mass * m_inertiaShape;
-   m_angularMomentum = m_angleSpeed * m_inertia; // keep the angular speed if the mass changes at runtime (e.g. OverridePhysics toggled)
-
-   // The shape-accurate inertia differs from the rod approximation
-   // (m_inertia_rod = mass * flipr^2 / 3) that pre-existing tables were
-   // tuned against -- typically smaller for tapered flippers, larger for
-   // near-uniform-width ones: both the swing speed and the kick/bounce
-   // response change. Tables needing the legacy response select the
-   // V10_8 physics profile, which keeps the rod model everywhere. To keep
-   // only the legacy swing, a table scales the flipper Strength by
-   // 3 * m_inertiaShape / flipr^2 (see docs/PhysicsConstants.md)
+   return (I_t + I_b + I_e) / A_total;
 }
 
 HitFlipper::HitFlipper(const Vertex2D& center, const float baser, const float endr, const float flipr, const float angleStart, const float angleEnd,

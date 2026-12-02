@@ -4,6 +4,8 @@
 #include "TablePhysicsProperty.h"
 
 #include "parts/pintable.h"
+#include "core/PhysicsProfileMigration.h"
+#include "ui/win/dialogs/PhysicsProfileWizardDialog.h"
 #include "ui/win/PinTableWnd.h"
 #include "ui/win/resource.h"
 
@@ -111,7 +113,22 @@ void TablePhysicsProperty::UpdateProperties(const int dispid)
    case IDC_MAX_DIFFICULTY_EDIT: CHECK_UPDATE_ITEM(table->m_angletiltMax, PropertyDialog::GetFloatTextbox(m_maxSlopeEdit), table); break;
    case IDC_GAME_DIFFICULTY_EDIT: CHECK_UPDATE_ITEM(table->m_difficulty, PropertyDialog::GetFloatTextbox(m_gameplayDifficultyEdit) / 100.f, table); break;
    case IDC_OVERWRITE_PHYSICS_COMBO: CHECK_UPDATE_ITEM(table->m_overridePhysics, (PropertyDialog::GetComboBoxIndex(m_overwritePhysicsSetCombo, m_physicSetList)), table); break;
-   case IDC_PHYSIC_PROFILE_COMBO: CHECK_UPDATE_ITEM(table->m_physicProfile, (PhysicProfile)(PropertyDialog::GetComboBoxIndex(m_physicProfileCombo, m_physicProfileList)), table); break;
+   case IDC_PHYSIC_PROFILE_COMBO:
+   {
+      // 10.8 to 10.9 through the conversion wizard, 10.9 to 10.8 after a warning, each one undo step. UpdateVisuals below resyncs
+      // the combo (previous profile if cancelled)
+      const PhysicProfile profile = (PhysicProfile)PropertyDialog::GetComboBoxIndex(m_physicProfileCombo, m_physicProfileList);
+      if (profile == table->m_physicProfile)
+         break;
+      if (profile == PhysicProfile::V10_9)
+      {
+         PhysicsProfileWizardDialog wizard(table);
+         wizard.DoModal(GetHwnd());
+      }
+      else if (MessageBox(PhysicsProfileMigration::GetDowngradeWarning().c_str(), PhysicsProfileMigration::kDowngradeTitle, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK)
+         CHECK_UPDATE_ITEM(table->m_physicProfile, profile, table);
+      break;
+   }
    case IDC_OVERRIDEPHYSICS_FLIPPERS: CHECK_UPDATE_ITEM(table->m_overridePhysicsFlipper, PropertyDialog::GetCheckboxState(m_hOverwriteFlipperCheck), table); break;
    default: break;
    }

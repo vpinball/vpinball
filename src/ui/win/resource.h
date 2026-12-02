@@ -557,6 +557,7 @@
 #define ID_INSERT_BALL                  677
 #define IDD_PROPBALL_VISUALS            678
 #define IDD_PROPBALL_PHYSICS            679
+#define IDD_PHYSICS_PROFILE_WIZARD      680
 #define IDC_CVP_BUT_CANCEL              701
 #define IDC_CVP_BUT_OK                  702
 #define IDC_CVP_BUT_COL_COMPS           703
@@ -751,6 +752,15 @@
 #define IDC_IMPORT_METERS_RADIO         975
 #define IDC_EXPORT_VPUNITS_RADIO        976
 #define IDC_EXPORT_METERS_RADIO         977
+#define IDC_PPW_TITLE                   978
+#define IDC_PPW_TEXT                    979
+#define IDC_PPW_MODE_LEGACY             980
+#define IDC_PPW_MODE_SWING              981
+#define IDC_PPW_MODE_NONE               982
+#define IDC_PPW_RUBBER_CHECK            983
+#define IDC_PPW_BACK                    984
+#define IDC_PPW_NEXT                    985
+#define IDC_PPW_COPY                    986
 #define IDC_LAYBACK_EDIT                1040
 #define IDC_OVERWRITE_PHYSICS_COMBO     1043
 #define IDC_PHYSIC_PROFILE_COMBO 1044
@@ -910,9 +920,9 @@
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        680
+#define _APS_NEXT_RESOURCE_VALUE        681
 #define _APS_NEXT_COMMAND_VALUE         4030
-#define _APS_NEXT_CONTROL_VALUE         978
+#define _APS_NEXT_CONTROL_VALUE         987
 #define _APS_NEXT_SYMED_VALUE           191
 #endif
 #endif

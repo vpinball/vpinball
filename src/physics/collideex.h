@@ -274,6 +274,8 @@ class HitGate final : public HitObject
 public:
    // profile selects the collider model: legacy rigid segments, or the 10.9+ interaction zone
    HitGate(Gate* const pgate, const float height, PhysicProfile profile = PhysicProfile::V10_8);
+   // Per gate type, in gate lengths: half span along the axis, hanging depth, wire radius / plate half thickness
+   static void GetLaminaShape(const GateType type, float& halfSpan, float& depth, float& halfThick);
 
    float HitTest(const BallS& ball, const float dtime, CollisionEvent& coll) const override;
    int GetType() const override { return eGate; }

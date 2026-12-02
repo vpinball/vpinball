@@ -117,6 +117,7 @@ private:
    string m_tabResource; // Name of the resource shown by the active resource tab (empty otherwise)
    bool m_inspectShowStartup = false; // Startup/Live side of the inner tab bar while inspecting, mirrored for the rail's resource list
    bool m_inResourceTab = false; // While a resource tab renders, the shared resource panes skip their selection-driven *Actions sections
+   bool m_profileChangeDeferred = false; // The physics profile combo opened the conversion wizard/warning: the table is unchanged (not dirty)
    bool m_selectLiveTab = true;
    ImGuiID m_prevActiveId = 0; // Item active on the previous frame (a different item taking the interaction ends the undo chain)
    size_t m_editChainRecord = 0; // Undo count just after the current interaction's record was kept (it is still the latest record while equal)

@@ -64,7 +64,9 @@ set(VPX_SOURCES
    src/core/SettingsService.cpp
    src/core/SettingsService.h
    src/core/TableAudit.cpp
+   src/core/PhysicsProfileMigration.cpp
    src/core/TableAudit.h
+   src/core/PhysicsProfileMigration.h
    src/core/TableCatalog.cpp
    src/core/TableCatalog.h
    src/core/TableDB.cpp
@@ -326,7 +328,9 @@ set(VPX_SOURCES
    src/ui/live/editor/AreaLayout.h
    src/ui/live/editor/AreaLayout.cpp
    src/ui/live/editor/AuditDialog.h
+   src/ui/live/editor/PhysicsProfileWizard.h
    src/ui/live/editor/AuditDialog.cpp
+   src/ui/live/editor/PhysicsProfileWizard.cpp
    src/ui/live/editor/BlueprintContextMenu.cpp
    src/ui/live/editor/BlueprintPane.h
    src/ui/live/editor/BlueprintPane.cpp
@@ -680,7 +684,9 @@ set(VPX_WINDOWS_SOURCES
    src/ui/win/dialogs/MaterialDialog.cpp
    src/ui/win/dialogs/MaterialDialog.h
    src/ui/win/dialogs/NotesDialog.cpp
+   src/ui/win/dialogs/PhysicsProfileWizardDialog.cpp
    src/ui/win/dialogs/NotesDialog.h
+   src/ui/win/dialogs/PhysicsProfileWizardDialog.h
    src/ui/win/dialogs/ScriptErrorDialog.cpp
    src/ui/win/dialogs/ScriptErrorDialog.h
    src/ui/win/dialogs/RenderProbeDialog.cpp

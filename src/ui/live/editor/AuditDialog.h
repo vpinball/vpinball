@@ -4,6 +4,7 @@
 
 #include "core/TableAudit.h"
 #include "audio/AudioPlayer.h"
+#include "imgui/imgui.h"
 
 #include <unordered_map>
 
@@ -11,6 +12,16 @@ namespace VPX::EditorUI
 {
 
 class EditorUI;
+
+// Presentation of a TableAuditItem, shared by the windows listing them (Audit & Fix, physics profile wizard)
+struct AuditSeverityStyle
+{
+   const char *icon;
+   ImVec4 color;
+};
+AuditSeverityStyle GetAuditSeverityStyle(TableAuditItem::Severity severity);
+const char *GetAuditSeverityName(TableAuditItem::Severity severity);
+string GetAuditItemSubject(const TableAuditItem &item); // "Gate 'Gate1'", "Script, line 12", ...
 
 // Floating 'Audit & Fix' window (Tools > Audit & Fix...): runs the table audit and presents
 // its findings as a navigable list. Picking an item selects its subject in the editor (part,

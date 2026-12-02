@@ -30,6 +30,9 @@ public:
    // so live edits to mass propagate. Geometry edits via the COM API today
    // do not propagate to the runtime mover, but this helper is ready for the wiring
    void UpdateInertia();
+   // V10_9 moment of inertia per unit mass about the pivot: convex hull of base and end circles, uniform density
+   // (V10_8 uses the rod model flipr^2 / 3)
+   static float ComputeInertiaShape(const float baser, const float endr, const float flipr);
 
    void SetStartAngle(const float r);
    void SetEndAngle(const float r);

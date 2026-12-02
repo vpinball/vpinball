@@ -858,6 +858,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/core/Settings.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/SettingsService.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/TableAudit.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/core/PhysicsProfileMigration.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/TableCatalog.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/TableDB.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/TournamentFile.cpp" />
@@ -962,6 +963,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/ops/ArcOp.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/AreaLayout.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/AuditDialog.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/PhysicsProfileWizard.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintContextMenu.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintPane.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintRenderContext.cpp" />
@@ -1110,6 +1112,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/LayersListDialog.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/MaterialDialog.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/NotesDialog.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/PhysicsProfileWizardDialog.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/PhysicsOptionsDialog.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/RenderProbeDialog.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/win/dialogs/ResURIDialog.cpp" />
@@ -1815,6 +1818,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/core/Settings_properties.inl" />
     <ClInclude Include="$(SolutionDir)/../../src/core/SettingsService.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/TableAudit.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/core/PhysicsProfileMigration.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/TableCatalog.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/TableDB.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/TournamentFile.h" />
@@ -1970,6 +1974,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/ops/ArcOp.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/AreaLayout.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/AuditDialog.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/PhysicsProfileWizard.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintPane.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintRenderContext.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/BallUIPart.h" />
@@ -2127,6 +2132,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/LayersListDialog.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/MaterialDialog.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/NotesDialog.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/PhysicsProfileWizardDialog.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/RenderProbeDialog.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/ResURIDialog.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/win/dialogs/ScriptErrorDialog.h" />

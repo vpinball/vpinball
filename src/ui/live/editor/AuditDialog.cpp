@@ -19,31 +19,40 @@
 namespace VPX::EditorUI
 {
 
-namespace
+AuditSeverityStyle GetAuditSeverityStyle(const TableAuditItem::Severity severity)
 {
-   struct SeverityStyle
+   switch (severity)
    {
-      const char *icon;
-      ImVec4 color;
-   };
-   SeverityStyle SeverityIcon(const TableAuditItem::Severity severity)
-   {
-      switch (severity)
-      {
-      case TableAuditItem::Severity::Error: return { ICON_LC_X, ImVec4(0.90f, 0.30f, 0.30f, 1.f) };
-      case TableAuditItem::Severity::Warning: return { ICON_LC_TRIANGLE_ALERT, ImVec4(0.90f, 0.70f, 0.20f, 1.f) };
-      default: return { ICON_LC_CIRCLE, EditorTheme::V(EditorTheme::TextDim) };
-      }
+   case TableAuditItem::Severity::Error: return { ICON_LC_X, ImVec4(0.90f, 0.30f, 0.30f, 1.f) };
+   case TableAuditItem::Severity::Warning: return { ICON_LC_TRIANGLE_ALERT, ImVec4(0.90f, 0.70f, 0.20f, 1.f) };
+   default: return { ICON_LC_CIRCLE, EditorTheme::V(EditorTheme::TextDim) };
    }
-   const char *SeverityName(const TableAuditItem::Severity severity)
+}
+
+const char *GetAuditSeverityName(const TableAuditItem::Severity severity)
+{
+   switch (severity)
    {
-      switch (severity)
-      {
-      case TableAuditItem::Severity::Error: return "Error";
-      case TableAuditItem::Severity::Warning: return "Warning";
-      default: return "Info";
-      }
+   case TableAuditItem::Severity::Error: return "Error";
+   case TableAuditItem::Severity::Warning: return "Warning";
+   default: return "Info";
    }
+}
+
+string GetAuditItemSubject(const TableAuditItem &item)
+{
+   if (item.part != nullptr)
+      return item.part->GetItemType() == eItemTable ? "Table"s
+                                                    : LocalString(EditableRegistry::GetTypeNameStringID(item.part->GetItemType())).m_szbuffer + (" '" + item.part->GetName() + '\'');
+   if (item.image != nullptr)
+      return "Image '" + item.image->m_name + '\'';
+   if (item.sound != nullptr)
+      return "Sound '" + item.sound->GetName() + '\'';
+   if (item.material != nullptr)
+      return "Material '" + item.material->m_name + '\'';
+   if (item.scriptLine >= 0)
+      return "Script, line " + std::to_string(item.scriptLine);
+   return "Table";
 }
 
 AuditDialog::AuditDialog(EditorUI &editor)
@@ -147,7 +156,7 @@ void AuditDialog::ApplyFix(TableAuditItem &item)
    const string fixLabel = item.fixLabel; // The item list is refreshed by the fix
    editor.m_undo.BeginUndo();
    IEditable *const created = item.fix(*editor.m_table, editor.m_undo);
-   editor.m_undo.SetLabel("Audit: "s + fixLabel);
+   editor.m_undo.SetLabel("Audit: " + fixLabel);
    editor.m_undo.EndUndo();
    if (item.fixFailure && !item.fixFailure->empty())
    {
@@ -172,7 +181,7 @@ void AuditDialog::ApplyFix(TableAuditItem &item)
    }
    else
       editor.m_renderer->MarkStaticsDirty(); // Field fixes may affect the static prerender (e.g. translucency)
-   editor.Report("Audit fix applied: "s + fixLabel);
+   editor.Report("Audit fix applied: " + fixLabel);
    RunAudit();
 }
 
@@ -216,7 +225,7 @@ void AuditDialog::Render()
    {
       const TableAuditItem &item = m_audit.items[i];
       ImGui::PushID(i);
-      const SeverityStyle style = SeverityIcon(item.severity);
+      const AuditSeverityStyle style = GetAuditSeverityStyle(item.severity);
       ImGui::PushStyleColor(ImGuiCol_Text, style.color);
       const string label = string(style.icon) + "  " + item.summary;
       if (ImGui::Selectable(label.c_str(), m_selected == i))
@@ -246,24 +255,10 @@ void AuditDialog::Render()
       ImGui::TextDisabled("No audit item selected.");
    else
    {
-      string subject;
-      if (item->part != nullptr)
-         subject = item->part->GetItemType() == eItemTable ? "Table"s
-                                                           : LocalString(EditableRegistry::GetTypeNameStringID(item->part->GetItemType())).m_szbuffer + " '"s + item->part->GetName() + "'"s;
-      else if (item->image != nullptr)
-         subject = "Image '"s + item->image->m_name + "'"s;
-      else if (item->sound != nullptr)
-         subject = "Sound '"s + item->sound->GetName() + "'"s;
-      else if (item->material != nullptr)
-         subject = "Material '"s + item->material->m_name + "'"s;
-      else if (item->scriptLine >= 0)
-         subject = "Script, line "s + std::to_string(item->scriptLine);
-      else
-         subject = "Table"s;
-      const SeverityStyle style = SeverityIcon(item->severity);
-      ImGui::TextColored(style.color, "%s %s", style.icon, SeverityName(item->severity));
+      const AuditSeverityStyle style = GetAuditSeverityStyle(item->severity);
+      ImGui::TextColored(style.color, "%s %s", style.icon, GetAuditSeverityName(item->severity));
       ImGui::SameLine();
-      ImGui::TextDisabled("·  %s", subject.c_str());
+      ImGui::TextDisabled("·  %s", GetAuditItemSubject(*item).c_str());
       ImGui::PushTextWrapPos(0.f);
       ImGui::TextUnformatted(item->details.c_str());
       ImGui::PopTextWrapPos();

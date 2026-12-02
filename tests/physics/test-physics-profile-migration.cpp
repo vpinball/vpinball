@@ -1,0 +1,188 @@
+// license:GPLv3+
+//
+// 10.8 to 10.9 physics profile conversion (PhysicsProfileMigration, model of the editor wizards)
+
+#include "core/stdafx.h"
+#include "../vpx-test.h"
+
+#include "core/PhysicsProfileMigration.h"
+#include "core/pinundo.h"
+#include "parts/flipper.h"
+#include "parts/gate.h"
+#include "parts/pintable.h"
+#include "parts/rubber.h"
+#include "physics/hitflipper.h"
+
+#include "doctest.h"
+
+namespace
+{
+
+Flipper *AddFlipper(PinTable *table, const char *name)
+{
+   Flipper *const flipper = Flipper::COMCreate();
+   flipper->Init(400.f, 1600.f, false);
+   flipper->SetName(name);
+   table->AddPart(flipper);
+   flipper->Release(); // Owned by the table
+   return flipper;
+}
+
+float RodInertia(const Flipper &flipper) { return flipper.m_d.m_mass * flipper.m_d.m_FlipperRadiusMax * flipper.m_d.m_FlipperRadiusMax / 3.f; }
+
+float ShapeInertia(const Flipper &flipper)
+{
+   return flipper.m_d.m_mass * FlipperMoverObject::ComputeInertiaShape(flipper.m_d.m_BaseRadius, flipper.m_d.m_EndRadius, flipper.m_d.m_FlipperRadiusMax);
+}
+
+} // namespace
+
+TEST_CASE("PhysicsProfileMigration: flipper conversions keep the 10.8 inertia or swing")
+{
+   PinTable *const table = CreateTestTable();
+   table->m_physicProfile = PhysicProfile::V10_8;
+   Flipper *const flipper = AddFlipper(table, "LeftFlipper");
+   flipper->m_d.m_BaseRadius = 21.5f;
+   flipper->m_d.m_EndRadius = 13.f;
+   flipper->m_d.m_FlipperRadiusMax = 130.f;
+   flipper->m_d.m_mass = 1.f;
+   flipper->m_d.m_strength = 2200.f;
+   const float rodInertia = RodInertia(*flipper);
+
+   PhysicsProfileMigration migration = PhysicsProfileMigration::Analyze(*table);
+   REQUIRE(migration.flippers.size() == 1);
+   CHECK(migration.flippers[0].inertiaRatio == doctest::Approx(0.897f).epsilon(0.002));
+   CHECK_FALSE(migration.flippers[0].overridden);
+   CHECK(migration.flipperMode == PhysicsProfileMigration::FlipperMode::KeepLegacy); // Wizard default
+
+   SUBCASE("keep the 10.8 flipper: same moment of inertia, undo restores everything")
+   {
+      PinUndo undo(table);
+      undo.BeginUndo();
+      migration.Apply(*table, undo);
+      undo.EndUndo();
+      CHECK(table->m_physicProfile == PhysicProfile::V10_9);
+      CHECK(flipper->m_d.m_strength == 2200.f);
+      CHECK(ShapeInertia(*flipper) == doctest::Approx(rodInertia).epsilon(0.0002));
+
+      undo.Undo();
+      const auto restored = std::ranges::find_if(table->GetParts(), [](IEditable *part) { return part->GetItemType() == eItemFlipper; });
+      REQUIRE(restored != table->GetParts().end());
+      CHECK(table->m_physicProfile == PhysicProfile::V10_8);
+      CHECK(static_cast<Flipper *>(*restored)->m_d.m_mass == 1.f);
+      undo.Redo();
+      CHECK(table->m_physicProfile == PhysicProfile::V10_9);
+   }
+
+   SUBCASE("keep the 10.8 swing: same torque / inertia")
+   {
+      migration.flipperMode = PhysicsProfileMigration::FlipperMode::KeepSwing;
+      PinUndo undo(table);
+      undo.BeginUndo();
+      migration.Apply(*table, undo);
+      undo.EndUndo();
+      CHECK(flipper->m_d.m_mass == 1.f);
+      CHECK(flipper->m_d.m_strength / ShapeInertia(*flipper) == doctest::Approx(2200.f / rodInertia).epsilon(0.0002));
+   }
+
+   SUBCASE("a flipper using a global physics set is not converted")
+   {
+      flipper->m_d.m_OverridePhysics = 1;
+      migration = PhysicsProfileMigration::Analyze(*table);
+      CHECK(migration.flippers[0].overridden);
+      CHECK(std::ranges::any_of(migration.findings, [flipper](const TableAuditItem &item) { return item.part == flipper; }));
+      PinUndo undo(table);
+      undo.BeginUndo();
+      migration.Apply(*table, undo);
+      undo.EndUndo();
+      CHECK(flipper->m_d.m_mass == 1.f);
+      CHECK(table->m_physicProfile == PhysicProfile::V10_9);
+   }
+
+   table->Release();
+}
+
+TEST_CASE("PhysicsProfileMigration: rubber friction compensation")
+{
+   PinTable *const table = CreateTestTable();
+   Rubber *const rubber = Rubber::COMCreate();
+   rubber->Init(500.f, 500.f, false);
+   rubber->SetName("Rubber1");
+   table->AddPart(rubber);
+   rubber->Release();
+   rubber->m_d.m_collidable = true;
+   rubber->m_d.m_overwritePhysics = true;
+   rubber->m_d.m_elasticity = 0.8f;
+   rubber->m_d.m_friction = 0.6f;
+
+   PhysicsProfileMigration migration = PhysicsProfileMigration::Analyze(*table);
+   REQUIRE(migration.rubbers.size() == 1);
+   PinUndo undo(table);
+   undo.BeginUndo();
+   migration.Apply(*table, undo); // Off by default
+   undo.EndUndo();
+   CHECK(rubber->m_d.m_friction == 0.6f);
+
+   migration.compensateRubberFriction = true;
+   undo.BeginUndo();
+   migration.Apply(*table, undo);
+   undo.EndUndo();
+   CHECK(rubber->m_d.m_friction == doctest::Approx(0.6f / 1.8f));
+
+   // Not elastic enough: not offered
+   rubber->m_d.m_elasticity = 0.3f;
+   CHECK(PhysicsProfileMigration::Analyze(*table).rubbers.empty());
+   table->Release();
+}
+
+TEST_CASE("PhysicsProfileMigration: script findings")
+{
+   PinTable *const table = CreateTestTable();
+   AddFlipper(table, "LeftFlipper");
+   table->m_script_text = "Sub Table1_Init\n"
+                          "   LeftFlipper.Mass = 2 ' heavier\n"
+                          "   If x.Mass = 1 Then Gate1.TwoWay = True\n"
+                          "   ' LeftFlipper.Strength = 3000\n"
+                          "   LeftFlipper.Strength = 3000 : Kicker1.HitAccuracy = 0.5\n"
+                          "   Flippers(1).Strength = 2000\n"
+                          "   x = \"" + string(5000, 'a') + "\" : LeftFlipper.Mass = 3\n" // Too long for the regex scan: skipped
+                          "End Sub\n";
+   const PhysicsProfileMigration migration = PhysicsProfileMigration::Analyze(*table);
+   vector<int> lines;
+   for (const TableAuditItem &item : migration.findings)
+      if (item.scriptLine >= 0)
+         lines.push_back(item.scriptLine);
+   // Line 2: flipper Mass, line 3: TwoWay (the comparison 'x.Mass = 1' is not an assignment), line 4: commented out,
+   // line 5: flipper Strength and kicker HitAccuracy, line 6: Strength through an array (generic note)
+   CHECK(lines == vector<int> { 2, 3, 5, 5, 6 });
+   CHECK(PhysicsProfileMigration::GetStepHeader(PhysicsProfileMigration::StepFlippers) == "Step 2 of 5: Flippers");
+   CHECK(PhysicsProfileMigration::GetStepHeader(PhysicsProfileMigration::StepDone) == "Re-test");
+   table->Release();
+}
+
+TEST_CASE("PhysicsProfileMigration: gate angle limit finding")
+{
+   // The default gate (axle at 50, length 100, 0..90 degrees) passes balls under 10.9 (its flat wire only presses a touching ball
+   // onto the playfield): no finding. A limit below 90 degrees leaving the wire end below the ball top stops balls
+   for (const float maxDeg : { 90.f, 80.f })
+   {
+      CAPTURE(maxDeg);
+      PinTable *const table = CreateTestTable();
+      Gate *const gate = Gate::COMCreate();
+      gate->Init(500.f, 1000.f, false);
+      gate->SetName("Gate1");
+      table->AddPart(gate);
+      gate->Release();
+      gate->m_d.m_type = GateWireW;
+      gate->m_d.m_height = 50.f;
+      gate->m_d.m_length = 100.f;
+      gate->m_d.m_angleMin = 0.f;
+      gate->m_d.m_angleMax = ANGTORAD(maxDeg);
+      gate->m_d.m_showBracket = true;
+      gate->m_d.m_visible = true;
+      const PhysicsProfileMigration migration = PhysicsProfileMigration::Analyze(*table);
+      const bool found = std::ranges::any_of(migration.findings, [gate](const TableAuditItem &item) { return item.part == gate; });
+      CHECK(found == (maxDeg < 90.f));
+      table->Release();
+   }
+}
