@@ -20,6 +20,11 @@
 
 class LiveUI;
 
+namespace ImGui
+{
+struct MarkdownFormatInfo;
+}
+
 namespace VPX::InGameUI
 {
 class LoadingPage;
@@ -144,26 +149,45 @@ private:
 
    static string FormatRunTime(int64_t seconds);
 
-   // Theming: when a theme is selected and provides a layout map for the window's aspect ratio, it
-   // drives the whole layout: underlay, zone media, wheel band, info band, then overlay. When no
-   // theme provides a layout, a default one matching the presentation is generated instead.
-   // Theme and variant are reloaded when the selection, the theme folders or the aspect changes
+   // Theming: when a theme is selected and provides a layout draw sequence for the window's
+   // aspect ratio, it drives the whole rendering as a sequence of media, text, table wheel and
+   // table list elements. When no theme provides a layout, a default one matching the presentation
+   // is generated instead. Theme and variant are reloaded when the selection, the theme folders
+   // or the aspect changes
    void UpdateTheme();
    void MakeDefaultLayout();
    void DrawThemedLayout(const TableCatalog::Entry *selected);
-   // The layout's info pane: table title (bold, underlined), manufacturer and year, play stats
-   void DrawInfoPane(const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size);
+   void DrawMediaElement(const size_t index, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size);
+   void DrawTextElement(const FrontendTheme::TextElement &element, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size);
+   void DrawWheelElement(const FrontendTheme::WheelElement &element, const ImVec2 &pos, const ImVec2 &size);
+   void DrawListElement(const size_t index, const FrontendTheme::ListElement &element, const ImVec2 &pos, const ImVec2 &size);
    // The desktop chrome's bottom hint bar: contextual navigation hints drawn as input chips
    // followed by help text, sized and styled by the shared desktop rendering
    void DrawInfoBand();
+   // Fires the navigation triggers of the media elements on a navigation event: the elements
+   // listing it as a start trigger become visible and restart their playback, the ones listing
+   // it as a stop trigger turn invisible (their decode sessions suspend, being no longer requested)
+   void FireNavTriggers(const uint8_t trigger);
+   // A theme font resolved from its file name, loaded once (the size is applied dynamically at
+   // draw time); nullptr for the default ImGui font or a font file that failed to load
+   ImFont *GetThemeFont(const string &fontFile);
+   // A font reference of a text element or markdown role: a theme font file, one of the reserved
+   // 'builtin:regular'/'builtin:bold' fonts, or the inherited fallback when empty
+   ImFont *ResolveTextFont(const string &fontFile, ImFont *fallback);
+   // Markdown formatting applying the style overrides of the text element being rendered
+   static void MarkdownFormatCallback(const ImGui::MarkdownFormatInfo &info, bool start);
+   // Expands the table information placeholders and conditional blocks of a text element's markdown
+   string SubstituteText(const string &markdown, const TableCatalog::Entry *selected) const;
    vector<FrontendTheme::Entry> m_themes;
-   string m_themeKey;                          // Settings + aspect bucket of the loaded theme variant
+   string m_themeKey; // Settings + aspect bucket of the loaded theme variant
    FrontendTheme::Layout m_themeLayout;
-   int m_themeImgW = 0, m_themeImgH = 0;       // Selected layout variant size
-   std::shared_ptr<Sampler> m_themeUnderlay;
-   std::shared_ptr<Sampler> m_themeOverlay;
+   std::filesystem::path m_themeFolder; // Theme files are resolved inside this folder
+   float m_themeAspect = 1.f; // Design canvas aspect ratio of the loaded layout
+   vector<bool> m_elementVisible; // Trigger driven visibility of the media elements
+   std::unordered_map<string, ImFont *> m_themeFonts;
+   std::unordered_map<size_t, float> m_listScroll; // Scroll offset in rows of the table list elements
    std::shared_ptr<Sampler> m_themeWheelEmpty; // Placeholder drawn in wheel cells without media
-   std::filesystem::path m_themeUnderlayPath, m_themeOverlayPath, m_themeWheelEmptyPath; // Kept for the async load fade ins
+   std::filesystem::path m_themeWheelEmptyPath; // Kept for the async load fade ins
 
    // Table name drawn over wheel placeholder cells, word wrapped once at a reference font size
    // (wrap and font scale together with the cell so the breaks stay valid), then just rescaled
@@ -176,10 +200,10 @@ private:
    };
    std::unordered_map<std::filesystem::path, WheelTitle> m_wheelTitles;
 
-   // Draws a still media image inside a box, keeping its aspect ratio (letterboxed, centered)
-   // autoRotate turns landscape playfield media 90 degrees clockwise when the box is portrait;
-   // portrait media is left untouched
-   void DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, bool autoRotate = false) const;
+   // Draws a media image inside a box, keeping its aspect ratio (letterboxed, centered) and
+   // rotated by rotation degrees around the box center; autoRotate turns landscape playfield
+   // media 90 degrees clockwise when the box is portrait (portrait media is left untouched)
+   void DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, float rotation = 0.f, bool autoRotate = false) const;
    // Cover fit: scales the image to fill the box, cropping the overflow (used for backgrounds).
    // autoRotate applies the playfield rotation rule (landscape media in a portrait box is turned 90 degrees clockwise)
    void DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, bool autoRotate = false) const;
@@ -193,10 +217,7 @@ private:
       std::shared_ptr<Sampler> current, previous; // Crossfading images
       uint32_t fadeStart = 0;
    };
-   void DrawPreviewImage(PreviewPane &pane, const TableCatalog::Entry *selected, TableCatalog::MediaType type, const ImVec2 &pos,
-      const ImVec2 &size, bool autoRotate = false);
-   void DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &mediaPath, const ImVec2 &pos, const ImVec2 &size,
-      bool autoRotate = false);
+   void DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &mediaPath, const ImVec2 &pos, const ImVec2 &size, float rotation = 0.f, bool autoRotate = false);
 
    // Cabinet presentation: contributes the selected table's media to the backglass/score view/topper
    // windows through the plugin auxiliary renderer discovery broadcast
@@ -310,7 +331,7 @@ private:
    float m_wheelWheelAccum = 0.f; // Accumulated mouse wheel delta, converted to whole selection steps
    float m_wheelPos = 0.f; // Continuous wheel position (entry index), eased toward m_selected or scrolled on held navigation
 
-   PreviewPane m_panes[3]; // Playfield, backglass, instruction card
+   vector<PreviewPane> m_panes; // One per media element of the layout draw sequence
 
    // An asynchronous table file load, started by a launch action and polled each frame in Update:
    // the worker thread parses the file then publishes the loaded table (null on failure) under

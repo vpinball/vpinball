@@ -32,6 +32,7 @@ struct FrontendMedia::VideoSession
    std::condition_variable cv;
    std::atomic<bool> quit { false }; // Set to end the session
    std::atomic<bool> suspend { false }; // Set to pause decoding while unused
+   std::atomic<bool> restart { false }; // Set to restart the playback from its beginning
    bool stopping = false; // Render thread only: already moved to the stopping list
    std::atomic<bool> failed { false }; // Set on the worker thread when decoding could not run
    std::atomic<bool> finished { false };
@@ -157,6 +158,11 @@ void FrontendMedia::DecodeVideo(VideoSession *const session)
                break;
          }
       }
+      if (session->restart.exchange(false))
+      {
+         player->Seek(0.);
+         clockBase = -1.;
+      }
       const unsigned int reqW = session->decodeW.load(), reqH = session->decodeH.load();
       if (reqW > capW || reqH > capH)
       {
@@ -195,7 +201,7 @@ void FrontendMedia::DecodeVideo(VideoSession *const session)
       if (late < -0.001)
       {
          std::unique_lock lock(session->mutex);
-         session->cv.wait_for(lock, std::chrono::duration<double>(-late), [session] { return session->quit || session->suspend; });
+         session->cv.wait_for(lock, std::chrono::duration<double>(-late), [session] { return session->quit || session->suspend || session->restart.load(); });
       }
       if (session->quit || session->suspend || late > 0.150)
       {
@@ -296,6 +302,18 @@ bool FrontendMedia::IsVideoBacked(const std::filesystem::path &path) const
       return true;
    const auto it = m_items.find(path);
    return it != m_items.end() && it->second.video != nullptr;
+}
+
+void FrontendMedia::RestartPlayback(const std::filesystem::path &path)
+{
+   const auto it = m_videos.find(path);
+   if (it == m_videos.end() || it->second->quit)
+      return;
+   {
+      std::lock_guard lock(it->second->mutex);
+      it->second->restart = true;
+   }
+   it->second->cv.notify_all();
 }
 
 uint32_t FrontendMedia::GetReadyTime(const std::filesystem::path &key) const

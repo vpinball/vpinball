@@ -55,6 +55,10 @@ public:
    // The time at which the sampler of an image became ready (for fade ins), 0 if not ready yet
    uint32_t GetReadyTime(const std::filesystem::path &key) const;
 
+   // Restarts the playback of an animated media (video or animated image) from its
+   // beginning; a no-op for still images and medias without a decode session yet
+   void RestartPlayback(const std::filesystem::path &path);
+
    // To be called once per rendered frame: updates usage timestamps, uploads decoded images and
    // computes pending GPU blurs, evicts old entries
    void BeginFrame();
