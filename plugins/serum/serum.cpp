@@ -48,7 +48,7 @@ static std::minstd_rand std_rand;
 static std::unique_ptr<CtrlItemConsumer<ControllerDef>> controllers;
 static std::unique_ptr<class SerumColorizer> colorizer;
 
-MSGPI_FOLDER_VAL_SETTING(serumPathProp, "SerumPath", "Serum Path", "Folder that cotains Serum colorization files (cROMc, cRZ)", true, "", 1024);
+MSGPI_FOLDER_VAL_SETTING(serumPathProp, "SerumPath", "Serum Folder", "Folder that contains one subfolder per ROM with the Serum colorization files (cROMc, cRZ). Used when none is found next to the table", true, "", 1024);
 // Serum skips frames it cannot identify. How long to keep showing the last
 // known-good colorized frame before giving up on the unknown run, and how many
 // unknown frames to skip within it, are colorization- and ROM-dependent, so
@@ -119,7 +119,7 @@ MSGPI_ENUM_VAL_SETTING(serumDisabledSizeProp, "DisabledSize", "Disabled size",
 // libserum's own switch is global rather than per-instance, which is why this
 // is applied on every load rather than once.
 MSGPI_BOOL_VAL_SETTING(serumPupTriggersProp, "PupTriggers", "Report colorization PUP triggers",
-   "Forward PUP triggers embedded in the colorization onto the bus", true, true);
+   "Forward the PUP triggers embedded in the colorization to PUP and DOF", true, true);
 
 // DMD event source: this plugin advertises that it identifies DMD frames for
 // a controller and broadcasts the corresponding triggers on an event message.
