@@ -126,7 +126,7 @@
   "material": "Rubber White",
   "overwrite_physics": true,
   "reflection_enabled": true,
-  "friction": 0.8999999761581421,
+  "friction": 0.6000000238418579,
   "rot_x": 0.0,
   "rot_y": 0.0,
   "rot_z": 0.0,
