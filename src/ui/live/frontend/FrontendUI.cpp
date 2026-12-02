@@ -11,6 +11,7 @@
 #include "core/FileLocator.h"
 #include "core/VPApp.h"
 #include "imgui/imgui_internal.h"
+#include "imgui_markdown/imgui_markdown.h"
 #include "parts/pintable.h"
 #include "renderer/Sampler.h"
 #include "renderer/Texture.h"
@@ -806,6 +807,7 @@ void FrontendUI::JumpLetter(const int dir)
    if (target == currentStart)
       return; // A single group: nowhere to jump
    SetSelectedIndex(target, true);
+   FireNavTriggers(dir < 0 ? FrontendTheme::TriggerNavCatLeft : FrontendTheme::TriggerNavCatRight);
    m_wheelPos = static_cast<float>(target);
 }
 
@@ -913,11 +915,24 @@ void FrontendUI::SetSelectedIndex(const int index, const bool userInitiated)
 {
    if (index == m_selected)
       return;
+   const int count = ViewCount();
+   int diff = index - m_selected;
+   if (count > 0) // Shortest wrap around direction of the move
+   {
+      if (diff > count / 2)
+         diff -= count;
+      else if (diff < -count / 2)
+         diff += count;
+   }
    m_selected = index;
    if (userInitiated)
    {
       m_navigationDirty = true;
       m_lastWheelNavigationAt = FrontendTimeMs();
+      if (diff < 0)
+         FireNavTriggers(FrontendTheme::TriggerNavLeft);
+      else if (diff > 0)
+         FireNavTriggers(FrontendTheme::TriggerNavRight);
    }
 }
 
@@ -1256,21 +1271,28 @@ void FrontendUI::DrawVRToggle()
 #endif
 }
 
-void FrontendUI::DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, const float alpha, const bool autoRotate) const
+void FrontendUI::DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, const float alpha, const float rotation, const bool autoRotate) const
 {
    // Landscape playfield media is rotated 90 degrees clockwise when shown in a portrait zone
-   const bool rotate = autoRotate && boxSize.x < boxSize.y && image->GetWidth() > image->GetHeight();
-   const float imgAspect = rotate ? static_cast<float>(image->GetHeight()) / static_cast<float>(image->GetWidth())
-                                  : static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight());
-   const float boxAspect = boxSize.x / boxSize.y;
-   const ImVec2 size = (imgAspect >= boxAspect) ? ImVec2(boxSize.x, boxSize.x / imgAspect) : ImVec2(boxSize.y * imgAspect, boxSize.y);
-   const ImVec2 pos(boxPos.x + (boxSize.x - size.x) * 0.5f, boxPos.y + (boxSize.y - size.y) * 0.5f);
+   float rot = autoRotate && boxSize.x < boxSize.y && image->GetWidth() > image->GetHeight() ? 90.f : rotation;
+   rot = fmodf(rot, 360.f);
+   if (rot < 0.f)
+      rot += 360.f;
+   const float rad = rot * static_cast<float>(M_PI) / 180.f;
+   const float cs = fabsf(cosf(rad)), sn = fabsf(sinf(rad));
+
+   // Letterbox fit of the rotated image inside the box: the image at height h has width
+   // h * aspect, its rotated bounding box must fit the box on both axes
+   const float aspect = static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight());
+   const float rbw = aspect * cs + sn, rbh = aspect * sn + cs; // Bounding box of the image at height 1
+   const float h = std::min(boxSize.x / rbw, boxSize.y / rbh);
+   const float w = h * aspect;
+   const ImVec2 center(boxPos.x + boxSize.x * 0.5f, boxPos.y + boxSize.y * 0.5f);
    const ImU32 col = IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f));
-   if (rotate)
-      ImGui::GetWindowDrawList()->AddImageQuad(image, pos, ImVec2(pos.x + size.x, pos.y), ImVec2(pos.x + size.x, pos.y + size.y), ImVec2(pos.x, pos.y + size.y), ImVec2(0.f, 1.f),
-         ImVec2(0.f, 0.f), ImVec2(1.f, 0.f), ImVec2(1.f, 1.f), col);
-   else
-      ImGui::GetWindowDrawList()->AddImage(image, pos, ImVec2(pos.x + size.x, pos.y + size.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), col);
+   const float rc = cosf(rad), rs = sinf(rad);
+   const auto corner = [&](const float x, const float y) { return ImVec2(center.x + x * rc - y * rs, center.y + x * rs + y * rc); };
+   ImGui::GetWindowDrawList()->AddImageQuad(image, corner(-w * 0.5f, -h * 0.5f), corner(w * 0.5f, -h * 0.5f), corner(w * 0.5f, h * 0.5f), corner(-w * 0.5f, h * 0.5f), ImVec2(0.f, 0.f),
+      ImVec2(1.f, 0.f), ImVec2(1.f, 1.f), ImVec2(0.f, 1.f), col);
 }
 
 void FrontendUI::DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, const float alpha, const bool autoRotate) const
@@ -1318,15 +1340,8 @@ void FrontendUI::DrawBackground(const TableCatalog::Entry *const selected) const
    }
 }
 
-void FrontendUI::DrawPreviewImage(PreviewPane &pane, const TableCatalog::Entry *const selected, const TableCatalog::MediaType type, const ImVec2 &pos,
-   const ImVec2 &size, const bool autoRotate)
-{
-   // Keep the current image while the target one is still being decoded, then crossfade to it
-   const std::filesystem::path want = (selected != nullptr && selected->HasMedia(type)) ? selected->GetMedia(type) : std::filesystem::path {};
-   DrawPreviewImage(pane, want, pos, size, autoRotate);
-}
 
-void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &want, const ImVec2 &pos, const ImVec2 &size, const bool autoRotate)
+void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &want, const ImVec2 &pos, const ImVec2 &size, const float rotation, const bool autoRotate)
 {
    // The wanted media is requested on every frame, not only while it is being decoded: for
    // videos this keeps the decode session alive and the (persistent) sampler animates in place
@@ -1353,9 +1368,9 @@ void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path
       pane.current = image; // Re-decoded at a larger bound (or a resized video stream): swap in place, no crossfade
    const float t = std::clamp(static_cast<float>(FrontendTimeMs() - pane.fadeStart) / 250.f, 0.f, 1.f);
    if (pane.previous != nullptr && t < 1.f)
-      DrawImage(pane.previous, pos, size, 1.f - t, autoRotate);
+      DrawImage(pane.previous, pos, size, 1.f - t, rotation, autoRotate);
    if (pane.current != nullptr)
-      DrawImage(pane.current, pos, size, t, autoRotate);
+      DrawImage(pane.current, pos, size, t, rotation, autoRotate);
 }
 
 void FrontendUI::Update()
@@ -1475,6 +1490,120 @@ FrontendUI::Presentation FrontendUI::ResolvePresentation() const
    return Presentation::Desktop;
 }
 
+// Resolves the media file a media element shows: theme files inside the theme folder, table
+// media of the selected entry (the playfield media falling back to the backglass when missing)
+static std::filesystem::path ResolveMediaPath(const VPX::Frontend::FrontendTheme::MediaElement &media, const TableCatalog::Entry *selected, const std::filesystem::path &themeFolder)
+{
+   if (media.themeFile)
+   {
+      if (media.source.empty() || themeFolder.empty())
+         return {};
+#ifdef _WIN32
+      return themeFolder / std::filesystem::path(MakeWString(media.source));
+#else
+      return themeFolder / std::filesystem::path(media.source);
+#endif
+   }
+   if (selected == nullptr)
+      return {};
+   if (selected->HasMedia(media.mediaType))
+      return selected->GetMedia(media.mediaType);
+   if (media.mediaType == TableCatalog::MediaType::Playfield && selected->HasMedia(TableCatalog::MediaType::Backglass))
+      return selected->GetMedia(TableCatalog::MediaType::Backglass);
+   return {};
+}
+
+void FrontendUI::FireNavTriggers(const uint8_t trigger)
+{
+   for (size_t i = 0; i < m_themeLayout.elements.size() && i < m_elementVisible.size(); i++)
+   {
+      const FrontendTheme::Element &element = m_themeLayout.elements[i];
+      if (element.type != FrontendTheme::Element::Type::Media)
+         continue;
+      if ((element.media.stopTriggers & trigger) != 0)
+         m_elementVisible[i] = false;
+      if ((element.media.startTriggers & trigger) != 0)
+      {
+         m_elementVisible[i] = true;
+         // The start trigger restarts the playback from its beginning, so animations replay on each navigation
+         if (m_media != nullptr)
+            if (const std::filesystem::path path = ResolveMediaPath(element.media, GetSelected(), m_themeFolder); !path.empty())
+               m_media->RestartPlayback(path);
+      }
+   }
+}
+
+ImFont *FrontendUI::GetThemeFont(const string &fontFile)
+{
+   if (fontFile.empty() || m_themeFolder.empty())
+      return nullptr;
+#ifdef _WIN32
+   const std::filesystem::path path = m_themeFolder / std::filesystem::path(MakeWString(fontFile));
+#else
+   const std::filesystem::path path = m_themeFolder / std::filesystem::path(fontFile);
+#endif
+   const string key = PathToUTF8(path);
+   const auto it = m_themeFonts.find(key);
+   if (it != m_themeFonts.end())
+      return it->second;
+   ImFont *font = nullptr;
+   if (FileExists(path))
+      font = ImGui::GetIO().Fonts->AddFontFromFileTTF(key.c_str(), 20.f); // Sized dynamically at draw time (ImGui 1.93 font atlas)
+   if (font == nullptr)
+      PLOGE << "Frontend theme: failed to load font file '" << fontFile << "'";
+   m_themeFonts[key] = font;
+   return font;
+}
+
+ImFont *FrontendUI::ResolveTextFont(const string &fontFile, ImFont *const fallback)
+{
+   if (fontFile.empty())
+      return fallback;
+   if (fontFile == "builtin:regular"s)
+      return m_liveUI.GetOverlayFont();
+   if (fontFile == "builtin:bold"s)
+      return m_liveUI.GetOverlayBoldFont();
+   if (ImFont *const font = GetThemeFont(fontFile); font != nullptr)
+      return font;
+   return fallback;
+}
+
+string FrontendUI::SubstituteText(const string &markdown, const TableCatalog::Entry *const selected) const
+{
+   // Substitutes the table information placeholders through the theme template expander; unknown
+   // ones are left as is, semantically absent ones resolve to empty (hiding conditional blocks)
+   return FrontendTheme::ExpandTextTemplate(markdown,
+      [selected](const string &key, string &value)
+      {
+         value.clear();
+         if (key == "title"s)
+            value = selected != nullptr ? selected->title : string();
+         else if (key == "manufacturer"s)
+            value = selected != nullptr ? selected->info.manufacturer : string();
+         else if (key == "year"s)
+            value = selected != nullptr && selected->info.year != 0 ? std::to_string(selected->info.year) : string();
+         else if (key == "authors"s)
+         {
+            if (selected != nullptr)
+               for (size_t i = 0; i < selected->info.authors.size(); i++)
+                  value += (i == 0 ? ""s : ", "s) + selected->info.authors[i];
+         }
+         else if (key == "playcount"s)
+            value = selected != nullptr && selected->vpx.startCount > 0 ? std::to_string(selected->vpx.startCount) : string();
+         else if (key == "runtime"s)
+            value = selected != nullptr ? FormatRunTime(selected->vpx.runTime) : string();
+         else if (key == "last-played"s)
+            value = selected != nullptr && !selected->vpx.lastRun.empty() ? selected->vpx.lastRun.substr(0, 10) : string();
+         else if (key == "rating"s)
+            value = selected != nullptr && selected->user.rating > 0 ? std::format("{}/10", selected->user.rating) : string();
+         else if (key == "table-filename"s)
+            value = selected != nullptr ? PathToUTF8(selected->tablePath.filename()) : string();
+         else
+            return false;
+         return true;
+      });
+}
+
 void FrontendUI::UpdateTheme()
 {
    const ImGuiIO &io = ImGui::GetIO();
@@ -1505,36 +1634,27 @@ void FrontendUI::UpdateTheme()
    const FrontendTheme::Entry *const theme = it != m_themes.end() ? &*it : (m_themes.empty() ? nullptr : &m_themes.front());
 
    m_themeLayout = FrontendTheme::Layout {};
-   m_themeUnderlay.reset();
-   m_themeOverlay.reset();
+   m_themeFolder.clear();
+   m_themeAspect = aspect;
    m_themeWheelEmpty.reset();
-   m_themeUnderlayPath.clear();
-   m_themeOverlayPath.clear();
    m_themeWheelEmptyPath.clear();
 
    if (theme != nullptr)
    {
-      if (const std::filesystem::path layoutPath = FrontendTheme::SelectVariant(theme->folder, "layout"s, aspect); !layoutPath.empty())
-         if (const std::shared_ptr<BaseTexture> img = BaseTexture::CreateFromFile(layoutPath); img != nullptr)
+      float layoutAspect = 0.f;
+      if (const std::filesystem::path layoutPath = FrontendTheme::SelectLayoutFile(theme->folder, aspect, layoutAspect); !layoutPath.empty())
+      {
+         std::ifstream stream(layoutPath);
+         std::stringstream buffer;
+         buffer << stream.rdbuf();
+         FrontendTheme::Layout layout;
+         if (FrontendTheme::ParseLayout(buffer.str(), layout) && !layout.elements.empty())
          {
-            m_themeLayout = FrontendTheme::ParseLayout(*img);
-            m_themeImgW = static_cast<int>(img->width());
-            m_themeImgH = static_cast<int>(img->height());
+            m_themeLayout = std::move(layout);
+            m_themeFolder = theme->folder;
+            m_themeAspect = layoutAspect > 0.f ? layoutAspect : aspect; // Unsuffixed layouts are authored at the display aspect
             PLOGI << "Frontend theme '" << theme->name << "' loaded from " << PathToUTF8(layoutPath);
          }
-      // Theme underlay/overlay are drawn covering the theme layout fitted to the display:
-      // request the decode bound that matches, they would else be limited to media cell size
-      const unsigned int dispW = UiToOutputPixels(io.DisplaySize.x, io.DisplayFramebufferScale.x);
-      const unsigned int dispH = UiToOutputPixels(io.DisplaySize.y, io.DisplayFramebufferScale.y);
-      if (const std::filesystem::path underlay = FrontendTheme::SelectVariant(theme->folder, "underlay"s, aspect, true); !underlay.empty())
-      {
-         m_themeUnderlayPath = underlay;
-         m_themeUnderlay = m_media->Get(underlay, dispW, dispH);
-      }
-      if (const std::filesystem::path overlay = FrontendTheme::SelectVariant(theme->folder, "overlay"s, aspect, true); !overlay.empty())
-      {
-         m_themeOverlayPath = overlay;
-         m_themeOverlay = m_media->Get(overlay, dispW, dispH);
       }
    }
 
@@ -1548,352 +1668,613 @@ void FrontendUI::UpdateTheme()
    if (!m_themeWheelEmptyPath.empty())
       m_themeWheelEmpty = m_media->Get(m_themeWheelEmptyPath);
 
-   // No usable layout map (no theme or no zones parsed): generate a default one matching the
+   // No usable layout (no theme or no valid elements): generate a default one matching the
    // presentation, so the whole UI always renders through the same themed code path
-   const FrontendTheme::Layout &l = m_themeLayout;
-   if (!(l.playfield.valid || l.backglass.valid || l.card.valid || l.menuBand.valid || l.infoBand.valid || l.infoPane.valid || l.wheelFirstColumn >= 0))
+   if (m_themeLayout.elements.empty())
       MakeDefaultLayout();
+
+   // Initial element state: media elements start visible when they trigger on show, the preview
+   // panes crossfade from nothing, the table lists start unscrolled
+   m_elementVisible.assign(m_themeLayout.elements.size(), false);
+   for (size_t i = 0; i < m_themeLayout.elements.size(); i++)
+      if (m_themeLayout.elements[i].type == FrontendTheme::Element::Type::Media)
+         m_elementVisible[i] = (m_themeLayout.elements[i].media.startTriggers & FrontendTheme::TriggerShow) != 0;
+   m_panes.clear();
+   m_panes.resize(m_themeLayout.elements.size());
+   m_listScroll.clear();
 }
 
 void FrontendUI::MakeDefaultLayout()
 {
    const ImGuiIO &io = ImGui::GetIO();
-   m_themeImgW = std::max(1, static_cast<int>(io.DisplaySize.x));
-   m_themeImgH = std::max(1, static_cast<int>(io.DisplaySize.y));
+   m_themeAspect = io.DisplaySize.x / std::max(1.f, io.DisplaySize.y);
+   m_themeFolder.clear();
 
    FrontendTheme::Layout layout;
-   const auto region = [](const float x0, const float y0, const float x1, const float y1)
+   const auto mediaElement = [](const TableCatalog::MediaType type, const float x, const float y, const float w, const float h)
    {
-      FrontendTheme::Region r;
-      r.xMin = x0, r.yMin = y0, r.xMax = x1, r.yMax = y1;
-      r.valid = true;
-      return r;
+      FrontendTheme::Element element;
+      element.type = FrontendTheme::Element::Type::Media;
+      element.media.themeFile = false;
+      element.media.mediaType = type;
+      element.media.autoRotate = type == TableCatalog::MediaType::Playfield;
+      element.media.rect = { x, y, w, h };
+      return element;
    };
-   layout.wheelFirstColumn = 0;
-   layout.wheelLastColumn = m_themeImgW - 1;
-   layout.wheelColumns.assign(m_themeImgW, { 0.80f, 0.94f });
+   const auto infoElement = [](const float x, const float y, const float w, const float h)
+   {
+      FrontendTheme::Element element;
+      element.type = FrontendTheme::Element::Type::Text;
+      element.text.rect = { x, y, w, h };
+      element.text.fontSize = 0.017f;
+      element.text.color = FrontendTheme::Color { 0.667f, 0.667f, 0.745f, 0.902f };
+      element.text.padding = { 0.006f, 0.006f, 0.006f, 0.006f };
+      element.text.headings[0].fontFile = "builtin:bold"s;
+      element.text.headings[0].scale = 1.65f;
+      element.text.headings[0].color = FrontendTheme::Color { 1.f, 1.f, 1.f, 1.f };
+      element.text.headings[0].separator = true;
+      element.text.markdown = "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}\n{#playcount}Played {playcount} times{/playcount}";
+      return element;
+   };
    switch (ResolvePresentation())
    {
    case Presentation::Cabinet:
       // The playfield media fills the whole window; other displays are fed through the ancillary renderer
-      layout.playfield = region(0.f, 0.f, 1.f, 1.f);
-      layout.infoPane = region(0.56f, 0.06f, 0.99f, 0.16f);
+      layout.elements.push_back(mediaElement(TableCatalog::MediaType::Playfield, 0.f, 0.f, 1.f, 1.f));
+      layout.elements.push_back(infoElement(0.56f, 0.06f, 0.43f, 0.10f));
       break;
    case Presentation::FSS:
       // Single screen: backglass stacked above the projected playfield
-      layout.backglass = region(0.01f, 0.06f, 0.60f, 0.34f);
-      layout.infoPane = region(0.62f, 0.06f, 0.99f, 0.34f);
-      layout.playfield = region(0.01f, 0.36f, 0.99f, 0.78f);
+      layout.elements.push_back(mediaElement(TableCatalog::MediaType::Backglass, 0.01f, 0.06f, 0.59f, 0.28f));
+      layout.elements.push_back(infoElement(0.62f, 0.06f, 0.37f, 0.28f));
+      layout.elements.push_back(mediaElement(TableCatalog::MediaType::Playfield, 0.01f, 0.36f, 0.98f, 0.42f));
       break;
    default:
       // Desktop: playfield centered, backglass top left, table info top right
-      layout.backglass = region(0.01f, 0.06f, 0.26f, 0.15f);
-      layout.infoPane = region(0.55f, 0.06f, 0.99f, 0.15f);
-      layout.playfield = region(0.01f, 0.17f, 0.99f, 0.78f);
+      layout.elements.push_back(mediaElement(TableCatalog::MediaType::Backglass, 0.01f, 0.06f, 0.25f, 0.09f));
+      layout.elements.push_back(infoElement(0.55f, 0.06f, 0.44f, 0.09f));
+      layout.elements.push_back(mediaElement(TableCatalog::MediaType::Playfield, 0.01f, 0.17f, 0.98f, 0.61f));
       break;
    }
+   // The table wheel slides along the display bottom
+   FrontendTheme::Element wheel;
+   wheel.type = FrontendTheme::Element::Type::Wheel;
+   wheel.wheel.rect = { 0.f, 0.78f, 1.f, 0.18f };
+   wheel.wheel.band = { { 0.f, 0.1f, 0.9f }, { 1.f, 0.1f, 0.9f } };
+   layout.elements.push_back(wheel);
    m_themeLayout = layout;
 }
+
 
 void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
 {
    const ImGuiIO &io = ImGui::GetIO();
-   ImDrawList *const drawList = ImGui::GetWindowDrawList();
-   const bool hideJukeboxOverlays = HideJukeboxOverlays();
-   const float uiScale = m_liveUI.GetDPI();
    float scale, offsetX, offsetY;
-   FrontendTheme::ComputeFit(m_themeImgW, m_themeImgH, static_cast<int>(io.DisplaySize.x), static_cast<int>(io.DisplaySize.y), scale, offsetX, offsetY);
-   const float imgW = m_themeImgW * scale, imgH = m_themeImgH * scale;
+   FrontendTheme::ComputeFit(m_themeAspect, 1.f, static_cast<int>(io.DisplaySize.x), static_cast<int>(io.DisplaySize.y), scale, offsetX, offsetY);
 
-   // Background: the backglass (or playfield) cover fitted and blurred, under the theme's underlay
+   // Background: the backglass (or playfield) cover fitted and blurred, under the draw sequence
    DrawBackground(selected);
 
-   // Theme media are requested on every frame: the fetch retries while they decode, and for
-   // videos it keeps the decode session alive so the theme keeps animating
-   const unsigned int themeW = UiToOutputPixels(io.DisplaySize.x, io.DisplayFramebufferScale.x);
-   const unsigned int themeH = UiToOutputPixels(io.DisplaySize.y, io.DisplayFramebufferScale.y);
-   if (!m_themeUnderlayPath.empty())
-      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeUnderlayPath, themeW, themeH))
-         m_themeUnderlay = sampler;
-   if (!hideJukeboxOverlays && !m_themeOverlayPath.empty())
-      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeOverlayPath, themeW, themeH))
-         m_themeOverlay = sampler;
-   if (!m_jukeboxActive && !m_themeWheelEmptyPath.empty())
-      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeWheelEmptyPath))
-         m_themeWheelEmpty = sampler;
-   if (m_themeUnderlay != nullptr)
+   const auto mapRect = [&](const FrontendTheme::Rect &r, ImVec2 &pos, ImVec2 &size)
    {
-      const float fade = std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(m_themeUnderlayPath)) / 300.f, 0.f, 1.f);
-      drawList->AddImage(m_themeUnderlay, ImVec2(offsetX, offsetY), ImVec2(offsetX + imgW, offsetY + imgH), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
-         IM_COL32(255, 255, 255, static_cast<int>(fade * 255.f)));
-   }
-
-   const auto mapRegion = [&](const FrontendTheme::Region &r, ImVec2 &pos, ImVec2 &size)
-   {
-      pos = ImVec2(offsetX + r.xMin * imgW, offsetY + r.yMin * imgH);
-      size = ImVec2((r.xMax - r.xMin) * imgW, (r.yMax - r.yMin) * imgH);
+      pos = ImVec2(offsetX + r.x * m_themeAspect * scale, offsetY + r.y * scale);
+      size = ImVec2(r.w * m_themeAspect * scale, r.h * scale);
    };
 
-   ImVec2 zonePos, zoneSize;
-   if (m_themeLayout.playfield.valid)
+   // The draw sequence: media, text, table wheel and table list elements in authored order
+   for (size_t i = 0; i < m_themeLayout.elements.size(); i++)
    {
-      mapRegion(m_themeLayout.playfield, zonePos, zoneSize);
-      // Fall back to the backglass media when the table has no playfield image
-      const std::filesystem::path want = (selected != nullptr && selected->HasMedia(TableCatalog::MediaType::Playfield))
-         ? selected->GetMedia(TableCatalog::MediaType::Playfield)
-         : ((selected != nullptr && selected->HasMedia(TableCatalog::MediaType::Backglass)) ? selected->GetMedia(TableCatalog::MediaType::Backglass) : std::filesystem::path {});
-      DrawPreviewImage(m_panes[0], want, zonePos, zoneSize, true);
-   }
-   if (m_themeLayout.backglass.valid)
-   {
-      mapRegion(m_themeLayout.backglass, zonePos, zoneSize);
-      DrawPreviewImage(m_panes[1], selected, TableCatalog::MediaType::Backglass, zonePos, zoneSize);
-   }
-   if (m_themeLayout.card.valid)
-   {
-      mapRegion(m_themeLayout.card, zonePos, zoneSize);
-      DrawPreviewImage(m_panes[2], selected, TableCatalog::MediaType::GameHelp, zonePos, zoneSize);
-   }
-   if (m_themeLayout.infoPane.valid)
-   {
-      mapRegion(m_themeLayout.infoPane, zonePos, zoneSize);
-      DrawInfoPane(selected, zonePos, zoneSize);
-   }
-
-   // The theme overlay sits between the media elements and the interactive ones (wheel, tabs, help)
-   if (!hideJukeboxOverlays && m_themeOverlay != nullptr)
-   {
-      const float overlayFade = std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(m_themeOverlayPath)) / 300.f, 0.f, 1.f);
-      drawList->AddImage(m_themeOverlay, ImVec2(offsetX, offsetY), ImVec2(offsetX + imgW, offsetY + imgH), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
-         IM_COL32(255, 255, 255, static_cast<int>(overlayFade * 255.f)));
-   }
-
-   // Table wheel inside the red band: unframed items sliding smoothly along the band. Each item is
-   // centered horizontally at its (fractional) slot and scaled so its height fits the band's
-   // interpolated Y bounds at that column, its middle resting on the band's center line
-   const int count = ViewCount();
-   const FrontendTheme::Layout &layout = m_themeLayout;
-   if (count > 0)
-   {
-      // Held navigation scrolls the wheel continuously at a speed ramping up with the hold
-      // duration, the selection following the position so the centered entry stays in sync.
-      // Otherwise the position eases toward the selection, taking the shortest wrap around path
-      m_wheelPos = fmodf(fmodf(m_wheelPos, static_cast<float>(count)) + static_cast<float>(count), static_cast<float>(count));
-      const uint32_t navHeldFor = m_wheelNavDir != 0 ? FrontendTimeMs() - m_wheelNavSince : 0;
-      if (m_wheelDragging)
+      const FrontendTheme::Element &element = m_themeLayout.elements[i];
+      ImGui::PushID(static_cast<int>(i)); // Scopes the interaction ids of the element (wheel cells, list rows, text child)
+      ImVec2 pos, size;
+      switch (element.type)
       {
-         // The position was dragged by the pointer; the selection tracks the centered entry
-         SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
+      case FrontendTheme::Element::Type::Media:
+         mapRect(element.media.rect, pos, size);
+         DrawMediaElement(i, selected, pos, size);
+         break;
+      case FrontendTheme::Element::Type::Text:
+         mapRect(element.text.rect, pos, size);
+         DrawTextElement(element.text, selected, pos, size);
+         break;
+      case FrontendTheme::Element::Type::Wheel:
+         mapRect(element.wheel.rect, pos, size);
+         DrawWheelElement(element.wheel, pos, size);
+         break;
+      case FrontendTheme::Element::Type::List:
+         mapRect(element.list.rect, pos, size);
+         DrawListElement(i, element.list, pos, size);
+         break;
       }
-      else if (fabsf(m_wheelVel) > 0.f)
-      {
-         // Inertial scroll after a flick release: exponential decay, then the ease snaps to a cell
-         m_wheelPos += m_wheelVel * io.DeltaTime;
-         m_wheelVel *= std::exp(-6.f * io.DeltaTime);
-         if (fabsf(m_wheelVel) < 0.4f)
-            m_wheelVel = 0.f;
-         SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
-      }
-      else if (navHeldFor > 400)
-      {
-         const float ramp = std::min(1.f, (navHeldFor - 400) / 1600.f);
-         m_wheelPos += m_wheelNavDir * (2.5f + 9.5f * ramp * ramp) * io.DeltaTime;
-         SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
-      }
-      else
-      {
-         const float delta = fmodf(m_selected - m_wheelPos + count + count * 0.5f, static_cast<float>(count)) - count * 0.5f;
-         m_wheelPos += delta * std::min(1.f, io.DeltaTime * 8.f);
-      }
-   }
-   if (count > 0 && layout.wheelFirstColumn >= 0)
-   {
-      const int firstCol = layout.wheelFirstColumn, lastCol = layout.wheelLastColumn;
-      const float bandCenter = (firstCol + lastCol + 1) * 0.5f;
-      const float colsPerCell = (lastCol + 1 - firstCol) / 7.f;
-      const float pxPerCell = colsPerCell * scale;
-      const bool renderWheelImages = !m_jukeboxActive;
-      const bool wheelInteractive = !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr && !IsJukeboxInputSuppressed();
-
-      m_wheelDragging = false;
-      if (wheelInteractive)
-      {
-         // The whole screen is a drag surface for the wheel (flick scroll on touch, drag scroll
-         // with a mouse). Overlappable: without it, the first submitted item under the cursor
-         // wins the hover and every cell and chrome button beneath it goes dead
-         ImGui::SetNextItemAllowOverlap();
-         ImGui::SetCursorScreenPos(ImVec2(0.f, 0.f));
-         ImGui::InvisibleButton("##wheelDrag", io.DisplaySize);
-         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 4.f * uiScale))
-            ApplyWheelDrag(io.MouseDelta.x, pxPerCell);
-
-         // The mouse wheel steps the selection one entry per notch, the position easing to it like
-         // with keyboard navigation. Fractional trackpad deltas accumulate into steps
-         if (!m_wheelDragging && ImGui::IsWindowHovered() && io.MouseWheel != 0.f)
-         {
-            m_wheelVel = 0.f; // A wheel scroll cancels an in-flight flick
-            m_wheelWheelAccum += io.MouseWheel;
-            while (m_wheelWheelAccum >= 1.f)
-            {
-               SetSelectedIndex((m_selected - 1 + count) % count, true);
-               m_wheelWheelAccum -= 1.f;
-            }
-            while (m_wheelWheelAccum <= -1.f)
-            {
-               SetSelectedIndex((m_selected + 1) % count, true);
-               m_wheelWheelAccum += 1.f;
-            }
-         }
-      }
-
-
-      const int kMin = -std::min(4, (count - 1) / 2), kMax = std::min(4, count / 2);
-      const int wheelCenterColumn = std::clamp(static_cast<int>(floorf(bandCenter)), firstCol, lastCol);
-      const float wheelCellHeight = (layout.wheelColumns[wheelCenterColumn].second - layout.wheelColumns[wheelCenterColumn].first) * imgH;
-      // 2x supersampled on standard density displays; on HiDPI the framebuffer scale is the binding factor
-      const float wheelScale = std::max(2.f, std::max(io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y));
-      const unsigned int wheelDecodeSize = std::max(64u, UiToOutputPixels(wheelCellHeight, wheelScale));
-      drawList->PushClipRect(ImVec2(offsetX + firstCol * scale, 0.f), ImVec2(offsetX + (lastCol + 1) * scale, io.DisplaySize.y), true);
-      // Farthest items first so the centered item draws on top
-      for (int d = std::max(-kMin, kMax); d >= 0; d--)
-         for (int side = 0; side < (d == 0 ? 1 : 2); side++)
-         {
-            const int k = side == 0 ? d : -d;
-            if (k < kMin || k > kMax)
-               continue;
-            const int index = ((m_selected + k) % count + count) % count;
-            // Fractional slot offset on the circle: the eased position may sit just below 0 when the
-            // selection wraps from the first to the last entry
-            const float o = fmodf(static_cast<float>(m_selected + k) - m_wheelPos + count + count * 0.5f, static_cast<float>(count)) - count * 0.5f;
-            const float alpha = std::clamp(3.6f - fabsf(o), 0.f, 1.f); // fade out at the band edges
-            if (alpha <= 0.f)
-               continue;
-            const float centerCol = bandCenter + o * colsPerCell;
-            const int c = std::clamp(static_cast<int>(floorf(centerCol)), firstCol, lastCol);
-            const float yMin = layout.wheelColumns[c].first, yMax = layout.wheelColumns[c].second;
-            if (yMax <= yMin)
-               continue;
-            const float h = (yMax - yMin) * imgH;
-            const float cy = offsetY + (yMin + yMax) * 0.5f * imgH;
-            const float cx = offsetX + centerCol * scale;
-
-            const TableCatalog::Entry &entry = *ViewEntry(index);
-            const std::filesystem::path mediaPath
-               = renderWheelImages && entry.HasMedia(TableCatalog::MediaType::Wheel) ? entry.GetMedia(TableCatalog::MediaType::Wheel) : std::filesystem::path {};
-            const std::shared_ptr<Sampler> image = mediaPath.empty() ? nullptr : m_media->Get(mediaPath, wheelDecodeSize, wheelDecodeSize);
-            // The wheel art fades in once decoded; the shared wheel-empty placeholder carries the
-            // table name for media-less entries and stands in until the art is fully faded in
-            const float artAlpha = image != nullptr ? std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(mediaPath)) / 300.f, 0.f, 1.f) : 0.f;
-            ImVec2 cellSize(h, h);
-            const bool drawWheelEmpty = renderWheelImages && m_themeWheelEmpty != nullptr && (image == nullptr || artAlpha < 1.f);
-            if (drawWheelEmpty)
-            {
-               if (drawWheelEmpty)
-               {
-                  cellSize.x = h * static_cast<float>(m_themeWheelEmpty->GetWidth()) / static_cast<float>(m_themeWheelEmpty->GetHeight());
-                  const ImVec2 pos(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f);
-                  drawList->AddImage(
-                     m_themeWheelEmpty, pos, ImVec2(pos.x + cellSize.x, pos.y + cellSize.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f)));
-               }
-
-               // Table name in the cell, word wrapped once per entry then just rescaled:
-               // measuring text at an arbitrary, constantly changing font size while the wheel slides
-               // continuously bakes new font variants, which stutters the navigation
-               WheelTitle &wt = m_wheelTitles[entry.tablePath];
-               if (wt.title != entry.title)
-                  wt = WheelTitle { entry.title };
-               if (wt.size0 == 0.f && !entry.title.empty())
-               {
-                  string title = entry.title;
-                  std::ranges::replace(title, '_', ' '); // '_' is common in table names and wraps poorly
-                  ImFont *const font = ImGui::GetFont();
-                  wt.size0 = 20.f;
-                  const float wrap0 = wt.size0 * (cellSize.x * 0.8f) / (cellSize.y * 0.14f);
-                  for (const char *p = title.c_str(), *const end = p + title.size(); p < end;)
-                  {
-                     const char *lineEnd = font->CalcWordWrapPosition(wt.size0, p, end, wrap0);
-                     while (lineEnd > p && lineEnd[-1] == ' ')
-                        --lineEnd;
-                     if (lineEnd <= p)
-                        lineEnd = p + 1; // always progress, even for a narrow cell or unbreakable word
-                     wt.lines.emplace_back(p, lineEnd);
-                     p = lineEnd;
-                     while (p < end && (*p == ' ' || *p == '\n'))
-                        ++p;
-                  }
-
-                  // Ellipsize the last line when the wrapped title does not fit in the cell height
-                  const int maxLines = static_cast<int>(floorf(0.9f / 0.14f));
-                  if (static_cast<int>(wt.lines.size()) > maxLines)
-                  {
-                     wt.lines.resize(maxLines);
-                     string &last = wt.lines.back();
-                     const float dotsW = font->CalcTextSizeA(wt.size0, FLT_MAX, 0, "...").x;
-                     while (!last.empty() && (last.back() == ' ' || font->CalcTextSizeA(wt.size0, FLT_MAX, 0, last.c_str()).x + dotsW > wrap0))
-                        last.pop_back();
-                     last += "...";
-                  }
-                  wt.widths.reserve(wt.lines.size());
-                  for (const string &line : wt.lines)
-                     wt.widths.push_back(font->CalcTextSizeA(wt.size0, FLT_MAX, 0, line.c_str()).x);
-               }
-               ImFont *const font = ImGui::GetFont();
-               const float fontSize = std::max(8.f, roundf(cellSize.y * 0.14f)); // whole pixels bound the font bake variants
-               const float scale = fontSize / wt.size0;
-               const ImU32 col = IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f));
-               float ty = cy - wt.lines.size() * fontSize * 0.5f;
-               for (size_t i = 0; i < wt.lines.size(); ++i, ty += fontSize)
-                  drawList->AddText(font, fontSize, ImVec2(cx - wt.widths[i] * scale * 0.5f, ty), col, wt.lines[i].c_str());
-            }
-            else if (renderWheelImages && image == nullptr)
-            {
-               const ImVec2 iconSize = ImGui::CalcTextSize(ICON_LC_IMAGE);
-               drawList->AddText(ImVec2(cx - iconSize.x * 0.5f, cy - iconSize.y * 0.5f), IM_COL32(90, 90, 110, static_cast<int>(alpha * 200.f)), ICON_LC_IMAGE);
-            }
-            if (image != nullptr)
-            {
-               cellSize.x = h * static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight());
-               const ImVec2 pos(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f);
-               drawList->AddImage(
-                  image, pos, ImVec2(pos.x + cellSize.x, pos.y + cellSize.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, static_cast<int>(alpha * artAlpha * 255.f)));
-            }
-
-            ImGui::SetCursorScreenPos(ImVec2(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f));
-            ImGui::PushID(k); // Id by slot: stable and unique even when the catalog wraps
-            ImGui::InvisibleButton("##cell", cellSize);
-            if (wheelInteractive && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 4.f * uiScale))
-               ApplyWheelDrag(io.MouseDelta.x, pxPerCell);
-            if (wheelInteractive && ImGui::IsItemDeactivated())
-            {
-               const ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
-               if (fabsf(drag.x) < 8.f * uiScale && fabsf(drag.y) < 8.f * uiScale)
-               {
-                  if (index == m_selected)
-                     OpenActionsView();
-                  else
-                     SetSelectedIndex(index, true);
-               }
-            }
-            ImGui::PopID();
-         }
-      drawList->PopClipRect();
-
-      // Prefetch a small margin past the visible items so scrolling feels instant
-      for (int k = kMin - 3; k <= kMax + 3; k++)
-      {
-         if (k >= kMin && k <= kMax)
-            continue; // already requested by the draw loop
-         const int index = ((m_selected + k) % count + count) % count;
-         const TableCatalog::Entry &e = *ViewEntry(index);
-         if (renderWheelImages && e.HasMedia(TableCatalog::MediaType::Wheel) && !TableCatalog::IsVideoFile(e.GetMedia(TableCatalog::MediaType::Wheel)))
-            m_media->Get(
-               e.GetMedia(TableCatalog::MediaType::Wheel), wheelDecodeSize, wheelDecodeSize); // Videos open when the cell actually shows; animated images are classified by the decode worker
-      }
+      ImGui::PopID();
    }
 
    // Bottom chrome bar: the InGameUI desktop renderer's hint bar, drawn by its shared
    // rendering at the display's bottom edge — the theme layout does not place it
    DrawInfoBand();
+}
+
+void FrontendUI::DrawMediaElement(const size_t index, const TableCatalog::Entry *const selected, const ImVec2 &pos, const ImVec2 &size)
+{
+   const FrontendTheme::MediaElement &media = m_themeLayout.elements[index].media;
+   if (index < m_elementVisible.size() && !m_elementVisible[index])
+      return; // Turned invisible by its navigation triggers: its decode sessions suspend, unrequested
+   const std::filesystem::path want = ResolveMediaPath(media, selected, m_themeFolder);
+
+   if (!media.themeFile)
+   {
+      // Table media crossfade from the currently shown image to the selection's one
+      if (index < m_panes.size())
+         DrawPreviewImage(m_panes[index], want, pos, size, media.rotation, media.autoRotate);
+      return;
+   }
+
+   // Theme file media: in jukebox attract mode the decorative overlay medias are hidden
+   if (HideJukeboxOverlays() && lowerCase(PathToUTF8(want.stem())).find("overlay") != string::npos)
+      return;
+   if (want.empty())
+      return;
+   // Requested on every frame: the fetch retries while they decode, and for videos it keeps the
+   // decode session alive so the theme keeps animating
+   const ImGuiIO &io = ImGui::GetIO();
+   const unsigned int decodeW = std::max(64u, UiToOutputPixels(size.x, io.DisplayFramebufferScale.x));
+   const unsigned int decodeH = std::max(64u, UiToOutputPixels(size.y, io.DisplayFramebufferScale.y));
+   if (const std::shared_ptr<Sampler> sampler = m_media->Get(want, decodeW, decodeH); sampler != nullptr)
+   {
+      const float fade = std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(want)) / 300.f, 0.f, 1.f);
+      DrawImage(sampler, pos, size, fade, media.rotation, media.autoRotate);
+   }
+}
+
+namespace
+{
+   struct FrontendMarkdownContext
+   {
+      FrontendUI *ui;
+      const FrontendTheme::TextElement *element;
+      ImFont *baseFont;
+      float baseFontPx;
+      ImVec4 normalColor;
+      bool firstBlock = true;
+   };
+
+   ImVec4 ToImVec4(const FrontendTheme::Color &color) { return ImVec4(color[0], color[1], color[2], color[3]); }
+
+   struct MarkdownRoleFormat
+   {
+      const FrontendTheme::TextStyle *style = nullptr;
+      bool styled = false;
+      bool boldByDefault = false;
+      bool heading = false;
+      bool link = false;
+      int headingIndex = 0;
+      float defaultScale = 1.f;
+      ImVec4 defaultColor;
+   };
+
+   MarkdownRoleFormat GetMarkdownRoleFormat(const ImGui::MarkdownFormatInfo &info, const FrontendTheme::TextElement &element, const ImVec4 &normalColor)
+   {
+      MarkdownRoleFormat role;
+      role.defaultColor = normalColor;
+      switch (info.type)
+      {
+      case ImGui::MarkdownFormatType::EMPHASIS:
+         role.styled = true;
+         if (info.level == 1)
+         {
+            role.style = &element.emphasis;
+            role.defaultColor = ImGui::GetStyle().Colors[ImGuiCol_TextDisabled];
+         }
+         else
+         {
+            role.style = &element.strong;
+            role.boldByDefault = true;
+         }
+         break;
+      case ImGui::MarkdownFormatType::HEADING:
+         role.styled = true;
+         role.heading = true;
+         role.boldByDefault = true;
+         role.headingIndex = std::clamp(info.level, 1, 3) - 1;
+         role.style = &element.headings[role.headingIndex];
+         role.defaultScale = role.headingIndex == 0 ? 20.f / 13.f : role.headingIndex == 1 ? 18.f / 13.f : 15.f / 13.f;
+         break;
+      case ImGui::MarkdownFormatType::LINK:
+         role.styled = true;
+         role.link = true;
+         role.style = &element.link;
+         role.defaultColor = ImGui::GetStyle().Colors[ImGuiCol_ButtonHovered];
+         break;
+      default: break;
+      }
+      return role;
+   }
+
+   ImVec4 GetMarkdownRoleColor(const MarkdownRoleFormat &role) { return role.style != nullptr && role.style->color.has_value() ? ToImVec4(*role.style->color) : role.defaultColor; }
+}
+
+void FrontendUI::MarkdownFormatCallback(const ImGui::MarkdownFormatInfo &info, const bool start)
+{
+   FrontendMarkdownContext *const context = static_cast<FrontendMarkdownContext *>(info.config != nullptr ? info.config->userData : nullptr);
+   if (context == nullptr)
+      return;
+   const MarkdownRoleFormat role = GetMarkdownRoleFormat(info, *context->element, context->normalColor);
+   if (!role.styled)
+   {
+      if (start)
+         context->firstBlock = false;
+      return;
+   }
+
+   if (start)
+   {
+      const bool firstBlock = context->firstBlock;
+      context->firstBlock = false;
+      if (role.heading && !firstBlock)
+         ImGui::NewLine();
+
+      ImFont *const inheritedFont = role.boldByDefault ? context->ui->m_liveUI.GetOverlayBoldFont() : context->baseFont;
+      ImFont *const font = role.style->fontFile.empty() ? inheritedFont : context->ui->ResolveTextFont(role.style->fontFile, inheritedFont);
+      const float scale = role.style->scale.value_or(role.defaultScale);
+      ImGui::PushFont(font, context->baseFontPx * scale);
+      ImGui::PushStyleColor(ImGuiCol_Text, GetMarkdownRoleColor(role));
+      return;
+   }
+
+   const ImVec4 color = GetMarkdownRoleColor(role);
+   if (role.heading)
+   {
+      if (role.style->separator.value_or(role.headingIndex < 2))
+      {
+         ImGui::PushStyleColor(ImGuiCol_Separator, color);
+         ImGui::Separator();
+         ImGui::PopStyleColor();
+      }
+      ImGui::NewLine();
+   }
+   if (role.link && role.style->underline.value_or(true))
+      ImGui::UnderLine(color);
+   ImGui::PopStyleColor();
+   ImGui::PopFont();
+}
+
+void FrontendUI::DrawTextElement(const FrontendTheme::TextElement &element, const TableCatalog::Entry *const selected, const ImVec2 &pos, const ImVec2 &size)
+{
+   const string text = SubstituteText(element.markdown, selected);
+   const ImGuiIO &io = ImGui::GetIO();
+   float scale, offsetX, offsetY;
+   FrontendTheme::ComputeFit(m_themeAspect, 1.f, static_cast<int>(io.DisplaySize.x), static_cast<int>(io.DisplaySize.y), scale, offsetX, offsetY);
+   const float fontPx = std::max(8.f, (element.fontSize > 0.f ? element.fontSize : 0.03f) * scale);
+   ImFont *const baseFont = ResolveTextFont(element.fontFile, ImGui::GetFont());
+   const ImVec4 normalColor = element.color.has_value() ? ToImVec4(*element.color) : ImGui::GetStyle().Colors[ImGuiCol_Text];
+
+   if (element.background.has_value() && (*element.background)[3] > 0.f)
+   {
+      ImDrawList *const drawList = ImGui::GetWindowDrawList();
+      drawList->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), ImGui::ColorConvertFloat4ToU32(ToImVec4(*element.background)));
+   }
+   if (text.empty())
+      return;
+
+   // Padding is authored in canvas height fractions, like the font size, so it scales uniformly
+   // with the design canvas independently of the display aspect ratio
+   const float padL = element.padding[0] * scale;
+   const float padT = element.padding[1] * scale;
+   const float padR = element.padding[2] * scale;
+   const float padB = element.padding[3] * scale;
+   const ImVec2 innerPos(pos.x + padL, pos.y + padT);
+   const ImVec2 innerSize(size.x - padL - padR, size.y - padT - padB);
+   if (innerSize.x <= 0.f || innerSize.y <= 0.f)
+      return;
+
+   // The markdown renderer wraps inside the window content region: a transparent child sized to
+   // the padded element rect constrains the layout to it (the pane background is drawn explicitly)
+   ImGui::SetCursorScreenPos(innerPos);
+   ImGui::PushID(&element);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
+   ImGui::BeginChild("##themeText", innerSize, ImGuiChildFlags_None,
+      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs);
+
+   FrontendMarkdownContext context { this, &element, baseFont, fontPx, normalColor };
+   ImGui::MarkdownConfig config = m_liveUI.GetMarkdownConfig();
+   config.userData = &context;
+   config.formatCallback = MarkdownFormatCallback;
+   config.imageCallback = nullptr; // The shared image callback expects LiveUI as its user data
+
+   ImGui::PushFont(baseFont, fontPx);
+   ImGui::PushStyleColor(ImGuiCol_Text, normalColor);
+   ImGui::Markdown(text.c_str(), text.length(), config);
+   ImGui::PopStyleColor();
+   ImGui::PopFont();
+   ImGui::EndChild();
+   ImGui::PopStyleVar();
+   ImGui::PopID();
+}
+
+void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, const ImVec2 &pos, const ImVec2 &size)
+{
+   const ImGuiIO &io = ImGui::GetIO();
+   ImDrawList *const drawList = ImGui::GetWindowDrawList();
+   const float uiScale = m_liveUI.GetDPI();
+   const int count = ViewCount();
+   if (count == 0 || element.band.size() < 2)
+      return;
+
+   // Held navigation scrolls the wheel continuously at a speed ramping up with the hold
+   // duration, the selection following the position so the centered entry stays in sync.
+   // Otherwise the position eases toward the selection, taking the shortest wrap around path
+   m_wheelPos = fmodf(fmodf(m_wheelPos, static_cast<float>(count)) + static_cast<float>(count), static_cast<float>(count));
+   const uint32_t navHeldFor = m_wheelNavDir != 0 ? FrontendTimeMs() - m_wheelNavSince : 0;
+   if (m_wheelDragging)
+   {
+      // The position was dragged by the pointer; the selection tracks the centered entry
+      SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
+   }
+   else if (fabsf(m_wheelVel) > 0.f)
+   {
+      // Inertial scroll after a flick release: exponential decay, then the ease snaps to a cell
+      m_wheelPos += m_wheelVel * io.DeltaTime;
+      m_wheelVel *= std::exp(-6.f * io.DeltaTime);
+      if (fabsf(m_wheelVel) < 0.4f)
+         m_wheelVel = 0.f;
+      SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
+   }
+   else if (navHeldFor > 400)
+   {
+      const float ramp = std::min(1.f, (navHeldFor - 400) / 1600.f);
+      m_wheelPos += m_wheelNavDir * (2.5f + 9.5f * ramp * ramp) * io.DeltaTime;
+      SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
+   }
+   else
+   {
+      const float delta = fmodf(m_selected - m_wheelPos + count + count * 0.5f, static_cast<float>(count)) - count * 0.5f;
+      m_wheelPos += delta * std::min(1.f, io.DeltaTime * 8.f);
+   }
+
+   // The band control points define the wheel shape: x along the rect width, y1/y2 the lower/upper
+   // edges of the band in rect relative coordinates with a bottom left origin. Seven cells fit
+   // between the first and last control points
+   const float bandX0 = element.band.front()[0];
+   const float bandX1 = element.band.back()[0];
+   const float span = bandX1 - bandX0;
+   if (span <= 0.f)
+      return;
+   const float bandCenter = (bandX0 + bandX1) * 0.5f;
+   const float unitsPerCell = span / 7.f;
+   const float pxPerCell = unitsPerCell * size.x;
+   const bool renderWheelImages = !m_jukeboxActive;
+   const bool wheelInteractive = !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr && !IsJukeboxInputSuppressed();
+
+   m_wheelDragging = false;
+   if (wheelInteractive)
+   {
+      // The whole screen is a drag surface for the wheel (flick scroll on touch, drag scroll
+      // with a mouse). Overlappable: without it, the first submitted item under the cursor
+      // wins the hover and every cell and chrome button beneath it goes dead
+      ImGui::SetNextItemAllowOverlap();
+      ImGui::SetCursorScreenPos(ImVec2(0.f, 0.f));
+      ImGui::InvisibleButton("##wheelDrag", io.DisplaySize);
+      if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 4.f * uiScale))
+         ApplyWheelDrag(io.MouseDelta.x, pxPerCell);
+
+      // The mouse wheel steps the selection one entry per notch, the position easing to it like
+      // with keyboard navigation. Fractional trackpad deltas accumulate into steps
+      if (!m_wheelDragging && ImGui::IsWindowHovered() && io.MouseWheel != 0.f)
+      {
+         m_wheelVel = 0.f; // A wheel scroll cancels an in-flight flick
+         m_wheelWheelAccum += io.MouseWheel;
+         while (m_wheelWheelAccum >= 1.f)
+         {
+            SetSelectedIndex((m_selected - 1 + count) % count, true);
+            m_wheelWheelAccum -= 1.f;
+         }
+         while (m_wheelWheelAccum <= -1.f)
+         {
+            SetSelectedIndex((m_selected + 1) % count, true);
+            m_wheelWheelAccum += 1.f;
+         }
+      }
+   }
+
+   const int kMin = -std::min(4, (count - 1) / 2), kMax = std::min(4, count / 2);
+   const auto [cy1, cy2] = FrontendTheme::EvalWheelBand(element, bandCenter);
+   const float wheelCellHeight = (cy2 - cy1) * size.y;
+   // 2x supersampled on standard density displays; on HiDPI the framebuffer scale is the binding factor
+   const float wheelScale = std::max(2.f, std::max(io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y));
+   const unsigned int wheelDecodeSize = std::max(64u, UiToOutputPixels(wheelCellHeight, wheelScale));
+   if (!m_jukeboxActive && !m_themeWheelEmptyPath.empty())
+      if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeWheelEmptyPath))
+         m_themeWheelEmpty = sampler;
+   drawList->PushClipRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), true);
+   // Unframed items sliding smoothly along the band, farthest first so the centered item draws on top
+   for (int d = std::max(-kMin, kMax); d >= 0; d--)
+      for (int side = 0; side < (d == 0 ? 1 : 2); side++)
+      {
+         const int k = side == 0 ? d : -d;
+         if (k < kMin || k > kMax)
+            continue;
+         const int index = ((m_selected + k) % count + count) % count;
+         // Fractional slot offset on the circle: the eased position may sit just below 0 when the
+         // selection wraps from the first to the last entry
+         const float o = fmodf(static_cast<float>(m_selected + k) - m_wheelPos + count + count * 0.5f, static_cast<float>(count)) - count * 0.5f;
+         const float alpha = std::clamp(3.6f - fabsf(o), 0.f, 1.f); // fade out at the band edges
+         if (alpha <= 0.f)
+            continue;
+         const float xNorm = bandCenter + o * unitsPerCell;
+         const auto [y1, y2] = FrontendTheme::EvalWheelBand(element, xNorm);
+         if (y2 <= y1)
+            continue;
+         const float h = (y2 - y1) * size.y;
+         const float cy = pos.y + (1.f - (y1 + y2) * 0.5f) * size.y;
+         const float cx = pos.x + xNorm * size.x;
+
+         const TableCatalog::Entry &entry = *ViewEntry(index);
+         const std::filesystem::path mediaPath
+            = renderWheelImages && entry.HasMedia(TableCatalog::MediaType::Wheel) ? entry.GetMedia(TableCatalog::MediaType::Wheel) : std::filesystem::path {};
+         const std::shared_ptr<Sampler> image = mediaPath.empty() ? nullptr : m_media->Get(mediaPath, wheelDecodeSize, wheelDecodeSize);
+         // The wheel art fades in once decoded; the shared wheel-empty placeholder carries the
+         // table name for media-less entries and stands in until the art is fully faded in
+         const float artAlpha = image != nullptr ? std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(mediaPath)) / 300.f, 0.f, 1.f) : 0.f;
+         ImVec2 cellSize(h, h);
+         const bool drawWheelEmpty = renderWheelImages && m_themeWheelEmpty != nullptr && (image == nullptr || artAlpha < 1.f);
+         if (drawWheelEmpty)
+         {
+            cellSize.x = h * static_cast<float>(m_themeWheelEmpty->GetWidth()) / static_cast<float>(m_themeWheelEmpty->GetHeight());
+            const ImVec2 cellPos(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f);
+            drawList->AddImage(m_themeWheelEmpty, cellPos, ImVec2(cellPos.x + cellSize.x, cellPos.y + cellSize.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
+               IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f)));
+
+            // Table name in the cell, word wrapped once per entry then just rescaled:
+            // measuring text at an arbitrary, constantly changing font size while the wheel slides
+            // continuously bakes new font variants, which stutters the navigation
+            WheelTitle &wt = m_wheelTitles[entry.tablePath];
+            if (wt.title != entry.title)
+               wt = WheelTitle { entry.title };
+            if (wt.size0 == 0.f && !entry.title.empty())
+            {
+               string title = entry.title;
+               std::ranges::replace(title, '_', ' '); // '_' is common in table names and wraps poorly
+               ImFont *const font = ImGui::GetFont();
+               wt.size0 = 20.f;
+               const float wrap0 = wt.size0 * (cellSize.x * 0.8f) / (cellSize.y * 0.14f);
+               for (const char *p = title.c_str(), *const end = p + title.size(); p < end;)
+               {
+                  const char *lineEnd = font->CalcWordWrapPosition(wt.size0, p, end, wrap0);
+                  while (lineEnd > p && lineEnd[-1] == ' ')
+                     --lineEnd;
+                  if (lineEnd <= p)
+                     lineEnd = p + 1; // always progress, even for a narrow cell or unbreakable word
+                  wt.lines.emplace_back(p, lineEnd);
+                  p = lineEnd;
+                  while (p < end && (*p == ' ' || *p == '\n'))
+                     ++p;
+               }
+
+               // Ellipsize the last line when the wrapped title does not fit in the cell height
+               const int maxLines = static_cast<int>(floorf(0.9f / 0.14f));
+               if (static_cast<int>(wt.lines.size()) > maxLines)
+               {
+                  wt.lines.resize(maxLines);
+                  string &last = wt.lines.back();
+                  const float dotsW = font->CalcTextSizeA(wt.size0, FLT_MAX, 0, "...").x;
+                  while (!last.empty() && (last.back() == ' ' || font->CalcTextSizeA(wt.size0, FLT_MAX, 0, last.c_str()).x + dotsW > wrap0))
+                     last.pop_back();
+                  last += "...";
+               }
+               wt.widths.reserve(wt.lines.size());
+               for (const string &line : wt.lines)
+                  wt.widths.push_back(font->CalcTextSizeA(wt.size0, FLT_MAX, 0, line.c_str()).x);
+            }
+            ImFont *const font = ImGui::GetFont();
+            const float fontSize = std::max(8.f, roundf(cellSize.y * 0.14f)); // whole pixels bound the font bake variants
+            const float titleScale = fontSize / wt.size0;
+            const ImU32 col = IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f));
+            float ty = cy - wt.lines.size() * fontSize * 0.5f;
+            for (size_t i = 0; i < wt.lines.size(); ++i, ty += fontSize)
+               drawList->AddText(font, fontSize, ImVec2(cx - wt.widths[i] * titleScale * 0.5f, ty), col, wt.lines[i].c_str());
+         }
+         else if (renderWheelImages && image == nullptr)
+         {
+            const ImVec2 iconSize = ImGui::CalcTextSize(ICON_LC_IMAGE);
+            drawList->AddText(ImVec2(cx - iconSize.x * 0.5f, cy - iconSize.y * 0.5f), IM_COL32(90, 90, 110, static_cast<int>(alpha * 200.f)), ICON_LC_IMAGE);
+         }
+         if (image != nullptr)
+         {
+            cellSize.x = h * static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight());
+            const ImVec2 cellPos(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f);
+            drawList->AddImage(image, cellPos, ImVec2(cellPos.x + cellSize.x, cellPos.y + cellSize.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
+               IM_COL32(255, 255, 255, static_cast<int>(alpha * artAlpha * 255.f)));
+         }
+
+         ImGui::SetCursorScreenPos(ImVec2(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f));
+         ImGui::PushID(k); // Id by slot: stable and unique even when the catalog wraps
+         ImGui::InvisibleButton("##cell", cellSize);
+         if (wheelInteractive && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 4.f * uiScale))
+            ApplyWheelDrag(io.MouseDelta.x, pxPerCell);
+         if (wheelInteractive && ImGui::IsItemDeactivated())
+         {
+            const ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
+            if (fabsf(drag.x) < 8.f * uiScale && fabsf(drag.y) < 8.f * uiScale)
+            {
+               if (index == m_selected)
+                  OpenActionsView();
+               else
+                  SetSelectedIndex(index, true);
+            }
+         }
+         ImGui::PopID();
+      }
+   drawList->PopClipRect();
+
+   // Prefetch a small margin past the visible items so scrolling feels instant
+   for (int k = kMin - 3; k <= kMax + 3; k++)
+   {
+      if (k >= kMin && k <= kMax)
+         continue; // already requested by the draw loop
+      const int index = ((m_selected + k) % count + count) % count;
+      const TableCatalog::Entry &e = *ViewEntry(index);
+      if (renderWheelImages && e.HasMedia(TableCatalog::MediaType::Wheel) && !TableCatalog::IsVideoFile(e.GetMedia(TableCatalog::MediaType::Wheel)))
+         m_media->Get(
+            e.GetMedia(TableCatalog::MediaType::Wheel), wheelDecodeSize, wheelDecodeSize); // Videos open when the cell actually shows; animated images are classified by the decode worker
+   }
+}
+
+void FrontendUI::DrawListElement(const size_t index, const FrontendTheme::ListElement &element, const ImVec2 &pos, const ImVec2 &size)
+{
+   const int count = ViewCount();
+   if (count == 0)
+      return;
+   const ImGuiIO &io = ImGui::GetIO();
+   ImDrawList *const drawList = ImGui::GetWindowDrawList();
+   float scale, offsetX, offsetY;
+   FrontendTheme::ComputeFit(m_themeAspect, 1.f, static_cast<int>(io.DisplaySize.x), static_cast<int>(io.DisplaySize.y), scale, offsetX, offsetY);
+   const float fontPx = std::max(8.f, (element.fontSize > 0.f ? element.fontSize : 0.03f) * scale);
+   ImFont *const font = GetThemeFont(element.fontFile) != nullptr ? GetThemeFont(element.fontFile) : ImGui::GetFont();
+   const float rowH = fontPx * 1.4f;
+   const int visibleRows = std::max(1, static_cast<int>(floorf(size.y / rowH)));
+   const float padX = 8.f * m_liveUI.GetDPI();
+
+   // The scroll offset eases so the selection rows around the middle of the list
+   float &scroll = m_listScroll[index];
+   const float target = std::clamp(m_selected - (visibleRows - 1) * 0.5f, 0.f, static_cast<float>(std::max(0, count - visibleRows)));
+   scroll += (target - scroll) * std::min(1.f, io.DeltaTime * 8.f);
+   if (fabsf(target - scroll) < 0.02f)
+      scroll = target;
+
+   const bool interactive = !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr && !IsJukeboxInputSuppressed();
+   drawList->PushClipRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), true);
+   const int firstRow = std::max(0, static_cast<int>(floorf(scroll)));
+   const int lastRow = std::min(count - 1, static_cast<int>(ceilf(scroll)) + visibleRows);
+   for (int row = firstRow; row <= lastRow; row++)
+   {
+      const TableCatalog::Entry *const entry = ViewEntry(row);
+      if (entry == nullptr)
+         continue;
+      const float y = pos.y + (row - scroll) * rowH;
+      const bool isSelected = row == m_selected;
+      if (isSelected)
+         drawList->AddRectFilled(ImVec2(pos.x, y), ImVec2(pos.x + size.x, y + rowH), IM_COL32(255, 255, 255, 30), 4.f);
+
+      // Row interaction: a click selects the row, a click on the selection opens its actions
+      ImGui::SetCursorScreenPos(ImVec2(pos.x, y));
+      ImGui::PushID(row);
+      ImGui::InvisibleButton("##row", ImVec2(size.x, rowH));
+      if (interactive && ImGui::IsItemClicked())
+      {
+         if (row == m_selected)
+            OpenActionsView();
+         else
+            SetSelectedIndex(row, true);
+      }
+      ImGui::PopID();
+
+      const ImU32 col = isSelected ? IM_COL32(255, 255, 255, 255) : IM_COL32(180, 180, 200, 210);
+      const float textY = y + (rowH - fontPx) * 0.5f;
+      drawList->PushClipRect(ImVec2(pos.x + padX, y), ImVec2(pos.x + size.x - padX, y + rowH), true);
+      drawList->AddText(font, fontPx, ImVec2(pos.x + padX, textY), col, entry->title.c_str());
+      drawList->PopClipRect();
+   }
+   drawList->PopClipRect();
 }
 
 void FrontendUI::DrawInfoBand()
@@ -1921,80 +2302,6 @@ void FrontendUI::DrawInfoBand()
    InGameUI::RenderDesktopHintBar(m_player, drawList, ImVec2(0.f, io.DisplaySize.y - InGameUI::DesktopHintBarHeight(m_player)), io.DisplaySize.x, hints);
 }
 
-void FrontendUI::DrawInfoPane(const TableCatalog::Entry *const selected, const ImVec2 &pos, const ImVec2 &size)
-{
-   if (selected == nullptr)
-      return;
-   ImDrawList *const drawList = ImGui::GetWindowDrawList();
-   const float uiScale = m_liveUI.GetDPI();
-   const float pad = 10.f * uiScale;
-   drawList->PushClipRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), true);
-   float y = pos.y + pad;
-   const float textW = size.x - 2.f * pad;
-
-   // Table title: bold, underlined, shrunk until it fits on one line
-   ImFont *const bold = m_liveUI.GetOverlayBoldFont();
-   float fontSize = std::min(30.f * uiScale, size.y * 0.22f);
-   ImVec2 titleSize = bold->CalcTextSizeA(fontSize, FLT_MAX, 0.f, selected->title.c_str());
-   while (fontSize > 10.f * uiScale && titleSize.x > textW)
-   {
-      fontSize *= 0.85f;
-      titleSize = bold->CalcTextSizeA(fontSize, FLT_MAX, 0.f, selected->title.c_str());
-   }
-   const ImVec2 titlePos(pos.x + pad, y);
-   const ImU32 titleCol = IM_COL32(255, 255, 255, 255);
-   drawList->AddText(bold, fontSize, titlePos, titleCol, selected->title.c_str());
-   const float underlineY = titlePos.y + titleSize.y + 2.f * uiScale;
-   drawList->AddLine(ImVec2(titlePos.x, underlineY), ImVec2(titlePos.x + std::min(titleSize.x, textW), underlineY), titleCol, std::max(1.f, 1.5f * uiScale));
-   y = underlineY + pad;
-
-   // Manufacturer and year of publishing
-   ImFont *const font = ImGui::GetFont();
-   const float lineSize = std::min(18.f * uiScale, size.y * 0.14f);
-   const ImU32 dimCol = IM_COL32(170, 170, 190, 230);
-   string sub;
-   if (!selected->info.manufacturer.empty())
-      sub = selected->info.manufacturer;
-   if (selected->info.year != 0)
-      sub += (sub.empty() ? ""s : " "s) + std::format("({})", selected->info.year);
-   if (!sub.empty())
-   {
-      drawList->AddText(font, lineSize, ImVec2(pos.x + pad, y), dimCol, sub.c_str());
-      y += lineSize * 1.3f;
-   }
-
-   if (!selected->info.authors.empty())
-   {
-      string authors = "by " + selected->info.authors.front();
-      for (size_t i = 1; i < selected->info.authors.size(); i++)
-         authors += ", " + selected->info.authors[i];
-      drawList->AddText(font, lineSize, ImVec2(pos.x + pad, y), dimCol, authors.c_str());
-      y += lineSize * 1.3f;
-   }
-   if (selected->vpx.startCount > 0)
-   {
-      const string runTime = FormatRunTime(selected->vpx.runTime);
-      const string line = std::format("Played {} time{}{}{}", selected->vpx.startCount, selected->vpx.startCount == 1 ? "" : "s", runTime.empty() ? "" : " - total ", runTime);
-      drawList->AddText(font, lineSize, ImVec2(pos.x + pad, y), dimCol, line.c_str());
-      y += lineSize * 1.3f;
-   }
-   if (!selected->vpx.lastRun.empty())
-   {
-      const string line = "Last played: " + selected->vpx.lastRun.substr(0, 10);
-      drawList->AddText(font, lineSize, ImVec2(pos.x + pad, y), dimCol, line.c_str());
-      y += lineSize * 1.3f;
-   }
-   if (selected->user.favorite || selected->user.rating > 0)
-   {
-      string line;
-      if (selected->user.favorite)
-         line = "Favorite";
-      if (selected->user.rating > 0)
-         line += (line.empty() ? ""s : "  "s) + std::format("Rating {}/10", selected->user.rating);
-      drawList->AddText(font, lineSize, ImVec2(pos.x + pad, y), dimCol, line.c_str());
-   }
-   drawList->PopClipRect();
-}
 
 string FrontendUI::FormatRunTime(const int64_t seconds)
 {

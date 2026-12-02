@@ -4,7 +4,6 @@
 #include "FrontendTheme.h"
 
 #include "core/TableCatalog.h"
-#include "renderer/Texture.h"
 
 
 namespace VPX::Frontend
@@ -13,66 +12,349 @@ namespace VPX::Frontend
 namespace
 {
 
-   // Theme part files: still images, or animated medias when the part allows them (underlay,
-   // overlay and wheel-empty play in place; the layout map is always a still image)
+   // Theme part files: still images, or animated medias when the part allows them
    bool IsThemeFile(const std::filesystem::path &path, const bool animated) { return TableCatalog::IsImageFile(path) || (animated && TableCatalog::IsAnimatedMediaFile(path)); }
+
+   // The aspect ratio encoded in a '-WxH' filename suffix, -1 when there is none
+   float SuffixAspect(const string &name, const string &stem)
+   {
+      if (!name.starts_with(stem + '-'))
+         return -1.f;
+      const string suffix = name.substr(stem.size() + 1);
+      int w, h;
+      if (sscanf_s(suffix.c_str(), "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
+         return static_cast<float>(w) / static_cast<float>(h);
+      return -1.f;
+   }
 
    // Lists the variants of 'stem' in a theme folder: files named '<stem>.<ext>' (aspect ratio -1,
    // universal fallback) or '<stem>-<W>x<H>.<ext>' (the ratio they target)
-   vector<std::pair<std::filesystem::path, float>> ListVariants(const std::filesystem::path &folder, const string &stem, const bool animated = false)
+   vector<std::pair<std::filesystem::path, float>> ListVariants(const std::filesystem::path &folder, const string &stem, const std::function<bool(const std::filesystem::path &)> &eligible)
    {
       vector<std::pair<std::filesystem::path, float>> variants;
       std::error_code ec;
       for (const auto &entry : std::filesystem::directory_iterator(folder, ec))
       {
-         if (!entry.is_regular_file() || !IsThemeFile(entry.path(), animated))
+         if (!entry.is_regular_file() || !eligible(entry.path()))
             continue;
          const string name = PathToUTF8(entry.path().stem());
          if (name == stem)
             variants.emplace_back(entry.path(), -1.f);
-         else if (name.starts_with(stem + '-'))
-         {
-            const string suffix = name.substr(stem.size() + 1);
-            int w, h;
-            if (sscanf_s(suffix.c_str(), "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
-               variants.emplace_back(entry.path(), static_cast<float>(w) / static_cast<float>(h));
-         }
+         else if (const float ar = SuffixAspect(name, stem); ar > 0.f)
+            variants.emplace_back(entry.path(), ar);
       }
       return variants;
    }
 
-   // Classifies a pixel to the nearest layout key color, within a tolerance to survive lossy
-   // compression. Returns -1 when no key color is close enough. The keys are the vertices of
-   // the RGB cube (the background being the last one, black): the widest possible spacing so
-   // that the nearest key stays correct even when a lossy codec shifts a pixel's chroma, which
-   // it does far more than its luma (a dark or desaturated key would sit too close to its
-   // neighbours, e.g. a dark blue card bleeding into the bright blue backglass zone).
-   int ClassifyLayoutPixel(const uint8_t r, const uint8_t g, const uint8_t b)
+   // Picks the variant best fitting a target aspect ratio: the smallest variant ratio >= target,
+   // else the largest variant; unsuffixed files only when no ratio variant exists
+   std::filesystem::path SelectBestVariant(const vector<std::pair<std::filesystem::path, float>> &variants, const float targetAR, float *aspect)
    {
-      static constexpr uint8_t keys[][3] = {
-         { 0, 255, 0 }, // 0 playfield
-         { 0, 0, 255 }, // 1 backglass
-         { 0, 255, 255 }, // 2 instruction card
-         { 255, 0, 255 }, // 3 menu band
-         { 255, 255, 255 }, // 4 info band
-         { 255, 0, 0 }, // 5 wheel band
-         { 255, 255, 0 }, // 6 info pane
-      };
-      int best = -1;
-      int bestDist = 0;
-      for (int i = 0; i < static_cast<int>(std::size(keys)); i++)
+      std::filesystem::path best, fallback;
+      float bestAR = 0.f, fallbackAR = -1.f;
+      for (const auto &[path, ar] : variants)
       {
-         const int dr = static_cast<int>(r) - keys[i][0], dg = static_cast<int>(g) - keys[i][1], db = static_cast<int>(b) - keys[i][2];
-         const int dist = dr * dr + dg * dg + db * db;
-         if (best < 0 || dist < bestDist)
+         if (ar < 0.f)
          {
-            best = i;
-            bestDist = dist;
+            if (fallback.empty()) // Universal file, only used when no ratio variant exists
+               fallback = path;
+            continue;
          }
+         if (ar >= targetAR && (best.empty() || ar < bestAR))
+         {
+            best = path;
+            bestAR = ar;
+         }
+         if (ar > fallbackAR || fallback.extension().empty()) // Track the largest ratio as a fallback
+            fallbackAR = ar, fallback = path;
       }
-      return bestDist <= 150 * 150 ? best : -1;
+      const std::filesystem::path selected = best.empty() ? fallback : best;
+      if (aspect != nullptr)
+      {
+         *aspect = 0.f;
+         for (const auto &[path, ar] : variants)
+            if (path == selected)
+               *aspect = ar;
+      }
+      return selected;
    }
 
+   string Trimmed(const string &s)
+   {
+      const size_t first = s.find_first_not_of(" \t");
+      if (first == string::npos)
+         return {};
+      return s.substr(first, s.find_last_not_of(" \t") + 1 - first);
+   }
+
+   // Strips the trailing comment of a line (a '#' preceded by whitespace, outside double quotes)
+   string StripComment(const string &line)
+   {
+      bool inDouble = false;
+      for (size_t i = 0; i < line.size(); i++)
+      {
+         if (inDouble && line[i] == '\\')
+         {
+            i++;
+            continue;
+         }
+         if (line[i] == '"')
+            inDouble = !inDouble;
+         else if (!inDouble && line[i] == '#' && (i == 0 || line[i - 1] == ' ' || line[i - 1] == '\t'))
+            return line.substr(0, i);
+      }
+      return line;
+   }
+
+   // Unquotes a double quoted scalar (processing the \, ", \n, \t and \r escapes); other
+   // scalars are returned unchanged, quotes are not needed for values without blanks or '#'
+   string Unquoted(const string &value)
+   {
+      if (value.size() < 2 || value.front() != '"')
+         return value;
+      string result;
+      bool closed = false;
+      for (size_t i = 1; i < value.size(); i++)
+      {
+         if (value[i] == '"')
+         {
+            closed = true;
+            break;
+         }
+         if (value[i] == '\\' && i + 1 < value.size())
+         {
+            i++;
+            switch (value[i])
+            {
+            case 'n': result += '\n'; break;
+            case 't': result += '\t'; break;
+            case 'r': result += '\r'; break;
+            default: result += value[i]; break;
+            }
+         }
+         else
+            result += value[i];
+      }
+      return closed ? result : value;
+   }
+
+   bool TryParseFloat(const string &str, float &value)
+   {
+      const string trimmed = Trimmed(str);
+      if (trimmed.empty())
+         return false;
+      char *end = nullptr;
+      value = strtof(trimmed.c_str(), &end);
+      return end != trimmed.c_str();
+   }
+
+   // Parses a '[a, b, c]' array of floats, returning false when malformed
+   bool ParseFloatArray(const string &value, vector<float> &array)
+   {
+      array.clear();
+      const string trimmed = Trimmed(value);
+      if (trimmed.size() < 2 || trimmed.front() != '[' || trimmed.back() != ']')
+         return false;
+      const string inner = trimmed.substr(1, trimmed.size() - 2);
+      if (Trimmed(inner).empty())
+         return true;
+      size_t start = 0;
+      while (start <= inner.size())
+      {
+         const size_t comma = inner.find(',', start);
+         float v;
+         if (!TryParseFloat(inner.substr(start, comma == string::npos ? string::npos : comma - start), v))
+            return false;
+         array.push_back(v);
+         if (comma == string::npos)
+            break;
+         start = comma + 1;
+      }
+      return true;
+   }
+
+   // Parses a string list: either a single plain/quoted scalar or a '[a, b]' array of them
+   vector<string> ParseStringList(const string &value)
+   {
+      vector<string> result;
+      const string trimmed = Trimmed(value);
+      if (trimmed.size() >= 2 && trimmed.front() == '[' && trimmed.back() == ']')
+      {
+         const string inner = trimmed.substr(1, trimmed.size() - 2);
+         size_t start = 0;
+         while (start <= inner.size())
+         {
+            const size_t comma = inner.find(',', start);
+            const string item = Trimmed(inner.substr(start, comma == string::npos ? string::npos : comma - start));
+            if (!item.empty())
+               result.push_back(Unquoted(item));
+            if (comma == string::npos)
+               break;
+            start = comma + 1;
+         }
+      }
+      else if (!trimmed.empty())
+         result.push_back(Unquoted(trimmed));
+      return result;
+   }
+
+   // Finds the next top-level occurrence of a character in a flow mapping, ignoring double quoted
+   // strings and nested arrays/maps. Returns string::npos when absent
+   size_t FindFlowChar(const string &text, const size_t start, const char wanted)
+   {
+      bool inDouble = false;
+      int depth = 0;
+      for (size_t i = start; i < text.size(); i++)
+      {
+         const char c = text[i];
+         if (inDouble)
+         {
+            if (c == '\\')
+               i++;
+            else if (c == '"')
+               inDouble = false;
+            continue;
+         }
+         if (c == '"')
+            inDouble = true;
+         else if (c == '[' || c == '{')
+            depth++;
+         else if (c == ']' || c == '}')
+            depth--;
+         else if (c == wanted && depth == 0)
+            return i;
+      }
+      return string::npos;
+   }
+
+   // Parses a '{ key: value, ...}' flow mapping into its entries (values plain or double quoted,
+   // commas and colons inside nested arrays/maps or double quotes being part of the values)
+   vector<std::pair<string, string>> ParseFlowMap(const string &value)
+   {
+      vector<std::pair<string, string>> entries;
+      const string trimmed = Trimmed(value);
+      if (trimmed.size() < 2 || trimmed.front() != '{' || trimmed.back() != '}')
+         return entries;
+      const string inner = trimmed.substr(1, trimmed.size() - 2);
+      size_t start = 0;
+      while (start <= inner.size())
+      {
+         const size_t comma = FindFlowChar(inner, start, ',');
+         const string item = Trimmed(inner.substr(start, comma == string::npos ? string::npos : comma - start));
+         if (!item.empty())
+         {
+            const size_t colon = FindFlowChar(item, 0, ':');
+            if (colon != string::npos)
+               entries.emplace_back(Trimmed(item.substr(0, colon)), Unquoted(Trimmed(item.substr(colon + 1))));
+         }
+         if (comma == string::npos)
+            break;
+         start = comma + 1;
+      }
+      return entries;
+   }
+
+   bool ParseBool(const string &value, bool &result)
+   {
+      const string trimmed = Trimmed(value);
+      if (trimmed == "true"s)
+      {
+         result = true;
+         return true;
+      }
+      if (trimmed == "false"s)
+      {
+         result = false;
+         return true;
+      }
+      return false;
+   }
+
+   // Parses a normalized RGBA color: '[r, g, b]' or '[r, g, b, a]', all components in the 0..1 range
+   bool ParseColor(const string &value, FrontendTheme::Color &color)
+   {
+      vector<float> components;
+      if (!ParseFloatArray(value, components) || (components.size() != 3 && components.size() != 4))
+         return false;
+      for (const float component : components)
+         if (!std::isfinite(component) || component < 0.f || component > 1.f)
+            return false;
+      color = { components[0], components[1], components[2], components.size() == 4 ? components[3] : 1.f };
+      return true;
+   }
+
+   // Parses padding in canvas height fractions: a scalar, '[x, y]' or '[left, top, right, bottom]',
+   // stored as left/top/right/bottom
+   bool ParsePadding(const string &value, std::array<float, 4> &padding)
+   {
+      vector<float> numbers;
+      if (ParseFloatArray(value, numbers))
+      {
+         if (numbers.size() != 1 && numbers.size() != 2 && numbers.size() != 4)
+            return false;
+      }
+      else
+      {
+         float scalar;
+         if (!TryParseFloat(value, scalar))
+            return false;
+         numbers = { scalar };
+      }
+      for (const float number : numbers)
+         if (!std::isfinite(number) || number < 0.f)
+            return false;
+      if (numbers.size() == 1)
+         padding = { numbers[0], numbers[0], numbers[0], numbers[0] };
+      else if (numbers.size() == 2)
+         padding = { numbers[0], numbers[1], numbers[0], numbers[1] };
+      else
+         padding = { numbers[0], numbers[1], numbers[2], numbers[3] };
+      return true;
+   }
+
+   // Parses a markdown role style flow mapping: '{ file: font.ttf, scale: 1.2, color: [..], separator: true }'
+   bool ParseTextStyle(const string &value, FrontendTheme::TextStyle &style)
+   {
+      const string trimmed = Trimmed(value);
+      if (trimmed.size() < 2 || trimmed.front() != '{' || trimmed.back() != '}')
+         return false;
+      for (const auto &[key, val] : ParseFlowMap(value))
+      {
+         if (key == "file"s)
+            style.fontFile = val;
+         else if (key == "scale"s)
+         {
+            float scale;
+            if (!TryParseFloat(val, scale) || !std::isfinite(scale) || scale <= 0.f)
+               return false;
+            style.scale = scale;
+         }
+         else if (key == "color"s)
+         {
+            FrontendTheme::Color color;
+            if (!ParseColor(val, color))
+               return false;
+            style.color = color;
+         }
+         else if (key == "separator"s)
+         {
+            bool separator;
+            if (!ParseBool(val, separator))
+               return false;
+            style.separator = separator;
+         }
+         else if (key == "underline"s)
+         {
+            bool underline;
+            if (!ParseBool(val, underline))
+               return false;
+            style.underline = underline;
+         }
+         else
+            return false;
+      }
+      return true;
+   }
 }
 
 vector<FrontendTheme::Entry> FrontendTheme::Discover(const vector<std::filesystem::path> &roots)
@@ -85,7 +367,10 @@ vector<FrontendTheme::Entry> FrontendTheme::Discover(const vector<std::filesyste
          continue;
       for (const auto &entry : std::filesystem::directory_iterator(root, ec))
       {
-         if (!entry.is_directory() || ListVariants(entry.path(), "layout"s).empty())
+         if (!entry.is_directory())
+            continue;
+         float aspect;
+         if (SelectLayoutFile(entry.path(), 1.f, aspect).empty())
             continue;
          themes.push_back({ PathToUTF8(entry.path().filename()), entry.path() });
       }
@@ -93,111 +378,462 @@ vector<FrontendTheme::Entry> FrontendTheme::Discover(const vector<std::filesyste
    return themes;
 }
 
-std::filesystem::path FrontendTheme::SelectVariant(const std::filesystem::path &folder, const string &stem, const float targetAR, const bool animated)
+std::filesystem::path FrontendTheme::SelectLayoutFile(const std::filesystem::path &folder, const float targetAR, float &aspect)
 {
-   const vector<std::pair<std::filesystem::path, float>> variants = ListVariants(folder, stem, animated);
-   std::filesystem::path best, fallback;
-   float bestAR = 0.f, fallbackAR = -1.f;
-   for (const auto &[path, ar] : variants)
-   {
-      if (ar < 0.f)
-      {
-         if (fallback.empty()) // Universal file, only used when no ratio variant exists
-            fallback = path;
-         continue;
-      }
-      if (ar >= targetAR && (best.empty() || ar < bestAR))
-      {
-         best = path;
-         bestAR = ar;
-      }
-      if (ar > fallbackAR || fallback.extension().empty()) // Track the largest ratio as a fallback
-         fallbackAR = ar, fallback = path;
-   }
-   return best.empty() ? fallback : best;
+   const auto eligible = [](const std::filesystem::path &path) { return path.extension() == ".yaml"s; };
+   return SelectBestVariant(ListVariants(folder, "layout"s, eligible), targetAR, &aspect);
 }
 
-FrontendTheme::Layout FrontendTheme::ParseLayout(const BaseTexture &layout)
+std::filesystem::path FrontendTheme::SelectVariant(const std::filesystem::path &folder, const string &stem, const float targetAR, const bool animated)
 {
-   Layout result;
-   std::shared_ptr<BaseTexture> img = layout.Convert(BaseTexture::SRGBA);
-   if (img == nullptr)
-      return result;
-   const int w = static_cast<int>(img->width()), h = static_cast<int>(img->height());
-   const uint8_t *const pixels = static_cast<const uint8_t *>(img->data());
-   const unsigned int pitch = img->pitch();
+   const auto eligible = [animated](const std::filesystem::path &path) { return IsThemeFile(path, animated); };
+   return SelectBestVariant(ListVariants(folder, stem, eligible), targetAR, nullptr);
+}
 
-   int minX[7], minY[7], maxX[7], maxY[7];
-   bool seen[7] = {};
-   for (int i = 0; i < 7; i++)
-      minX[i] = minY[i] = INT_MAX, maxX[i] = maxY[i] = INT_MIN;
+// Parses a layout document into its draw sequence. The document is a simple line oriented
+// format, parsed like the Nixie plugin layout files: an 'elements:' list, each item starting
+// with '- type: <media|text|wheel|list>' followed by more indented fields. Strings holding
+// blanks or '#' are double quoted (with \, ", \n escapes); arrays are '[a, b, c]' inline;
+// the wheel band is either an inline array of [x, y1, y2] triplets or a block of '- [x, y1, y2]'
+// lines. Elements missing mandatory properties are dropped with a log.
+bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
+{
+   layout = {};
 
-   result.wheelColumns.assign(w, { -1.f, -1.f });
-   for (int y = 0; y < h; y++)
+   // The element being read, validated and moved into the layout when the next one starts
+   Element current;
+   bool hasType = false;
+   bool hasRect = false;
+   bool hasSource = false;
+   bool hasMarkdown = false;
+   int lineIndex = 0;
+
+   const auto fail = [&](const string &what) { PLOGE << "Frontend theme layout, line " << lineIndex << ": " << what; };
+
+   const auto endElement = [&]()
    {
-      const uint8_t *const row = pixels + y * pitch;
-      for (int x = 0; x < w; x++)
+      if (!hasType)
+         return;
+      const bool valid = hasRect && (current.type != Element::Type::Media || hasSource) && (current.type != Element::Type::Text || hasMarkdown)
+         && (current.type != Element::Type::Wheel || current.wheel.band.size() >= 2);
+      if (!valid)
       {
-         // Transparent pixels carry no zone: their RGB is undefined (encoders leave it white)
-         if (row[x * 4 + 3] < 128)
-            continue;
-         const int zone = ClassifyLayoutPixel(row[x * 4], row[x * 4 + 1], row[x * 4 + 2]);
-         if (zone < 0)
-            continue;
-         if (zone == 5)
+         fail("incomplete element, skipped");
+         return;
+      }
+      if (current.type == Element::Type::Wheel)
+         std::ranges::sort(current.wheel.band, {}, [](const std::array<float, 3> &point) { return point[0]; });
+      layout.elements.push_back(std::move(current));
+   };
+   const auto startElement = [&]()
+   {
+      if (hasType)
+         endElement();
+      current = {};
+      hasType = hasRect = hasSource = hasMarkdown = false;
+   };
+
+   const auto parseRect = [](const string &value, Rect &rect)
+   {
+      vector<float> numbers;
+      if (!ParseFloatArray(value, numbers) || numbers.size() != 4)
+         return false;
+      rect = { numbers[0], numbers[1], numbers[2], numbers[3] };
+      return rect.w > 0.f && rect.h > 0.f;
+   };
+   const auto parseBandPoint = [](const string &value, std::array<float, 3> &point)
+   {
+      vector<float> numbers;
+      if (!ParseFloatArray(value, numbers) || numbers.size() != 3)
+         return false;
+      point = { numbers[0], numbers[1], numbers[2] };
+      return true;
+   };
+   const auto parseFont = [](const string &value, string &fontFile, float &fontSize)
+   {
+      if (Trimmed(value).starts_with('{'))
+         for (const auto &[key, val] : ParseFlowMap(value))
          {
-            auto &col = result.wheelColumns[x];
-            if (col.first < 0.f)
-               col = { static_cast<float>(y) / h, static_cast<float>(y + 1) / h };
+            if (key == "file"s)
+               fontFile = val;
+            else if (key == "size"s)
+               fontSize = TryParseFloat(val, fontSize) ? fontSize : fontSize;
+         }
+      else if (Trimmed(value).ends_with(".ttf"s) || Trimmed(value).ends_with(".otf"s))
+         fontFile = Unquoted(Trimmed(value));
+      else
+         TryParseFloat(value, fontSize);
+   };
+
+   std::istringstream lines(yaml);
+   string line;
+   bool inBand = false;
+   int bandKeyIndent = -1;
+   bool anyElement = false;
+   while (std::getline(lines, line))
+   {
+      lineIndex++;
+      if (!line.empty() && line.back() == '\r')
+         line.pop_back();
+      line = StripComment(line);
+      const size_t afterIndent = line.find_first_not_of(" \t");
+      if (afterIndent == string::npos)
+         continue;
+      const int indent = static_cast<int>(afterIndent);
+      const string content = line.substr(afterIndent);
+
+      // Band control points: '- [x, y1, y2]' items inside a block 'band:' field. They are more
+      // indented than the band key; anything less indented ends the block
+      if (inBand)
+      {
+         if ((content == "-" || content.starts_with("- ")) && indent > bandKeyIndent)
+         {
+            std::array<float, 3> point;
+            if (!parseBandPoint(Trimmed(content.substr(1)), point))
+               fail("band control points must be '[x, y1, y2]' triplets");
             else
-               col.first = std::min(col.first, static_cast<float>(y) / h), col.second = std::max(col.second, static_cast<float>(y + 1) / h);
-            result.wheelFirstColumn = result.wheelFirstColumn < 0 ? x : std::min(result.wheelFirstColumn, x);
-            result.wheelLastColumn = std::max(result.wheelLastColumn, x);
+               current.wheel.band.push_back(point);
+            continue;
+         }
+         inBand = false;
+      }
+
+      // '- ...' starts a new element of the draw sequence. The rest of the line is processed
+      // as its first field (usually its type)
+      if (content == "-" || content.starts_with("- "))
+      {
+         startElement();
+         anyElement = true;
+         const string rest = Trimmed(content.substr(1));
+         if (rest.empty())
+            continue;
+         const size_t colon = rest.find(':');
+         if (colon == string::npos)
+         {
+            fail("expected a 'key: value' field after '-'");
+            continue;
+         }
+         const string key = Trimmed(rest.substr(0, colon));
+         const string value = Trimmed(rest.substr(colon + 1));
+         if (key == "type"s)
+         {
+            hasType = true;
+            if (value == "media"s)
+               current.type = Element::Type::Media;
+            else if (value == "text"s)
+               current.type = Element::Type::Text;
+            else if (value == "wheel"s)
+               current.type = Element::Type::Wheel;
+            else if (value == "list"s)
+               current.type = Element::Type::List;
+            else
+               fail("unknown element type '" + value + "' (media, text, wheel or list)");
+         }
+         else
+            fail("the first field of an element must be its type");
+         continue;
+      }
+
+      const size_t colon = content.find(':');
+      if (colon == string::npos)
+      {
+         fail("expected a 'key: value' field");
+         continue;
+      }
+      const string key = Trimmed(content.substr(0, colon));
+      const string value = Trimmed(content.substr(colon + 1));
+
+      if (!hasType)
+      {
+         if (indent == 0 && key == "elements"s)
+            continue; // Structural root key introducing the draw sequence
+         if (indent == 0)
+            continue; // Unknown root keys are ignored, keeping room for future metadata
+         fail("a field outside of any element");
+         continue;
+      }
+
+      if (key == "rect"s)
+      {
+         hasRect = parseRect(value,
+            current.type == Element::Type::Media      ? current.media.rect
+               : current.type == Element::Type::Text  ? current.text.rect
+               : current.type == Element::Type::Wheel ? current.wheel.rect
+                                                      : current.list.rect);
+         if (!hasRect)
+            fail("rect must be '[x, y, width, height]' with a positive size");
+      }
+      else if (key == "type"s)
+         fail("the type of an element must be its first field");
+      else if (current.type == Element::Type::Media && key == "source"s)
+      {
+         const string src = Unquoted(value);
+         if (src.starts_with("theme-file:"s))
+         {
+            current.media.themeFile = true;
+            current.media.source = src.substr(std::size("theme-file:") - 1);
+            hasSource = !current.media.source.empty();
+         }
+         else if (src.starts_with("table-type:"s))
+         {
+            current.media.themeFile = false;
+            current.media.source = src.substr(std::size("table-type:") - 1);
+            for (int t = 0; t < static_cast<int>(TableCatalog::MediaType::Count); t++)
+               if (StrCompareNoCase(current.media.source, TableCatalog::GetMediaTypeName(static_cast<TableCatalog::MediaType>(t))))
+               {
+                  current.media.mediaType = static_cast<TableCatalog::MediaType>(t);
+                  hasSource = true;
+                  break;
+               }
+            if (!hasSource)
+               fail("unknown table media type '" + current.media.source + "'");
+         }
+         else
+            fail("media source must be 'theme-file:<name>' or 'table-type:<type>'");
+      }
+      else if (current.type == Element::Type::Media && key == "rotation"s)
+      {
+         if (value == "auto"s)
+            current.media.autoRotate = true;
+         else if (!TryParseFloat(value, current.media.rotation))
+            fail("rotation must be an angle in degrees or 'auto'");
+      }
+      else if (current.type == Element::Type::Media && (key == "start-trigger"s || key == "stop-trigger"s))
+      {
+         uint8_t triggers = TriggerNone;
+         for (const string &trigger : ParseStringList(value))
+         {
+            if (trigger == "show"s)
+               triggers |= TriggerShow;
+            else if (trigger == "nav-left"s)
+               triggers |= TriggerNavLeft;
+            else if (trigger == "nav-right"s)
+               triggers |= TriggerNavRight;
+            else if (trigger == "nav-cat-left"s)
+               triggers |= TriggerNavCatLeft;
+            else if (trigger == "nav-cat-right"s)
+               triggers |= TriggerNavCatRight;
+            else if (trigger != "none"s)
+               fail("unknown trigger '" + trigger + "' (show, none, nav-left, nav-right, nav-cat-left, nav-cat-right)");
+         }
+         (key == "start-trigger"s ? current.media.startTriggers : current.media.stopTriggers) = triggers;
+      }
+      else if (current.type == Element::Type::Text && key == "markdown"s)
+      {
+         current.text.markdown = Unquoted(value);
+         hasMarkdown = !current.text.markdown.empty();
+      }
+      else if ((current.type == Element::Type::Text || current.type == Element::Type::List) && key == "font"s)
+      {
+         if (current.type == Element::Type::Text)
+            parseFont(value, current.text.fontFile, current.text.fontSize);
+         else
+            parseFont(value, current.list.fontFile, current.list.fontSize);
+      }
+      else if (current.type == Element::Type::Text && (key == "color"s || key == "background"s))
+      {
+         Color color;
+         if (!ParseColor(value, color))
+            fail(key + " must be a normalized '[r, g, b]' or '[r, g, b, a]' color");
+         else if (key == "color"s)
+            current.text.color = color;
+         else
+            current.text.background = color;
+      }
+      else if (current.type == Element::Type::Text && key == "padding"s)
+      {
+         if (!ParsePadding(value, current.text.padding))
+            fail("padding must be a number, '[x, y]' or '[left, top, right, bottom]' in canvas height fractions");
+      }
+      else if (current.type == Element::Type::Text && (key == "emphasis"s || key == "strong"s || key == "link"s || key == "h1"s || key == "h2"s || key == "h3"s))
+      {
+         TextStyle *style = nullptr;
+         if (key == "emphasis"s)
+            style = &current.text.emphasis;
+         else if (key == "strong"s)
+            style = &current.text.strong;
+         else if (key == "link"s)
+            style = &current.text.link;
+         else
+            style = &current.text.headings[key == "h1"s ? 0 : key == "h2"s ? 1 : 2];
+         TextStyle parsedStyle;
+         if (!ParseTextStyle(value, parsedStyle))
+            fail(key + " must be a '{ file: font.ttf, scale: 1.0, color: [r, g, b, a] }' style mapping");
+         else
+            *style = parsedStyle;
+      }
+      else if (current.type == Element::Type::Wheel && key == "band"s)
+      {
+         if (value.empty())
+         {
+            inBand = true; // Block form: the '- [x, y1, y2]' lines more indented than this key
+            bandKeyIndent = indent;
          }
          else
          {
-            seen[zone] = true;
-            minX[zone] = std::min(minX[zone], x), maxX[zone] = std::max(maxX[zone], x);
-            minY[zone] = std::min(minY[zone], y), maxY[zone] = std::max(maxY[zone], y);
+            // Inline form: '[[x, y1, y2], ...]' — split the outer array at the inner brackets
+            string rest = Trimmed(value);
+            if (rest.size() >= 2 && rest.front() == '[' && rest.back() == ']')
+               rest = Trimmed(rest.substr(1, rest.size() - 2));
+            bool valid = !rest.empty();
+            while (valid && !rest.empty())
+            {
+               if (rest.front() != '[')
+               {
+                  valid = false;
+                  break;
+               }
+               const size_t close = rest.find(']');
+               if (close == string::npos)
+               {
+                  valid = false;
+                  break;
+               }
+               std::array<float, 3> point;
+               valid = parseBandPoint(rest.substr(0, close + 1), point);
+               if (valid)
+                  current.wheel.band.push_back(point);
+               rest = Trimmed(rest.substr(close + 1));
+               if (!rest.empty())
+               {
+                  valid = rest.front() == ',';
+                  rest = Trimmed(rest.substr(1));
+               }
+            }
+            if (!valid)
+               fail("band must be '[[x, y1, y2], ...]' or a block of '- [x, y1, y2]' lines");
          }
       }
+      else
+         fail("unknown or misplaced field '" + key + "'");
    }
 
-   const auto region = [&](const int zone, Region &out)
+   if (hasType)
+      endElement();
+   if (!anyElement)
    {
-      if (!seen[zone])
-         return;
-      out = { static_cast<float>(minX[zone]) / w, static_cast<float>(minY[zone]) / h, static_cast<float>(maxX[zone] + 1) / w, static_cast<float>(maxY[zone] + 1) / h, true };
-   };
-   region(0, result.playfield);
-   region(1, result.backglass);
-   region(2, result.card);
-   region(3, result.menuBand);
-   region(4, result.infoBand);
-   region(6, result.infoPane);
+      PLOGE << "Frontend theme layout: no element in the draw sequence";
+      return false;
+   }
+   return true;
+}
 
-   // Interpolate the wheel band's empty columns between their nearest valid neighbors
-   for (int x = result.wheelFirstColumn + 1; x < result.wheelLastColumn; x++)
+namespace
+{
+   // Finds the conditional block close matching the opening token at contentStart - 1, accounting
+   // for nested conditional blocks. On success, contentEnd is the opening brace of the matching
+   // close token and afterClose the position following it
+   bool FindConditionalClose(const string &text, const size_t contentStart, const string &key, size_t &contentEnd, size_t &afterClose)
    {
-      if (result.wheelColumns[x].first >= 0.f)
-         continue;
-      int prev = x - 1;
-      while (result.wheelColumns[prev].first < 0.f)
-         prev--;
-      int next = x + 1;
-      while (result.wheelColumns[next].first < 0.f)
-         next++;
-      const float t = static_cast<float>(x - prev) / static_cast<float>(next - prev);
-      result.wheelColumns[x].first = std::lerp(result.wheelColumns[prev].first, result.wheelColumns[next].first, t);
-      result.wheelColumns[x].second = std::lerp(result.wheelColumns[prev].second, result.wheelColumns[next].second, t);
+      vector<string> stack { key };
+      size_t pos = contentStart;
+      while (pos < text.size())
+      {
+         const size_t open = text.find('{', pos);
+         if (open == string::npos)
+            return false;
+         const size_t close = text.find('}', open + 1);
+         if (close == string::npos)
+            return false;
+         const string token = text.substr(open + 1, close - open - 1);
+         if (token.starts_with('#') && token.size() > 1)
+            stack.push_back(token.substr(1));
+         else if (token.starts_with('/') && token.size() > 1)
+         {
+            if (stack.back() != token.substr(1))
+               return false;
+            stack.pop_back();
+            if (stack.empty())
+            {
+               contentEnd = open;
+               afterClose = close + 1;
+               return true;
+            }
+         }
+         pos = close + 1;
+      }
+      return false;
+   }
+}
+
+string FrontendTheme::ExpandTextTemplate(const string &text, const std::function<bool(const string &key, string &value)> &resolve)
+{
+   string result;
+   size_t pos = 0;
+   while (pos < text.size())
+   {
+      const size_t open = text.find('{', pos);
+      if (open == string::npos)
+      {
+         result += text.substr(pos);
+         break;
+      }
+      const size_t close = text.find('}', open + 1);
+      if (close == string::npos)
+      {
+         result += text.substr(pos);
+         break;
+      }
+      result += text.substr(pos, open - pos);
+      const string token = text.substr(open + 1, close - open - 1);
+      if (token.starts_with('#') && token.size() > 1)
+      {
+         const string key = token.substr(1);
+         size_t contentEnd, afterClose;
+         if (!FindConditionalClose(text, close + 1, key, contentEnd, afterClose))
+         {
+            // Malformed conditional opening: preserve the token itself, then keep expanding what follows
+            result += text.substr(open, close - open + 1);
+            pos = close + 1;
+            continue;
+         }
+         string value;
+         if (resolve(key, value) && !value.empty())
+            result += ExpandTextTemplate(text.substr(close + 1, contentEnd - close - 1), resolve);
+         pos = afterClose;
+      }
+      else if (token.starts_with('/') && token.size() > 1)
+      {
+         // Unmatched conditional close: preserve it literally
+         result += text.substr(open, close - open + 1);
+         pos = close + 1;
+      }
+      else
+      {
+         string value;
+         if (resolve(token, value))
+            result += value;
+         else
+            result += text.substr(open, close - open + 1);
+         pos = close + 1;
+      }
    }
    return result;
 }
 
-void FrontendTheme::ComputeFit(const int imgW, const int imgH, const int wndW, const int wndH, float &scale, float &offsetX, float &offsetY)
+std::pair<float, float> FrontendTheme::EvalWheelBand(const WheelElement &wheel, const float x)
 {
-   scale = imgH > 0 ? static_cast<float>(wndH) / static_cast<float>(imgH) : 1.f;
-   offsetX = (static_cast<float>(wndW) - static_cast<float>(imgW) * scale) * 0.5f; // Negative: center cropped on width
+   if (wheel.band.empty())
+      return { 0.f, 0.f };
+   if (x <= wheel.band.front()[0])
+      return { wheel.band.front()[1], wheel.band.front()[2] };
+   if (x >= wheel.band.back()[0])
+      return { wheel.band.back()[1], wheel.band.back()[2] };
+   for (size_t i = 1; i < wheel.band.size(); i++)
+      if (x <= wheel.band[i][0])
+      {
+         const auto &[x0, y10, y20] = wheel.band[i - 1];
+         const auto &[x1, y11, y21] = wheel.band[i];
+         const float t = (x - x0) / (x1 - x0);
+         return { std::lerp(y10, y11, t), std::lerp(y20, y21, t) };
+      }
+   return { wheel.band.back()[1], wheel.band.back()[2] };
+}
+
+void FrontendTheme::ComputeFit(const float canvasW, const float canvasH, const int wndW, const int wndH, float &scale, float &offsetX, float &offsetY)
+{
+   scale = canvasH > 0.f ? static_cast<float>(wndH) / canvasH : 1.f;
+   offsetX = (static_cast<float>(wndW) - canvasW * scale) * 0.5f; // Negative: center cropped on width
    offsetY = 0.f;
 }
 

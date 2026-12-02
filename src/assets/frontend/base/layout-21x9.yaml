@@ -1,0 +1,54 @@
+# Base frontend theme, designed for a 21:9 canvas (ultrawide cabinets), rendered as a draw
+# sequence: elements are drawn in order on a normalized canvas (fractions, top left origin),
+# later elements on top. Rects are [x, y, width, height] of the canvas.
+#
+# The cabinet style layout: backglass and instruction card stacked in the left column, the
+# playfield standing rotated in the center strip, the table informations in the right column,
+# and the table wheel sliding along a curved band at the bottom.
+elements:
+  # The selected table medias: playfield (rotated to stand in its portrait strip), backglass
+  # and instruction card
+  - type: media
+    rect: [0.382, 0.0, 0.236, 1.0]
+    source: table-type:Playfield
+    rotation: auto
+    start-trigger: show
+    stop-trigger: none
+  - type: media
+    rect: [0.136, 0.082, 0.235, 0.316]
+    source: table-type:Backglass
+    start-trigger: show
+    stop-trigger: none
+  - type: media
+    rect: [0.136, 0.424, 0.212, 0.276]
+    source: table-type:GameHelp
+    start-trigger: show
+    stop-trigger: none
+
+  # The table informations in the right column
+  - type: text
+    rect: [0.628, 0.081, 0.235, 0.631]
+    font: 0.017
+    color: [0.667, 0.667, 0.745, 0.902]
+    padding: 0.009
+    h1: { file: builtin:bold, scale: 1.65, color: [1, 1, 1, 1], separator: true }
+    markdown: "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}\n{#authors}by {authors}\n{/authors}{#playcount}Played {playcount} times{#runtime} - total {runtime}{/runtime}\n{/playcount}{#last-played}Last played: {last-played}{/last-played}"
+
+  # The decorative theme animation, over the medias and under the wheel
+  - type: media
+    rect: [0.0, 0.0, 1.0, 1.0]
+    source: theme-file:overlay-21x9.webm
+    start-trigger: show
+    stop-trigger: none
+
+  # The table wheel sliding along a curved band at the bottom: the cells raise and scale up
+  # around the center. Control points are [x, y1, y2] in rect relative coordinates with a
+  # bottom left origin, y1/y2 the lower/upper edges of the band at x
+  - type: wheel
+    rect: [0.0, 0.642, 1.0, 0.283]
+    band:
+      - [0.0, 0.004, 0.661]
+      - [0.35, 0.004, 0.661]
+      - [0.5, 0.149, 1.0]
+      - [0.65, 0.004, 0.661]
+      - [1.0, 0.004, 0.661]
