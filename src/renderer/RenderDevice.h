@@ -258,9 +258,11 @@ public:
    // Swap chain always has at least one output window (OpenGL & DX9 only supports one, DX10+/Metal/Vulkan support multiple)
    vector<VPX::Window*> m_outputWnd;
 
-   void CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay = 3);
+   uint32_t CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay = 3);
    // Capture a mix of window backbuffers (non-null entries in wnd) and offscreen render targets (non-null entries in renderTargets)
-   void CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<RenderTarget*>& renderTargets, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay = 3);
+   uint32_t CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<RenderTarget*>& renderTargets, const vector<std::filesystem::path>& filename,
+      const std::function<void(bool)>& callback, int frameDelay = 3);
+   uint32_t GetLastIssuedScreenshotBatchId() const { return m_lastIssuedScreenshotBatchId.load(std::memory_order_acquire); }
 
    string m_GPU_name;
    string m_driver_name;
@@ -295,19 +297,22 @@ private:
    std::shared_ptr<Sampler> m_SMAAsearchTexture = nullptr;
    std::shared_ptr<Sampler> m_SMAAareaTexture = nullptr;
 
+   std::atomic_uint m_lastIssuedScreenshotBatchId { 0 };
    std::mutex m_screenshotMutex; // Guards the screenshot state below, shared between the logic thread (CaptureScreenshot) and the render thread (request loop & BGFX screenShot callback)
+#if !defined(ENABLE_BGFX)
    int m_screenshotFrameDelay = 0;
    bool m_screenshotSuccess = true;
    vector<VPX::Window*> m_screenshotWindow;
    vector<RenderTarget*> m_screenshotRenderTarget;
    vector<std::filesystem::path> m_screenshotFilename;
    std::function<void(bool)> m_screenshotCallback = [](bool) { };
+#endif
 #if defined(ENABLE_BGFX)
-   int m_screenshotJobsInFlight = 0;
    struct ScreenshotProcessJob
    {
       std::filesystem::path filename;
       std::shared_ptr<const vector<uint8_t>> data;
+      uint32_t batchId = 0;
       uint32_t width = 0, height = 0, pitch = 0;
       bgfx::TextureFormat::Enum format = bgfx::TextureFormat::RGBA8;
       bool yflip = false, hdr10PQ = false;
@@ -316,15 +321,9 @@ private:
    struct ScreenshotProcessResult
    {
       std::filesystem::path filename;
+      uint32_t batchId = 0;
       bool success = false;
    };
-   std::unique_ptr<progschj::ThreadPool> m_screenshotProcessPool;
-   std::mutex m_screenshotCompletionMutex;
-   vector<ScreenshotProcessResult> m_screenshotProcessCompletions;
-   void QueueScreenshotProcessing(ScreenshotProcessJob&& job);
-   bool ProcessScreenshotJob(const ScreenshotProcessJob& job) const;
-   void ProcessScreenshotCompletions();
-   void OnScreenshotCaptured(const char* filePath, uint32_t width, uint32_t height, uint32_t pitch, bgfx::TextureFormat::Enum format, const void* data, uint32_t size, bool yflip);
    struct RenderTargetReadbackResource
    {
       RenderTarget* target = nullptr;
@@ -332,6 +331,7 @@ private:
       vector<uint8_t> data;
       int width = 0;
       int height = 0;
+      bool inUse = false;
    };
    struct RenderTargetScreenshot
    {
@@ -340,9 +340,36 @@ private:
       uint32_t readyFrame = 0;
       bool pending = false;
    };
-   std::deque<RenderTargetReadbackResource> m_renderTargetReadbackResources; // deque keeps resource pointers stable while new outputs are added
+   struct ScreenshotBatch
+   {
+      uint32_t id = 0;
+      int outputsPending = 0;
+      int jobsPending = 0;
+      bool success = true;
+      std::function<void(bool)> callback;
+   };
+
+   // Capture ring: each output is an entry in the parallel vectors below, tagged with its batch.
+   // Batches complete independently once all of their outputs have been read back and processed.
+   uint32_t m_nextScreenshotBatchId = 1;
+   std::deque<ScreenshotBatch> m_screenshotBatches;
+   vector<uint32_t> m_screenshotBatchId;
+   vector<int> m_screenshotFrameDelay;
+   vector<VPX::Window*> m_screenshotWindow;
+   vector<RenderTarget*> m_screenshotRenderTarget;
+   vector<std::filesystem::path> m_screenshotFilename;
    vector<RenderTargetScreenshot> m_screenshotTargetReadback;
-   void RequestRenderTargetScreenshot(size_t index);
+
+   std::unique_ptr<progschj::ThreadPool> m_screenshotProcessPool;
+   std::mutex m_screenshotCompletionMutex;
+   vector<ScreenshotProcessResult> m_screenshotProcessCompletions;
+   void QueueScreenshotProcessing(ScreenshotProcessJob&& job);
+   bool ProcessScreenshotJob(const ScreenshotProcessJob& job) const;
+   void ProcessScreenshotCompletions();
+   void OnScreenshotCaptured(const char* filePath, uint32_t width, uint32_t height, uint32_t pitch, bgfx::TextureFormat::Enum format, const void* data, uint32_t size, bool yflip);
+   std::deque<RenderTargetReadbackResource> m_renderTargetReadbackResources; // deque keeps resource pointers stable while new outputs are added
+   void ProcessScreenshotRequests(RenderTarget* vrRenderTarget = nullptr);
+   bool RequestRenderTargetScreenshot(size_t index);
    void ProcessRenderTargetScreenshots();
    void DestroyRenderTargetScreenshotTextures();
 #if defined(ENABLE_XR)

@@ -2635,13 +2635,16 @@ void Player::PrepareFrame()
    UpdateGameLogic();
    #endif
 
-   #ifdef MSVC_CONCURRENCY_VIEWER
-   delete tagSpan;
-   #endif
+   if (m_attractCapture)
+      m_attractCapture->PrepareFrame();
 
-   #ifdef MSVC_CONCURRENCY_VIEWER
+#ifdef MSVC_CONCURRENCY_VIEWER
+   delete tagSpan;
+#endif
+
+#ifdef MSVC_CONCURRENCY_VIEWER
    tagSpan = new span(series, 1, _T("Build.RF"));
-   #endif
+#endif
 
    // Prepare main 3D scene frame, then apply screenspace transforms, including ancillary window rendering (MSAA, AO, AA, stereo, ball motion blur, tonemapping, dithering, bloom,...)
    m_renderer->Render3DScene();

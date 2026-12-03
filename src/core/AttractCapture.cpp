@@ -4,9 +4,11 @@
 
 #include "core/AttractCapture.h"
 
+#include <atomic>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <set>
 #include <sstream>
 
 #include "media/H264F4VEncoder.h"
@@ -14,6 +16,11 @@
 #include "physics/PhysicsEngine.h"
 #include "renderer/Renderer.h"
 #include "ui/CaptureProgressScreen.h"
+
+namespace
+{
+constexpr int captureRingDepth = 3;
+}
 
 class AttractCapture::Impl
 {
@@ -237,11 +244,27 @@ public:
       {
          m_captureTime = m_captureStartupEndPhysicsTime + SDL_GetTicksNS() / 1000 - m_captureStartupEndTime;
       }
+   }
 
-      // Stepped emulation & rendering at the capture frequency
-      else if (!m_captureRequested && m_player->GetCloseState() == Player::CS_PLAYING)
+
+   void PrepareFrame()
+   {
+      if (!m_startupInitialized || m_player->m_physics->GetCurrentTime() < m_captureStartupEndPhysicsTime + 1000000)
+         return;
+
+#ifdef ENABLE_BGFX
+      if (m_waitingScreenshotBatchId != 0 && m_player->m_renderer->m_renderDevice->GetLastIssuedScreenshotBatchId() >= m_waitingScreenshotBatchId)
+         m_waitingScreenshotBatchId = 0;
+#endif
+
+      // Stepped emulation & rendering at the capture frequency. A bounded number of captures may
+      // be in flight, but a new one is issued only after the previous batch was attached to a
+      // submitted render frame, so each filename maps to a distinct simulation frame.
+      if (m_captureOutstanding < (m_player->IsVR() ? 1 : captureRingDepth) && m_captureFrameNumber <= m_player->m_nFrameToCapture && m_player->GetCloseState() == Player::CS_PLAYING
+         && (m_captureFrameNumber == 1 || m_player->m_overall_frames != m_captureIssuedAtFrame) && m_waitingScreenshotBatchId == 0)
       {
-         m_captureRequested = true;
+         const int captureFrame = m_captureFrameNumber;
+         RecordLightState(captureFrame);
          vector<VPX::Window *> windows;
          vector<RenderTarget *> renderTargets;
          vector<std::filesystem::path> filenames;
@@ -249,24 +272,28 @@ public:
          {
             windows.push_back(output.window);
             renderTargets.push_back(output.renderTarget);
-            filenames.push_back(GetFilename(output, m_captureFrameNumber, true));
+            filenames.push_back(GetFilename(output, captureFrame, true));
          }
          // Screenshot completion is asynchronous in multithreaded rendering. Do not keep this capture
          // alive through the callback: if the session is closed before completion, the player and its
          // output windows may already be gone when the render thread answers.
          std::weak_ptr<AttractCapture> weakCapture = m_player->m_attractCapture;
+         m_captureOutstanding++;
+         m_captureIssuedAtFrame = m_player->m_overall_frames;
+         m_captureFrameNumber++;
+         m_captureTime += 1000000 / max(1, m_player->m_frameCaptureFPS);
 #ifdef ENABLE_BGFX
-         m_player->m_renderer->m_renderDevice->CaptureScreenshot(
+         m_waitingScreenshotBatchId = m_player->m_renderer->m_renderDevice->CaptureScreenshot(
             windows, renderTargets, filenames,
-            [weakCapture](bool success)
+            [weakCapture, captureFrame](bool success)
 #else
          m_player->m_renderer->m_renderDevice->CaptureScreenshot(
             windows, filenames,
-            [weakCapture](bool success)
+            [weakCapture, captureFrame](bool success)
 #endif
             {
                if (const std::shared_ptr<AttractCapture> capture = weakCapture.lock())
-                  capture->OnCapture(success);
+                  capture->OnCapture(success, captureFrame);
             },
             1);
       }
@@ -343,7 +370,60 @@ public:
       SDL_RenderPresent(m_progressRenderer);
    }
 
-   void OnCapture(bool success)
+   void RecordLightState(int frameNumber)
+   {
+      for (const auto &edit : m_player->m_ptable->GetParts())
+      {
+         if (edit->GetItemType() == eItemLight)
+         {
+            Light *const light = static_cast<Light *>(edit);
+            const float state
+               = (light->m_d.m_intensity * light->m_d.m_intensity_scale) == 0.f ? 0.f : saturate(light->m_currentIntensity / (light->m_d.m_intensity * light->m_d.m_intensity_scale));
+            m_lightStates[frameNumber - 1].push_back(state);
+         }
+      }
+   }
+
+   void ProcessCapturedFrame(int frameNumber)
+   {
+      std::stringstream ss;
+      for (const float state : m_lightStates[frameNumber - 1])
+         ss << (static_cast<int>(state * 9.f) == 0 ? ' ' : static_cast<char>('0' + static_cast<int>(state * 9.f)));
+
+      // Evaluate best loop against previous frames
+      const bool detectLoop = m_spec.mode == CaptureSpec::Mode::Video && m_spec.video.trimToLoop && m_nLights > 0;
+      if (int minLoopLength = max(5, m_player->m_nFrameToCapture / 4); detectLoop && frameNumber > minLoopLength)
+      {
+         float lowestDistance = FLT_MAX;
+         int bestStart = -1;
+         for (int j = 0; j < frameNumber - minLoopLength; j++)
+         {
+            // distance favor longer loops with lowest difference between light states
+            float distance = 1.f;
+            for (int k = 0; k < m_nLights; k++)
+               distance += sqrf(m_lightStates[frameNumber - 1][k] - m_lightStates[j][k]);
+            distance = distance * 100.f / static_cast<float>(m_nLights); // Normalize against a 'standard' number of lights
+            distance = distance / static_cast<float>(frameNumber - j); // Take loop length in account
+            if (distance < lowestDistance)
+            {
+               lowestDistance = distance;
+               bestStart = j;
+            }
+         }
+         ss << " Best loop: #" << std::setw(2) << (bestStart + 1) << ", length: " << std::setw(2) << (frameNumber - bestStart) << " (error: " << lowestDistance << ')';
+         if (lowestDistance < m_bestLoopDistance)
+         {
+            m_bestLoopDistance = lowestDistance;
+            m_bestLoopStart = bestStart;
+            m_bestLoopEnd = frameNumber - 1;
+         }
+      }
+
+      PLOGI << "Captured frame #" << std::setw(2) << frameNumber << ", State of " << m_nLights << " lights : " << ss.str();
+      EmitProgress("capture", frameNumber, m_player->m_nFrameToCapture);
+   }
+
+   void OnCapture(bool success, int frameNumber)
    {
 #ifdef ENABLE_BGFX
       // OpenGL & DirectX are single threaded and this lock would fail
@@ -358,65 +438,18 @@ public:
          return;
       }
 
-      // Request next capture (from main thread)
-      m_captureRequested = false;
-
-      // Store and log light state
-      std::stringstream ss;
-      for (const auto &edit : m_player->m_ptable->GetParts())
+      m_captureOutstanding--;
+      m_completedCaptures.insert(frameNumber);
+      while (!m_completedCaptures.empty() && *m_completedCaptures.begin() == m_captureCompletionFrame)
       {
-         if (edit->GetItemType() == eItemLight)
-         {
-            Light *const light = static_cast<Light *>(edit);
-            const float state
-               = (light->m_d.m_intensity * light->m_d.m_intensity_scale) == 0.f ? 0.f : saturate(light->m_currentIntensity / (light->m_d.m_intensity * light->m_d.m_intensity_scale));
-            m_lightStates[m_captureFrameNumber - 1].push_back(state);
-            if (static_cast<int>(state * 9.f) == 0)
-               ss << ' ';
-            else
-               ss << static_cast<int>(state * 9.f);
-         }
+         ProcessCapturedFrame(m_captureCompletionFrame);
+         m_completedCaptures.erase(m_completedCaptures.begin());
+         m_captureCompletionFrame++;
       }
 
-      // Evaluate best loop against previous frames
-      const bool detectLoop = m_spec.mode == CaptureSpec::Mode::Video && m_spec.video.trimToLoop && m_nLights > 0;
-      if (int minLoopLength = max(5, m_player->m_nFrameToCapture / 4); detectLoop && m_captureFrameNumber > minLoopLength)
-      {
-         float lowestDistance = FLT_MAX;
-         int bestStart = -1;
-         for (int j = 0; j < m_captureFrameNumber - minLoopLength; j++)
-         {
-            // distance favor longer loops with lowest difference between light states
-            float distance = 1.f;
-            for (int k = 0; k < m_nLights; k++)
-               distance += sqrf(m_lightStates[m_captureFrameNumber - 1][k] - m_lightStates[j][k]);
-            distance = distance * 100.f / static_cast<float>(m_nLights); // Normalize against a 'standard' number of lights
-            distance = distance / static_cast<float>(m_captureFrameNumber - j); // Take loop length in account
-            if (distance < lowestDistance)
-            {
-               lowestDistance = distance;
-               bestStart = j;
-            }
-         }
-         ss << " Best loop: #" << std::setw(2) << (bestStart + 1) << ", length: " << std::setw(2) << (m_captureFrameNumber - bestStart) << " (error: " << lowestDistance << ')';
-         if (lowestDistance < m_bestLoopDistance)
-         {
-            m_bestLoopDistance = lowestDistance;
-            m_bestLoopStart = bestStart;
-            m_bestLoopEnd = m_captureFrameNumber - 1;
-         }
-      }
-
-      // Step simulation & request next frame
-      PLOGI << "Captured frame #" << std::setw(2) << m_captureFrameNumber << ", State of " << m_nLights << " lights : " << ss.str();
-      EmitProgress("capture", m_captureFrameNumber, m_player->m_nFrameToCapture);
-      m_captureFrameNumber++;
-      m_captureTime += 1000000 / max(1, m_player->m_frameCaptureFPS);
-      if (m_captureFrameNumber <= m_player->m_nFrameToCapture)
-         return;
-
-      // Capture is finished: finalize from the next game logic update (see Update)
-      m_captureComplete = true;
+      // Capture is finished once every issued frame has completed and been processed in order.
+      if (m_captureFrameNumber > m_player->m_nFrameToCapture && m_captureOutstanding == 0 && m_completedCaptures.empty())
+         m_captureComplete = true;
    }
 
    void FinishCapture()
@@ -604,9 +637,13 @@ public:
    std::mutex m_captureMutex;
    vector<CaptureOutput> m_outputs;
    string m_initializationError;
-   int m_captureFrameNumber = 1;
-   bool m_captureRequested = false;
-   bool m_captureComplete = false;
+   std::atomic_int m_captureFrameNumber { 1 }; // Next frame to issue
+   int m_captureCompletionFrame = 1; // Next frame to process in capture order
+   std::atomic_int m_captureOutstanding { 0 };
+   unsigned int m_captureIssuedAtFrame = 0;
+   std::set<int> m_completedCaptures;
+   uint32_t m_waitingScreenshotBatchId = 0;
+   std::atomic_bool m_captureComplete { false };
    // Finalization (file installation, video encoding) runs on a worker thread once the capture
    // completes, so the game loop keeps rendering the progress UI; its results are adopted back
    // on the main thread when it is done
@@ -645,4 +682,6 @@ AttractCapture::~AttractCapture() = default;
 
 void AttractCapture::Update() { m_impl->Update(); }
 
-void AttractCapture::OnCapture(bool success) { m_impl->OnCapture(success); }
+void AttractCapture::PrepareFrame() { m_impl->PrepareFrame(); }
+
+void AttractCapture::OnCapture(bool success, int frameNumber) { m_impl->OnCapture(success, frameNumber); }
