@@ -1662,6 +1662,13 @@ void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path
       DrawImage(pane.current, pos, size, t, rotation, autoRotate);
 }
 
+void FrontendUI::EndTableLoading()
+{
+   if (m_player != nullptr) // Null outside frontend sessions (e.g. editor play test transitions)
+      m_player->m_isLoading = false;
+   m_loadingPage.reset();
+}
+
 void FrontendUI::Update()
 {
    if (m_player == nullptr)

@@ -192,11 +192,16 @@ private:
    PinTable *m_pendingTable = nullptr; // Table requested through SetTable (a reference is owned until applied)
    SessionSwitch m_pendingSwitch; // Session switch requested through SetTable/RequestSessionRestart (references are owned until taken by the host)
    bool m_pendingTableStack = false;
+   PinTable *m_frontendReturnTable = nullptr; // Frontend table of the session chain (a reference is owned), returned to in-place when a play session ends
+   bool m_pendingTablePlayModeOverride = false; // True when the pending in-place transition also changes the play mode (converted session restart)
+   PlayMode m_pendingTablePlayMode = PlayMode::Play;
    volatile bool m_pendingTablePop = false;
    bool m_frameMutexHeld = false; // True while the game thread owns the render frame mutex, in which case table transitions must be deferred (BGFX only)
    void ProcessTableTransitions();
-   void ApplyTableTransition(PinTable *newTable, bool stackTable, const StackedTable *restore);
-   void InitTableSession(bool isInitial);
+   void ApplyTableTransition(PinTable *newTable, bool stackTable, const StackedTable *restore, const PlayMode *playModeOverride = nullptr);
+   bool CanSwitchTableInPlace(PinTable *table, PlayMode playMode, VROverride vr) const;
+   bool TryRecordInPlaceRestart(PinTable *table, PlayMode playMode, VROverride vr);
+   void InitTableSession(bool isInitial, bool preloadTextures);
    void ShutdownTableSession();
 
 public:

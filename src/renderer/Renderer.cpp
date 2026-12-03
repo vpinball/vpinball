@@ -368,6 +368,9 @@ void Renderer::SetTable(PinTable* const table)
    m_renderableToInit.clear();
    m_renderableToSetup.clear();
 
+   // The shader state (env sampler, table lighting, materials) is table dependent: force its re-evaluation
+   MarkShaderDirty();
+
    // Re-evaluate the cached table settings (they may have been edited during the previous session)
    ApplyTableSettings();
    DisableBallLighting(m_table->GetSettings().GetPlayer_DisableLightingForBalls());

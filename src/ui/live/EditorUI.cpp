@@ -209,12 +209,10 @@ void EditorUI::Close()
 void EditorUI::SetTable(PinTable *const table)
 {
    assert(table != nullptr);
-   // Only tables of a same base table / live copy pair are supported (guaranteed by the player's SetTable)
-   PinTable *const baseTable = m_table->m_liveBaseTable ? m_table->m_liveBaseTable : m_table;
-   assert(table == baseTable || table->m_liveBaseTable == baseTable);
+   // The editor state is bound to the previous table's editables: drop it all, whatever the relation between the tables
    m_table = table;
 
-   // Drop all the state bound to the previous table's editables (undo is bound to the base table which outlives the switch)
+   // Drop all the state bound to the previous table's editables
    m_lastOp.type = LastOperation::Type::None;
    if (m_pointEditPart)
       m_pointEditPart->SetPointEditContext(nullptr);
