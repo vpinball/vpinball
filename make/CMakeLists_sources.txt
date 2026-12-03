@@ -28,6 +28,8 @@ set(VPX_SOURCES
    src/core/AppCommands.h
    src/core/AttractCapture.cpp
    src/core/AttractCapture.h
+   src/core/AudioLaneMixer.cpp
+   src/core/AudioLaneMixer.h
    src/core/CaptureSpec.cpp
    src/core/CaptureSpec.h
    src/core/def.h

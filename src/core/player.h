@@ -13,6 +13,7 @@
 #include "math/vector.h"
 #include "unordered_dense.h"
 
+#include "core/AudioLaneMixer.h"
 #include "core/CaptureSpec.h"
 #include "core/TimerManager.h"
 #include "core/ScriptInterpreter.h"
@@ -405,19 +406,7 @@ public:
    float m_hapticVolume;
 
    // Snapshot of the plugin audio sources and their open streams, for diagnostics
-   struct AudioLaneInfo
-   {
-      struct Stream
-      {
-         unsigned int sampleRate;
-         unsigned int channels;
-         bool isFloat;
-      };
-      string name;
-      float mixerVolume;
-      bool overridden; // Muted, replaced by another source (e.g. AltSound replacing PinMAME's sound)
-      vector<Stream> streams;
-   };
+   using AudioLaneInfo = AudioLaneMixer::AudioLaneInfo;
    vector<AudioLaneInfo> GetAudioLaneInfos() const;
 
    float GetAudioLaneMixerVolume(uint64_t laneId) const;
@@ -427,23 +416,7 @@ public:
 
 private:
    int m_pauseMusicRefCount = 0;
-
-   static void OnAudioUpdated(const unsigned int msgId, void *userData, void *msgData);
-   static void OnAudioSrcChanged(const unsigned int msgId, void *userData, void *msgData);
-   static void OnGetAudioOutput(const unsigned int msgId, void *userData, void *msgData);
-   unsigned int m_onAudioUpdatedMsgId;
-   unsigned int m_onAudioSrcChangedMsgId;
-   unsigned int m_getAudioSrcMsgId;
-   unsigned int m_getAudioOutputMsgId;
-   mutable std::mutex m_audioSourceMutex;
-   struct AudioLane
-   {
-      AudioSrcId source = { };
-      bool overriden = false;
-      float mixerVolume = 1.f;
-      ankerl::unordered_dense::map<uint64_t, std::shared_ptr<VPX::AudioStreamPlayer>> streams;
-   };
-   ankerl::unordered_dense::map<uint64_t, AudioLane> m_audioLanes;
+   std::unique_ptr<AudioLaneMixer> m_audioLaneMixer;
 #pragma endregion
 
 public:
