@@ -383,24 +383,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    m_frameMutexHeld = true; // The render device constructor locked the frame mutex for the game thread
 #endif
 
-   m_backglassOutput.SetMode(
-      m_ptable->GetSettings(), static_cast<RenderOutput::OutputMode>(m_ptable->GetSettings().GetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass)), m_captureOptions.allowOversizedWindows,
-      m_captureOptions.forceWindowedOutput);
-   m_scoreViewOutput.SetMode(
-      m_ptable->GetSettings(), static_cast<RenderOutput::OutputMode>(m_ptable->GetSettings().GetWindow_Mode(VPXWindowId::VPXWINDOW_ScoreView)), m_captureOptions.allowOversizedWindows,
-      m_captureOptions.forceWindowedOutput);
-   m_topperOutput.SetMode(
-      m_ptable->GetSettings(), static_cast<RenderOutput::OutputMode>(m_ptable->GetSettings().GetWindow_Mode(VPXWindowId::VPXWINDOW_Topper)), m_captureOptions.allowOversizedWindows,
-      m_captureOptions.forceWindowedOutput);
-   #if defined(ENABLE_BGFX)
-   // Ancillary windows are created hidden and only shown when rendering them (in VR mode, they are only rendered when the desktop display shows the other displays)
-   if (m_backglassOutput.GetMode() == VPX::RenderOutput::OM_WINDOW)
-      m_renderer->m_renderDevice->AddWindow(m_backglassOutput.GetWindow());
-   if (m_scoreViewOutput.GetMode() == VPX::RenderOutput::OM_WINDOW)
-      m_renderer->m_renderDevice->AddWindow(m_scoreViewOutput.GetWindow());
-   if (m_topperOutput.GetMode() == VPX::RenderOutput::OM_WINDOW)
-      m_renderer->m_renderDevice->AddWindow(m_topperOutput.GetWindow());
-#endif
+   SetupAncillaryOutputs(nullptr);
 
    // Disable static prerendering for VR
    if (stereo3D == STEREO_VR)
@@ -1487,6 +1470,52 @@ void Player::ProcessTableTransitions()
    }
 }
 
+// Ancillary outputs (backglass, score view, topper) are created from the table settings: their mode, and for windows and embedded
+// outputs their construction settings (display, geometry, fullscreen mode).
+static bool AncillaryOutputSettingsDiffer(const int wndId, const Settings &a, const Settings &b)
+{
+   return a.GetWindow_Display(wndId) != b.GetWindow_Display(wndId) //
+      || a.GetWindow_FullScreen(wndId) != b.GetWindow_FullScreen(wndId) //
+      || a.GetWindow_Width(wndId) != b.GetWindow_Width(wndId) //
+      || a.GetWindow_Height(wndId) != b.GetWindow_Height(wndId) //
+      || a.GetWindow_FSWidth(wndId) != b.GetWindow_FSWidth(wndId) //
+      || a.GetWindow_FSHeight(wndId) != b.GetWindow_FSHeight(wndId) //
+      || a.GetWindow_FSRefreshRate(wndId) != b.GetWindow_FSRefreshRate(wndId) //
+      || a.GetWindow_FSColorDepth(wndId) != b.GetWindow_FSColorDepth(wndId) //
+      || a.GetWindow_WndX(wndId) != b.GetWindow_WndX(wndId) //
+      || a.GetWindow_WndY(wndId) != b.GetWindow_WndY(wndId);
+}
+
+// Evaluates the ancillary outputs against the table settings, creating, recreating or dropping them as needed. Outputs whose
+// settings are unchanged carry over with their live state (position adjusted by dragging, ...). SetMode is idempotent for
+// unchanged outputs, so the common case of tables sharing their output configuration is a no-op.
+void Player::SetupAncillaryOutputs(const PinTable *const previousTable)
+{
+   Settings &settings = m_ptable->GetSettings();
+   for (int wndId = VPXWindowId::VPXWINDOW_Backglass; wndId <= VPXWindowId::VPXWINDOW_Topper; wndId++)
+   {
+      VPX::RenderOutput &output = wndId == VPXWindowId::VPXWINDOW_Backglass ? m_backglassOutput : wndId == VPXWindowId::VPXWINDOW_ScoreView ? m_scoreViewOutput : m_topperOutput;
+      VPX::Window *const windowBefore = output.GetWindow();
+
+      // Outputs are created from the table settings: when these differ between the previous and the new table, drop the output
+      // so that it is recreated below with the new table configuration
+      if (previousTable != nullptr && output.GetMode() != VPX::RenderOutput::OM_DISABLED && output.GetMode() != VPX::RenderOutput::OM_CAPTURE
+         && AncillaryOutputSettingsDiffer(wndId, previousTable->GetSettings(), settings))
+         output.SetMode(settings, VPX::RenderOutput::OM_DISABLED);
+
+      output.SetMode(settings, static_cast<VPX::RenderOutput::OutputMode>(settings.GetWindow_Mode(wndId)), m_captureOptions.allowOversizedWindows, m_captureOptions.forceWindowedOutput);
+
+#if defined(ENABLE_BGFX)
+      // Keep the render device window registration in sync with the output windows (created hidden, only shown when rendering them)
+      VPX::Window *const windowAfter = output.GetWindow();
+      if (windowBefore != nullptr && windowBefore != windowAfter)
+         m_renderer->m_renderDevice->RemoveWindow(windowBefore);
+      if (windowAfter != nullptr && windowAfter != windowBefore)
+         m_renderer->m_renderDevice->AddWindow(windowAfter);
+#endif
+   }
+}
+
 void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTable, const StackedTable *const restore, const PlayMode *const playModeOverride)
 {
    assert(newTable != nullptr);
@@ -1571,6 +1600,9 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
    }
    m_renderer->SetTable(newTable);
    m_liveUI->m_editorUI.SetTable(newTable);
+
+   // Reconfigure the ancillary outputs (backglass, score view, topper) for the new table: their mode and output geometry are table settings
+   SetupAncillaryOutputs(oldTable);
 
    // Texture preparation (preload, compression) is only needed when the image content changes: base tables and their
    // live copies share it, keeping their swap fast; unrelated tables get the full preparation, covered by the loading screen
