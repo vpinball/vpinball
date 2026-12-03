@@ -243,6 +243,9 @@
     <ClCompile Include="$(SolutionDir)/../../src/core/AttractCapture.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/core/AudioLaneMixer.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/core/player.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -1347,6 +1350,9 @@
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/core/AttractCapture.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/core/AudioLaneMixer.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/core/CaptureSpec.h">
