@@ -519,6 +519,11 @@ public:
 };
 
 
+// Prints an XML document like tinyxml2::XMLPrinter, additionally escaping CR/LF/TAB in attribute
+// values as character references so they survive XML attribute whitespace normalization.
+string PrintXmlPreservingAttributeWhitespace(const tinyxml2::XMLDocument& doc);
+
+
 // LED script API helpers (B2SSetLED/B2SSetLEDDisplay): convert a character or a Dream7 segment bit
 // code to a 16 bit luminance mask matching the CTLPI/PinMAME bit order for the display's layout
 // (ledSegments is the ReelType suffix: 7, 10 or 14).

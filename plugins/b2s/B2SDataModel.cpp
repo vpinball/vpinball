@@ -13,6 +13,84 @@
 
 namespace B2S {
 
+namespace
+{
+   // tinyxml2 expands numeric character references while parsing but only escapes the five predefined
+   // entities when printing. XML processors normalize literal whitespace in attribute values, so CR/LF/TAB
+   // must additionally be written as character references to survive a save/load round trip unchanged.
+   class AttributeWhitespacePreservingXmlPrinter final : public tinyxml2::XMLPrinter
+   {
+   public:
+      bool VisitEnter(const tinyxml2::XMLDocument& doc) override
+      {
+         m_processEntities = doc.ProcessEntities();
+         return tinyxml2::XMLPrinter::VisitEnter(doc);
+      }
+
+      bool VisitEnter(const tinyxml2::XMLElement& element, const tinyxml2::XMLAttribute* attribute) override
+      {
+         const tinyxml2::XMLElement* parentElem = element.Parent() ? element.Parent()->ToElement() : nullptr;
+         OpenElement(element.Name(), parentElem ? CompactMode(*parentElem) : false);
+         while (attribute)
+         {
+            Putc(' ');
+            Write(attribute->Name());
+            Write("=\"");
+            WriteAttributeValue(attribute->Value());
+            Putc('"');
+            attribute = attribute->Next();
+         }
+         return true;
+      }
+
+   private:
+      void WriteAttributeValue(const char* value)
+      {
+         if (!m_processEntities)
+         {
+            Write(value);
+            return;
+         }
+
+         const char* run = value;
+         for (const char* p = value;; ++p)
+         {
+            const char* entity = nullptr;
+            switch (*p)
+            {
+            case '&': entity = "&amp;"; break;
+            case '<': entity = "&lt;"; break;
+            case '>': entity = "&gt;"; break;
+            case '"': entity = "&quot;"; break;
+            case '\'': entity = "&apos;"; break;
+            case '\r': entity = "&#xD;"; break;
+            case '\n': entity = "&#xA;"; break;
+            case '\t': entity = "&#x9;"; break;
+            default: break;
+            }
+            if (*p == '\0' || entity != nullptr)
+            {
+               if (p != run)
+                  Write(run, static_cast<size_t>(p - run));
+               if (*p == '\0')
+                  return;
+               Write(entity);
+               run = p + 1;
+            }
+         }
+      }
+
+      bool m_processEntities = true;
+   };
+}
+
+string PrintXmlPreservingAttributeWhitespace(const tinyxml2::XMLDocument& doc)
+{
+   AttributeWhitespacePreservingXmlPrinter printer;
+   doc.Print(&printer);
+   return printer.CStr();
+}
+
 static const tinyxml2::XMLElement* GetNode(const tinyxml2::XMLNode& doc, const std::string& nodePath) noexcept
 {
    const tinyxml2::XMLNode* node = &doc;
