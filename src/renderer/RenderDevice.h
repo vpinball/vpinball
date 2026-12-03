@@ -35,6 +35,11 @@
 #define CHECKNVAPI(s) { NvAPI_Status hr = (s); if (hr != NVAPI_OK) { NvAPI_ShortString ss; NvAPI_GetErrorMessage(hr,ss); ShowError(ss); } }
 #endif
 
+namespace progschj
+{
+class ThreadPool;
+}
+
 void ReportFatalError(const HRESULT hr, const char *file, const int line);
 void ReportError(const string& errorText, const HRESULT hr, const char *file, const int line);
 
@@ -295,7 +300,28 @@ private:
    vector<RenderTarget*> m_screenshotRenderTarget;
    vector<std::filesystem::path> m_screenshotFilename;
    std::function<void(bool)> m_screenshotCallback = [](bool) { };
-   #if defined(ENABLE_BGFX)
+   int m_screenshotJobsInFlight = 0;
+   struct ScreenshotProcessJob
+   {
+      std::filesystem::path filename;
+      std::shared_ptr<const vector<uint8_t>> data;
+      uint32_t width = 0, height = 0, pitch = 0;
+      bgfx::TextureFormat::Enum format = bgfx::TextureFormat::RGBA8;
+      bool yflip = false, hdr10PQ = false;
+      float sdrWhiteNits = 80.f;
+   };
+   struct ScreenshotProcessResult
+   {
+      std::filesystem::path filename;
+      bool success = false;
+   };
+   std::unique_ptr<progschj::ThreadPool> m_screenshotProcessPool;
+   std::mutex m_screenshotCompletionMutex;
+   vector<ScreenshotProcessResult> m_screenshotProcessCompletions;
+   void QueueScreenshotProcessing(ScreenshotProcessJob&& job);
+   bool ProcessScreenshotJob(const ScreenshotProcessJob& job) const;
+   void ProcessScreenshotCompletions();
+#if defined(ENABLE_BGFX)
    void OnScreenshotCaptured(const char* filePath, uint32_t width, uint32_t height, uint32_t pitch, bgfx::TextureFormat::Enum format, const void* data, uint32_t size, bool yflip);
    struct RenderTargetScreenshot
    {
@@ -311,7 +337,7 @@ private:
    void RequestRenderTargetScreenshot(size_t index);
    void ProcessRenderTargetScreenshots();
    void DestroyRenderTargetScreenshotTextures();
-   #if defined(ENABLE_XR)
+#if defined(ENABLE_XR)
    void RequestVRScreenshot(RenderTarget* vrRenderTarget, const std::filesystem::path& filename);
    void ProcessVRScreenshot();
    bgfx::TextureHandle m_vrScreenshotTex = BGFX_INVALID_HANDLE;
@@ -320,8 +346,8 @@ private:
    uint16_t m_vrScreenshotWidth = 0;
    uint16_t m_vrScreenshotHeight = 0;
    std::filesystem::path m_vrScreenshotFilename;
-   #endif
-   #endif
+#endif
+#endif
 
    std::atomic<uint64_t> m_presentTimestampReference = 0; // Also written by the asynchronous WaitForVSync thread
 
