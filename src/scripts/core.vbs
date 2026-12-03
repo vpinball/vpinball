@@ -2506,7 +2506,6 @@ Class cvpmFlips2 'test fastflips switches to rom control after 100ms or so delay
 		ButtonState(aIdx) = aEnabled 'track flipper button states: the game-on sol flips immediately if the button is held down
 		'debug.print "Key Flip " & aIdx &" @ " & gametime & " FF ON: " & OnOff & " Circuit On? " & FlippersEnabled
 		Dim cb: Set cb = FlipperSubRef(aIdx)
-		debug.print "vpmFlips key " & aIdx & "=" & aEnabled & " @" & GameTime & " OnOff=" & OnOff & " Circuit=" & FlippersEnabled '!! REMOVE AGAIN (late flip trace)
 		If OnOff and FlippersEnabled or DebugOn then
 			If Not cb is Nothing Then cb aEnabled
 			FlipAt(aIdx) = GameTime
@@ -2522,7 +2521,6 @@ Class cvpmFlips2 'test fastflips switches to rom control after 100ms or so delay
 		SolState(aIdx) = aEnabled
 
 		Dim cb: Set cb = FlipperSubRef(aIdx)
-		debug.print "vpmFlips rom " & aIdx & "=" & aEnabled & " @" & GameTime & " OnOff=" & OnOff & " FlipAt=" & FlipAt(aIdx) '!! REMOVE AGAIN (late flip trace)
 		If (Not OnOff Or GameTime >= FlipAt(aIdx) + RomControlDelay) And Not cb Is Nothing Then
 			cb aEnabled
 			'tb.text = "Rom Flip " & aIdx & " state:" & aEnabled &vbnewline&_
@@ -2533,7 +2531,6 @@ Class cvpmFlips2 'test fastflips switches to rom control after 100ms or so delay
 
 	Public Sub TiltSol(ByVal aEnabled) 'Handle solenoid / Delay (if delayinit)
 		aEnabled = cBool(aEnabled)
-		If aEnabled <> cBool(FlippersEnabled) Then debug.print "vpmFlips gameon " & aEnabled & " @" & GameTime '!! REMOVE AGAIN (late flip trace)
 		If delay > 0 and not aEnabled then 'handle delay
 			vpmTimer.AddTimer2 Delay, GetRef("vpmFlipsFireDelay"), Me
 			LagCompensation = 1
