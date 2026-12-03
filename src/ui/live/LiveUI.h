@@ -42,7 +42,7 @@ public:
    // rasterized to an offscreen texture which is drawn on the quad VRDevice::UpdateUIPointer
    // raycasts — uiQuadScene holds its corners in scene coordinates (degenerate when hidden)
    // and uiMVP the per-eye view/projection pair of the quad's space
-   void RenderUIVR(const Vertex3Ds uiQuadScene[4], const ModelViewProj &uiMVP);
+   void RenderUIVR(const Vertex3Ds uiQuadScene[4], const ModelViewProj &uiMVP, const bool quadVisible);
    // Stamps the UI panel footprint into the scene depth buffer (depth-only draw, recorded inside the
    // scene pass): the VR color key passthrough treats far-depth pixels as background, and the UI draw
    // list (executed post-process by RenderUI) writes none
