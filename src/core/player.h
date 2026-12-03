@@ -74,6 +74,9 @@ enum ProfilingMode
 
 class Player final
 {
+   // The session lifecycle is implemented by the session object, reaching host services through the player
+   friend class GameSession;
+
 public:
    enum class PlayMode
    {
@@ -206,9 +209,7 @@ private:
    void ApplyTableTransition(PinTable *newTable, bool stackTable, const StackedTable *restore, const PlayMode *playModeOverride = nullptr);
    bool CanSwitchTableInPlace(PinTable *table, PlayMode playMode, VROverride vr) const;
    bool TryRecordInPlaceRestart(PinTable *table, PlayMode playMode, VROverride vr);
-   void SetupAncillaryOutputs(const PinTable *previousTable);
-   void InitTableSession(bool isInitial, bool preloadTextures);
-   void ShutdownTableSession();
+   void SetupAncillaryOutputs(const PinTable *previousTable);
 
 public:
    // Saves the used textures cache: the textures drawn by the player, uploaded at load by the next plays. Called at the end of the
