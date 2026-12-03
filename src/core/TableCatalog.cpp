@@ -386,6 +386,34 @@ void TableCatalog::LoadAllDetails()
    SortEntries();
 }
 
+void TableCatalog::InvalidateMediaFolder(const std::filesystem::path& folder)
+{
+   if (folder.empty())
+      return;
+   const auto isSameFolder = [&folder](const std::filesystem::path& other)
+   {
+#ifdef _WIN32
+      return lowerCase(PathToUTF8(other.lexically_normal())) == lowerCase(PathToUTF8(folder.lexically_normal()));
+#else
+      return other.lexically_normal() == folder.lexically_normal();
+#endif
+   };
+   for (auto it = m_mediaSets.begin(); it != m_mediaSets.end();)
+   {
+      if (isSameFolder(it->first))
+         it = m_mediaSets.erase(it);
+      else
+         ++it;
+   }
+   for (Entry& entry : m_entries)
+      if (isSameFolder(entry.mediaFolder))
+      {
+         entry.detailsLoaded = false;
+         for (std::filesystem::path& media : entry.medias)
+            media.clear();
+      }
+}
+
 static bool EntrySortLess(const TableCatalog::Entry& a, const TableCatalog::Entry& b) { return a.sortTitle != b.sortTitle ? a.sortTitle < b.sortTitle : a.tablePath < b.tablePath; }
 
 void TableCatalog::SortEntries()

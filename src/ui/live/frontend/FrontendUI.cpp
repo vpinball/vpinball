@@ -251,6 +251,10 @@ VPXTexture FrontendUI::GetAuxTexture(AuxWindow &wnd, const std::filesystem::path
 // session has its own FrontendUI instance) puts the wheel back on it when it rescans
 static std::filesystem::path s_resumeTablePath;
 
+// Media folder of a capture session whose results must be picked up by the next frontend
+// session (capture sessions replace the frontend, so this is handed over statically)
+static std::filesystem::path s_captureMediaFolderToRefresh;
+
 // Recursive folder watcher used to keep the catalog synchronized while the frontend runs. Windows
 // uses the OS change notifications; other platforms fall back to a low-frequency scan trigger.
 class CatalogFolderWatcher
@@ -400,6 +404,15 @@ void FrontendUI::Rescan()
       TableCatalog cached;
       if (cached.LoadCacheFile(GetCatalogCachePath(), roots))
          AdoptCatalog(std::move(cached), true);
+   }
+
+   // Capture outputs are written while no frontend session exists to observe the media folder.
+   // Force their folder to be re-enumerated: directory timestamps do not reliably report files
+   // replaced inside an existing folder, so the usual cached-detail validation can miss them.
+   if (!s_captureMediaFolderToRefresh.empty())
+   {
+      m_catalog.InvalidateMediaFolder(s_captureMediaFolderToRefresh);
+      s_captureMediaFolderToRefresh.clear();
    }
 
    if (m_catalogScan)
@@ -750,6 +763,7 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error)
    // Captures run on the desktop renderer, even when they are started from a VR frontend
    // session. They run in-process: the frontend session is replaced by the capture session,
    // then the frontend host loops back to a fresh frontend when it ends.
+   s_captureMediaFolderToRefresh = captureEntry.mediaFolder;
    BeginTableLoad(entry, Player::PlayMode::CaptureAttract, Player::VROverride::ForceOff, spec);
    return true;
 }
