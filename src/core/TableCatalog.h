@@ -123,6 +123,9 @@ public:
    // Loads every entry's deferred details then restores ordering by display title.
    void LoadAllDetails();
 
+   // Drops the cached media folder listing and marks the entries using it for a detail reload.
+   void InvalidateMediaFolder(const std::filesystem::path& folder);
+
    // Inserts or updates scanned entries, preserving already loaded details when the table,
    // companion file and media folder stamps are unchanged. Entries missing from the scan are kept.
    void UpsertEntries(const vector<Entry>& entries);

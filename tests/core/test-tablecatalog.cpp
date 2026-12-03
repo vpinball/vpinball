@@ -165,6 +165,23 @@ TEST_CASE("TableCatalog")
       CHECK(liveCatalog.GetEntries().size() == scannedEntries.size());
    }
 
+   SUBCASE("media folder invalidation forces reenumeration")
+   {
+      size_t index = entries.size();
+      for (size_t i = 0; i < entries.size(); ++i)
+         if (PathToUTF8(entries[i].tablePath.stem()) == "Attack From Mars v1.0"s)
+            index = i;
+      REQUIRE(index < entries.size());
+      writeFile(folderA / "medias"sv / "(Backglass) capture.f4v"s);
+      catalog.InvalidateMediaFolder(folderA / "medias"sv);
+      CHECK(!catalog.GetEntries()[index].detailsLoaded);
+      CHECK(!catalog.GetEntries()[index].HasMedia(TableCatalog::MediaType::Playfield));
+      catalog.EnsureEntryDetails(index);
+      CHECK(catalog.GetEntries()[index].detailsLoaded);
+      CHECK(catalog.GetEntries()[index].HasMedia(TableCatalog::MediaType::Playfield));
+      CHECK(PathToUTF8(catalog.GetEntries()[index].GetMedia(TableCatalog::MediaType::Backglass).filename()) == "(Backglass) capture.f4v"s);
+   }
+
    SUBCASE("info file named after the folder is found and parsed")
    {
       const TableCatalog::Entry* entry = findByStem("Attack From Mars v1.0"s);
