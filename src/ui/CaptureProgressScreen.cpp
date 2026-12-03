@@ -12,6 +12,7 @@
 #include "renderer/Sampler.h"
 #include "renderer/Texture.h"
 #include "ui/live/ImGuiHelpers.h"
+#include "ui/live/ingameui/InGameUIWidgets.h"
 #include "ui/live/LiveUI.h"
 
 #include <algorithm>
@@ -361,29 +362,20 @@ void CaptureProgressScreen::Render()
    DrawCenteredSpacedText(drawList, overlayFont, capSize, ImVec2(origin.x + size.x * 0.5f, captionY), capSize * 0.35f, IM_COL32(160, 160, 166, 255), caption.c_str());
 
    // Live capture previews below the progress bar, vertically centered in the space left above the footer
-   const float footerH = std::max(30.f, size.y * 0.05f);
+   const float footerH = VPX::InGameUI::DesktopHintBarHeight(m_player);
    const float previewTop = captionY + capSize * 1.35f + size.y * 0.012f;
    const float previewBottom = origin.y + size.y - footerH - size.y * 0.012f;
    if (previewBottom > previewTop)
       RenderPreviews(drawList, ImVec2(origin.x + size.x * 0.04f, previewTop), ImVec2(origin.x + size.x * 0.96f, previewBottom));
 
-   // Bottom footer: the existing exit-game action is the capture cancellation binding
-   string cancelMapping = "Not Defined"s;
+   // Bottom footer: the existing exit-game action is the capture cancellation action. As the
+   // mapping may be a long list of chords, the chip names the action instead of enumerating them.
+   string cancelAction = "Exit Game"s;
    const unsigned int cancelActionId = m_player->m_pininput.GetExitGameActionId();
    if (cancelActionId < m_player->m_pininput.GetInputActions().size())
-      cancelMapping = m_player->m_pininput.GetInputActions()[cancelActionId]->GetMappingLabel();
-   const string info = "Press "s + cancelMapping + " to cancel capture"s;
-   ImFont* const font = ImGui::GetFont();
-   const float fontSize = ImGui::GetFontSize();
-   const ImVec2 infoSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, info.c_str());
-   const float fitScale = std::min(1.f, size.x * 0.92f / infoSize.x);
-   const float drawSize = fontSize * fitScale;
-   const ImVec2 infoDrawSize = infoSize * fitScale;
-   const ImVec2 footerMin(origin.x, origin.y + size.y - footerH);
-   drawList->AddRectFilled(footerMin, origin + size, IM_COL32(0, 0, 0, 110));
-   const float textY = footerMin.y + (footerH - infoDrawSize.y) * 0.5f;
-   const float textX = origin.x + (size.x - infoDrawSize.x) * 0.5f;
-   drawList->AddText(font, drawSize, ImVec2(textX, textY), IM_COL32(170, 170, 176, 255), info.c_str());
+      cancelAction = m_player->m_pininput.GetInputActions()[cancelActionId]->GetLabel();
+   vector<VPX::InGameUI::DesktopHint> hints { { cancelAction, "cancel capture", true } };
+   VPX::InGameUI::RenderDesktopHintBar(m_player, drawList, ImVec2(origin.x, origin.y + size.y - footerH), size.x, hints);
 
    ImGui::End();
 }
