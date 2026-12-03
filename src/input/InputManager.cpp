@@ -34,6 +34,8 @@
 #endif
 
 
+bool InputManager::s_suppressAutoLayoutProposal = false;
+
 InputManager::InputManager(Player* player, Settings& appSettings)
    : m_player(player)
    , m_appSettings(appSettings)
@@ -607,7 +609,7 @@ void InputManager::ProcessInput()
          if (!device.m_hasPendingLayoutApply)
             continue;
          const auto noAutoLayoutId = Settings::GetRegistry().GetPropertyId("Input"s, "Device." + device.m_settingsId + ".NoAutoLayout").value();
-         if (m_appSettings.GetBool(noAutoLayoutId))
+         if (s_suppressAutoLayoutProposal || m_appSettings.GetBool(noAutoLayoutId))
             device.m_hasPendingLayoutApply = false;
          else if (device.m_type == DeviceType::VRController)
          {

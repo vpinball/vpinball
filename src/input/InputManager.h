@@ -125,6 +125,10 @@ public:
 
    void ProcessInput();
 
+   // Automation support (test harness): when set, the automatic layout proposal is discarded instead of being
+   // interactively proposed to the user. This is a process wide switch as it must be set before players are created.
+   static void SuppressAutoLayoutProposal(bool suppress) { s_suppressAutoLayoutProposal = suppress; }
+
    void HandleSDLEvent(const SDL_Event& e);
    void PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_t timestampNs, bool isPressed);
    // Input events are discarded during the first game frames, except while this is set (to detect all buttons held at startup)
@@ -408,6 +412,8 @@ private:
 
 #ifdef _WIN32
    HHOOK m_hKeyboardHook = nullptr;
+   static bool s_suppressAutoLayoutProposal;
+
    static LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam);
    STICKYKEYS m_StartupStickyKeys = { };
    TOGGLEKEYS m_StartupToggleKeys = { };
