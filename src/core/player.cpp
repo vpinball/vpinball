@@ -292,16 +292,6 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    const StereoMode stereo3D = useVR ? STEREO_VR : m_ptable->GetSettings().GetPlayer_Stereo3D();
    #endif
 
-   // Setup the audio listener: fixed pose in front of the table for desktop/cabinet play,
-   // head tracked pose with per-output spatial/binaural rendering for VR play
-   m_audioPlayer->SetTableDimensions(m_ptable->m_right - m_ptable->m_left, m_ptable->m_bottom - m_ptable->m_top);
-   if (stereo3D == STEREO_VR)
-      m_audioPlayer->SetSpatialMode(m_ptable->GetSettings().GetPlayerVR_SpatialAudioBackglass(), m_ptable->GetSettings().GetPlayerVR_SpatialAudioPlayfield());
-
-   m_detectScriptHang = m_ptable->GetSettings().GetPlayer_DetectHang();
-
-   m_minphyslooptime = m_ptable->GetSettings().GetPlayer_MinPhysLoopTime();
-
    PLOGI << "Creating main window"; // For profiling
    {
       const Settings& settings = g_settingsService.GetAppSettings(); // Always use main application settings (not overridable per table)
@@ -593,6 +583,17 @@ void Player::InitTableSession(const bool isInitial, const bool preloadTextures)
 
    if (!isInitial)
       m_loadProgress->SetProgress("Starting Table Session..."s, 0.f);
+
+   // Evaluate the table dependent configuration of the session (re-evaluated on each table switch)
+   // Setup the audio listener: fixed pose in front of the table for desktop/cabinet play,
+   // head tracked pose with per-output spatial/binaural rendering for VR play
+   m_audioPlayer->SetTableDimensions(m_ptable->m_right - m_ptable->m_left, m_ptable->m_bottom - m_ptable->m_top);
+   if (m_renderer->m_stereo3D == STEREO_VR)
+      m_audioPlayer->SetSpatialMode(m_ptable->GetSettings().GetPlayerVR_SpatialAudioBackglass(), m_ptable->GetSettings().GetPlayerVR_SpatialAudioPlayfield());
+
+   m_detectScriptHang = m_ptable->GetSettings().GetPlayer_DetectHang();
+
+   m_minphyslooptime = m_ptable->GetSettings().GetPlayer_MinPhysLoopTime();
 
    PLOGI << "Compiling script"; // For profiling
 
