@@ -1105,7 +1105,7 @@ void Player::InitTableSession(const bool isInitial)
       if (editable->GetItemType() == ItemTypeEnum::eItemBall)
          m_vball.push_back(static_cast<Ball *>(editable));
 
-      editable->TimerSetup(m_vht);
+      m_timers.TimerSetup(editable);
 
       if (auto ph = editable->GetIRenderable(); ph)
          ph->RenderSetup(m_renderer.get());
@@ -1308,8 +1308,7 @@ void Player::ShutdownTableSession()
    // Release all per session runtime state
    m_pauseTimeTarget = 0;
    m_step = false;
-   m_deferTimerChanges = false;
-   m_changed_vht.clear();
+   m_timers.DiscardPendingChanges();
    m_pactiveball = nullptr;
    m_pactiveballDebug = nullptr;
    m_vballDelete.clear();
@@ -1322,9 +1321,9 @@ void Player::ShutdownTableSession()
    {
       if (auto ph = editable->GetIRenderable(); ph)
          ph->RenderRelease();
-      editable->TimerRelease(m_vht);
+      m_timers.TimerRelease(editable);
    }
-   m_vht.clear();
+   m_timers.Clear();
    // Runtime balls are session objects: drop them from the table so that a new session on this table (e.g. getting back from a play test) starts clean
    for (Ball *const ball : m_vball)
       if (ball->m_runtimeBall && FindIndexOf(m_ptable->GetParts(), static_cast<IEditable *>(ball)) != -1)
@@ -1702,8 +1701,6 @@ Player::~Player()
       delete m_controlclsidsafe[i];
    m_controlclsidsafe.clear();
 
-   m_changed_vht.clear();
-
    #ifdef ENABLE_XR
    if (m_vrDevice)
       m_vrDevice->DiscardVisibilityMask();
@@ -1895,7 +1892,7 @@ Ball *Player::CreateBall(const float x, const float y, const float z, const floa
    pBall->m_hitBall.m_d.m_radius = radius;
    pBall->m_hitBall.m_d.m_vel = { vx, vy, vz };
    pBall->m_d.m_useTableRenderSettings = true;
-   pBall->TimerSetup(m_vht);
+   m_timers.TimerSetup(pBall);
    pBall->RenderSetup(m_renderer.get());
    pBall->PhysicSetup(m_physics, false);
    m_vball.push_back(pBall);
@@ -1944,77 +1941,13 @@ void Player::SetCabinetAutoFitPos(float pos)
    }
 }
 
-void Player::FireTimers(const int mode)
-{
-   m_deferTimerChanges = true;
-   switch (mode)
-   {
-   case 0:
-   {
-      for (const auto &pht : m_vht)
-         pht->Update(m_time_msec);
-      break;
-   }
-      
-   case -1:
-      for (const auto &pht : m_vht)
-         pht->OnNewFrame();
-      break;
-      
-   case -2:
-      for (const auto& pht : m_vht)
-         pht->OnGameSync();
-      break;
-   }
-   m_deferTimerChanges = false;
-   
-   for (const TimerOnOff& changedHT : m_changed_vht)
-   {
-      const auto it = std::find(m_vht.begin(), m_vht.end(), changedHT.m_timer);
-      if (changedHT.m_enabled)
-      { // Add to active timer list
-         if (it == m_vht.end())
-            m_vht.push_back(changedHT.m_timer);
-      }
-      else 
-      { // Remove from active timer list
-         if (it != m_vht.end())
-            m_vht.erase(it);
-      }
-   }
-   m_changed_vht.clear();
-}
+void Player::FireTimers(const int mode) { m_timers.FireTimers(mode, m_time_msec); }
 
-void Player::TimerStateChange(HitTimer * const hittimer, bool enabled)
-{
-   if (m_deferTimerChanges)
-   { // To avoid problems with timers dis/enabling themselves when fired, we defer their state changes
-      if (enabled)
-         hittimer->SetInterval(hittimer->GetInterval());
-      else
-         hittimer->Defer();
-      m_changed_vht.emplace_back(hittimer, enabled);
-   }
-   else if (enabled)
-   { // Add to active timer list
-      hittimer->SetInterval(hittimer->GetInterval());
-      #ifdef _DEBUG
-      const auto it = std::find(m_vht.begin(), m_vht.end(), hittimer);
-      assert(it == m_vht.end()); // As this must be a state change, so the timer may not be present as it was disabled
-      #endif
-      m_vht.push_back(hittimer);
-   }
-   else 
-   { // Remove from active timer list
-      const auto it = std::find(m_vht.begin(), m_vht.end(), hittimer);
-      assert(it != m_vht.end()); // As this must be a state change, so the timer may not be missing as it was enabled
-      m_vht.erase(it);
-   }
-}
+void Player::TimerStateChange(HitTimer *const hittimer, bool enabled) { m_timers.TimerStateChange(hittimer, enabled); }
 
-void Player::TimerSetup(IEditable *editable) { editable->TimerSetup(m_vht); }
+void Player::TimerSetup(IEditable *editable) { m_timers.TimerSetup(editable); }
 
-void Player::TimerRelease(IEditable *editable) { editable->TimerRelease(m_vht); }
+void Player::TimerRelease(IEditable *editable) { m_timers.TimerRelease(editable); }
 
 
 string Player::GetPerfInfo()
@@ -2714,7 +2647,7 @@ void Player::FinishFrame()
    // Remove ball from table (but they may outlive as they may be in use for rendering) for balls that may have been destroyed from scripts
    for (Ball *const pBall : m_vballDelete)
    {
-      pBall->TimerRelease(m_vht);
+      m_timers.TimerRelease(pBall);
       if (m_scriptInterpreter)
          m_scriptInterpreter->RemoveItem(pBall);
       m_ptable->RemovePart(pBall);
