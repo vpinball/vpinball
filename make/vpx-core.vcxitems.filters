@@ -240,6 +240,9 @@
     <ClCompile Include="$(SolutionDir)/../../src/core/pinundo.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/core/AttractCapture.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/core/player.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -1338,6 +1341,9 @@
       <Filter>audio</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/core/AppCommands.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/core/AttractCapture.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/core/CaptureSpec.h">

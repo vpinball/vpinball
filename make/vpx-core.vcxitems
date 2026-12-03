@@ -849,6 +849,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/core/editablereg.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/pinundo.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/VPApp.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/core/AttractCapture.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/player.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/LayeredINIPropertyStore.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/SceneLayout.cpp" />
@@ -1796,6 +1797,7 @@
     <ClInclude Include="$(SolutionDir)/../../plugins/plugins/ResURIResolver.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/VPApp.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/AppCommands.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/core/AttractCapture.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/CaptureSpec.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/def.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/dispid.h" />
