@@ -314,7 +314,7 @@ FIXES:
 - DX9/OpenGL: fix GL normal maps lit from the wrong side, refraction on untextured parts, the sRGB decoding of DX9 color DMDs (as in 10.7),
   DX9 ball reflection edge wrapping, GL stereo right eye normals, GL stereo SMAA support
 
-- fix wrong primitive animation when using the endless-loop function (removing the need for NFozzy's workaround via script)
+- fix wrong primitive animation when using the endless-loop function (removing the need for nFozzy's workaround via script)
 
 - walls with points in reversed (clockwise) order now also render their top face
 - fix a possible hang/crash on curves (walls, ramps, rubbers, ...) with degenerate drag points
@@ -341,8 +341,7 @@ FIXES:
   Also, changing the profile from 10.8 to 10.9 in the editors (Win32 and Live) opens a step by step conversion wizard: it converts the
   flippers to keep their 10.8 behavior (default) or only their 10.8 swing, can restore the 10.8 collision friction of elastic
   rubbers, raises gates whose bracket plates reach into the ball (default), lists the parts and script lines to check by hand
-  (including the nFozzy/VPW and JP script physics routines),
-  and what to re-test (the whole conversion is one undo step)
+  (including the nFozzy/VPW and JP script physics routines), and what to re-test (the whole conversion is one undo step)
   (changing it back from 10.9 to 10.8 only warns about the elements to re-tweak).
 
   The 10.9 profile fixes the following bugs (the contact fixes also apply to ball vs ball contacts, which did not exist in 10.8

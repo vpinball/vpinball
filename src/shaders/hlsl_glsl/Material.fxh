@@ -106,6 +106,18 @@ float3 FresnelSchlick(const float3 spec, const float LdotH, const float edge)
     return spec + (float3(edge,edge,edge) - spec) * pow(1.0 - LdotH, 5.); // UE4: float3(edge,edge,edge) = saturate(50.0*spec.g)
 }
 
+// Smith masking-shadowing of the glossy lobe (GGX, alpha^2 = 2/(power+2) from the Blinn-Phong power), relative to the visibility
+// NdotV/VdotH the glossy terms below imply: on rough surfaces the microfacets hide each other from grazing lights and views (a much
+// weaker rim), ~1 for smooth ones and at normal incidence
+float GlossyVisibility(const float NdotL, const float NdotV, const float VdotH, const float glossyPower)
+{
+    const float a2 = 2.0 / (glossyPower + 2.0);
+    const float nv = max(NdotV, 0.0);
+    const float g1L = 2.0 * NdotL / (NdotL + sqrt(a2 + (1.0 - a2) * NdotL * NdotL));
+    const float g1VOverNdotV = 2.0 / (nv + sqrt(a2 + (1.0 - a2) * nv * nv));
+    return g1L * g1VOverNdotV * VdotH;
+}
+
 //
 
 float3 DoPointLight(const float3 pos, const float3 N, const float3 V, const float3 diffuse, const float3 glossy, const float edge, const float glossyPower, const int i, const bool is_metal) 
@@ -128,7 +140,7 @@ float3 DoPointLight(const float3 pos, const float3 N, const float3 V, const floa
 	 const float LdotH = dot(L, H);
 	 const float VdotH = dot(V, H);
 	 if ((NdotH > 0.0) && (LdotH > 0.0) && (VdotH > 0.0))
-		Out += FresnelSchlick(glossy, LdotH, edge) * (((glossyPower + 1.0) / (8.0*VdotH)) * pow(NdotH, glossyPower));
+		Out += FresnelSchlick(glossy, LdotH, edge) * (((glossyPower + 1.0) / (8.0*VdotH)) * pow(NdotH, glossyPower) * GlossyVisibility(NdotL, dot(N, V), VdotH, glossyPower));
    }
 
    //float fAtten = saturate( 1.0 - dot(lightDir/cAmbient_LightRange.w, lightDir/cAmbient_LightRange.w) );
@@ -160,9 +172,9 @@ float3 DoEnvmapDiffuse(const float3 N, const float3 diffuse)
 // Glossy environment lighting. The envmap mip levels are prefiltered at load (see Renderer::EnvmapPrecalc): the level of height h
 // holds the envmap seen through the Blinn-Phong lobe of power 0.75 h^2 - 1. Below power 11 (VPX roughness 0.25, levelHeight 2),
 // too wide for the coarsest levels, it fades into the diffuse irradiance at the normal (only read then, see lightLoop).
-// Like the point lights' glossy term, it rises towards 'edge' at grazing angles (Fresnel), weighted by how much of the lobe sees
-// grazing half vectors: from 0.3 for the widest lobe (VPX roughness 0) to 1 for a mirror. The weight follows the point light Fresnel
-// averaged over its lobe within 0.1 for NdotV <= 0.3, slightly below it for mid roughness
+// Like the point lights' glossy term, it rises towards 'edge' at grazing angles (Fresnel). The weight is the Fresnel rise of a GGX lobe
+// with Smith masking-shadowing at NdotV 0.2 (fitted within 0.013, see GlossyVisibility): 0.04 for the widest lobe (VPX roughness 0), as
+// rough surfaces hide their grazing facets, 0.43 at roughness 0.5, 0.93 for a mirror
 float EnvmapGlossyLevelHeight(const float glossyPower)
 {
    return 1.0 + 0.5*log2((glossyPower + 1.0) * (1.0/3.0)); // log2 of the height of the level holding this power: 2 sqrt((n+1)/3)
@@ -171,7 +183,7 @@ float EnvmapGlossyLevelHeight(const float glossyPower)
 float3 DoEnvmapGlossy(const float2 Ruv, const float3 irradiance, const float3 glossy, const float levelHeight, const float NdotV, const float edge, const float glossyPower)
 {
    const float3 env = tex2Dlod(tex_env, float4(Ruv, 0., max(log2(fenvEmissionScale_TexWidth.y) - levelHeight, 0.))).xyz;
-   const float fresnelWeight = 0.3 + 0.7 * saturate(0.1 * log2(glossyPower) - 0.1); // VPX roughness (0..1 maps to power 2..2048)
+   const float fresnelWeight = 1.0 / (1.0 + exp(-0.56 * (log2(glossyPower) - 6.49))); // VPX roughness (0..1 maps to power 2..2048)
    const float3 glossyF = glossy + ((float3)(edge) - glossy) * (fresnelWeight * pow(1.0 - NdotV, 5.));
    return glossyF * lerp(irradiance, env, saturate(levelHeight - 1.0)) * fenvEmissionScale_TexWidth.x;
 }

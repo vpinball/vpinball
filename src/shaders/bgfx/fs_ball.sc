@@ -93,7 +93,7 @@ vec3 DoBallLight(const vec3 pos, const vec3 N, const vec3 V, const vec3 diffuse,
       {
          const float power = glossyPower / (1.0 + glossyPower * min(sqr(lightEmission[i].w) / sqrl_lightDir, 1.0) * (1.0/16.0));
          const float probe = probeStrength * smoothstep(0.0, 0.15, -dot(probeNormal, L)); // probe weight of main, for the reflected direction L
-         Out += (1.0 - probe) * FresnelSchlick(glossy, LdotH, edge) * (((power + 1.0) / (8.0*VdotH)) * pow(NdotH, power));
+         Out += (1.0 - probe) * FresnelSchlick(glossy, LdotH, edge) * (((power + 1.0) / (8.0*VdotH)) * pow(NdotH, power) * GlossyVisibility(NdotL, dot(N, V), VdotH, power));
       }
    }
 
