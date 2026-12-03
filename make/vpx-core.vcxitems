@@ -863,6 +863,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/core/PhysicsProfileMigration.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/TableCatalog.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/TableDB.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/core/TexturePreloader.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/TimerManager.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/TournamentFile.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/VPXPluginAPIImpl.cpp" />
@@ -1830,6 +1831,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/core/PhysicsProfileMigration.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/TableCatalog.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/TableDB.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/core/TexturePreloader.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/TimerManager.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/TournamentFile.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/VPXPluginAPIImpl.h" />
