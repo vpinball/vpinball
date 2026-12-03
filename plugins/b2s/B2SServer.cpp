@@ -211,14 +211,13 @@ namespace
          }
          displaysNode->InsertEndChild(e);
       }
-      tinyxml2::XMLPrinter printer;
-      xmlDoc.Print(&printer);
+      const string output = PrintXmlPreservingAttributeWhitespace(xmlDoc);
       std::filesystem::path tmpPath = path;
       tmpPath += ".tmp";
       std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
       if (out)
       {
-         out << printer.CStr();
+         out << output;
          out.close();
       }
       std::error_code ec;

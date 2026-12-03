@@ -29,6 +29,27 @@ static std::shared_ptr<B2STable> LoadTable(const char* xml)
    return std::make_shared<B2STable>(*root);
 }
 
+TEST_CASE("B2S XML printing preserves attribute whitespace")
+{
+   tinyxml2::XMLDocument doc;
+   REQUIRE(doc.Parse("<DirectB2SData><Bulb Text=\"SHOOT&#xD;&#xA;AGAIN\" Tab=\"A&#x9;B\" Chars=\"a&amp;b&lt;c&gt;d&quot;e'f\"/></DirectB2SData>") == tinyxml2::XML_SUCCESS);
+
+   const string once = PrintXmlPreservingAttributeWhitespace(doc);
+   CHECK(once.find("Text=\"SHOOT&#xD;&#xA;AGAIN\"") != string::npos);
+   CHECK(once.find("Tab=\"A&#x9;B\"") != string::npos);
+   CHECK(once.find("Chars=\"a&amp;b&lt;c&gt;d&quot;e&apos;f\"") != string::npos);
+
+   tinyxml2::XMLDocument reparsed;
+   REQUIRE(reparsed.Parse(once.c_str(), once.size()) == tinyxml2::XML_SUCCESS);
+   const tinyxml2::XMLElement* bulb = reparsed.FirstChildElement("DirectB2SData")->FirstChildElement("Bulb");
+   REQUIRE(bulb != nullptr);
+   CHECK(string(bulb->Attribute("Text")) == "SHOOT\r\nAGAIN");
+   CHECK(string(bulb->Attribute("Tab")) == "A\tB");
+
+   const string twice = PrintXmlPreservingAttributeWhitespace(reparsed);
+   CHECK(twice == once);
+}
+
 TEST_CASE("B2S score display digit numbering")
 {
    // Auto digits are numbered sequentially over all Score nodes in file order,
