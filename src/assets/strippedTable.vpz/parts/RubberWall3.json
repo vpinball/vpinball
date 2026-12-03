@@ -10,8 +10,8 @@
   "dragpoints": [
     {
       "center": {
-        "x": 150.1058807373047,
-        "y": 145.0974578857422
+        "x": 124.105881,
+        "y": 171.097458
       },
       "ui_locked": false,
       "ui_visible": true,
@@ -23,8 +23,8 @@
     },
     {
       "center": {
-        "x": 177.8558807373047,
-        "y": 175.5974578857422
+        "x": 151.855881,
+        "y": 201.597458
       },
       "ui_locked": false,
       "ui_visible": true,
@@ -36,8 +36,8 @@
     },
     {
       "center": {
-        "x": 231.3558807373047,
-        "y": 131.3474578857422
+        "x": 205.355881,
+        "y": 157.347458
       },
       "ui_locked": false,
       "ui_visible": true,
@@ -49,8 +49,8 @@
     },
     {
       "center": {
-        "x": 203.3558807373047,
-        "y": 98.59745788574219
+        "x": 177.355881,
+        "y": 124.597458
       },
       "ui_locked": false,
       "ui_visible": true,
@@ -83,10 +83,10 @@
   "slingshot_force": 20.0,
   "sling_shot_material": "",
   "slingshot_threshold": 2.0,
-  "side_visible": false,
+  "side_visible": true,
   "threshold": 2.0,
   "top_material": "",
-  "visible": false,
+  "visible": true,
   "friction": 0.10000000149011612,
   "scatter": 5.0
 }
