@@ -955,6 +955,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/renderer/Window.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/renderer/XRHMDMonitor.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/CaptureProgressScreen.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/LoadingScreen.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/EditorClipboard.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/LoadProgress.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/BallControl.cpp" />
@@ -1974,6 +1975,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/renderer/trace.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/typedefs3D.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/CaptureProgressScreen.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/LoadingScreen.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/EditorClipboard.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/LoadProgress.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/BallControl.h" />

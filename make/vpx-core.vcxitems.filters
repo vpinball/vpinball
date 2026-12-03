@@ -543,6 +543,9 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/CaptureProgressScreen.cpp">
       <Filter>ui</Filter>
     </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/ui/LoadingScreen.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/ui/EditorClipboard.cpp">
       <Filter>ui</Filter>
     </ClCompile>
@@ -1830,6 +1833,9 @@
       <Filter>renderer</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/CaptureProgressScreen.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/ui/LoadingScreen.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/ui/EditorClipboard.h">

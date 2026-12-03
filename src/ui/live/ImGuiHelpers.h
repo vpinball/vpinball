@@ -136,3 +136,9 @@ inline void DrawSpacedText(ImDrawList *const drawList, ImFont *const font, const
       pen.x += font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, c, c + 1).x + tracking;
    }
 }
+
+// Centered variant of DrawSpacedText
+inline void DrawCenteredSpacedText(ImDrawList *const drawList, ImFont *const font, const float fontSize, const ImVec2 &center, const float tracking, const ImU32 col, const char *const text)
+{
+   DrawSpacedText(drawList, font, fontSize, ImVec2(center.x - SpacedTextWidth(font, fontSize, text, tracking) * 0.5f, center.y), tracking, col, text);
+}

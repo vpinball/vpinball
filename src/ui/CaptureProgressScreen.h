@@ -3,6 +3,8 @@
 #pragma once
 
 #include "core/CaptureSpec.h"
+#include "ui/LoadingScreen.h"
+
 #include "imgui/imgui.h"
 
 #include <array>
@@ -33,7 +35,6 @@ private:
    };
 
    static size_t GetPreviewIndex(CaptureSpec::DisplayId display) { return static_cast<size_t>(display); }
-   void GenerateWireNet(const ImVec2& size);
    void RenderPreviews(ImDrawList* drawList, const ImVec2& areaMin, const ImVec2& areaMax);
 
    Player* const m_player;
@@ -44,14 +45,6 @@ private:
 
    std::array<Preview, 4> m_previews;
 
-   // Same logo and wire/dot constellation backdrop as the loading screen
-   int m_logoIndex = 1;
-   uint32_t m_netSeed = 0;
-   vector<ImVec2> m_netDots; // normalized [0,1] coordinates
-   vector<std::pair<int, int>> m_netWires;
-   vector<float> m_netDotThresholds; // progress value lighting each dot (FLT_MAX = never lit)
-   bool m_netGenerated = false;
-
-   std::shared_ptr<Sampler> m_logo;
-   bool m_logoLoadFailed = false;
+   // Same themed screen as the table loading one, with its own randomly picked look
+   LoadingScreen m_screen;
 };

@@ -4,9 +4,10 @@
 
 #include "InGameUIPage.h"
 
+#include "ui/LoadingScreen.h"
+
 #include <functional>
 
-class Sampler;
 
 namespace VPX::InGameUI
 {
@@ -43,22 +44,12 @@ private:
    }
    void OpenSkipOptions();
    void RenderLoadingScreen(const ImVec4& rect);
-   void GenerateWireNet(const ImVec2& size);
 
    string m_caption;
    std::function<float()> m_progressOverride;
 
-   // Logo and wire/dot constellation backdrop, picked at random once per load (see LoadingLook in the .cpp);
-   // the net is generated once from its seed
-   int m_logoIndex = 1;
-   uint32_t m_netSeed = 0;
-   vector<ImVec2> m_netDots; // normalized [0,1] coordinates
-   vector<std::pair<int, int>> m_netWires;
-   vector<float> m_netDotThresholds; // progress value lighting each dot (FLT_MAX = never lit)
-   bool m_netGenerated = false;
-
-   std::shared_ptr<Sampler> m_logo;
-   bool m_logoLoadFailed = false;
+   // Themed loading screen (logo, wire/dot constellation, progress bar), sharing its look across the pages of a load
+   LoadingScreen m_screen;
 };
 
 }
