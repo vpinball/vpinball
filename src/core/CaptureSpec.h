@@ -2,11 +2,24 @@
 
 #pragma once
 
+#include <atomic>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "plugins/VPXPlugin.h"
+
+// Runtime state shared by the captures of a batch. It is not part of the serialized capture specification.
+struct CaptureBatchState
+{
+   std::atomic<int> completed { 0 };
+   std::atomic<int> failed { 0 };
+   std::atomic<bool> cancelRequested { false };
+   int total = 0;
+   int missingMediaCount = 0;
+   int estimatedSeconds = 0;
+};
 
 class CaptureSpec
 {
@@ -60,6 +73,7 @@ public:
    std::filesystem::path workDir;
    VideoSettings video;
    vector<Display> displays;
+   std::shared_ptr<CaptureBatchState> batchState;
 
    static CaptureSpec CreateLegacy(const std::filesystem::path& table, int frames, int fps, bool trimToLoop);
    static CaptureSpec Load(const std::filesystem::path& filename);

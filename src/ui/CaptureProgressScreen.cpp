@@ -42,6 +42,16 @@ string GetPhaseCaption(const string& phase)
    return upperCase(phase);
 }
 
+string FormatBatchDuration(int seconds)
+{
+   if (seconds < 60)
+      return "less than 1 minute"s;
+   const int minutes = (seconds + 30) / 60;
+   if (minutes < 60)
+      return std::format("{} minute{}", minutes, minutes == 1 ? "" : "s");
+   return std::format("{} h {:02d} min", minutes / 60, minutes % 60);
+}
+
 const char* GetPreviewLabel(CaptureSpec::DisplayId display)
 {
    switch (display)
@@ -361,9 +371,23 @@ void CaptureProgressScreen::Render()
    const float captionY = barY + segH + size.y * 0.015f;
    DrawCenteredSpacedText(drawList, overlayFont, capSize, ImVec2(origin.x + size.x * 0.5f, captionY), capSize * 0.35f, IM_COL32(160, 160, 166, 255), caption.c_str());
 
+   float batchCaptionBottom = captionY + capSize * 1.1f;
+   if (m_player->m_captureSpec != nullptr && m_player->m_captureSpec->batchState != nullptr)
+   {
+      const CaptureBatchState& batch = *m_player->m_captureSpec->batchState;
+      const int completed = batch.completed.load(std::memory_order_acquire);
+      const int current = std::min(batch.total, completed + 1);
+      const int remainingSeconds = batch.total <= 0 ? 0 : batch.estimatedSeconds * std::max(0, batch.total - completed) / batch.total;
+      const string batchCaption = std::format("BATCH CAPTURE {} OF {}  -  ABOUT {} REMAINING", current, batch.total, upperCase(FormatBatchDuration(remainingSeconds)));
+      const float batchSize = capSize * 0.68f;
+      const float batchY = captionY + capSize * 0.95f;
+      DrawCenteredSpacedText(drawList, overlayFont, batchSize, ImVec2(origin.x + size.x * 0.5f, batchY), batchSize * 0.22f, IM_COL32(125, 125, 132, 255), batchCaption.c_str());
+      batchCaptionBottom = batchY + batchSize * 1.15f;
+   }
+
    // Live capture previews below the progress bar, vertically centered in the space left above the footer
    const float footerH = VPX::InGameUI::DesktopHintBarHeight(m_player);
-   const float previewTop = captionY + capSize * 1.35f + size.y * 0.012f;
+   const float previewTop = batchCaptionBottom + size.y * 0.012f;
    const float previewBottom = origin.y + size.y - footerH - size.y * 0.012f;
    if (previewBottom > previewTop)
       RenderPreviews(drawList, ImVec2(origin.x + size.x * 0.04f, previewTop), ImVec2(origin.x + size.x * 0.96f, previewBottom));

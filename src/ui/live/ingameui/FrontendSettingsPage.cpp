@@ -28,6 +28,16 @@ namespace
       return it == values.end() ? 0 : static_cast<int>(std::distance(values.begin(), it));
    }
 
+   string FormatCaptureDuration(int seconds)
+   {
+      if (seconds < 60)
+         return "less than 1 minute"s;
+      const int minutes = (seconds + 30) / 60;
+      if (minutes < 60)
+         return std::format("{} minute{}", minutes, minutes == 1 ? "" : "s");
+      return std::format("{} h {:02d} min", minutes / 60, minutes % 60);
+   }
+
    std::unique_ptr<InGameUIItem> MakeJukeboxSecondsItem(
       const VPX::Properties::PropertyRegistry::PropId propId, const string& label, const string& tooltip, const vector<std::pair<int, string>>& presets, int defaultSeconds)
    {
@@ -207,6 +217,29 @@ void FrontendSettingsPage::BuildPage()
       { g_settingsService.GetActiveSettings().SetFrontend_CaptureTopperWidth(v, false); }, []() { return g_settingsService.GetActiveSettings().GetFrontend_CaptureTopperHeight(); },
       [](int, int v) { g_settingsService.GetActiveSettings().SetFrontend_CaptureTopperHeight(v, false); });
 
+   auto& frontend = m_player->m_liveUI->m_frontendUI;
+   if (frontend.IsCatalogScanning())
+   {
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "The table catalog is still being scanned. The missing media count will appear when the scan completes."s));
+   }
+   else
+   {
+      const VPX::Frontend::FrontendUI::MissingMediaCapturePlan plan = frontend.BuildMissingMediaCapturePlan();
+      const string duration = FormatCaptureDuration(plan.estimatedSeconds);
+      const string label = plan.tableCount == 0 ? "Capture all missing medias (none missing)"s : std::format("Capture all missing medias ({} captures, about {})", plan.tableCount, duration);
+      const string tooltip = plan.tableCount == 0
+         ? "All enabled capture medias are present for the tables of the catalog."s
+         : std::format("{} capture sessions for {} missing medias. The estimate uses the configured startup wait and capture length; table loading and encoding time are additional.",
+              plan.tableCount, plan.mediaCount);
+      AddItem(std::make_unique<InGameUIItem>(label, tooltip,
+         [this, &frontend]()
+         {
+            string error;
+            if (!frontend.CaptureAllMissingMedia(error))
+               m_player->m_liveUI->PushNotification(error, 5000);
+         }));
+   }
+
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Cache management"s));
 
    AddItem(std::make_unique<InGameUIItem>( //
@@ -225,6 +258,10 @@ void FrontendSettingsPage::Update(float elapsedS)
    InGameUIPage::Update(elapsedS);
    if (!ImGui::IsAnyItemActive() && g_settingsService.GetActiveSettings().GetFrontend_ThemeFolders() != m_builtThemeFolders)
       RequestRebuild();
+   const bool catalogScanning = m_player->m_liveUI->m_frontendUI.IsCatalogScanning();
+   if (m_wasCatalogScanning && !catalogScanning)
+      RequestRebuild();
+   m_wasCatalogScanning = catalogScanning;
 }
 
 void FrontendSettingsPage::SaveGlobally()

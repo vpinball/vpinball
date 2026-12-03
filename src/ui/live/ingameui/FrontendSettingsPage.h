@@ -22,6 +22,7 @@ private:
 
    vector<VPX::Frontend::FrontendTheme::Entry> m_themes;
    string m_builtThemeFolders;
+   bool m_wasCatalogScanning = false;
 };
 
 }
