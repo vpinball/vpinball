@@ -27,13 +27,121 @@
 // (renderer, audio, input, UI, plugins) reached through the player until the service
 // dependencies are peeled out with the mode layer.
 
+namespace
+{
+constexpr float progressPhysicLength = 10.f;
+constexpr float progressTextureLength = 40.f;
+constexpr float progressVisualLength = 5.f;
+constexpr float progressRendererLength = 30.f;
+
+// Visual setup is sliced at part/probe boundaries in time-boxed batches: long enough to avoid
+// throttling preparation to the display rate, short enough to keep the loading UI responsive.
+constexpr uint64_t preparationBatchQuantumUsec = 5000;
+}
+
+const char *GameSession::GetTableSessionPreparationPhase(const PreparationStep step)
+{
+   switch (step)
+   {
+   case PreparationStep::PreloadTextures: return "Loading textures";
+   case PreparationStep::InitializeVisuals: return "Initializing visuals";
+   case PreparationStep::StartScript: return "Starting game scripts";
+   default: return nullptr;
+   }
+}
+
+// Synchronously drives the cooperative preparation state machine. Each step returns after one preparation
+// phase or visual batch (physics construction and script compilation remain inherently monolithic, while
+// texture preload has its own continuous pump), letting the loading UI pump a frame before the next step starts.
 void GameSession::InitTableSession(Player& host, const bool isInitial, const bool preloadTextures)
 {
-   constexpr float progressPhysicLength = 10.f;
-   constexpr float progressTextureLength = 40.f;
-   constexpr float progressVisualLength = 5.f;
-   constexpr float progressRendererLength = 30.f;
+   TableSessionPreparationState preparation { isInitial, preloadTextures };
+   PreparationStep phaseStep = PreparationStep::Done;
+   while (preparation.step != PreparationStep::Done)
+   {
+      if (preparation.step != phaseStep)
+      {
+         if (const char *const phase = GetTableSessionPreparationPhase(preparation.step); phase != nullptr)
+            host.m_loadingUI.UpdateStartupLoadingScreen(host, phase);
+         phaseStep = preparation.step;
+      }
 
+      const PreparationStep executedStep = preparation.step;
+      RunTableSessionPreparationStep(host, preparation);
+
+      // The frame submitted before the script start is the last loading frame: once the script is running,
+      // a loading UI update could change the play state before CompleteSession has suspended it for startup.
+      if (host.m_isStartupLoading && executedStep != PreparationStep::StartScript && executedStep != PreparationStep::CompleteSession)
+         host.m_loadingUI.PumpLoadingFrame(host);
+   }
+}
+
+void GameSession::RunTableSessionPreparationStep(Player &host, TableSessionPreparationState &preparation)
+{
+   switch (preparation.step)
+   {
+   case PreparationStep::ConfigureSession:
+      ConfigureTableSession(host, preparation.isInitial);
+      preparation.step = PreparationStep::CreateImplicitParts;
+      break;
+
+   case PreparationStep::CreateImplicitParts:
+      CreateImplicitParts(host);
+      preparation.step = PreparationStep::InitializePhysics;
+      break;
+
+   case PreparationStep::InitializePhysics:
+      InitializePhysics(host, preparation.isInitial);
+      preparation.step = PreparationStep::PrepareTextureLoading;
+      break;
+
+   case PreparationStep::PrepareTextureLoading:
+      PrepareTextureLoading(host, preparation.preloadTextures);
+      preparation.step = preparation.preloadTextures ? PreparationStep::PreloadTextures : PreparationStep::InitializeVisuals;
+      break;
+
+   case PreparationStep::PreloadTextures:
+      PreloadTextures(host);
+      preparation.step = PreparationStep::InitializeVisuals;
+      break;
+
+   case PreparationStep::InitializeVisuals:
+      InitializeVisuals(host);
+      preparation.renderProbeIndex = 0;
+      preparation.step = PreparationStep::SetupRenderProbes;
+      break;
+
+   case PreparationStep::SetupRenderProbes:
+      SetupRenderProbeBatch(host, preparation);
+      if (preparation.renderProbeIndex >= host.m_ptable->m_vrenderprobe.size())
+      {
+         preparation.partIndex = 0;
+         preparation.step = PreparationStep::SetupParts;
+      }
+      break;
+
+   case PreparationStep::SetupParts:
+      SetupPartBatch(host, preparation);
+      if (preparation.partIndex >= host.m_ptable->GetParts().size())
+         preparation.step = host.IsEditorMode() ? PreparationStep::CompleteSession : PreparationStep::StartScript;
+      break;
+
+   case PreparationStep::StartScript:
+      StartScript(host);
+      preparation.step = PreparationStep::CompleteSession;
+      break;
+
+   case PreparationStep::CompleteSession:
+      CompleteSession(host);
+      preparation.step = PreparationStep::Done;
+      break;
+
+   case PreparationStep::Done: break;
+   }
+}
+
+void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
+{
    // Prepare table for playing
 
    if (!isInitial)
@@ -99,7 +207,10 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
    host.m_pininput.m_nudgeHandler->SetKeyboardNudgeStrength(host.m_ptable->GetSettings().GetPlayer_KeyboardNudgeStrength());
 
    Ball::ResetBallIDCounter();
+}
 
+void GameSession::CreateImplicitParts(Player &host)
+{
    // Add a playfield primitive if it is missing
    m_implicitPlayfieldMesh = nullptr;
    bool hasExplicitPlayfield = false;
@@ -185,7 +296,10 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
       constexpr vec4 plane{0.f, 0.f, 1.f, 0.f};
       pf_reflection_probe->SetReflectionPlane(plane);
    }
+}
 
+void GameSession::InitializePhysics(Player &host, const bool isInitial)
+{
    PLOGI << "Initializing physics"; // For profiling
    host.m_loadProgress->SetProgress("Initializing Physics..."s, host.m_loadProgress->GetProgress() + progressRendererLength);
    // Need to set timecur here, for init functions that set timers
@@ -269,7 +383,10 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
       int rotation = (int)(host.m_ptable->GetViewSetup().GetRotation(host.m_renderer->m_stereo3D, viewportWidth, viewportHeight)) / 90;
       host.m_renderer->SetFlip(rotation == 0 || rotation == 2 ? ModelViewProj::FLIPX : ModelViewProj::FLIPY);
    }
+}
 
+void GameSession::PrepareTextureLoading(Player &host, const bool preloadTextures)
+{
    // Loading screen for the rest of the startup (the UI rendering needs the physics)
    if (preloadTextures)
       host.m_loadingUI.BeginStartupLoadingScreen(host);
@@ -281,72 +398,93 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
    else
       host.m_renderer->m_renderDevice->m_texMan.SetCompressor(nullptr);
 #endif
+}
 
-   //----------------------------------------------------------------------------------
+void GameSession::PreloadTextures(Player &host)
+{
+   // Images are loaded once per player (shared by a base table and its live copies). A preloaded image is decoded (and compressed),
+   // then kept in memory until first drawn, except the ones listed in the used textures cache (drawn in previous plays), which are
+   // uploaded right away. Play only preloads what it may draw: the images of the table, of the parts shown in play (see
+   // CollectPlayImages) and of the cache (f.e. swapped in by the script); the texture manager loads the others on first draw.
+   // The editor modes draw everything, so they preload everything
+   host.LoadUsedTextures();
 
-   if (preloadTextures)
+   const bool isEditorMode = host.m_playMode == Player::PlayMode::LiveEdit || host.m_playMode == Player::PlayMode::FullEdit;
+   vector<Texture *> preloadImages;
+   if (isEditorMode)
+      preloadImages = host.m_ptable->m_vimage;
+   else
    {
-      // Images are loaded once per player (shared by a base table and its live copies). A preloaded image is decoded (and compressed),
-      // then kept in memory until first drawn, except the ones listed in the used textures cache (drawn in previous plays), which are
-      // uploaded right away. Play only preloads what it may draw: the images of the table, of the parts shown in play (see
-      // CollectPlayImages) and of the cache (f.e. swapped in by the script); the texture manager loads the others on first draw.
-      // The editor modes draw everything, so they preload everything
-      host.LoadUsedTextures();
-
-      const bool isEditorMode = host.m_playMode == Player::PlayMode::LiveEdit || host.m_playMode == Player::PlayMode::FullEdit;
-      vector<Texture *> preloadImages;
-      if (isEditorMode)
-         preloadImages = host.m_ptable->m_vimage;
-      else
+      ankerl::unordered_dense::set<const Texture *> used;
+      host.m_ptable->CollectPlayImages(used);
+      for (const auto &[name, entry] : m_usedTextures)
+         if (const Texture *const image = host.m_ptable->GetImage(name); image != nullptr)
+            used.insert(image);
+      for (Texture *const image : host.m_ptable->m_vimage)
+         if (used.contains(image))
+            preloadImages.push_back(image);
+      if (preloadImages.size() < host.m_ptable->m_vimage.size())
       {
-         ankerl::unordered_dense::set<const Texture *> used;
-         host.m_ptable->CollectPlayImages(used);
-         for (const auto &[name, entry] : m_usedTextures)
-            if (const Texture *const image = host.m_ptable->GetImage(name); image != nullptr)
-               used.insert(image);
-         for (Texture *const image : host.m_ptable->m_vimage)
-            if (used.contains(image))
-               preloadImages.push_back(image);
-         if (preloadImages.size() < host.m_ptable->m_vimage.size())
-	 {
-            PLOGI << (host.m_ptable->m_vimage.size() - preloadImages.size()) << " of " << host.m_ptable->m_vimage.size() << " images are not preloaded as no part shown in play uses them";
-	 }
+         PLOGI << (host.m_ptable->m_vimage.size() - preloadImages.size()) << " of " << host.m_ptable->m_vimage.size() << " images are not preloaded as no part shown in play uses them";
       }
-
-      TexturePreloader preloader(*host.m_renderer->m_renderDevice, m_texLoadStats, *host.m_loadProgress, [this, &host](const string &msg, int ms) { host.m_liveUI->PushNotification(msg, ms); });
-#ifdef ENABLE_BGFX
-      host.m_frameMutexHeld = false;
-      host.m_renderer->m_renderDevice->m_frameMutex.unlock();
-#endif
-
-      host.m_loadingUI.BeginTextureLoadPump();
-      auto pumpLoadingFrame = [this, &host]() { host.m_loadingUI.PumpTextureLoadFrame(host, m_texLoadStats); };
-      preloader.Run(preloadImages, m_usedTextures, static_cast<unsigned int>(host.m_ptable->GetSettings().GetPlayer_MaxTexDimension()), host.m_loadProgress->GetProgress() + progressPhysicLength,
-         progressTextureLength, pumpLoadingFrame);
-
-      host.m_loadingUI.EndTextureLoadPump(host);
-
-      host.LockRenderThread();
-
-      host.m_renderer->m_renderDevice->m_texMan.EndLoading(host.m_ptable->m_vimage);
    }
 
-   //----------------------------------------------------------------------------------
+   TexturePreloader preloader(*host.m_renderer->m_renderDevice, m_texLoadStats, *host.m_loadProgress, [this, &host](const string &msg, int ms) { host.m_liveUI->PushNotification(msg, ms); });
+#ifdef ENABLE_BGFX
+   host.m_frameMutexHeld = false;
+   host.m_renderer->m_renderDevice->m_frameMutex.unlock();
+#endif
 
+   host.m_loadingUI.BeginTextureLoadPump();
+   auto pumpLoadingFrame = [this, &host]() { host.m_loadingUI.PumpTextureLoadFrame(host, m_texLoadStats); };
+   preloader.Run(preloadImages, m_usedTextures, static_cast<unsigned int>(host.m_ptable->GetSettings().GetPlayer_MaxTexDimension()),
+      host.m_loadProgress->GetProgress() + progressPhysicLength, progressTextureLength, pumpLoadingFrame);
+
+   host.m_loadingUI.EndTextureLoadPump(host);
+
+   host.LockRenderThread();
+
+   host.m_renderer->m_renderDevice->m_texMan.EndLoading(host.m_ptable->m_vimage);
+}
+
+void GameSession::InitializeVisuals(Player &host)
+{
    PLOGI << "Initializing renderer"; // For profiling
    host.m_loadProgress->SetProgress("Initializing Visuals..."s);
-   host.m_loadingUI.UpdateStartupLoadingScreen(host, "Initializing visuals"s);
-
    // Setup rendering and timers
    RenderState state;
    state.SetRenderState(RenderState::CULLMODE, host.m_tblMirrorEnabled ? RenderState::CULL_CW : RenderState::CULL_CCW);
    host.m_renderer->m_renderDevice->CopyRenderStates(false, state);
    host.m_renderer->m_renderDevice->SetDefaultRenderState();
    host.m_renderer->SetAnisoFiltering(host.m_ptable->GetSettings().GetPlayer_ForceAnisotropicFiltering());
-   for (RenderProbe *probe : host.m_ptable->m_vrenderprobe)
-      probe->RenderSetup(host.m_renderer.get());
-   for (auto editable : host.m_ptable->GetParts())
+}
+
+void GameSession::SetupRenderProbeBatch(Player &host, TableSessionPreparationState &preparation)
+{
+   const auto &probes = host.m_ptable->m_vrenderprobe;
+   if (preparation.renderProbeIndex >= probes.size())
+      return;
+
+   const uint64_t batchStart = SDL_GetTicksNS() / 1000;
+   do
    {
+      probes[preparation.renderProbeIndex]->RenderSetup(host.m_renderer.get());
+      preparation.renderProbeIndex++;
+   } while (preparation.renderProbeIndex < probes.size() && SDL_GetTicksNS() / 1000 - batchStart < preparationBatchQuantumUsec);
+}
+
+void GameSession::SetupPartBatch(Player &host, TableSessionPreparationState &preparation)
+{
+   const auto &parts = host.m_ptable->GetParts();
+   if (preparation.partIndex >= parts.size())
+      return;
+
+   const uint64_t batchStart = SDL_GetTicksNS() / 1000;
+   do
+   {
+      IEditable *const editable = parts[preparation.partIndex];
+      preparation.partIndex++;
+
       if (editable->GetItemType() == ItemTypeEnum::eItemBall)
          m_vball.push_back(static_cast<Ball *>(editable));
 
@@ -354,42 +492,44 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
 
       if (auto ph = editable->GetIRenderable(); ph)
          ph->RenderSetup(host.m_renderer.get());
-   }
+   } while (preparation.partIndex < parts.size() && SDL_GetTicksNS() / 1000 - batchStart < preparationBatchQuantumUsec);
+}
 
-   if (!host.IsEditorMode())
+void GameSession::StartScript(Player &host)
+{
+   PLOGI << "Starting script"; // For profiling
+   host.m_loadProgress->SetProgress("Starting Game Scripts..."s, host.m_loadProgress->GetProgress() + progressVisualLength);
+
+   // Setup script interpreter and run the main script
+   CComObject<ScriptInterpreter>::CreateInstance(&m_scriptInterpreter);
+   m_scriptInterpreter->AddRef();
+   m_scriptInterpreter->SetScriptErrorHandler([this, &host](ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump)
+      { host.OnScriptError(type, line, column, description, stackDump); });
+   m_scriptInterpreter->Start(host.m_ptable);
+   m_scriptInterpreter->Evaluate(host.m_pluginAPI.ApplyScriptCOMObjectOverrides(host.m_ptable->m_script_text), false);
+
+   // Fire Init event for table object itself and all table parts, also fire Animate event of parts having it, since initial setup is considered as the initial animation event
+   host.m_ptable->FireVoidEvent(DISPID_GameEvents_Init);
+   for (auto editable : host.m_ptable->GetParts())
    {
-      PLOGI << "Starting script"; // For profiling
-      host.m_loadProgress->SetProgress("Starting Game Scripts..."s, host.m_loadProgress->GetProgress() + progressVisualLength);
-      host.m_loadingUI.UpdateStartupLoadingScreen(host, "Starting game scripts"s); // Last frame until the script start returns (it blocks the main thread)
-
-      // Setup script interpreter and run the main script
-      CComObject<ScriptInterpreter>::CreateInstance(&m_scriptInterpreter);
-      m_scriptInterpreter->AddRef();
-      m_scriptInterpreter->SetScriptErrorHandler([this, &host](ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump)
-         { host.OnScriptError(type, line, column, description, stackDump); });
-      m_scriptInterpreter->Start(host.m_ptable);
-      m_scriptInterpreter->Evaluate(host.m_pluginAPI.ApplyScriptCOMObjectOverrides(host.m_ptable->m_script_text), false);
-
-      // Fire Init event for table object itself and all table parts, also fire Animate event of parts having it, since initial setup is considered as the initial animation event
-      host.m_ptable->FireVoidEvent(DISPID_GameEvents_Init);
-      for (auto editable : host.m_ptable->GetParts())
-      {
-         editable->GetEventProxyBase()->FireVoidEvent(DISPID_GameEvents_Init);
-         const ItemTypeEnum type = editable->GetItemType();
-         if (type == ItemTypeEnum::eItemBumper || type == ItemTypeEnum::eItemDispReel || type == ItemTypeEnum::eItemFlipper || type == ItemTypeEnum::eItemGate
-          || type == ItemTypeEnum::eItemHitTarget || type == ItemTypeEnum::eItemLight || type == ItemTypeEnum::eItemSpinner || type == ItemTypeEnum::eItemTrigger)
-             editable->GetEventProxyBase()->FireVoidEvent(DISPID_AnimateEvents_Animate);
-      }
-      // Dispatch pending plugin callbacks queued during script Init (e.g. emulators registering
-      // their state sources through RunOnMainThread) so that everything is visible before the
-      // option event handlers query them
-      host.m_pluginManager.ProcessAsyncCallbacks();
-      host.m_ptable->FireOptionEvent(PinTable::OptionEventType::Initialized);
-
-      if (m_detectScriptHang)
-         m_scriptInterpreter->StartHangWatch([this, &host]() { return host.IsPlaying(false); });
+      editable->GetEventProxyBase()->FireVoidEvent(DISPID_GameEvents_Init);
+      const ItemTypeEnum type = editable->GetItemType();
+      if (type == ItemTypeEnum::eItemBumper || type == ItemTypeEnum::eItemDispReel || type == ItemTypeEnum::eItemFlipper || type == ItemTypeEnum::eItemGate
+         || type == ItemTypeEnum::eItemHitTarget || type == ItemTypeEnum::eItemLight || type == ItemTypeEnum::eItemSpinner || type == ItemTypeEnum::eItemTrigger)
+         editable->GetEventProxyBase()->FireVoidEvent(DISPID_AnimateEvents_Animate);
    }
+   // Dispatch pending plugin callbacks queued during script Init (e.g. emulators registering
+   // their state sources through RunOnMainThread) so that everything is visible before the
+   // option event handlers query them
+   host.m_pluginManager.ProcessAsyncCallbacks();
+   host.m_ptable->FireOptionEvent(PinTable::OptionEventType::Initialized);
 
+   if (m_detectScriptHang)
+      m_scriptInterpreter->StartHangWatch([this, &host]() { return host.IsPlaying(false); });
+}
+
+void GameSession::CompleteSession(Player &host)
+{
    // Suspend play if started
    host.SetPlayState(false);
 

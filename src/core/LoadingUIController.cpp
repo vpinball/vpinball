@@ -32,6 +32,21 @@ bool LoadingUIController::TryPushFrame(Player& host)
    return false;
 }
 
+void LoadingUIController::PumpLoadingFrame(Player& host)
+{
+#ifdef ENABLE_BGFX
+   assert(host.m_frameMutexHeld);
+   host.UnlockRenderThread();
+   host.ProcessOSMessages();
+   if (host.m_playMode == Player::PlayMode::CaptureAttract)
+      host.m_pininput.ProcessInput();
+   TryPushFrame(host);
+   host.LockRenderThread();
+#else
+   (void)host;
+#endif
+}
+
 void LoadingUIController::BeginTextureLoadPump()
 {
    m_textureLoadUiActive = m_isStartupLoading; // Already open, and stays open after the textures

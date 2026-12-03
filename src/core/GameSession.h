@@ -78,4 +78,46 @@ public:
 
    // Texture loading state of the session preparation
    TextureLoadStats m_texLoadStats;
+
+private:
+   // Cooperative preparation state machine. Each step performs one preparation phase or visual batch, with
+   // physics construction and script compilation remaining inherently monolithic blocks. The driver pumps
+   // the loading UI between steps. The visual setup loops are additionally sliced in time-boxed batches.
+   enum class PreparationStep
+   {
+      ConfigureSession,
+      CreateImplicitParts,
+      InitializePhysics,
+      PrepareTextureLoading,
+      PreloadTextures,
+      InitializeVisuals,
+      SetupRenderProbes,
+      SetupParts,
+      StartScript,
+      CompleteSession,
+      Done
+   };
+
+   struct TableSessionPreparationState
+   {
+      bool isInitial;
+      bool preloadTextures;
+      PreparationStep step = PreparationStep::ConfigureSession;
+      size_t renderProbeIndex = 0;
+      size_t partIndex = 0;
+   };
+
+   static const char *GetTableSessionPreparationPhase(PreparationStep step);
+   void RunTableSessionPreparationStep(Player &host, TableSessionPreparationState &preparation);
+
+   void ConfigureTableSession(Player &host, bool isInitial);
+   void CreateImplicitParts(Player &host);
+   void InitializePhysics(Player &host, bool isInitial);
+   void PrepareTextureLoading(Player &host, bool preloadTextures);
+   void PreloadTextures(Player &host);
+   void InitializeVisuals(Player &host);
+   void SetupRenderProbeBatch(Player &host, TableSessionPreparationState &preparation);
+   void SetupPartBatch(Player &host, TableSessionPreparationState &preparation);
+   void StartScript(Player &host);
+   void CompleteSession(Player &host);
 };

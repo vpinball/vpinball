@@ -35,6 +35,11 @@ public:
    void PumpTextureLoadFrame(Player& host, TextureLoadStats& stats);
    void EndTextureLoadPump(Player& host);
 
+   // Processes pending OS/input messages and pushes one UI frame if the render thread is immediately
+   // ready for it, without waiting for one. The caller must own the render frame mutex; ownership is
+   // released while pumping, then taken back before returning.
+   void PumpLoadingFrame(Player& host);
+
    // Renders and submits one UI frame if the render thread is waiting for one. Returns true
    // if a frame was pushed. Blocking work must pump frames with it to keep the loading UI alive.
    bool TryPushFrame(Player& host);
