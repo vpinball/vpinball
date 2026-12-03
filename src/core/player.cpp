@@ -441,7 +441,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    OnAuxRendererChanged(m_onAuxRendererChgId, this, nullptr);
 
    // Initialize the table session: physics, script, per part rendering and timers
-   InitTableSession(true);
+   InitTableSession(true, true);
    EndStartupLoadingScreen();
 
    // First-run machine setup: after the loading screen, before any session-specific UI
@@ -599,7 +599,7 @@ void Player::EndStartupLoadingScreen()
    m_isLoading = false;
 }
 
-void Player::InitTableSession(const bool isInitial)
+void Player::InitTableSession(const bool isInitial, const bool preloadTextures)
 {
    constexpr float progressPhysicLength = 10.f;
    constexpr float progressTextureLength = 40.f;
@@ -832,12 +832,20 @@ void Player::InitTableSession(const bool isInitial)
    }
 
    // Loading screen for the rest of the startup (the UI rendering needs the physics)
-   if (isInitial)
+   if (preloadTextures)
       BeginStartupLoadingScreen();
+
+#ifdef ENABLE_BGFX
+   // The texture compression cache is table specific: (re)configure it for every session, including in-place switched ones
+   if (m_ptable->IsOnDisk())
+      TexturePreloader::SetupCompressionCache(*m_renderer->m_renderDevice, g_app->m_fileLocator.GetTablePath(m_ptable, FileLocator::TableSubFolder::Cache, true));
+   else
+      m_renderer->m_renderDevice->m_texMan.SetCompressor(nullptr);
+#endif
 
    //----------------------------------------------------------------------------------
 
-   if (isInitial)
+   if (preloadTextures)
    {
       // Images are loaded once per player (shared by a base table and its live copies). A preloaded image is decoded (and compressed),
       // then kept in memory until first drawn, except the ones listed in the used textures cache (drawn in previous plays), which are
@@ -868,8 +876,6 @@ void Player::InitTableSession(const bool isInitial)
 
       TexturePreloader preloader(*m_renderer->m_renderDevice, m_texLoadStats, *m_loadProgress, [this](const string &msg, int ms) { m_liveUI->PushNotification(msg, ms); });
 #ifdef ENABLE_BGFX
-      if (m_renderer->m_renderDevice->m_compressTextures && m_ptable->IsOnDisk())
-         preloader.SetupCompressionCache(g_app->m_fileLocator.GetTablePath(m_ptable, FileLocator::TableSubFolder::Cache, true));
       m_frameMutexHeld = false;
       m_renderer->m_renderDevice->m_frameMutex.unlock();
 #endif
@@ -1204,6 +1210,79 @@ void Player::ShutdownTableSession()
    m_dmdFrameId = 0;
 }
 
+// Evaluates whether a session on the given table can be performed in-place, keeping the player and its render device
+// alive. The render device configuration is bound at player creation (stereo/VR, MSAA, texture compression): switching
+// in-place requires the new session to lead to the same configuration. The comparison uses the current table settings:
+// since the device never changes over the player lifetime, matching settings transitively guarantee the match with the
+// device configuration (device-level setting edits applied mid-session only take effect on the next player recreation,
+// as before). When in doubt, the conservative answer is no and the host recreates the player (the historical behavior).
+bool Player::CanSwitchTableInPlace(PinTable *const table, const PlayMode playMode, const VROverride vr) const
+{
+   // Suspended sessions of the current table can not be restored once switched away to an unrelated table (their
+   // restore is not validated against the render device configuration): keep the recreation path, which carries
+   // them over to the new player
+   if (!m_tableStack.empty())
+   {
+      PLOGI << "In-place table switch refused: suspended sessions are stacked";
+      return false;
+   }
+
+   // VR state can not change in-place (the VR device and its render configuration are bound at creation). The headset
+   // availability is assumed stable over the player lifetime: a VR-capable recreation is only compatible with an
+   // already-VR session, since a non-VR session may have lacked the headset at startup.
+   int vrDetectionMode;
+   switch (vr)
+   {
+   case VROverride::ForceOn: vrDetectionMode = 0; break;
+   case VROverride::ForceOff: vrDetectionMode = 2; break;
+   default: vrDetectionMode = (playMode == PlayMode::LiveEdit || playMode == PlayMode::FullEdit) ? 2 : table->GetSettings().GetPlayerVR_AskToTurnOn(); break;
+   }
+   if (IsVR() != (vrDetectionMode != 2))
+   {
+      PLOGI << "In-place table switch refused: VR state mismatch (session " << IsVR() << ", detection mode " << vrDetectionMode << ")";
+      return false;
+   }
+
+   const Settings &currentSettings = m_ptable->GetSettings();
+   const Settings &newSettings = table->GetSettings();
+   if (!IsVR() && newSettings.GetPlayer_Stereo3D() != currentSettings.GetPlayer_Stereo3D()) // The stereo setting does not apply to VR sessions
+   {
+      PLOGI << "In-place table switch refused: stereo mode mismatch (" << (int)newSettings.GetPlayer_Stereo3D() << " vs " << (int)currentSettings.GetPlayer_Stereo3D() << ")";
+      return false;
+   }
+   if (newSettings.GetPlayer_MSAASamples() != currentSettings.GetPlayer_MSAASamples() || newSettings.GetPlayer_CompressTextures() != currentSettings.GetPlayer_CompressTextures()
+      || newSettings.GetPlayer_UseNVidiaAPI() != currentSettings.GetPlayer_UseNVidiaAPI())
+   {
+      PLOGI << "In-place table switch refused: device settings mismatch (MSAA " << (int)newSettings.GetPlayer_MSAASamples() << "/" << (int)currentSettings.GetPlayer_MSAASamples()
+            << ", compression " << newSettings.GetPlayer_CompressTextures() << "/" << currentSettings.GetPlayer_CompressTextures() << ", NVidia API " << newSettings.GetPlayer_UseNVidiaAPI()
+            << "/" << currentSettings.GetPlayer_UseNVidiaAPI() << ")";
+      return false;
+   }
+   PLOGI << "Table switch converted to in-place transition";
+   return true;
+}
+
+// Records a session restart request as an in-place table transition when the render device configuration allows it,
+// avoiding the end of the session and the recreation of the player. Returns true when the request was converted.
+bool Player::TryRecordInPlaceRestart(PinTable *const table, const PlayMode playMode, const VROverride vr)
+{
+   if (!CanSwitchTableInPlace(table, playMode, vr))
+      return false;
+   if (m_pendingTable != nullptr) // A pending in-place transition is superseded by the restart
+   {
+      m_pendingTable->Release();
+      m_pendingTable = nullptr;
+      m_pendingTablePlayModeOverride = false;
+      m_pendingTableStack = false;
+   }
+   m_pendingTablePop = false; // A pending stacked session pop is superseded as well
+   m_pendingTable = table; // The adopted reference is transferred to the pending transition
+   m_pendingTableStack = false;
+   m_pendingTablePlayModeOverride = true;
+   m_pendingTablePlayMode = playMode;
+   return true;
+}
+
 void Player::SetTable(PinTable *const table, const TableTransition transition)
 {
    if (table == nullptr)
@@ -1235,9 +1314,12 @@ void Player::SetTable(PinTable *const table, const TableTransition transition)
       {
          m_pendingTable->Release();
          m_pendingTable = nullptr;
+         m_pendingTablePlayModeOverride = false;
          m_pendingTableStack = false;
       }
       m_pendingTablePop = false; // A pending stacked session pop is superseded as well (the stack is released with the player)
+      if (TryRecordInPlaceRestart(table, m_playMode, VROverride::Auto))
+         return;
       m_pendingSwitch.table = table;
       m_pendingSwitch.playMode = m_playMode;
       // Set the closing state directly, bypassing SetCloseState's stacked session handling which would
@@ -1275,9 +1357,13 @@ void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMod
    {
       m_pendingTable->Release();
       m_pendingTable = nullptr;
+      m_pendingTablePlayModeOverride = false;
       m_pendingTableStack = false;
    }
    m_pendingTablePop = false; // A pending stacked session pop is superseded as well (the stack is carried over below)
+   if (!suspend && captureSpec == nullptr && TryRecordInPlaceRestart(table, playMode, vr))
+      return;
+
    if (suspend)
    {
       // Only sessions of the new session's base table / live copy pair can be carried over (restoring
@@ -1350,6 +1436,19 @@ void Player::SetCloseState(const CloseState state)
    // Ending a stacked table session pops back to the previous table instead of closing the player
    if (state == CS_STOP_PLAY && !m_tableStack.empty())
       m_pendingTablePop = true;
+   // Ending a play session of a frontend session chain returns to the frontend: switch back to its table in-place
+   // when the render device configuration allows it, keeping the visual chain alive; otherwise the session ends
+   // and the host recreates a frontend session (the historical behavior)
+   else if (state == CS_STOP_PLAY && m_frontendReturnTable != nullptr)
+   {
+      PinTable *const frontendTable = m_frontendReturnTable;
+      frontendTable->AddRef(); // Reference adopted by the restart request when converted
+      if (!TryRecordInPlaceRestart(frontendTable, PlayMode::Frontend, IsVR() ? VROverride::ForceOn : VROverride::ForceOff))
+      {
+         frontendTable->Release();
+         m_closing = state;
+      }
+   }
    else
       m_closing = state;
 }
@@ -1377,23 +1476,23 @@ void Player::ProcessTableTransitions()
       const bool stack = m_pendingTableStack;
       m_pendingTable = nullptr;
       m_pendingTableStack = false;
-      ApplyTableTransition(table, stack, nullptr);
+      if (m_pendingTablePlayModeOverride)
+      {
+         const PlayMode mode = m_pendingTablePlayMode;
+         m_pendingTablePlayModeOverride = false;
+         ApplyTableTransition(table, stack, nullptr, &mode);
+      }
+      else
+         ApplyTableTransition(table, stack, nullptr);
    }
 }
 
-void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTable, const StackedTable *const restore)
+void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTable, const StackedTable *const restore, const PlayMode *const playModeOverride)
 {
    assert(newTable != nullptr);
    assert(newTable != m_ptable); // Switching to the same table is pointless and would break the reference handling below
    PinTable *const oldTable = m_ptable;
-   PinTable *const baseTable = oldTable->m_liveBaseTable ? oldTable->m_liveBaseTable : oldTable;
-   // For the time being, only tables of a same base table / live copy pair can be swapped
-   if (newTable != baseTable && newTable->m_liveBaseTable != baseTable)
-   {
-      PLOGE << "Player::SetTable is limited to tables of a same base table / live copy pair";
-      newTable->Release(); // Release the adopted reference
-      return;
-   }
+   const PlayMode previousPlayMode = m_playMode;
 
    // Restoring a suspended session whose VR state differs from the current one can not be done
    // in-place (the render device configuration is bound at player creation): reroute the restore
@@ -1410,6 +1509,7 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
       {
          m_pendingTable->Release();
          m_pendingTable = nullptr;
+         m_pendingTablePlayModeOverride = false;
          m_pendingTableStack = false;
       }
       m_pendingSwitch.table = newTable; // The stack's reference is adopted by the switch
@@ -1450,11 +1550,34 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
 
    m_ptable = newTable; // The adopted reference becomes the player's one
    g_settingsService.SetTableOverride(&m_ptable->GetSettings());
-   m_playMode = restore ? restore->playMode : (newTable->m_liveBaseTable ? PlayMode::Play : PlayMode::FullEdit);
+   m_playMode = restore ? restore->playMode : playModeOverride ? *playModeOverride : (newTable->m_liveBaseTable ? PlayMode::Play : PlayMode::FullEdit);
+
+   // Track the frontend table of the session chain: it is kept alive while playing so that ending a play
+   // session can switch back to it in-place instead of ending the session chain (see SetCloseState)
+   if (m_playMode == PlayMode::Frontend)
+   {
+      if (m_frontendReturnTable != nullptr)
+      {
+         m_frontendReturnTable->Release();
+         m_frontendReturnTable = nullptr;
+      }
+   }
+   else if (previousPlayMode == PlayMode::Frontend)
+   {
+      if (m_frontendReturnTable != nullptr) // Not expected: the return table is released when switching back to it
+         m_frontendReturnTable->Release();
+      oldTable->AddRef(); // Kept beyond the release at the end of the transition
+      m_frontendReturnTable = oldTable;
+   }
    m_renderer->SetTable(newTable);
    m_liveUI->m_editorUI.SetTable(newTable);
 
-   InitTableSession(false);
+   // Texture preparation (preload, compression) is only needed when the image content changes: base tables and their
+   // live copies share it, keeping their swap fast; unrelated tables get the full preparation, covered by the loading screen
+   const PinTable *const oldBaseTable = oldTable->m_liveBaseTable ? oldTable->m_liveBaseTable : oldTable;
+   const bool sharedImages = (newTable == oldBaseTable) || (newTable->m_liveBaseTable == oldBaseTable);
+   InitTableSession(false, !sharedImages && !newTable->m_vimage.empty());
+   EndStartupLoadingScreen();
 
    // Restore the editor UI if it was opened in the restored/previous session, except on a play tested
    // live copy which runs without the editor (it may still be opened manually in inspect mode)
@@ -1467,6 +1590,9 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
 
    m_physics->StartPhysics();
    SetPlayState(true);
+
+   // A frontend table launch keeps its loading screen up through the switch: drop it now that the new session runs
+   m_liveUI->m_frontendUI.EndTableLoading();
 
    UnlockRenderThread();
 
@@ -1489,6 +1615,11 @@ Player::~Player()
    ShutdownTableSession();
 
    // Release any stacked table session and pending table switch
+   if (m_frontendReturnTable != nullptr)
+   {
+      m_frontendReturnTable->Release();
+      m_frontendReturnTable = nullptr;
+   }
    for (StackedTable &stacked : m_tableStack)
       stacked.table->Release();
    m_tableStack.clear();
@@ -1496,6 +1627,7 @@ Player::~Player()
    {
       m_pendingTable->Release();
       m_pendingTable = nullptr;
+      m_pendingTablePlayModeOverride = false;
    }
    if (m_pendingSwitch.table)
    {

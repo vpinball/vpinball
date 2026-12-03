@@ -61,6 +61,10 @@ public:
    void OpenActionsView();
 
    // Catalog actions (also the frontend's InGameUI "frontend/table" page)
+   // Drops the table launch loading screen (loading page and loading input state). The screen stays up through the session
+   // switch the launch triggers, and must be dropped when the new session starts: in-place switches keep the frontend alive,
+   // unlike the historical recreation which dropped the loading state with the frontend and its player
+   void EndTableLoading();
    void Rescan();
    // Loads the selected catalog entry's table file asynchronously, the loading screen giving
    // feedback while it parses, then requests the host to end this frontend session and start

@@ -61,7 +61,7 @@ public:
    TexturePreloader(RenderDevice &renderDevice, TextureLoadStats &stats, LoadProgress &progress, std::function<void(const std::string &, int)> notify);
 
    // Enables texture compression against the table cache folder (disabled when empty or not writable)
-   void SetupCompressionCache(const std::filesystem::path &tableCacheDir);
+   static void SetupCompressionCache(RenderDevice &renderDevice, const std::filesystem::path &tableCacheDir);
 
    // Preloads the given images, reporting progress from progressBase over progressLength percent.
    // Must be called with the render frame mutex released. pumpWait is called while the parallel loads are in flight.

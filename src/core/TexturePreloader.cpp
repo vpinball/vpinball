@@ -22,19 +22,25 @@ TexturePreloader::TexturePreloader(RenderDevice &renderDevice, TextureLoadStats 
 {
 }
 
-void TexturePreloader::SetupCompressionCache(const std::filesystem::path &tableCacheDir)
+void TexturePreloader::SetupCompressionCache(RenderDevice &renderDevice, const std::filesystem::path &tableCacheDir)
 {
 #ifdef ENABLE_BGFX
-   if (!m_renderDevice.m_compressTextures || tableCacheDir.empty())
+   if (!renderDevice.m_compressTextures || tableCacheDir.empty())
+   {
+      renderDevice.m_texMan.SetCompressor(nullptr);
       return;
+   }
    // Texture compression relies on its disk cache, so it is disabled entirely when the cache folder is not writable
    std::filesystem::path texCacheFolder = tableCacheDir / "textures"sv;
    std::error_code ec;
    std::filesystem::create_directories(texCacheFolder, ec);
    if (ec)
+   {
       PLOGE << "Failed to create texture cache folder " << texCacheFolder << " (" << ec.message() << "), texture compression is disabled";
+      renderDevice.m_texMan.SetCompressor(nullptr);
+   }
    else
-      m_renderDevice.m_texMan.SetCompressor(std::make_shared<TextureCompressor>(std::move(texCacheFolder)));
+      renderDevice.m_texMan.SetCompressor(std::make_shared<TextureCompressor>(std::move(texCacheFolder)));
 #endif
 }
 
