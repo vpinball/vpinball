@@ -364,14 +364,19 @@ void RenderDevice::QueueScreenshotProcessing(ScreenshotProcessJob&& job)
    auto jobPtr = std::make_shared<ScreenshotProcessJob>(std::move(job));
    {
       std::lock_guard lock(m_screenshotMutex);
-      m_screenshotJobsInFlight++;
+      for (ScreenshotBatch& batch : m_screenshotBatches)
+         if (batch.id == jobPtr->batchId)
+         {
+            batch.jobsPending++;
+            break;
+         }
    }
    m_screenshotProcessPool->enqueue_block(
       [this, jobPtr]()
       {
          const bool success = ProcessScreenshotJob(*jobPtr);
          std::lock_guard lock(m_screenshotCompletionMutex);
-         m_screenshotProcessCompletions.push_back({ jobPtr->filename, success });
+         m_screenshotProcessCompletions.push_back({ jobPtr->filename, jobPtr->batchId, success });
       });
 }
 
@@ -389,16 +394,20 @@ void RenderDevice::ProcessScreenshotCompletions()
       bool callbackSuccess = false;
       {
          std::lock_guard lock(m_screenshotMutex);
-         m_screenshotJobsInFlight--;
-         m_screenshotSuccess &= result.success;
-         if (m_screenshotFilename.empty() && m_screenshotJobsInFlight == 0)
-         {
-            m_screenshotWindow.clear();
-            m_screenshotFrameDelay = 0;
-            fireCallback = true;
-            callbackSuccess = m_screenshotSuccess;
-            callback = m_screenshotCallback;
-         }
+         for (auto it = m_screenshotBatches.begin(); it != m_screenshotBatches.end(); ++it)
+            if (it->id == result.batchId)
+            {
+               it->jobsPending--;
+               it->success &= result.success;
+               if (it->outputsPending == 0 && it->jobsPending == 0)
+               {
+                  fireCallback = true;
+                  callbackSuccess = it->success;
+                  callback = it->callback;
+                  m_screenshotBatches.erase(it);
+               }
+               break;
+            }
       }
       if (fireCallback)
          callback(callbackSuccess);
@@ -423,6 +432,13 @@ void RenderDevice::OnScreenshotCaptured(
          }
       if (index < 0)
          return;
+      const uint32_t batchId = m_screenshotBatchId[index];
+      for (ScreenshotBatch& batch : m_screenshotBatches)
+         if (batch.id == batchId)
+         {
+            batch.outputsPending--;
+            break;
+         }
       m_screenshotFilename.erase(m_screenshotFilename.begin() + index);
       const VPX::Window* const capturedWnd = index < (int)m_screenshotWindow.size() ? m_screenshotWindow[index] : nullptr;
       if (index < (int)m_screenshotWindow.size())
@@ -431,8 +447,13 @@ void RenderDevice::OnScreenshotCaptured(
          m_screenshotRenderTarget.erase(m_screenshotRenderTarget.begin() + index);
       if (index < (int)m_screenshotTargetReadback.size())
          m_screenshotTargetReadback.erase(m_screenshotTargetReadback.begin() + index);
+      if (index < (int)m_screenshotBatchId.size())
+         m_screenshotBatchId.erase(m_screenshotBatchId.begin() + index);
+      if (index < (int)m_screenshotFrameDelay.size())
+         m_screenshotFrameDelay.erase(m_screenshotFrameDelay.begin() + index);
 
       job.filename = path;
+      job.batchId = batchId;
       job.width = _width;
       job.height = _height;
       job.pitch = _pitch;
@@ -920,30 +941,7 @@ void RenderDevice::BGFXOpenXRRenderLoop(const bgfx::Init& init)
                g_pplayer->m_vrDevice->UpdateVisibilityMask(this);
                g_pplayer->m_renderProfiler->ExitProfileSection();
                END_SPAN(tagSpan)
-            }
-
-            {
-               // Screenshot state is concurrently written by the logic thread in CaptureScreenshot
-               std::lock_guard lock(m_screenshotMutex);
-               if (m_screenshotFrameDelay > 0)
-               {
-                  m_screenshotFrameDelay--;
-                  if (m_screenshotFrameDelay == 0)
-                  {
-                     for (size_t i = 0; i < m_screenshotWindow.size(); i++)
-                     {
-                        if (m_screenshotRenderTarget[i] != nullptr)
-                           RequestRenderTargetScreenshot(i);
-                        else if (m_screenshotWindow[i] == m_outputWnd[0])
-                           RequestVRScreenshot(vrRenderTarget, m_screenshotFilename[i]);
-                        else if (m_screenshotWindow[i] != nullptr)
-                        {
-                           if (RenderTarget* const bb = m_screenshotWindow[i]->GetBackBuffer(); bb)
-                              bgfx::requestScreenShot(bb->GetCoreFrameBuffer(), PathToUTF8(m_screenshotFilename[i]).c_str()); // Passed back as is to OnScreenshotCaptured
-                        }
-                     }
-                  }
-               }
+               ProcessScreenshotRequests(vrRenderTarget);
             }
 
             // Request BGFX to submit to GPU (calls bgfx::frame())
@@ -1244,36 +1242,7 @@ void RenderDevice::BGFXDesktopRenderLoop(const bgfx::Init& init)
          m_framePending = false;
          g_pplayer->m_renderProfiler->ExitProfileSection();
          END_SPAN(tagSpan)
-      }
-
-      // Screenshot handling (state is concurrently written by the logic thread in CaptureScreenshot)
-      {
-         std::lock_guard lock(m_screenshotMutex);
-         if (!m_screenshotWindow.empty())
-         {
-            m_screenshotFrameDelay--;
-            if (m_screenshotFrameDelay == 0)
-               for (size_t i = 0; i < m_screenshotWindow.size(); i++)
-               {
-                  if (m_screenshotRenderTarget[i] != nullptr)
-                     RequestRenderTargetScreenshot(i);
-                  else if (m_screenshotWindow[i] != nullptr && m_screenshotWindow[i]->GetBackBuffer() != nullptr)
-                     bgfx::requestScreenShot(m_screenshotWindow[i]->GetBackBuffer()->GetCoreFrameBuffer(), PathToUTF8(m_screenshotFilename[i]).c_str());
-               }
-            else if (m_screenshotFrameDelay < -60)
-            {
-               // Sadly BGFX will silently fails screenshot capture, so if after 60 frames we did not get it, we try again
-               PLOGE << "Screenshot capture timed out. Requesting it again";
-               for (size_t i = 0; i < m_screenshotWindow.size(); i++)
-               {
-                  if (m_screenshotRenderTarget[i] != nullptr && !m_screenshotTargetReadback[i].pending)
-                     RequestRenderTargetScreenshot(i);
-                  else if (m_screenshotWindow[i] != nullptr && m_screenshotWindow[i]->GetBackBuffer() != nullptr)
-                     bgfx::requestScreenShot(m_screenshotWindow[i]->GetBackBuffer()->GetCoreFrameBuffer(), PathToUTF8(m_screenshotFilename[i]).c_str());
-               }
-               m_screenshotFrameDelay = 0; // Rearm timeout for the next retry (wait another 60 frames before retrying again)
-            }
-         }
+         ProcessScreenshotRequests();
       }
 
 #if BX_PLATFORM_WINDOWS
@@ -2589,97 +2558,143 @@ bool RenderDevice::DepthBufferReadBackAvailable() const
 #endif
 }
 
-void RenderDevice::CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay)
+uint32_t RenderDevice::CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay)
 {
    assert(frameDelay >= 1);
-   assert(wnd.size() == filename.size()); // Each requested window must have a target capture file
+   assert(wnd.size() == filename.size());
    if (wnd.empty() || wnd.size() != filename.size())
    {
       PLOGE << "Invalid screenshot capture request.";
       callback(false);
-      return;
+      return 0;
    }
+#if defined(ENABLE_BGFX)
+   std::lock_guard lock(m_screenshotMutex);
+   const uint32_t batchId = m_nextScreenshotBatchId++;
+   m_screenshotBatches.push_back({ batchId, static_cast<int>(wnd.size()), 0, true, callback });
+   for (size_t i = 0; i < wnd.size(); i++)
    {
-      // The render thread concurrently reads this state in its screenshot request loop and BGFX callback
+      m_screenshotBatchId.push_back(batchId);
+      m_screenshotFrameDelay.push_back(frameDelay);
+      m_screenshotWindow.push_back(wnd[i]);
+      m_screenshotRenderTarget.push_back(nullptr);
+      m_screenshotFilename.push_back(filename[i]);
+      m_screenshotTargetReadback.emplace_back();
+   }
+   return batchId;
+#else
+   {
       std::lock_guard lock(m_screenshotMutex);
-      if (m_screenshotFilename.empty() && m_screenshotJobsInFlight == 0)
+      if (m_screenshotFilename.empty())
       {
          m_screenshotSuccess = true;
-         m_screenshotJobsInFlight = 0;
          m_screenshotWindow = wnd;
-         #ifdef ENABLE_BGFX
-         m_screenshotRenderTarget.clear();
-         m_screenshotRenderTarget.resize(wnd.size(), nullptr);
-         m_screenshotTargetReadback.clear();
-         m_screenshotTargetReadback.resize(wnd.size());
-         #endif
          m_screenshotFilename = filename;
          m_screenshotCallback = callback;
          m_screenshotFrameDelay = frameDelay;
-         return;
+         return 1;
       }
    }
    // Fire outside the lock as the callback may re-enter CaptureScreenshot or take other locks
    PLOGE << "Screenshot capture already in progress.";
    callback(false);
+   return 0;
+#endif
 }
 
 #if defined(ENABLE_BGFX)
-void RenderDevice::CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<RenderTarget*>& renderTargets, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay)
+uint32_t RenderDevice::CaptureScreenshot(
+   const vector<VPX::Window*>& wnd, const vector<RenderTarget*>& renderTargets, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay)
 {
    assert(frameDelay >= 1);
-   assert(wnd.size() == filename.size()); // Each requested output must have a target capture file
+   assert(wnd.size() == filename.size());
    assert(renderTargets.empty() || renderTargets.size() == wnd.size());
    if (wnd.empty() || wnd.size() != filename.size() || (!renderTargets.empty() && renderTargets.size() != wnd.size()))
    {
       PLOGE << "Invalid screenshot capture request.";
       callback(false);
-      return;
+      return 0;
    }
+   std::lock_guard lock(m_screenshotMutex);
+   const uint32_t batchId = m_nextScreenshotBatchId++;
+   m_screenshotBatches.push_back({ batchId, static_cast<int>(wnd.size()), 0, true, callback });
+   for (size_t i = 0; i < wnd.size(); i++)
    {
-      // The render thread concurrently reads this state in its screenshot request loop and BGFX callback
-      std::lock_guard lock(m_screenshotMutex);
-      if (m_screenshotFilename.empty() && m_screenshotJobsInFlight == 0)
-      {
-         m_screenshotSuccess = true;
-         m_screenshotJobsInFlight = 0;
-         m_screenshotWindow = wnd;
-         m_screenshotRenderTarget = renderTargets;
-         if (m_screenshotRenderTarget.empty())
-            m_screenshotRenderTarget.resize(wnd.size(), nullptr);
-         m_screenshotTargetReadback.clear();
-         m_screenshotTargetReadback.resize(wnd.size());
-         for (size_t i = 0; i < wnd.size(); i++)
-            assert((wnd[i] == nullptr) != (m_screenshotRenderTarget[i] == nullptr));
-         m_screenshotFilename = filename;
-         m_screenshotCallback = callback;
-         m_screenshotFrameDelay = frameDelay;
-         return;
-      }
+      RenderTarget* const renderTarget = renderTargets.empty() ? nullptr : renderTargets[i];
+      assert((wnd[i] == nullptr) != (renderTarget == nullptr));
+      m_screenshotBatchId.push_back(batchId);
+      m_screenshotFrameDelay.push_back(frameDelay);
+      m_screenshotWindow.push_back(wnd[i]);
+      m_screenshotRenderTarget.push_back(renderTarget);
+      m_screenshotFilename.push_back(filename[i]);
+      m_screenshotTargetReadback.emplace_back();
    }
-   // Fire outside the lock as the callback may re-enter CaptureScreenshot or take other locks
-   PLOGE << "Screenshot capture already in progress.";
-   callback(false);
+   return batchId;
 }
 
-void RenderDevice::RequestRenderTargetScreenshot(size_t index)
+void RenderDevice::ProcessScreenshotRequests(RenderTarget* vrRenderTarget)
+{
+   std::lock_guard lock(m_screenshotMutex);
+   for (size_t i = 0; i < m_screenshotWindow.size(); i++)
+   {
+      int& frameDelay = m_screenshotFrameDelay[i];
+      frameDelay--;
+      const bool initialRequest = frameDelay == 0;
+      const bool retryRequest = frameDelay < -60;
+      if (!initialRequest && !retryRequest)
+         continue;
+      if (retryRequest)
+      {
+         PLOGE << "Screenshot capture timed out. Requesting it again";
+      }
+      bool issued = false;
+      if (m_screenshotRenderTarget[i] != nullptr)
+         issued = RequestRenderTargetScreenshot(i);
+#ifdef ENABLE_XR
+      else if (vrRenderTarget != nullptr && m_screenshotWindow[i] == m_outputWnd[0])
+      {
+         RequestVRScreenshot(vrRenderTarget, m_screenshotFilename[i]);
+         issued = true;
+      }
+#endif
+      else if (m_screenshotWindow[i] != nullptr && m_screenshotWindow[i]->GetBackBuffer() != nullptr)
+      {
+         bgfx::requestScreenShot(m_screenshotWindow[i]->GetBackBuffer()->GetCoreFrameBuffer(), PathToUTF8(m_screenshotFilename[i]).c_str());
+         issued = true;
+      }
+      if (!issued)
+         frameDelay = 1; // A readback ring slot is not free yet: retry on the next submitted frame
+      else
+      {
+         if (initialRequest)
+            m_lastIssuedScreenshotBatchId.store(m_screenshotBatchId[i], std::memory_order_release);
+         if (retryRequest)
+            frameDelay = -1;
+      }
+   }
+}
+
+bool RenderDevice::RequestRenderTargetScreenshot(size_t index)
 {
    assert(index < m_screenshotRenderTarget.size() && index < m_screenshotTargetReadback.size());
    RenderTarget* const target = m_screenshotRenderTarget[index];
    if (target == nullptr || target->GetColorSampler()->GetCoreTexture(false).idx == bgfx::kInvalidHandle)
-      return;
+      return true; // Nothing to read back for this output
    RenderTargetScreenshot& readback = m_screenshotTargetReadback[index];
+   if (readback.pending)
+      return true; // A read for this output is already in flight
    const int width = target->GetWidth();
    const int height = target->GetHeight();
    RenderTargetReadbackResource* resource = nullptr;
    for (RenderTargetReadbackResource& candidate : m_renderTargetReadbackResources)
-      if (candidate.target == target && candidate.width == width && candidate.height == height)
+      if (!candidate.inUse && candidate.target == target && candidate.width == width && candidate.height == height)
       {
          resource = &candidate;
          break;
       }
    if (resource == nullptr)
    {
+      // A ring slot is needed for each capture frame concurrently in flight for this output.
       resource = &m_renderTargetReadbackResources.emplace_back();
       resource->target = target;
       resource->width = width;
@@ -2691,8 +2706,9 @@ void RenderDevice::RequestRenderTargetScreenshot(size_t index)
    if (resource->texture.idx == bgfx::kInvalidHandle)
    {
       PLOGE << "Failed to create render-target screenshot readback texture";
-      return;
+      return false;
    }
+   resource->inUse = true;
    NextView();
    bgfx::TextureRegion src;
    src.init(target->GetColorSampler()->GetCoreTexture(false), 0, 0, static_cast<uint16_t>(width), static_cast<uint16_t>(height));
@@ -2709,6 +2725,7 @@ void RenderDevice::RequestRenderTargetScreenshot(size_t index)
    readback.resource = resource;
    readback.readyFrame = bgfx::read(dst, resource->data.data());
    readback.pending = true;
+   return true;
 }
 
 void RenderDevice::ProcessRenderTargetScreenshots()
@@ -2735,6 +2752,7 @@ void RenderDevice::ProcessRenderTargetScreenshots()
       const string path = PathToUTF8(filename);
       OnScreenshotCaptured(
          path.c_str(), resource->width, resource->height, resource->width * 4, bgfx::TextureFormat::RGBA8, resource->data.data(), static_cast<uint32_t>(resource->data.size()), false);
+      resource->inUse = false; // Pixels were synchronously copied to the worker job above
    }
 }
 
@@ -2747,6 +2765,7 @@ void RenderDevice::DestroyRenderTargetScreenshotTextures()
       if (resource.texture.idx != bgfx::kInvalidHandle)
          bgfx::destroy(resource.texture);
       resource.texture = BGFX_INVALID_HANDLE;
+      resource.inUse = false;
    }
 }
 

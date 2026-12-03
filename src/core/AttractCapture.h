@@ -18,9 +18,10 @@ public:
    AttractCapture &operator=(const AttractCapture &) = delete;
 
    void Update();
+   void PrepareFrame();
 
 private:
-   void OnCapture(bool success);
+   void OnCapture(bool success, int frameNumber);
 
    class Impl;
    std::unique_ptr<Impl> m_impl;
