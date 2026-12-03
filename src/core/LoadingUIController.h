@@ -5,6 +5,7 @@
 #include <string>
 
 class Player;
+struct TextureLoadStats;
 
 // Controls the loading UI shown while the main thread performs blocking work (table session
 // preparation, texture compression): the loading page lifecycle, the loading state (input
@@ -28,7 +29,16 @@ public:
    void UpdateStartupLoadingScreen(Player& host, const std::string& phase);
    void EndStartupLoadingScreen(Player& host);
 
+   // Frame pumping policy while texture loading workers are in flight: process OS/input messages,
+   // keep the startup screen alive, or open the dedicated texture compression screen once compression starts.
+   void BeginTextureLoadPump();
+   void PumpTextureLoadFrame(Player& host, TextureLoadStats& stats);
+   void EndTextureLoadPump(Player& host);
+
    // Renders and submits one UI frame if the render thread is waiting for one. Returns true
    // if a frame was pushed. Blocking work must pump frames with it to keep the loading UI alive.
    bool TryPushFrame(Player& host);
+
+private:
+   bool m_textureLoadUiActive = false; // True while the texture load pump is drawing a loading UI (startup or compression screen)
 };

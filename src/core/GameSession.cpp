@@ -319,50 +319,12 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
       host.m_renderer->m_renderDevice->m_frameMutex.unlock();
 #endif
 
-      const bool startupScreen = host.m_isStartupLoading; // Already open, and stays open after the textures
-      if (startupScreen)
-         host.m_startupLoadingPhase = "Loading textures"s;
-      bool showLoadingUI = startupScreen;
-      auto pumpLoadingFrame = [this, &host, &showLoadingUI]()
-      {
-         host.ProcessOSMessages();
-         if (showLoadingUI)
-         {
-            host.m_pininput.ProcessInput();
-
-            if (host.GetCloseState() != Player::CS_PLAYING && host.GetCloseState() != Player::CS_USER_INPUT && host.GetCloseState() != Player::CS_CLOSE_CAPTURE_SCREENSHOT)
-               m_texLoadStats.skipCompression.store(true, std::memory_order_relaxed);
-
-// If the rendering thread is ready, push a new frame as soon as possible
-            if (!host.m_loadingUI.TryPushFrame(host))
-               SDL_DelayNS(100000);
-         }
-         else
-         {
-#ifdef ENABLE_BGFX
-            // Enable a dedicated loading UI while the worker threads load & compress textures, giving the user progress feedback and a way to skip compression
-            // (in VR, the UI is drawn in the scene as a world-space quad, see LiveUI::RenderUIVR)
-            showLoadingUI = (host.m_playMode != Player::PlayMode::CaptureAttract) && (m_texLoadStats.nCompressed > 0);
-            if (showLoadingUI)
-            {
-               host.m_isLoading = true;
-               if (!host.m_liveUI->m_inGameUI.IsOpened())
-                  host.m_liveUI->m_inGameUI.Open("progress/preparing"s);
-               host.m_playfieldWnd->Show();
-               host.m_playfieldWnd->RaiseAndFocus();
-            }
-#endif
-            Sleep(0);
-         }
-      };
+      host.m_loadingUI.BeginTextureLoadPump();
+      auto pumpLoadingFrame = [this, &host]() { host.m_loadingUI.PumpTextureLoadFrame(host, m_texLoadStats); };
       preloader.Run(preloadImages, m_usedTextures, static_cast<unsigned int>(host.m_ptable->GetSettings().GetPlayer_MaxTexDimension()), host.m_loadProgress->GetProgress() + progressPhysicLength,
          progressTextureLength, pumpLoadingFrame);
 
-      if (showLoadingUI && !startupScreen)
-      {
-         host.m_liveUI->m_inGameUI.Close(); // Page is erased once its closing animation completes, during the first gameplay frames
-         host.m_isLoading = false;
-      }
+      host.m_loadingUI.EndTextureLoadPump(host);
 
       host.LockRenderThread();
 
