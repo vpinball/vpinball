@@ -877,7 +877,7 @@ void LiveUI::RenderUI()
 }
 
 #ifdef ENABLE_XR
-void LiveUI::RenderUIVR(const Vertex3Ds uiQuadScene[4], const ModelViewProj &uiMVP)
+void LiveUI::RenderUIVR(const Vertex3Ds uiQuadScene[4], const ModelViewProj &uiMVP, const bool quadVisible)
 {
    if (m_player == nullptr || m_player->GetCloseState() != Player::CS_PLAYING || m_rd->GetCurrentPass() == nullptr || m_player->m_playMode == Player::PlayMode::CaptureAttract)
       return;
@@ -918,6 +918,12 @@ void LiveUI::RenderUIVR(const Vertex3Ds uiQuadScene[4], const ModelViewProj &uiM
       m_uiPanelTarget = std::make_unique<RenderTarget>(m_rd, SurfaceType::RT_DEFAULT, "LiveUI Panel"s, panelWidth, panelHeight, colorFormat::RGBA8,
          false, 1, "Fatal Error: unable to create LiveUI panel render target", nullptr, true);
    m_rd->SetRenderTarget("LiveUI Panel"s, m_uiPanelTarget.get(), false);
+   if (!quadVisible)
+   {
+      RenderUIInternal(0.f, m_player->m_isLoading);
+      m_rd->SetRenderTarget("LiveUI"s, uiTarget, true);
+      return;
+   }
    m_rd->Clear(clearType::TARGET, 0xFF000000); // Opaque black backing: the world-space UI is a solid surface
 
    // The panel holds sRGB encoded values. While playing, the overlay layer is not part of the

@@ -1417,7 +1417,7 @@ void Renderer::RenderUIScene()
    {
       VRDevice* const vrDevice = g_pplayer->m_vrDevice;
       Vertex3Ds quad[4] = {}; // Degenerate (invisible) quad while the UI is not shown
-      vrDevice->GetUIQuadScene(quad);
+      const bool quadVisible = vrDevice->GetUIQuadScene(quad);
       ModelViewProj quadMvp(m_renderDevice->m_nEyes);
       const SceneLayout::SpaceTransform& space = g_pplayer->m_ptable->GetSceneLayout().GetSpaceTransform(VPX::SpaceReference::Playfield);
       for (int eye = 0; eye < m_renderDevice->m_nEyes; eye++)
@@ -1426,7 +1426,7 @@ void Renderer::RenderUIScene()
          quadMvp.SetView(eye, SceneLayout::ComposeView(space, vrDevice->GetEyeView(eye), projScale));
          quadMvp.SetProj(eye, Matrix3D::MatrixScale(projScale) * vrDevice->GetEyeProj(eye));
       }
-      g_pplayer->m_liveUI->RenderUIVR(quad, quadMvp);
+      g_pplayer->m_liveUI->RenderUIVR(quad, quadMvp, quadVisible);
    }
    else
 #endif
