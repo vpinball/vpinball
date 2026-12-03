@@ -278,6 +278,7 @@ public:
    void UpdateGameLogic();
 
    VideoSyncMode GetVideoSyncMode() const { return m_playMode == Player::PlayMode::CaptureAttract ? VideoSyncMode::VSM_NONE : m_videoSyncMode; }
+   bool IsUIOnlyFrameRateLimited() const;
    void SetVideoSyncMode(VideoSyncMode mode) { m_videoSyncMode = mode; }
    float GetTargetRefreshRate() const { return m_maxFramerate; }
    void SetTargetRefreshRate(float v) { m_maxFramerate = v < 0.f ? m_playfieldWnd->GetRefreshRate() : v == 0.f ? 10000.f : v < 24.f ? 24.f : v; }
@@ -495,6 +496,7 @@ public:
    std::unique_ptr<CaptureSpec> m_captureSpec;
    std::shared_ptr<AttractCapture> m_attractCapture;
    std::unique_ptr<CaptureProgressScreen> m_captureProgressScreen;
+   std::atomic<bool> m_captureFrameActive { false };
 
    struct CaptureResult
    {

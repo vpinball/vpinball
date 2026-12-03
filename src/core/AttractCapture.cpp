@@ -249,8 +249,9 @@ public:
 
    void PrepareFrame()
    {
-      if (!m_startupInitialized || m_player->m_physics->GetCurrentTime() < m_captureStartupEndPhysicsTime + 1000000)
+      if (m_captureComplete || !m_startupInitialized || m_player->m_physics->GetCurrentTime() < m_captureStartupEndPhysicsTime + 1000000)
          return;
+      m_player->m_captureFrameActive.store(true, std::memory_order_release);
 
 #ifdef ENABLE_BGFX
       if (m_waitingScreenshotBatchId != 0 && m_player->m_renderer->m_renderDevice->GetLastIssuedScreenshotBatchId() >= m_waitingScreenshotBatchId)
@@ -449,7 +450,10 @@ public:
 
       // Capture is finished once every issued frame has completed and been processed in order.
       if (m_captureFrameNumber > m_player->m_nFrameToCapture && m_captureOutstanding == 0 && m_completedCaptures.empty())
+      {
          m_captureComplete = true;
+         m_player->m_captureFrameActive.store(false, std::memory_order_release);
+      }
    }
 
    void FinishCapture()

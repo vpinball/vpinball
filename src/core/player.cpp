@@ -2335,6 +2335,15 @@ void Player::UpdateGameLogic()
    #endif
 }
 
+bool Player::IsUIOnlyFrameRateLimited() const
+{
+   if (m_playMode == PlayMode::Frontend || m_isLoading || m_isStartupLoading)
+      return true;
+   if (m_playMode == PlayMode::CaptureAttract)
+      return !m_captureFrameActive.load(std::memory_order_acquire);
+   return false;
+}
+
 void Player::GameLoop()
 {
    // Stereo must be run unthrottled to let VR set the frame pace according to the head set
@@ -2463,10 +2472,12 @@ void Player::GPUQueueStuffingGameLoop()
       FinishFrame();
 
       // Adjust framerate if requested by user (i.e. not using a synchronization mode that will lead to blocking calls aligned to the display refresh rate)
-      if (m_videoSyncMode == VideoSyncMode::VSM_NONE || m_maxFramerate < m_playfieldWnd->GetRefreshRate()) // The synchronization is not already performed by VSYNC
+      const bool limitUIOnly = IsUIOnlyFrameRateLimited();
+      if (limitUIOnly || m_videoSyncMode == VideoSyncMode::VSM_NONE || m_maxFramerate < m_playfieldWnd->GetRefreshRate()) // The synchronization is not already performed by VSYNC
       {
          const int timeForFrame = static_cast<int>(SDL_GetTicksNS() / 1000 - m_startFrameTick);
-         const int targetTime = static_cast<int>(1000000. / (double)m_maxFramerate);
+         const float targetFPS = limitUIOnly ? std::min(m_maxFramerate, m_playfieldWnd->GetRefreshRate()) : m_maxFramerate;
+         const int targetTime = static_cast<int>(1000000. / (double)targetFPS);
          if (timeForFrame < targetTime)
          {
             m_renderProfiler->EnterProfileSection(FrameProfiler::PROFILE_RENDER_SLEEP);
