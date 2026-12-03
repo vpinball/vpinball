@@ -14,6 +14,7 @@
 #include "unordered_dense.h"
 
 #include "core/CaptureSpec.h"
+#include "core/TimerManager.h"
 #include "core/ScriptInterpreter.h"
 #include "input/InputManager.h"
 #include "plugins/ControllerPlugin.h"
@@ -333,14 +334,7 @@ public:
    void TimerRelease(IEditable *editable);
 
 private:
-   bool m_deferTimerChanges = false;
-   vector<HitTimer *> m_vht;
-   struct TimerOnOff
-   {
-      HitTimer* m_timer;
-      bool m_enabled;
-   };
-   vector<TimerOnOff> m_changed_vht; // stores all en/disable changes to the m_vht timer list, to avoid problems with timers dis/enabling themselves
+   TimerManager m_timers;
 #pragma endregion
 
 

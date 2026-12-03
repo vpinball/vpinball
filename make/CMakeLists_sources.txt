@@ -75,6 +75,8 @@ set(VPX_SOURCES
    src/core/TableCatalog.h
    src/core/TableDB.cpp
    src/core/TableDB.h
+   src/core/TimerManager.cpp
+   src/core/TimerManager.h
    src/core/TournamentFile.cpp
    src/core/TournamentFile.h
    src/core/VPApp.h
