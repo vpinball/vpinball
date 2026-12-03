@@ -15,6 +15,7 @@
 #include "renderer/Renderer.h"
 #include "renderer/Texture.h"
 #include "ui/live/ingameui/StartupWizardModel.h"
+#include "input/InputManager.h"
 
 #include "parts/pintable.h"
 #include "utils/BiffReader.h"
@@ -168,6 +169,9 @@ void ResetVPX()
    settings.SetPlayer_DisableAO(true, false);
    // Mark the startup wizard as completed to keep it from opening over play sessions
    settings.SetPlayer_StartupWizardVersion(VPX::InGameUI::StartupWizardModel::kStartupWizardVersion, false);
+   // Discard the input device automatic layout proposal: it is an interactive dialog that opens over the game when an
+   // unrecognized controller is connected, waiting for user input and polluting the captured frames of the render tests.
+   InputManager::SuppressAutoLayoutProposal(true);
 }
 
 PinTable* CreateTestTable()

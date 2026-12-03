@@ -38,6 +38,11 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
 {
    ResetVPX();
 
+   // Pin Vulkan: this test validates session logic, not rendering backends, and the Debug_BGFX Direct3D12 path loads
+   // the D3D12 debug layer, whose tiny-stack internal sync thread overflows during the texture upload burst (the ensuing
+   // crash cascade makes the test crash and hang in unrelated-looking ways on NVIDIA machines). Vulkan/D3D11 are unaffected.
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend("Vulkan"s, false);
+
    // Two unrelated tables: distinct instances of the same file, so unrelated in the object sense
    // (not a base/live-copy pair), exercising the full preparation path of the transition
    CComObject<PinTable>* tableA;
