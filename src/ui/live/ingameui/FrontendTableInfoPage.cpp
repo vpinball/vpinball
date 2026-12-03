@@ -65,6 +65,7 @@ void FrontendTableInfoPage::BuildPage()
    {
       m_tablePath = selected->tablePath;
       m_stored.title = m_edited.title = selected->info.title;
+      m_stored.sortTitle = m_edited.sortTitle = selected->info.sortTitle;
       m_stored.description = m_edited.description = selected->info.description;
       m_stored.manufacturer = m_edited.manufacturer = selected->info.manufacturer;
       m_stored.authors = m_edited.authors = JoinList(selected->info.authors);
@@ -92,6 +93,7 @@ void FrontendTableInfoPage::BuildPage()
    };
 
    addString("title"s, "Title"s, &EditableInfo::title);
+   addString("sortTitle"s, "Sort title (optional)"s, &EditableInfo::sortTitle);
    addString("description"s, "Description"s, &EditableInfo::description);
    addString("manufacturer"s, "Manufacturer"s, &EditableInfo::manufacturer);
    addInt("year"s, "Year"s, &EditableInfo::year, 0, 2100);
@@ -128,6 +130,7 @@ void FrontendTableInfoPage::SaveGlobally()
       edited.vpx = current.vpx;
    }
    edited.info.title = m_edited.title;
+   edited.info.sortTitle = m_edited.sortTitle;
    edited.info.description = m_edited.description;
    edited.info.manufacturer = m_edited.manufacturer;
    edited.info.year = m_edited.year;

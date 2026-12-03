@@ -78,6 +78,7 @@ TEST_CASE("TableCatalog")
    // VPZ packs: a folder holding a manifest, and an archive file
    writeFile(root / "Funhouse Pack"sv / "manifest.json"s, "{}"s);
    writeFile(root / "The Addams Family.vpz"s);
+   writeFile(root / "The Addams Family.info"s, R"({ "Info": { "Title": "The Addams Family", "SortTitle": "Addams Family, The" } })");
 
    TableCatalog catalog;
    catalog.Scan({ root, root / "does-not-exist"sv });
@@ -93,13 +94,14 @@ TEST_CASE("TableCatalog")
       return nullptr;
    };
 
-   SUBCASE("entries are sorted by display title")
+   SUBCASE("entries are sorted by sort title, else display title")
    {
-      CHECK(PathToUTF8(entries[0].tablePath.stem()) == "Attack From Mars v1.0"s);
-      CHECK(PathToUTF8(entries[1].tablePath.stem()) == "Congo"s);
-      CHECK(PathToUTF8(entries[2].tablePath.stem()) == "Funhouse Pack"s);
-      CHECK(PathToUTF8(entries[3].tablePath.stem()) == "Medieval Madness"s);
-      CHECK(PathToUTF8(entries[4].tablePath.stem()) == "The Addams Family"s);
+      CHECK(PathToUTF8(entries[0].tablePath.stem()) == "The Addams Family"s);
+      CHECK(entries[0].title == "The Addams Family"s); // sort title does not change the display title
+      CHECK(PathToUTF8(entries[1].tablePath.stem()) == "Attack From Mars v1.0"s);
+      CHECK(PathToUTF8(entries[2].tablePath.stem()) == "Congo"s);
+      CHECK(PathToUTF8(entries[3].tablePath.stem()) == "Funhouse Pack"s);
+      CHECK(PathToUTF8(entries[4].tablePath.stem()) == "Medieval Madness"s);
    }
 
    SUBCASE("path scan defers info and media details")
@@ -250,6 +252,7 @@ TEST_CASE("TableCatalog")
       REQUIRE(entry != nullptr);
       TableCatalog::Entry edited = *entry;
       edited.info.title = "Attack From Mars (Remastered)"s;
+      edited.info.sortTitle = "Attack From Mars, Remastered"s;
       edited.info.description = "Edited description"s;
       edited.info.authors = { "New Author"s };
       edited.info.manufacturer = "Midway"s;
@@ -264,6 +267,7 @@ TEST_CASE("TableCatalog")
       reloaded.hasInfoFile = true;
       TableCatalog::ReadInfoFile(reloaded);
       CHECK(reloaded.info.title == "Attack From Mars (Remastered)"s);
+      CHECK(reloaded.info.sortTitle == "Attack From Mars, Remastered"s);
       CHECK(reloaded.info.description == "Edited description"s);
       CHECK(reloaded.info.authors.size() == 1);
       CHECK(reloaded.info.manufacturer == "Midway"s);
@@ -333,6 +337,7 @@ TEST_CASE("TableCatalog")
          CHECK(actual.tablePath == expected.tablePath);
          CHECK(actual.detailsLoaded);
          CHECK(actual.title == expected.title);
+         CHECK(actual.info.sortTitle == expected.info.sortTitle);
          CHECK(actual.tableWriteTime == expected.tableWriteTime);
          CHECK(actual.medias[static_cast<size_t>(TableCatalog::MediaType::Wheel)] == expected.medias[static_cast<size_t>(TableCatalog::MediaType::Wheel)]);
       }
