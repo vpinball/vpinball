@@ -45,6 +45,7 @@ void PerfUI::NextPerfMode()
 
 void PerfUI::Update()
 {
+   m_fpsWindowSize = ImVec2(0.f, 0.f);
    if (m_showPerf == PerfMode::PM_DISABLED)
       return;
    
@@ -140,6 +141,8 @@ void PerfUI::RenderFPS()
    if (m_showPerf == PerfMode::PM_FPS)
       ImGui::PopStyleVar();
 
+   m_fpsWindowPos = ImGui::GetWindowPos();
+   m_fpsWindowSize = ImGui::GetWindowSize();
    ImGui::End();
 }
 

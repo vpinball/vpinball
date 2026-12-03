@@ -49,7 +49,12 @@ void PlumbOverlay::Update()
    const ImVec2 halfSize = fullSize * 0.5f;
    constexpr ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground| ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings
       | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
-   ImGui::SetNextWindowPos(ImVec2(offset, io.DisplaySize.y - fullSize.y - offset));
+   // Stack above the FPS overlay when it is shown, so that both remain readable
+   float posY = io.DisplaySize.y - fullSize.y - offset;
+   const PerfUI &perfUI = m_player->m_liveUI->m_perfUI;
+   if (const ImVec2 fpsSize = perfUI.GetFPSWindowSize(); fpsSize.x > 0.f && fpsSize.y > 0.f)
+      posY = min(posY, perfUI.GetFPSWindowPos().y - offset - fullSize.y);
+   ImGui::SetNextWindowPos(ImVec2(offset, max(posY, offset)));
    ImGui::SetNextWindowSize(fullSize);
    ImGui::Begin("PlumbOverlay", nullptr, window_flags);
    const ImVec2 &pos = ImGui::GetWindowPos();
