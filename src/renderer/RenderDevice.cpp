@@ -1246,6 +1246,36 @@ void RenderDevice::BGFXDesktopRenderLoop(const bgfx::Init& init)
          END_SPAN(tagSpan)
       }
 
+      // Screenshot handling (state is concurrently written by the logic thread in CaptureScreenshot)
+      {
+         std::lock_guard lock(m_screenshotMutex);
+         if (!m_screenshotWindow.empty())
+         {
+            m_screenshotFrameDelay--;
+            if (m_screenshotFrameDelay == 0)
+               for (size_t i = 0; i < m_screenshotWindow.size(); i++)
+               {
+                  if (m_screenshotRenderTarget[i] != nullptr)
+                     RequestRenderTargetScreenshot(i);
+                  else if (m_screenshotWindow[i] != nullptr && m_screenshotWindow[i]->GetBackBuffer() != nullptr)
+                     bgfx::requestScreenShot(m_screenshotWindow[i]->GetBackBuffer()->GetCoreFrameBuffer(), PathToUTF8(m_screenshotFilename[i]).c_str());
+               }
+            else if (m_screenshotFrameDelay < -60)
+            {
+               // Sadly BGFX will silently fails screenshot capture, so if after 60 frames we did not get it, we try again
+               PLOGE << "Screenshot capture timed out. Requesting it again";
+               for (size_t i = 0; i < m_screenshotWindow.size(); i++)
+               {
+                  if (m_screenshotRenderTarget[i] != nullptr && !m_screenshotTargetReadback[i].pending)
+                     RequestRenderTargetScreenshot(i);
+                  else if (m_screenshotWindow[i] != nullptr && m_screenshotWindow[i]->GetBackBuffer() != nullptr)
+                     bgfx::requestScreenShot(m_screenshotWindow[i]->GetBackBuffer()->GetCoreFrameBuffer(), PathToUTF8(m_screenshotFilename[i]).c_str());
+               }
+               m_screenshotFrameDelay = 0; // Rearm timeout for the next retry (wait another 60 frames before retrying again)
+            }
+         }
+      }
+
 #if BX_PLATFORM_WINDOWS
       if (m_presentMonProvider)
       {
@@ -1360,36 +1390,6 @@ void RenderDevice::BGFXDesktopRenderLoop(const bgfx::Init& init)
             for (const uint64_t length : gpuLengths)
                avg += length;
             avgGPUFrameLength = avg / gpuLengths.size();
-         }
-      }
-
-      // Screenshot handling (state is concurrently written by the logic thread in CaptureScreenshot)
-      {
-         std::lock_guard lock(m_screenshotMutex);
-         if (!m_screenshotWindow.empty())
-         {
-            m_screenshotFrameDelay--;
-            if (m_screenshotFrameDelay == 0)
-               for (size_t i = 0; i < m_screenshotWindow.size(); i++)
-               {
-                  if (m_screenshotRenderTarget[i] != nullptr)
-                     RequestRenderTargetScreenshot(i);
-                  else if (m_screenshotWindow[i] != nullptr && m_screenshotWindow[i]->GetBackBuffer() != nullptr)
-                     bgfx::requestScreenShot(m_screenshotWindow[i]->GetBackBuffer()->GetCoreFrameBuffer(), PathToUTF8(m_screenshotFilename[i]).c_str());
-               }
-            else if (m_screenshotFrameDelay < -60)
-            {
-               // Sadly BGFX will silently fails screenshot capture, so if after 60 frames we did not get it, we try again
-               PLOGE << "Screenshot capture timed out. Requesting it again";
-               for (size_t i = 0; i < m_screenshotWindow.size(); i++)
-               {
-                  if (m_screenshotRenderTarget[i] != nullptr && !m_screenshotTargetReadback[i].pending)
-                     RequestRenderTargetScreenshot(i);
-                  else if (m_screenshotWindow[i] != nullptr && m_screenshotWindow[i]->GetBackBuffer() != nullptr)
-                     bgfx::requestScreenShot(m_screenshotWindow[i]->GetBackBuffer()->GetCoreFrameBuffer(), PathToUTF8(m_screenshotFilename[i]).c_str());
-               }
-               m_screenshotFrameDelay = 0; // Rearm timeout for the next retry (wait another 60 frames before retrying again)
-            }
          }
       }
 

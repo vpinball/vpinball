@@ -302,6 +302,7 @@ private:
    vector<RenderTarget*> m_screenshotRenderTarget;
    vector<std::filesystem::path> m_screenshotFilename;
    std::function<void(bool)> m_screenshotCallback = [](bool) { };
+#if defined(ENABLE_BGFX)
    int m_screenshotJobsInFlight = 0;
    struct ScreenshotProcessJob
    {
@@ -323,7 +324,6 @@ private:
    void QueueScreenshotProcessing(ScreenshotProcessJob&& job);
    bool ProcessScreenshotJob(const ScreenshotProcessJob& job) const;
    void ProcessScreenshotCompletions();
-#if defined(ENABLE_BGFX)
    void OnScreenshotCaptured(const char* filePath, uint32_t width, uint32_t height, uint32_t pitch, bgfx::TextureFormat::Enum format, const void* data, uint32_t size, bool yflip);
    struct RenderTargetReadbackResource
    {
