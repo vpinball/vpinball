@@ -90,7 +90,7 @@ Collisions:
 Gates and spinners:
 - the gate wire/plate is modeled: the ball is only stopped where the wire/plate cannot follow (closed side of a one-way gate, or pushed against its angle limit). The closed side of a one-way gate only blocks while the wire/plate rests on its stop
 - a wire/plate pushed against its angle limit let the ball pass through it: the ball is now stopped there (see below)
-- the bracket side plates of visible gates collide, instead of a thin post at each axis end. Invisible gates have no bracket collider
+- the bracket side plates of visible gates collide, instead of a thin post at each axis end. They reach 5% of the gate length below the axle: with the axle at about the ball height (default Height 50 before 10.9), a ball passing near an end of the gate catches a plate. Invisible gates have no bracket collider
 - edges and contact zones use the actual ball size (were sized for the default ball), and the actual wire/plate height: balls pass below a high mounted gate or spinner
 - Gate.TwoWay set by the script also opens/closes the closed side of a one-way gate (10.8: only the Hit event side). Gate.Collidable and Gate.Move apply to it
 
@@ -104,12 +104,13 @@ Changing the profile from 10.8 to 10.9 in the editors (Win32 and Live) opens a s
 1. Introduction
 2. Flippers: choose how to convert them (see below), with the planned change per flipper
 3. Rubbers: optionally restore the 10.8 collision friction of elastic rubbers (see below)
-4. Manual Checks: the parts and script lines found to behave differently (gates, spinners, kickers, flippers using a global physics set, script writes to Flipper.Mass/Strength, Gate.TwoWay, Kicker.HitAccuracy, nFozzy/Roth physics routines). Parts outside of the playfield space (e.g. VR room) are ignored. In the Live editor, picking an item selects its part or script line
-5. Review: the planned changes, and Apply
+4. Gates: raise the gates whose bracket plates reach into the ball (default, see below)
+5. Manual Checks: the parts and script lines found to behave differently (gates, spinners, kickers, flippers using a global physics set, script writes to Flipper.Mass/Strength, Gate.TwoWay, Kicker.HitAccuracy, nFozzy/Roth physics routines). Parts outside of the playfield space (e.g. VR room) are ignored. In the Live editor, picking an item selects its part or script line
+6. Review: the planned changes, and Apply
 
 After Apply, a last page lists what to re-test, with a report to copy.
 
-Changing the profile back from 10.9 to 10.8 shows a warning: elements tuned with 10.9 need re-tweaking (flipper Mass/Strength converted by the wizard, friction, gates and spinners, kickers on raised surfaces, ball vs ball collisions, script code relying on the 10.9 behavior).
+Changing the profile back from 10.9 to 10.8 shows a warning: elements tuned with 10.9 need re-tweaking (flipper Mass/Strength converted by the wizard, friction, gates (raised by the wizard) and spinners, kickers on raised surfaces, ball vs ball collisions, script code relying on the 10.9 behavior).
 
 ### Flippers
 
@@ -149,7 +150,7 @@ An unusually high friction (e.g. 0.9 on rubber posts) makes the difference large
 
 - one-way gates: the closed side only blocks while the wire/plate rests on its stop
 - angle limits: a limit of 90 degrees or more lets the ball pass (the wire/plate lies flat over it). A lower limit that leaves the end of the wire/plate below the top of the ball stops the ball: it wedges under it or rebounds only slightly, with the gate's own Elasticity/Friction/Scatter (not used there by 10.8). Raise the limit if balls must pass
-- brackets: re-check lanes where balls pass beside a gate's wire (side plates of visible gates), and invisible gates with 'Show Bracket' (no bracket collider anymore: add a wall or post if a lane relied on the 10.8 posts)
+- brackets: the side plates of visible gates reach into the ball when the axle is lower than ball diameter + 5% of the gate length (e.g. a ball running along an orbit wall past the end of a gate at Height 50 loses about a third of its speed). The wizard raises such gates so that the plates clear the ball by 1 VPU (Height 50 to 56 for a length of 100), also invisible gates and gates without a shown bracket (their plates would collide once shown); the wire/plate still hangs into the ball's path. This matches real gates: the axle must be above the ball so that it passes below the swung wire (ball + wire radius, about 28 mm = 52 VPU), so the former default Height 50 was too low: new gates now default to 56. On 10.9 tables, the Audit & Fix window flags visible gates whose plates reach into the ball and offers to raise them. The VPX gate proportions (wire width and depth, plate spacing) match a real Bally/Williams one-way gate. Not modeled: the lower part of a real bracket, down to its mounting feet outside the lane, so a ball in a lane wider than the gate passes below the raised plates. Re-check lanes where balls pass beside a gate's wire, and invisible gates with 'Show Bracket' (no bracket collider anymore: add a wall or post if a lane relied on the 10.8 posts)
 - high mounted gates and spinners: balls now pass below them. Lower them if balls must hit them
 - re-check the damping and elasticity tuning
 
@@ -165,7 +166,7 @@ No setting restores these 10.8 behaviors:
 - captive balls, Newton balls, ball locks and troughs (ball vs ball collisions)
 - balls coming to rest on posts or scoop edges (no spin damping heuristic)
 - steep ramp sections, and balls rolling below raised ramps (exact ramp side walls)
-- lanes passing beside gates (bracket side plates)
+- lanes passing beside or near the ends of gates not raised by the wizard (bracket side plates)
 - script logic depending on trigger timing
 - script code compensating for a non-default ball mass
 

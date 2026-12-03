@@ -7,7 +7,9 @@
 #include "miniaudio/miniaudio.h" // Must precede OpusDecoder.h
 #include "audio/OpusDecoder.h"
 #include "core/editablereg.h"
+#include "core/PhysicsProfileMigration.h"
 #include "core/pinundo.h"
+#include "parts/gate.h"
 #include "parts/light.h"
 #include "parts/Material.h"
 #include "parts/pintable.h"
@@ -891,6 +893,29 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
       if (type == eItemTextbox && (textbox->m_d.m_isDMD || StrFindNoCase(textbox->m_d.m_text, "DMD"s) != string::npos))
          addItem(TableAuditItem::Severity::Warning, "legacy Textbox '" + textbox->GetName() + "' is used for DMD rendering. It should be replaced by a flasher to get better rendering.").part
             = part;
+
+      // 10.9 bracket side plates reaching into the ball: a ball passing near an end of the gate catches them (see PhysicsProfileMigration)
+      if (type == eItemGate && table.m_physicProfile == PhysicProfile::V10_9 && part->GetReferenceSpace() == VPX::SpaceReference::Playfield)
+      {
+         Gate *const gate = static_cast<Gate *>(part);
+         if (const float raised = PhysicsProfileMigration::GateClearanceHeight(*gate); raised > 0.f && gate->m_d.m_visible && gate->m_d.m_showBracket)
+         {
+            char height[32];
+            snprintf(height, sizeof(height), "%.1f", raised);
+            TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, "Gate '" + gate->GetName() + "': its bracket plates reach into the ball",
+               "Under the 10.9 physics profile, the bracket side plates of a visible gate collide. With the axle this low, a ball passing near an end of "
+               "the gate (e.g. along an orbit wall) catches a plate with its upper half and loses much of its speed. A real gate's axle is above the ball: "
+               "raise it to "s + height + " (the plates then clear the ball), or hide the bracket.");
+            item.part = part;
+            item.fix = [gate, raised](PinTable &, PinUndo &undo) -> IEditable *
+            {
+               undo.MarkForUndo(gate);
+               gate->m_d.m_height = raised;
+               return nullptr;
+            };
+            item.fixLabel = "Raise gate to "s + height;
+         }
+      }
 
       if (type == eItemTimer)
       {

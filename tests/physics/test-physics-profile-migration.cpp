@@ -155,14 +155,14 @@ TEST_CASE("PhysicsProfileMigration: script findings")
    // Line 2: flipper Mass, line 3: TwoWay (the comparison 'x.Mass = 1' is not an assignment), line 4: commented out,
    // line 5: flipper Strength and kicker HitAccuracy, line 6: Strength through an array (generic note)
    CHECK(lines == vector<int> { 2, 3, 5, 5, 6 });
-   CHECK(PhysicsProfileMigration::GetStepHeader(PhysicsProfileMigration::StepFlippers) == "Step 2 of 5: Flippers");
+   CHECK(PhysicsProfileMigration::GetStepHeader(PhysicsProfileMigration::StepFlippers) == "Step 2 of 6: Flippers");
    CHECK(PhysicsProfileMigration::GetStepHeader(PhysicsProfileMigration::StepDone) == "Re-test");
    table->Release();
 }
 
 TEST_CASE("PhysicsProfileMigration: gate angle limit finding")
 {
-   // The default gate (axle at 50, length 100, 0..90 degrees) passes balls under 10.9 (its flat wire only presses a touching ball
+   // The former default gate (axle at 50, length 100, 0..90 degrees) passes balls under 10.9 (its flat wire only presses a touching ball
    // onto the playfield): no finding. A limit below 90 degrees leaving the wire end below the ball top stops balls
    for (const float maxDeg : { 90.f, 80.f })
    {
@@ -185,4 +185,70 @@ TEST_CASE("PhysicsProfileMigration: gate angle limit finding")
       CHECK(found == (maxDeg < 90.f));
       table->Release();
    }
+}
+
+TEST_CASE("PhysicsProfileMigration: gates raised so that their bracket plates clear the ball")
+{
+   PinTable *const table = CreateTestTable();
+   const auto addGate = [table](const char *name, const float height, const bool visible)
+   {
+      Gate *const gate = Gate::COMCreate();
+      gate->Init(500.f, 1000.f, false);
+      gate->SetName(name);
+      table->AddPart(gate);
+      gate->Release();
+      gate->m_d.m_type = GateWireW;
+      gate->m_d.m_height = height;
+      gate->m_d.m_length = 100.f;
+      gate->m_d.m_showBracket = true;
+      gate->m_d.m_visible = visible;
+      return gate;
+   };
+   Gate *const lane = addGate("LaneGate", 50.f, true); // Former default mounting: plates from 45 to 58.8, into the ball (0..50)
+   addGate("HighGate", 60.f, true); // Plates from 55: clear
+   Gate *const invisible = addGate("Invisible", 50.f, false); // No bracket collider now, but once made visible
+
+   PhysicsProfileMigration migration = PhysicsProfileMigration::Analyze(*table);
+   REQUIRE(migration.gates.size() == 2);
+   CHECK(migration.gates[0].gate == lane);
+   CHECK(migration.gates[0].bracketCollides);
+   CHECK(migration.gates[0].raisedHeight == doctest::Approx(56.f)); // Ball 50 + plates 5 below the axle + 1 clearance
+   CHECK(migration.gates[1].gate == invisible);
+   CHECK(!migration.gates[1].bracketCollides);
+   CHECK(migration.raiseGates); // On by default
+
+   PinUndo undo(table);
+   migration.raiseGates = false;
+   undo.BeginUndo();
+   migration.Apply(*table, undo);
+   undo.EndUndo();
+   CHECK(lane->m_d.m_height == 50.f);
+
+   migration.raiseGates = true;
+   undo.BeginUndo();
+   migration.Apply(*table, undo);
+   undo.EndUndo();
+   CHECK(lane->m_d.m_height == 56.f);
+   CHECK(invisible->m_d.m_height == 56.f);
+   CHECK(PhysicsProfileMigration::Analyze(*table).gates.empty()); // Converted: nothing left to raise
+
+   // Table audit of a 10.9 table: flags the visible gates with colliding plates only, its fix raises the gate
+   lane->m_d.m_height = 50.f;
+   invisible->m_d.m_height = 50.f;
+   REQUIRE(table->m_physicProfile == PhysicProfile::V10_9);
+   TableAudit audit = TableAudit::Run(*table);
+   const auto findGate = [&audit](const Gate *gate) { return std::ranges::find_if(audit.items, [gate](const TableAuditItem &item) { return item.part == gate && item.fix; }); };
+   CHECK(findGate(invisible) == audit.items.end());
+   const auto item = findGate(lane);
+   REQUIRE(item != audit.items.end());
+   CHECK(item->fixLabel == "Raise gate to 56.0");
+   undo.BeginUndo();
+   item->fix(*table, undo);
+   undo.EndUndo();
+   CHECK(lane->m_d.m_height == 56.f);
+   table->m_physicProfile = PhysicProfile::V10_8;
+   lane->m_d.m_height = 50.f;
+   audit = TableAudit::Run(*table);
+   CHECK(findGate(lane) == audit.items.end()); // 10.8 tables: not flagged
+   table->Release();
 }

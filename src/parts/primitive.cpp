@@ -1621,6 +1621,7 @@ bool Primitive::LoadMesh(
    if (importMaterial)
    {
       Material *const mat = new Material();
+      mat->SetNewPhysicsDefaults(); // A .mtl file has no physics
       if (ObjLoader::LoadMaterial(std::filesystem::path(filename).replace_extension(".mtl"), mat))
       {
          GetPTable()->AddMaterial(mat);

@@ -99,6 +99,10 @@ public:
 
    GateData m_d;
 
+   // V10_9 bracket side plate colliders (units of the gate length): height range relative to the axle
+   static constexpr float kBracketBelowAxle = 0.050f;
+   static constexpr float kBracketAboveAxle = 0.088f;
+
 private:
    void GenerateBracketMesh(Vertex3D_NoTex2 *buf) const;
    void AddBracketColliders(PhysicsEngine* physics, const float height); // V10_9 physics profile only

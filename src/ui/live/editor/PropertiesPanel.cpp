@@ -2448,6 +2448,7 @@ void PropertiesPanel::MaterialActions(PropertyPane &props)
       if (ImGui::Button("Add"))
       {
          Material *const pmat = new Material();
+         pmat->SetNewPhysicsDefaults();
          table->AddMaterial(pmat);
          sel.clear();
          sel.push_back(pmat);

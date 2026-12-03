@@ -394,6 +394,7 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
       case IDC_ADD_BUTTON:
       {
          Material * const pmat = new Material();
+         pmat->SetNewPhysicsDefaults();
 
          pt->AddMaterial(pmat);
          AddListMaterial(m_hMaterialList, pmat);

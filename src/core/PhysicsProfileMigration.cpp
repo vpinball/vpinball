@@ -46,7 +46,7 @@ namespace
       return item;
    }
 
-   void AnalyzeGate(PinTable &table, Gate &gate, vector<TableAuditItem> &findings)
+   void AnalyzeGate(PinTable &table, Gate &gate, vector<TableAuditItem> &findings, vector<PhysicsProfileMigration::GateChange> &gates)
    {
       const float surface = table.GetSurfaceHeight(gate.m_d.m_szSurface, gate.m_d.m_vCenter.x, gate.m_d.m_vCenter.y);
       float halfSpan, depth, halfThick;
@@ -57,6 +57,11 @@ namespace
       const float angleMax = max(gate.m_d.m_angleMin, gate.m_d.m_angleMax);
       const float restBottom = pivotZ - depth * length * cosf(angleMin) - halfThick * length; // Lowest point of the resting wire/plate
       const string name = gate.GetName();
+
+      // Also invisible gates and gates without a shown bracket: their plates collide once shown
+      if (const float raised = PhysicsProfileMigration::GateClearanceHeight(gate); raised > 0.f)
+         gates.push_back({ &gate, gate.m_d.m_height, raised, gate.m_d.m_showBracket && gate.m_d.m_visible });
+
       if (restBottom >= surface + 2.f * kBallRadius)
       {
          TableAuditItem &item = AddFinding(findings, TableAuditItem::Severity::Warning, "Gate '" + name + "' is mounted above the ball: balls now pass below it",
@@ -69,8 +74,8 @@ namespace
       else
       {
          // The wire/plate end at the open limit must clear the ball top. From 90 degrees on it lies flat (or rises) over the ball:
-         // a touch only presses the ball onto the surface, it passes (also with the axle well below the ball top, e.g. default gate:
-         // axle at 50, wire bottom at 49.4)
+         // a touch only presses the ball onto the surface, it passes (also with the axle well below the ball top, e.g. a gate at
+         // the former default height: axle at 50, wire bottom at 49.4)
          const float limitBottom = pivotZ - depth * length * cosf(angleMax) - halfThick * length;
          if (angleMax < (float)(M_PI / 2.0) - ANGTORAD(0.5f) && limitBottom < surface + 2.f * kBallRadius)
          {
@@ -229,6 +234,22 @@ float PhysicsProfileMigration::FlipperInertiaRatio(const Flipper &flipper)
    return 3.f * FlipperMoverObject::ComputeInertiaShape(baser, endr, flipr) / (flipr * flipr);
 }
 
+float PhysicsProfileMigration::GateClearanceHeight(const Gate &gate)
+{
+   // Relative to the gate surface: bracket side plates as Gate::AddBracketColliders, resting wire/plate as HitGate
+   const float length = gate.m_d.m_length;
+   const float bracketBottom = gate.m_d.m_height - Gate::kBracketBelowAxle * length;
+   const float bracketTop = gate.m_d.m_height + Gate::kBracketAboveAxle * length;
+   if (bracketBottom >= 2.f * kBallRadius || bracketTop <= 0.f)
+      return 0.f;
+   const float raised = ceilf((2.f * kBallRadius + Gate::kBracketBelowAxle * length + kGateBracketClearance) * 10.f) / 10.f;
+   float halfSpan, depth, halfThick;
+   HitGate::GetLaminaShape(gate.m_d.m_type, halfSpan, depth, halfThick);
+   const float angleMin = min(gate.m_d.m_angleMin, gate.m_d.m_angleMax);
+   const float raisedRestBottom = raised - depth * length * cosf(angleMin) - halfThick * length;
+   return raisedRestBottom < 2.f * kBallRadius ? raised : 0.f;
+}
+
 float PhysicsProfileMigration::ConvertedMass(const Flipper &flipper, const float inertiaRatio)
 {
    return roundf(flipper.m_d.m_mass / inertiaRatio * 10000.f) / 10000.f;
@@ -266,7 +287,7 @@ PhysicsProfileMigration PhysicsProfileMigration::Analyze(PinTable &table)
             migration.rubbers.push_back({ rubber, elasticity, friction, mat != nullptr });
          break;
       }
-      case eItemGate: AnalyzeGate(table, *static_cast<Gate *>(part), migration.findings); break;
+      case eItemGate: AnalyzeGate(table, *static_cast<Gate *>(part), migration.findings, migration.gates); break;
       case eItemSpinner: AnalyzeSpinner(table, *static_cast<Spinner *>(part), migration.findings); break;
       case eItemKicker: AnalyzeKicker(table, *static_cast<Kicker *>(part), migration.findings); break;
       default: break;
@@ -328,6 +349,13 @@ void PhysicsProfileMigration::Apply(PinTable &table, PinUndo &undo) const
          rubber->m_d.m_friction = ConvertedRubberFriction(change);
       }
 
+   if (raiseGates)
+      for (const GateChange &change : gates)
+      {
+         undo.MarkForUndo(change.gate);
+         change.gate->m_d.m_height = change.raisedHeight;
+      }
+
    PinTable *const pt = &table;
    const PhysicProfile before = table.m_physicProfile;
    undo.MarkForAction([pt, before]() { pt->m_physicProfile = before; },
@@ -346,6 +374,7 @@ const char *PhysicsProfileMigration::GetStepTitle(const int step)
    case StepIntro: return "Introduction";
    case StepFlippers: return "Flippers";
    case StepRubbers: return "Rubbers";
+   case StepGates: return "Gates";
    case StepFindings: return "Manual Checks";
    case StepReview: return "Review";
    default: return "Re-test";
@@ -365,6 +394,7 @@ string PhysicsProfileMigration::GetIntroText()
           "change the behavior the table was tuned for. This wizard:\n"
           "- converts the flippers so that they behave as with 10.8 (default), or only keep their swing\n"
           "- optionally restores the 10.8 collision friction of elastic rubbers\n"
+          "- raises gates whose bracket plates would catch passing balls (default)\n"
           "- lists the parts and script lines to check by hand\n"
           "- lists what to re-test after the conversion\n\n"
           "Nothing is changed before 'Apply'. The conversion is a single undo step. Cancel keeps the 10.8 profile.";
@@ -416,6 +446,22 @@ string PhysicsProfileMigration::GetRubberText()
           "rubbers. Walls, ramps and primitives are not changed: their material also drives the rolling and sliding on their tops and floors.";
 }
 
+string PhysicsProfileMigration::GetGateText()
+{
+   return Fmt("10.8 reduced the bracket of a gate ('Show Bracket') to a thin post at each end of its axis. 10.9 models the side plates holding the "
+              "axle (visible gates only), down to %.0f%% of the gate length below the axle. With the axle at about the ball height (the default "
+              "gate before 10.9: Height 50), the plates reach into the ball: a ball passing near an end of the gate, e.g. along an orbit wall, catches a plate "
+              "with its upper half and loses much of its speed (an orbit shot may no longer make it).\n\n"
+              "This option raises these gates so that their plates are %.0f VPU above the ball (Height 50 to 56 for a length of 100), including invisible "
+              "gates and gates without a shown bracket: their plates would collide once made visible or given a bracket (for them, only the ball "
+              "touches the wire a bit closer to its end). This also matches "
+              "real gates: their axle sits above the ball, so that it passes below the swung wire (at least ball + wire radius, about 28 mm = 52 VPU), "
+              "and the wire still hangs well below the ball center.\n\n"
+              "Trade-off: the gate is drawn a few VPU higher. A real bracket reaches down to its mounting feet outside the lane, which is not modeled: "
+              "a ball in a lane wider than the gate passes below the raised plates.",
+      Gate::kBracketBelowAxle * 100.f, kGateBracketClearance);
+}
+
 string PhysicsProfileMigration::GetRetestText()
 {
    return "No setting restores these 10.8 behaviors. Re-test them after the conversion:\n"
@@ -429,7 +475,8 @@ string PhysicsProfileMigration::GetRetestText()
           "- The resting ball spin damping is gone: a spinning ball can roll off posts or scoop edges where 10.8 stopped it.\n"
           "- Ramp side walls are exact: re-test steep ramp sections and balls rolling below raised ramps.\n"
           "- Gates: the wire/plate is modeled (pass-through, the ball is stopped at an angle limit, the closed side of one-way gates only blocks at rest), and the "
-          "side plates of the brackets replace the posts at the axis ends. Re-check lanes passing beside gates.\n"
+          "side plates of the brackets replace the posts at the axis ends. Re-check lanes passing beside or near the ends of gates (gates not raised by this "
+          "wizard).\n"
           "- Trigger and kicker Hit/Unhit events no longer move the ball forward: re-check script logic depending on trigger timing.\n"
           "- Without the rubber friction compensation, shallow hits on rubbers and walls lose a bit more speed.";
 }
@@ -445,7 +492,8 @@ string PhysicsProfileMigration::GetDowngradeWarning()
           "- flippers: 10.8 uses a rod model for their inertia (a table converted with the wizard has its flipper Mass divided or Strength "
           "multiplied by k: revert it)\n"
           "- the friction of walls, rubbers, ramps and flippers (contact and collision friction)\n"
-          "- gates and spinners (rigid segments, axis end posts, fixed height window), kickers on raised surfaces\n"
+          "- gates and spinners (rigid segments, axis end posts, fixed height window; gates raised by the wizard can be lowered back), kickers on "
+          "raised surfaces\n"
           "- ball vs ball collisions (restitution 0.8, no friction), and script code relying on the 10.9 behavior";
 }
 
@@ -487,6 +535,23 @@ string PhysicsProfileMigration::GetRubberPlanText() const
    return text;
 }
 
+string PhysicsProfileMigration::GetGatePlanText() const
+{
+   if (gates.empty())
+      return "No gate has bracket plates reaching into the ball.";
+   string text;
+   for (const GateChange &change : gates)
+   {
+      text += Fmt("%s (length %.1f): height %.1f", change.gate->GetName().c_str(), change.gate->m_d.m_length, change.height);
+      if (raiseGates)
+         text += Fmt(" -> %.1f", change.raisedHeight);
+      if (!change.bracketCollides)
+         text += change.gate->m_d.m_visible ? " (bracket hidden)" : " (invisible)";
+      text += '\n';
+   }
+   return text;
+}
+
 string PhysicsProfileMigration::GetSummaryText() const
 {
    int converted = 0;
@@ -502,6 +567,13 @@ string PhysicsProfileMigration::GetSummaryText() const
       text += "no rubber to convert\n";
    else
       text += "applied\n" + GetRubberPlanText();
+   text += "\nGate bracket clearance: ";
+   if (!raiseGates)
+      text += "not applied\n";
+   else if (gates.empty())
+      text += "no gate to raise\n";
+   else
+      text += "applied\n" + GetGatePlanText();
    text += Fmt("\n%d manual check(s) (previous page).", (int)findings.size());
    return text;
 }

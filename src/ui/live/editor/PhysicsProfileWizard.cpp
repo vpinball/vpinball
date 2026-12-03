@@ -56,9 +56,11 @@ void PhysicsProfileWizard::Analyze()
 {
    const PhysicsProfileMigration::FlipperMode mode = m_migration.flipperMode;
    const bool compensate = m_migration.compensateRubberFriction;
+   const bool raiseGates = m_migration.raiseGates;
    m_migration = PhysicsProfileMigration::Analyze(*m_editor.m_table);
    m_migration.flipperMode = mode;
    m_migration.compensateRubberFriction = compensate;
+   m_migration.raiseGates = raiseGates;
    m_analysisUndoId = m_editor.m_undo.TopRecordId();
    m_selected = m_migration.findings.empty() ? -1 : clamp(m_selected, -1, static_cast<int>(m_migration.findings.size()) - 1);
 }
@@ -196,6 +198,15 @@ void PhysicsProfileWizard::RenderStep()
       ImGui::Spacing();
       ImGui::SeparatorText(m_migration.compensateRubberFriction ? "Planned changes" : "Rubbers concerned (not changed)");
       WrappedText(m_migration.GetRubberPlanText());
+      break;
+
+   case PhysicsProfileMigration::StepGates:
+      ImGui::Checkbox("Raise gates whose bracket plates reach into the ball (recommended)", &m_migration.raiseGates);
+      ImGui::Separator();
+      WrappedText(PhysicsProfileMigration::GetGateText());
+      ImGui::Spacing();
+      ImGui::SeparatorText(m_migration.raiseGates ? "Planned changes" : "Gates concerned (not changed)");
+      WrappedText(m_migration.GetGatePlanText());
       break;
 
    case PhysicsProfileMigration::StepFindings: RenderFindings(); break;

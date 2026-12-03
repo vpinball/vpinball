@@ -761,6 +761,7 @@
 #define IDC_PPW_BACK                    984
 #define IDC_PPW_NEXT                    985
 #define IDC_PPW_COPY                    986
+#define IDC_PPW_GATE_CHECK              987
 #define IDC_LAYBACK_EDIT                1040
 #define IDC_OVERWRITE_PHYSICS_COMBO     1043
 #define IDC_PHYSIC_PROFILE_COMBO 1044
@@ -922,7 +923,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        681
 #define _APS_NEXT_COMMAND_VALUE         4030
-#define _APS_NEXT_CONTROL_VALUE         987
+#define _APS_NEXT_CONTROL_VALUE         988
 #define _APS_NEXT_SYMED_VALUE           191
 #endif
 #endif

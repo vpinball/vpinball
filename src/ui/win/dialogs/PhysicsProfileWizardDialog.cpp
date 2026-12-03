@@ -59,6 +59,7 @@ BOOL PhysicsProfileWizardDialog::OnInitDialog()
    AttachItem(IDC_PPW_MODE_SWING, m_modeSwing);
    AttachItem(IDC_PPW_MODE_NONE, m_modeNone);
    AttachItem(IDC_PPW_RUBBER_CHECK, m_rubberCheck);
+   AttachItem(IDC_PPW_GATE_CHECK, m_gateCheck);
    AttachItem(IDC_PPW_BACK, m_back);
    AttachItem(IDC_PPW_NEXT, m_next);
    AttachItem(IDC_PPW_COPY, m_copy);
@@ -87,17 +88,20 @@ void PhysicsProfileWizardDialog::ShowStep()
    m_title.SetWindowText(Migration::GetStepHeader(m_step).c_str());
    const bool flippers = m_step == Migration::StepFlippers;
    const bool rubbers = m_step == Migration::StepRubbers;
+   const bool gates = m_step == Migration::StepGates;
    m_modeLegacy.ShowWindow(flippers ? SW_SHOW : SW_HIDE);
    m_modeSwing.ShowWindow(flippers ? SW_SHOW : SW_HIDE);
    m_modeNone.ShowWindow(flippers ? SW_SHOW : SW_HIDE);
    m_rubberCheck.ShowWindow(rubbers ? SW_SHOW : SW_HIDE);
+   m_gateCheck.ShowWindow(gates ? SW_SHOW : SW_HIDE);
    m_modeLegacy.SetCheck(m_migration.flipperMode == PhysicsProfileMigration::FlipperMode::KeepLegacy ? BST_CHECKED : BST_UNCHECKED);
    m_modeSwing.SetCheck(m_migration.flipperMode == PhysicsProfileMigration::FlipperMode::KeepSwing ? BST_CHECKED : BST_UNCHECKED);
    m_modeNone.SetCheck(m_migration.flipperMode == PhysicsProfileMigration::FlipperMode::None ? BST_CHECKED : BST_UNCHECKED);
    m_rubberCheck.SetCheck(m_migration.compensateRubberFriction ? BST_CHECKED : BST_UNCHECKED);
+   m_gateCheck.SetCheck(m_migration.raiseGates ? BST_CHECKED : BST_UNCHECKED);
 
    // The text fills the space below the options of the step
-   CRect rc(7, flippers ? 58 : rubbers ? 36 : 22, 373, 230);
+   CRect rc(7, flippers ? 58 : (rubbers || gates) ? 36 : 22, 373, 230);
    ::MapDialogRect(GetHwnd(), &rc);
    m_text.SetWindowPos(HWND_TOP, rc, SWP_NOZORDER | SWP_NOACTIVATE);
 
@@ -110,6 +114,10 @@ void PhysicsProfileWizardDialog::ShowStep()
    case Migration::StepRubbers:
       SetText(PhysicsProfileMigration::GetRubberText() + (m_migration.compensateRubberFriction ? "\n\nPlanned changes:\n" : "\n\nRubbers concerned (not changed):\n")
          + m_migration.GetRubberPlanText());
+      break;
+   case Migration::StepGates:
+      SetText(PhysicsProfileMigration::GetGateText() + (m_migration.raiseGates ? "\n\nPlanned changes:\n" : "\n\nGates concerned (not changed):\n")
+         + m_migration.GetGatePlanText());
       break;
    case Migration::StepFindings:
    {
@@ -172,6 +180,10 @@ BOOL PhysicsProfileWizardDialog::OnCommand(WPARAM wParam, LPARAM lParam)
       return TRUE;
    case IDC_PPW_RUBBER_CHECK:
       m_migration.compensateRubberFriction = m_rubberCheck.GetCheck() == BST_CHECKED;
+      ShowStep();
+      return TRUE;
+   case IDC_PPW_GATE_CHECK:
+      m_migration.raiseGates = m_gateCheck.GetCheck() == BST_CHECKED;
       ShowStep();
       return TRUE;
    case IDC_PPW_BACK:

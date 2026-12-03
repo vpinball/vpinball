@@ -13,8 +13,8 @@ Option Explicit
 '*****************************************************************************************************
 
 
-'First, try to load the Controller.vbs (DOF), which helps controlling additional hardware like lights, gears, knockers, bells and chimes (to increase realism)
-'This table uses DOF via the 'SoundFX' calls that are inserted in some of the PlaySound commands, which will then fire an additional event, instead of just playing a sample/sound effect
+'First, try to load the Controller.vbs (DOF/B2S helper for additional hardware like lights, gears, knockers, bells and chimes)
+'SoundFX only mutes a sound whose DOF toy is configured: DOF output needs cGameName, LoadEM and DOF calls (see Controller.vbs)
 On Error Resume Next
 ExecuteGlobal GetTextFile("controller.vbs")
 If Err Then MsgBox "You need the Controller.vbs file in order to run this table (installed with the VPX package in the scripts folder)"
@@ -120,16 +120,11 @@ Sub Table1_KeyUp(ByVal keycode)
 	End If
 End Sub
 
-Sub playfield_mesh_Hit()
-	msgbox "ball has hit playfield"
-end Sub
-
 Sub Drain_Hit()
 	PlaySound "drain",0,1,AudioPan(Drain),0.25,0,0,1,AudioFade(Drain)
 	Drain.DestroyBall
 	BIP = BIP - 1
 	If BIP = 0 then
-		'Plunger.CreateBall
 		BallRelease.CreateBall
 		BallRelease.Kick 90, 7
 		PlaySound SoundFX("ballrelease",DOFContactors), 0,1,AudioPan(BallRelease),0.25,0,0,1,AudioFade(BallRelease)
@@ -141,70 +136,69 @@ End Sub
 Dim BIP
 BIP = 0
 
-Sub Plunger_Init()
+Sub Table1_Init()
 	PlaySound SoundFX("ballrelease",DOFContactors), 0,1,AudioPan(BallRelease),0.25,0,0,1,AudioFade(BallRelease)
-	'Plunger.CreateBall
 	BallRelease.CreateBall
 	BallRelease.Kick 90, 7
 	BIP = BIP + 1
 End Sub
 
-Sub Gate_Hit
+Sub Gate_Hit ' Lock demo: the next ball through the lane gate releases the ball held in Kicker1 (multiball)
 	Kicker1.Kick 190, 10
 End Sub
 
 Sub Bumper1_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper1),0,0,0,1,AudioFade(Bumper1)
-	B1L1.State = 1:B1L2. State = 1
+	B1L1.State = 1:B1L2.State = 1
 	Me.TimerEnabled = 1
 End Sub
 
 Sub Bumper1_Timer
-	B1L1.State = 0:B1L2. State = 0
+	B1L1.State = 0:B1L2.State = 0
 	Me.Timerenabled = 0
 End Sub
 
 Sub Bumper2_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper2),0,0,0,1,AudioFade(Bumper2)
-	B2L1.State = 1:B2L2. State = 1
+	B2L1.State = 1:B2L2.State = 1
 	Me.TimerEnabled = 1
 End Sub
 
 Sub Bumper2_Timer
-	B2L1.State = 0:B2L2. State = 0
+	B2L1.State = 0:B2L2.State = 0
 	Me.Timerenabled = 0
 End Sub	
 
 Sub Bumper3_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper3),0,0,0,1,AudioFade(Bumper3)
-	B3L1.State = 1:B3L2. State = 1
+	B3L1.State = 1:B3L2.State = 1
 	Me.TimerEnabled = 1
 End Sub
 
 Sub Bumper3_Timer
-	B3L1.State = 0:B3L2. State = 0
+	B3L1.State = 0:B3L2.State = 0
 	Me.Timerenabled = 0
 End Sub
 
 Sub Bumper4_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper4),0,0,0,1,AudioFade(Bumper4)
-	B4L1.State = 1:B4L2. State = 1
+	B4L1.State = 1:B4L2.State = 1
 	Me.TimerEnabled = 1
 End Sub
 
 Sub Bumper4_Timer
-	B4L1.State = 0:B4L2. State = 0
+	B4L1.State = 0:B4L2.State = 0
 	Me.Timerenabled = 0
 End Sub
 
 Sub Bumper5_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper5),0,0,0,1,AudioFade(Bumper5)
-	B5L1.State = 1:B5L2. State = 1
+	B5L1.State = 1:B5L2.State = 1
 	Me.TimerEnabled = 1
 End Sub
 
 Sub Bumper5_Timer
-	B5L1.State = 0:B5L2. State = 0
+	B5L1.State = 0:B5L2.State = 0
 	Me.Timerenabled = 0
 End Sub
 
@@ -312,7 +306,6 @@ End Sub
 
 Sub Kicker1_Hit
 	PlaySound "kicker_enter_center", 0, Vol(ActiveBall), AudioPan(ActiveBall), 0, Pitch(ActiveBall), 1, 0, AudioFade(ActiveBall)
-	'Plunger.CreateBall
 	PlaySound SoundFX("ballrelease",DOFContactors), 0,0.5,AudioPan(BallRelease),0.25,0,0,1,AudioFade(BallRelease)
 	BallRelease.CreateBall
 	BallRelease.Kick 90, 8
@@ -334,7 +327,7 @@ For each xx in GI:xx.State = 1: Next
 Dim RStep, Lstep
 
 Sub RightSlingShot_Slingshot
-    PlaySound SoundFX("right_slingshot",DOFContactors), 0,1, 0.05,0.05 '0,1, AudioPan(RightSlingShot), 0.05,0,0,1,AudioFade(RightSlingShot)
+    PlaySound SoundFX("right_slingshot",DOFContactors), 0,1, AudioPan(sling1), 0.05,0,0,1, AudioFade(sling1)
     RSling.Visible = 0
     RSling1.Visible = 1
     sling1.rotx = 20
@@ -352,7 +345,7 @@ Sub RightSlingShot_Timer
 End Sub
 
 Sub LeftSlingShot_Slingshot
-    PlaySound SoundFX("left_slingshot",DOFContactors), 0,1, -0.05,0.05 '0,1, AudioPan(LeftSlingShot), 0.05,0,0,1,AudioFade(LeftSlingShot)
+    PlaySound SoundFX("left_slingshot",DOFContactors), 0,1, AudioPan(sling2), 0.05,0,0,1, AudioFade(sling2)
     LSling.Visible = 0
     LSling1.Visible = 1
     sling2.rotx = 20
@@ -501,7 +494,8 @@ Sub RollingTimer_Timer()
     ' exit the sub if no balls on the table
     If UBound(BOT) = -1 Then Exit Sub
 
-    For b = 0 to UBound(BOT)
+    Dim last : last = UBound(BOT) : If last > tnob - 1 Then last = tnob - 1 ' Only the first tnob balls get a sound
+    For b = 0 to last
         ' play the rolling sound for each ball
         If BallVel(BOT(b) ) > 1 AND BOT(b).z < 30 Then
             rolling(b) = True
@@ -558,14 +552,9 @@ Sub BallShadowUpdate_timer()
     End If
     ' exit the Sub if no balls on the table
     If UBound(BOT) = -1 Then Exit Sub
-    ' render the shadow for each ball
-    For b = 0 to UBound(BOT)
-        'If BOT(b).X < Table1.Width/2 Then
-        '    BallShadow(b).X = ((BOT(b).X) - (Ballsize/6) + ((BOT(b).X - (Table1.Width/2))/7)) + 6
-        'Else
-        '    BallShadow(b).X = ((BOT(b).X) + (Ballsize/6) + ((BOT(b).X - (Table1.Width/2))/7)) - 6
-        'End If
-        'ballShadow(b).Y = BOT(b).Y + 12
+    ' render the shadow for each ball (one shadow per ball, up to tnob)
+    Dim last : last = UBound(BOT) : If last > tnob - 1 Then last = tnob - 1
+    For b = 0 to last
         BallShadow(b).X = BOT(b).X + (BOT(b).X - (Table1.Width/2)) * 1.25 / BallSize
         BallShadow(b).Y = BOT(b).Y + 12
         BallShadow(b).Size_X = 5 / 6.5 ' mesh has the former 6.5 x 5 part size baked in: scale back to 5 x 5

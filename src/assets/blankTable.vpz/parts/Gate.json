@@ -21,7 +21,7 @@
   "gravity_factor": 0.25,
   "show_bracket": true,
   "visible": true,
-  "height": 50.0,
+  "height": 56.0,
   "length": 100.0,
   "material": "Metal",
   "reflection_enabled": true,

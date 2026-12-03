@@ -316,7 +316,7 @@ void Gate::AddBracketColliders(PhysicsEngine* physics, const float height)
    const Vertex2D normal(-tangent.y, tangent.x);
    const float axleZ = height + m_d.m_height;
    const float s0 = -0.069f * L, s1 = 0.111f * L;
-   const float z0 = axleZ - 0.050f * L, z1 = axleZ + 0.088f * L;
+   const float z0 = axleZ - kBracketBelowAxle * L, z1 = axleZ + kBracketAboveAxle * L;
    const auto setup = [this, physics](HitObject *const ho)
    {
       ho->m_elasticity = m_d.m_elasticity;

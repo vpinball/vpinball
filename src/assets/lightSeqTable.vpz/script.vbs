@@ -1,11 +1,3 @@
-'First, try to load the Controller.vbs (DOF), which helps controlling additional hardware like lights, gears, knockers, bells and chimes (to increase realism)
-'This table uses DOF via the 'SoundFX' calls that are inserted in some of the PlaySound commands, which will then fire an additional event, instead of just playing a sample/sound effect
-
-On Error Resume Next
-ExecuteGlobal GetTextFile("controller.vbs")
-If Err Then MsgBox "You need the Controller.vbs file in order to run this table (installed with the VPX package in the scripts folder)"
-On Error Goto 0
-
 Dim timeElapsed,bWaitForFinish
 
 

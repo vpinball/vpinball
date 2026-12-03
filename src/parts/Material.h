@@ -172,7 +172,17 @@ public:
    float m_fFriction;
    float m_fScatterAngle;
    COLORREF m_cRefractionTint; // 10.8+ only
-   
+
+   // Physics of a material created in the editor: those of a default wall (DefaultPropsWall), so that a part using it is not
+   // dead (no bounce, no grip). The constructor keeps 0: it is also the fallback of loaded materials without physics values
+   void SetNewPhysicsDefaults()
+   {
+      m_fElasticity = 0.3f;
+      m_fElasticityFalloff = 0.f;
+      m_fFriction = 0.3f;
+      m_fScatterAngle = 0.f;
+   }
+
    void Save(IObjectWriter& writer, const bool saveForUndo)
    {
       // Save as a data blob inside the main gamedata. This allows backward compatibility since the block will be blindly discarded on older versions, still hashing it.

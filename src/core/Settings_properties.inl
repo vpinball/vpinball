@@ -1043,7 +1043,7 @@ PropInt(DefaultPropsFlipper, TimerInterval, "Timer Interval"s, "Timer interval i
 
 // Parts Defaults: Gate
 PropFloatUnbounded(DefaultPropsGate, Length, "Length"s, ""s, 100.f);
-PropFloatUnbounded(DefaultPropsGate, Height, "Height"s, ""s, 50.f);
+PropFloatUnbounded(DefaultPropsGate, Height, "Height"s, ""s, 56.f); // Axle above the ball, so that the 10.9 bracket plates clear it (see PhysicsProfileMigration::GateClearanceHeight)
 PropFloatUnbounded(DefaultPropsGate, Rotation, "Rotation"s, ""s, -90.f);
 PropBool(DefaultPropsGate, ShowBracket, "ShowBracket"s, ""s, true);
 PropEnum1(DefaultPropsGate, GateType, "GateType"s, ""s, GateType, GateWireW, "GateWireW"s, "GateWireRectangle"s, "GatePlate"s, "GateLongPlate"s);
@@ -1146,8 +1146,8 @@ PropInt(DefaultPropsPartGroup, TimerInterval, "Timer Interval"s, "Timer interval
 PropFloatUnbounded(DefaultPropsPlunger, Height, "Bottom Margin"s, "Length of the plunger housing behind the tip"s, 20.f);
 PropFloatUnbounded(DefaultPropsPlunger, Width, "Half Width"s, ""s, 25.f);
 PropFloatUnbounded(DefaultPropsPlunger, ZAdjust, "ZAdjust"s, ""s, 0.f);
-PropFloatUnbounded(DefaultPropsPlunger, Stroke, "Stroke"s, ""s, 80.f);
-PropFloatUnbounded(DefaultPropsPlunger, PullSpeed, "PullSpeed"s, ""s, 5.f);
+PropFloatUnbounded(DefaultPropsPlunger, Stroke, "Stroke"s, ""s, 141.f); // Typical mechanical plunger: 3 inch stroke (see ParkPosition)
+PropFloatUnbounded(DefaultPropsPlunger, PullSpeed, "PullSpeed"s, ""s, 0.25f); // As in the template tables
 PropEnum1(DefaultPropsPlunger, PlungerType, "PlungerType"s, ""s, PlungerType, PlungerTypeModern, "PlungerTypeModern"s, "PlungerTypeFlat"s, "PlungerTypeCustom"s);
 PropString(DefaultPropsPlunger, Image, "Image"s, ""s, ""s);
 PropIntUnbounded(DefaultPropsPlunger, AnimFrames, "AnimFrames"s, ""s, 1);
@@ -1164,7 +1164,7 @@ PropFloatUnbounded(DefaultPropsPlunger, CustomSpringDiam, "CustomSpringDiam"s, "
 PropFloatUnbounded(DefaultPropsPlunger, CustomSpringGauge, "CustomSpringGauge"s, ""s, 1.38f);
 PropFloatUnbounded(DefaultPropsPlunger, CustomSpringLoops, "CustomSpringLoops"s, ""s, 8.0f);
 PropFloatUnbounded(DefaultPropsPlunger, CustomSpringEndLoops, "CustomSpringEndLoops"s, ""s, 2.5f);
-PropFloatUnbounded(DefaultPropsPlunger, ReleaseSpeed, "ReleaseSpeed"s, ""s, 80.f);
+PropFloatUnbounded(DefaultPropsPlunger, ReleaseSpeed, "ReleaseSpeed"s, ""s, 100.f); // Nominal strength (percent), as in the template tables
 PropFloatUnbounded(DefaultPropsPlunger, MechStrength, "Mech Strength"s, "Spring strength coupling the plunger to a mechanical (analog) plunger input"s, 85.f);
 PropFloatUnbounded(DefaultPropsPlunger, ParkPosition, "Park Position"s, "Rest position, as a fraction of the stroke (0..1)"s,
    (float)(0.5 / 3.0)); // typical mechanical plunger has 3 inch stroke and 0.5 inch rest position //!! 0.01f better for some HW-plungers, but this seems to be rather a firmware/config issue

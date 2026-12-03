@@ -42,6 +42,7 @@ private:
    CButton m_modeSwing;
    CButton m_modeNone;
    CButton m_rubberCheck;
+   CButton m_gateCheck;
    CButton m_back;
    CButton m_next;
    CButton m_copy;

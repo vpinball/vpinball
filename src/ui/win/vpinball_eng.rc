@@ -2084,6 +2084,7 @@ BEGIN
     CONTROL         "",IDC_PPW_MODE_SWING,"Button",BS_AUTORADIOBUTTON,7,33,366,10
     CONTROL         "",IDC_PPW_MODE_NONE,"Button",BS_AUTORADIOBUTTON,7,44,366,10
     CONTROL         "Restore the 10.8 collision friction of elastic rubbers",IDC_PPW_RUBBER_CHECK,"Button",BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,7,22,366,10
+    CONTROL         "Raise gates whose bracket plates reach into the ball (recommended)",IDC_PPW_GATE_CHECK,"Button",BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,7,22,366,10
     EDITTEXT        IDC_PPW_TEXT,7,22,366,208,ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL
     PUSHBUTTON      "Copy &Report",IDC_PPW_COPY,7,235,60,14
     PUSHBUTTON      "< &Back",IDC_PPW_BACK,215,235,50,14
