@@ -15,6 +15,7 @@
 
 #include "core/AudioLaneMixer.h"
 #include "core/CaptureSpec.h"
+#include "core/GameSession.h"
 #include "core/TexturePreloader.h"
 #include "core/TimerManager.h"
 #include "core/ScriptInterpreter.h"
@@ -119,8 +120,12 @@ public:
    void ShowTouchControlsHint(); // First launches with a touch screen: present the touch controls
    bool ShouldHideDesktopCursor() const; // In VR, only hide the shared OS cursor when the desktop display presents a game surface (cabinet / cabinet+ancillary scene render)
 
-   uint32_t m_pauseTimeTarget = 0;
-   bool m_step = false; // If set to true, the physics engine will do a single physic step and stop simulation (turning this flag to false)
+   // Runtime state of the current table session: the session scoped members of the player are reference forwarders
+   // to it, keeping the relocation transparent to their callers (they must be declared after the session object)
+   GameSession m_gameSession;
+
+   uint32_t &m_pauseTimeTarget = m_gameSession.m_pauseTimeTarget;
+   bool &m_step = m_gameSession.m_step; // If set to true, the physics engine will do a single physic step and stop simulation (turning this flag to false)
 
    PinTable *m_ptable; // The played table (which can eventually be a shallow copy of a table to allow being modified by the script without changing the original table)
    bool m_tblMirrorEnabled = false; // Mirror tables left to right.  This is activated by a cheat during table selection.
@@ -214,7 +219,7 @@ public:
 private:
    // Used textures cache (used_textures.xml in the table cache folder): the textures drawn in the previous plays, with their sampler
    // variant and the number of saves since they were last drawn
-   TexturePreloader::UsedTextureMap m_usedTextures;
+   TexturePreloader::UsedTextureMap &m_usedTextures = m_gameSession.m_usedTextures;
    void LoadUsedTextures();
 
    void LockRenderThread();   // Wait for the render thread to be idle and take ownership of the render frame (BGFX only)
@@ -226,19 +231,19 @@ private:
    void EndStartupLoadingScreen();
 
 public:
-   TextureLoadStats m_texLoadStats;
-   bool m_isLoading = false; // True while the initial table content is being loaded (the loading UI is displayed instead of the game)
-   bool m_isStartupLoading = false; // True while the loading UI covers the whole startup (see BeginStartupLoadingScreen), not only the texture compression
-   string m_startupLoadingPhase; // Startup phase shown by the loading UI (main thread only)
+   TextureLoadStats &m_texLoadStats = m_gameSession.m_texLoadStats;
+   bool &m_isLoading = m_gameSession.m_isLoading; // True while the initial table content is being loaded (the loading UI is displayed instead of the game)
+   bool &m_isStartupLoading = m_gameSession.m_isStartupLoading; // True while the loading UI covers the whole startup (see BeginStartupLoadingScreen), not only the texture compression
+   string &m_startupLoadingPhase = m_gameSession.m_startupLoadingPhase; // Startup phase shown by the loading UI (main thread only)
    float GetStartupProgress() const { return m_loadProgress->GetProgress() / 100.f; } // Overall startup progress, 0..1
 
-   uint64_t m_timeUpdateTimeStamp = 0; // Timestamp in computer time that correspond to last update of game time
-   double m_time_sec = 0.0; // current physics time
-   uint32_t m_time_msec = 0; // current physics time
-   uint32_t m_last_frame_time_msec = 0; // used for non-physics controlled animations to update once per-frame only, aligned with m_time_msec
+   uint64_t &m_timeUpdateTimeStamp = m_gameSession.m_timeUpdateTimeStamp; // Timestamp in computer time that correspond to last update of game time
+   double &m_time_sec = m_gameSession.m_time_sec; // current physics time
+   uint32_t &m_time_msec = m_gameSession.m_time_msec; // current physics time
+   uint32_t &m_last_frame_time_msec = m_gameSession.m_last_frame_time_msec; // used for non-physics controlled animations to update once per-frame only, aligned with m_time_msec
 
-   Ball *m_pactiveball = nullptr; // ball the script user can get with ActiveBall
-   Ball *m_pactiveballDebug = nullptr; // ball the debugger will use as ActiveBall when firing events
+   Ball *&m_pactiveball = m_gameSession.m_pactiveball; // ball the script user can get with ActiveBall
+   Ball *&m_pactiveballDebug = m_gameSession.m_pactiveballDebug; // ball the debugger will use as ActiveBall when firing events
 
    MsgPI::MsgPluginManager m_pluginManager;
    VPXPluginAPIImpl m_pluginAPI;
@@ -246,9 +251,9 @@ public:
 private:
    bool m_wantsToPlay = true; // If we want the player to play beside the player focus state
    bool m_playing = true; // If the player is actually playing or not
-   bool m_trackTableSessionStats = false; // If the play statistics of the current table session are collected (see docs/FileLayout.md)
-   uint64_t m_tableSessionStartTime = 0; // Start time of the current uninterrupted play run in us, or 0 while the game is paused or stats are not tracked
-   uint64_t m_tableSessionPlayTime = 0; // Accumulated play time of the current table session in us, excluding paused time
+   bool &m_trackTableSessionStats = m_gameSession.m_trackTableSessionStats; // If the play statistics of the current table session are collected (see docs/FileLayout.md)
+   uint64_t &m_tableSessionStartTime = m_gameSession.m_tableSessionStartTime; // Start time of the current uninterrupted play run in us, or 0 while the game is paused or stats are not tracked
+   uint64_t &m_tableSessionPlayTime = m_gameSession.m_tableSessionPlayTime; // Accumulated play time of the current table session in us, excluding paused time
 
    LoadProgress m_defaultLoadProgress; // Logging reporter used after construction, as the caller's one may be gone by then
    LoadProgress *m_loadProgress; // The caller's reporter during construction (a dialog for the Win32 editor, logging elsewhere), then m_defaultLoadProgress
@@ -296,14 +301,14 @@ public:
    Ball *CreateBall(const float x, const float y, const float z, const float vx, const float vy, const float vz, const float radius, const float mass);
    void DestroyBall(Ball *pBall);
 
-   PhysicsEngine* m_physics = nullptr;
+   PhysicsEngine *&m_physics = m_gameSession.m_physics;
 
-   vector<Ball *> m_vball;
+   vector<Ball *> &m_vball = m_gameSession.m_vball;
 
-   int m_minphyslooptime; // minimum physics loop processing time in usec (0-1000), effort to reduce input latency (mainly useful if vsync is enabled, too)
+   int &m_minphyslooptime = m_gameSession.m_minphyslooptime; // minimum physics loop processing time in usec (0-1000), effort to reduce input latency (mainly useful if vsync is enabled, too)
 
 private:
-   vector<Ball *> m_vballDelete; // Balls to free at the end of the frame
+   vector<Ball *> &m_vballDelete = m_gameSession.m_vballDelete; // Balls to free at the end of the frame
 #pragma endregion
 
 
@@ -315,7 +320,7 @@ public:
    void TimerRelease(IEditable *editable);
 
 private:
-   TimerManager m_timers;
+   TimerManager &m_timers = m_gameSession.m_timers;
 #pragma endregion
 
 
@@ -425,17 +430,17 @@ public:
 
    bool m_debugBalls = false;    // Draw balls in the foreground via 'O' key
 
-   bool m_noTimeCorrect = false; // Used so the frame after debugging does not do normal time correction
+   bool &m_noTimeCorrect = m_gameSession.m_noTimeCorrect; // Used so the frame after debugging does not do normal time correction
 
-   bool m_detectScriptHang; // Arm the script interpreter's hang watchdog (a script call that does not return is interrupted)
+   bool &m_detectScriptHang = m_gameSession.m_detectScriptHang; // Arm the script interpreter's hang watchdog (a script call that does not return is interrupted)
 
-   Primitive *m_implicitPlayfieldMesh = nullptr;
-   Flasher *m_implicitVRBackglass = nullptr;
+   Primitive *&m_implicitPlayfieldMesh = m_gameSession.m_implicitPlayfieldMesh;
+   Flasher *&m_implicitVRBackglass = m_gameSession.m_implicitVRBackglass;
 
    // External DMD and displays, defined from script or captured
-   int2 m_dmdSize = int2(0, 0); // DMD defined through VPX API DMDWidth/DMDHeight/DMDPixels/DMDColoredPixels, dmd size is actually commited when pixels are commited
-   std::shared_ptr<BaseTexture> m_dmdFrame = nullptr;
-   std::atomic_uint m_dmdFrameId = 0;
+   int2 &m_dmdSize = m_gameSession.m_dmdSize; // DMD defined through VPX API DMDWidth/DMDHeight/DMDPixels/DMDColoredPixels, dmd size is actually commited when pixels are commited
+   std::shared_ptr<BaseTexture> &m_dmdFrame = m_gameSession.m_dmdFrame;
+   std::atomic_uint &m_dmdFrameId = m_gameSession.m_dmdFrameId;
 
    int m_nFrameToCapture = 0;
    int m_frameCaptureFPS = 0;
@@ -459,8 +464,8 @@ public:
    vector<CaptureResult> m_captureResults;
    bool m_captureFailed = false;
 
-   CComObject<ScriptInterpreter>* m_scriptInterpreter = nullptr;
-   unsigned int m_nScriptErrorNotification = 0;
+   CComObject<ScriptInterpreter> *&m_scriptInterpreter = m_gameSession.m_scriptInterpreter;
+   unsigned int &m_nScriptErrorNotification = m_gameSession.m_nScriptErrorNotification;
    void OnScriptError(ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump);
 
    PinballPlugin::ResURIResolver m_resURIResolver;

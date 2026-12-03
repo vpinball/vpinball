@@ -1810,6 +1810,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/core/editablereg.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/extern.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/FileLocator.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/core/GameSession.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/ieditable.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/main.h" />
     <ClInclude Include="$(SolutionDir)/../../src/core/pinundo.h" />

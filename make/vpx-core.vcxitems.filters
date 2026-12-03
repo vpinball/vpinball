@@ -1373,6 +1373,9 @@
     <ClInclude Include="$(SolutionDir)/../../src/core/FileLocator.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/core/GameSession.h">
+      <Filter>core</Filter>
+    </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/core/dispid.h">
       <Filter>core</Filter>
     </ClInclude>

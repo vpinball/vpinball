@@ -44,6 +44,7 @@ set(VPX_SOURCES
    src/core/extern.h
    src/core/FileLocator.cpp
    src/core/FileLocator.h
+   src/core/GameSession.h
    src/core/ieditable.cpp
    src/core/ieditable.h
    src/core/pinundo.cpp
