@@ -1318,6 +1318,12 @@ void RenderDevice::BGFXDesktopRenderLoop(const bgfx::Init& init)
             accumulatedDeviation -= targetFrameLength;
          targetFrameLength -= accumulatedDeviation;
       }
+      else if (!needsVSync && g_pplayer->IsUIOnlyFrameRateLimited())
+      {
+         targetFrameLength = displayFrameLength;
+         if (g_pplayer->GetTargetRefreshRate() < m_outputWnd[0]->GetRefreshRate())
+            targetFrameLength = static_cast<int64_t>(1000000. / static_cast<double>(g_pplayer->GetTargetRefreshRate()));
+      }
       else if (!needsVSync && g_pplayer->GetTargetRefreshRate() < 10000.f)
       {
          // User has disabled VSync with a FPS bound, so apply it
