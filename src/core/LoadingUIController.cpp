@@ -4,6 +4,7 @@
 #include "core/LoadingUIController.h"
 
 #include "core/player.h"
+#include "core/TexturePreloader.h"
 #include "core/VPApp.h"
 #include "renderer/RenderDevice.h"
 #include "renderer/Renderer.h"
@@ -29,6 +30,56 @@ bool LoadingUIController::TryPushFrame(Player& host)
    }
 #endif
    return false;
+}
+
+void LoadingUIController::BeginTextureLoadPump()
+{
+   m_textureLoadUiActive = m_isStartupLoading; // Already open, and stays open after the textures
+   if (m_textureLoadUiActive)
+      m_startupLoadingPhase = "Loading textures"s;
+}
+
+void LoadingUIController::PumpTextureLoadFrame(Player& host, TextureLoadStats& stats)
+{
+   host.ProcessOSMessages();
+   if (m_textureLoadUiActive)
+   {
+      host.m_pininput.ProcessInput();
+
+      if (host.GetCloseState() != Player::CS_PLAYING && host.GetCloseState() != Player::CS_USER_INPUT && host.GetCloseState() != Player::CS_CLOSE_CAPTURE_SCREENSHOT)
+         stats.skipCompression.store(true, std::memory_order_relaxed);
+
+      // If the rendering thread is ready, push a new frame as soon as possible
+      if (!TryPushFrame(host))
+         SDL_DelayNS(100000);
+   }
+   else
+   {
+#ifdef ENABLE_BGFX
+      // Enable a dedicated loading UI while the worker threads load & compress textures, giving the user progress feedback and a way to skip compression
+      // (in VR, the UI is drawn in the scene as a world-space quad, see LiveUI::RenderUIVR)
+      m_textureLoadUiActive = (host.m_playMode != Player::PlayMode::CaptureAttract) && (stats.nCompressed > 0);
+      if (m_textureLoadUiActive)
+      {
+         m_isLoading = true;
+         if (!host.m_liveUI->m_inGameUI.IsOpened())
+            host.m_liveUI->m_inGameUI.Open("progress/preparing"s);
+         host.m_playfieldWnd->Show();
+         host.m_playfieldWnd->RaiseAndFocus();
+      }
+#endif
+      Sleep(0);
+   }
+}
+
+void LoadingUIController::EndTextureLoadPump(Player& host)
+{
+   if (m_textureLoadUiActive && !m_isStartupLoading)
+   {
+      host.m_liveUI->m_inGameUI.Close(); // Page is erased once its closing animation completes, during the first gameplay frames
+      m_isLoading = false;
+   }
+   m_textureLoadUiActive = false;
 }
 
 void LoadingUIController::BeginStartupLoadingScreen(Player& host)
