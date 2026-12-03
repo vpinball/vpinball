@@ -183,41 +183,7 @@ Renderer::Renderer(PinTable* const table, VPX::Window* wnd, VideoSyncMode& syncM
    m_aoDitherSampler = std::make_shared<Sampler>(m_renderDevice, "AO Dither"s, /*m_renderDevice->OrFallback(*/ aoTex /*)*/, true);
    aoTex = nullptr;
 
-   Texture* tableEnv = m_table->GetImage(m_table->m_envImage);
-   std::shared_ptr<const BaseTexture> envTex = /*m_renderDevice->OrFallback(*/
-      tableEnv ? tableEnv->GetRawBitmap(false, 0)
-               : std::shared_ptr<BaseTexture>(BaseTexture::CreateFromFile(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "EnvMap.webp"))) /*)*/;
-#ifdef ENABLE_BGFX
-   // WebGPU can only filter 32 bit float textures with the optional 'float32-filterable' feature, so clamp
-   // extreme HDR environments to FP16 to keep envmap filtering working everywhere
-   if (bgfx::getRendererType() == bgfx::RendererType::Enum::WebGPU)
-   {
-      if (envTex->m_format == BaseTexture::RGB_FP32)
-         envTex = envTex->Convert(BaseTexture::RGB_FP16);
-      else if (envTex->m_format == BaseTexture::RGBA_FP32)
-         envTex = envTex->Convert(BaseTexture::RGBA_FP16);
-   }
-#endif
-   PLOGI << "Computing environment map mipmaps and irradiance"; // For profiling
-   const unsigned int irradianceHeight = max(1u, min(envTex->height(), 256u) / 8);
-   EnvmapPrecalcResult envPrecalc = EnvmapPrecalc(envTex, 2 * irradianceHeight, irradianceHeight);
-   if (!envPrecalc.glossyMips.empty())
-      m_envSampler = std::make_shared<Sampler>(m_renderDevice, "Table Env"s, envPrecalc.glossyMips);
-   else // Not readable on the CPU (not expected): GPU mipmaps (2x2 averages, so the glossy lookup is sharper than intended), no diffuse lighting
-   {
-      PLOGE << "Failed to compute the environment map mipmaps and irradiance";
-      m_envSampler = std::make_shared<Sampler>(m_renderDevice, "Table Env"s, envTex, false);
-      envPrecalc.irradiance = BaseTexture::Create(1, 1, BaseTexture::SRGBA);
-      if (envPrecalc.irradiance)
-         memset(envPrecalc.irradiance->data(), 0, 4);
-   }
-   m_envRadianceTexture = std::move(envPrecalc.irradiance);
-   envPrecalc.glossyMips.clear();
-   m_renderDevice->m_texMan.SetDirty(m_envRadianceTexture.get());
-   m_renderDevice->m_basicShader->SetTexture(ShaderUniform::tex_diffuse_env, m_envRadianceTexture.get());
-   m_renderDevice->m_ballShader->SetTexture(ShaderUniform::tex_diffuse_env, m_envRadianceTexture.get());
-   envTex.reset();
-   PLOGI << "Environment map mipmaps and irradiance computed"; // For profiling
+   SetupEnvironmentMap();
 
    std::shared_ptr<IndexBuffer> ballIndexBuffer = std::make_shared<IndexBuffer>(m_renderDevice, basicBallLoNumFaces, basicBallLoIndices);
    std::shared_ptr<VertexBuffer> ballVertexBuffer = std::make_shared<VertexBuffer>(m_renderDevice, basicBallLoNumVertices, (const float*)basicBallLo);
@@ -352,9 +318,49 @@ void Renderer::ApplyTableSettings()
    }
 }
 
+void Renderer::SetupEnvironmentMap()
+{
+   Texture* tableEnv = m_table->GetImage(m_table->m_envImage);
+   std::shared_ptr<const BaseTexture> envTex = /*m_renderDevice->OrFallback(*/
+      tableEnv ? tableEnv->GetRawBitmap(false, 0)
+               : std::shared_ptr<BaseTexture>(BaseTexture::CreateFromFile(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "EnvMap.webp"))) /*)*/;
+#ifdef ENABLE_BGFX
+   // WebGPU can only filter 32 bit float textures with the optional 'float32-filterable' feature, so clamp
+   // extreme HDR environments to FP16 to keep envmap filtering working everywhere
+   if (bgfx::getRendererType() == bgfx::RendererType::Enum::WebGPU)
+   {
+      if (envTex->m_format == BaseTexture::RGB_FP32)
+         envTex = envTex->Convert(BaseTexture::RGB_FP16);
+      else if (envTex->m_format == BaseTexture::RGBA_FP32)
+         envTex = envTex->Convert(BaseTexture::RGBA_FP16);
+   }
+#endif
+   PLOGI << "Computing environment map mipmaps and irradiance"; // For profiling
+   const unsigned int irradianceHeight = max(1u, min(envTex->height(), 256u) / 8);
+   EnvmapPrecalcResult envPrecalc = EnvmapPrecalc(envTex, 2 * irradianceHeight, irradianceHeight);
+   if (!envPrecalc.glossyMips.empty())
+      m_envSampler = std::make_shared<Sampler>(m_renderDevice, "Table Env"s, envPrecalc.glossyMips);
+   else // Not readable on the CPU (not expected): GPU mipmaps (2x2 averages, so the glossy lookup is sharper than intended), no diffuse lighting
+   {
+      PLOGE << "Failed to compute the environment map mipmaps and irradiance";
+      m_envSampler = std::make_shared<Sampler>(m_renderDevice, "Table Env"s, envTex, false);
+      envPrecalc.irradiance = BaseTexture::Create(1, 1, BaseTexture::SRGBA);
+      if (envPrecalc.irradiance)
+         memset(envPrecalc.irradiance->data(), 0, 4);
+   }
+   m_envRadianceTexture = std::move(envPrecalc.irradiance);
+   envPrecalc.glossyMips.clear();
+   m_renderDevice->m_texMan.SetDirty(m_envRadianceTexture.get());
+   m_renderDevice->m_basicShader->SetTexture(ShaderUniform::tex_diffuse_env, m_envRadianceTexture.get());
+   m_renderDevice->m_ballShader->SetTexture(ShaderUniform::tex_diffuse_env, m_envRadianceTexture.get());
+   envTex.reset();
+   PLOGI << "Environment map mipmaps and irradiance computed"; // For profiling
+}
+
 void Renderer::SetTable(PinTable* const table)
 {
    assert(table != nullptr);
+   const Texture* const previousEnvImage = m_table->GetImage(m_table->m_envImage);
    m_table = table;
    m_sceneLighting.SetTable(table);
 
@@ -370,9 +376,10 @@ void Renderer::SetTable(PinTable* const table)
    for (RenderView* v : m_renderViews)
       v->ResetStaticPrepass();
 
-   // The environment map sampler and its precomputed radiance are kept: base tables and their
-   // live copies share the same table images (and therefore the same environment map). Rebinding
-   // them will be needed if table switching is extended to unrelated tables.
+   // Rebind the environment map when it differs between the 2 tables: base tables and their live copies share the same
+   // table images, so the swap keeps the computed map, while unrelated tables need the (costly) precomputation to be redone
+   if (m_table->GetImage(m_table->m_envImage) != previousEnvImage)
+      SetupEnvironmentMap();
 }
 
 RenderTarget* Renderer::EnableCaptureAncillaryOutput(VPXWindowId window, int width, int height)
