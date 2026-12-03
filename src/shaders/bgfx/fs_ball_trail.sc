@@ -13,6 +13,7 @@ $input v_worldPos
 SAMPLER2D(tex_ball_color, 0);     // base texture (used as a reflection map)
 
 uniform vec4  w_h_disableLighting; 
+uniform vec4  ballGlow; // rgb: linear glow color scaled by its strength (0 when disabled)
 
 #define trailAlpha (v_worldPos.z)
 
@@ -33,4 +34,5 @@ void main() {
       gl_FragColor = vec4(ballImageColor, trailAlpha);
    else
       gl_FragColor = vec4((cBase_Alpha.rgb*(0.075*0.25) + ballImageColor)*fenvEmissionScale_TexWidth.x, trailAlpha); //!! just add the ballcolor in, this is a whacky trail anyhow
+   gl_FragColor.rgb += 0.5 * ballGlow.rgb; // The ball glow tints the trail like the ball
 }

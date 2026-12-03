@@ -179,6 +179,10 @@ PropEnum(Player, Sharpen, "Post processed sharpening"s, "Select between differen
 // Ball rendering
 PropBool(Player, BallAntiStretch, "Unstretch Ball"s, "Compensate ball stretching"s, false);
 PropBool(Player, DisableLightingForBalls, "Disable Ball Lighting"s, "Disable lighting and reflection effects on balls, e.g. to help the visually handicapped"s, false);
+PropBool(Player, BallGlow, "Ball Glow"s, "Tint balls with a color and add a halo around them, e.g. to help the visually handicapped follow them"s, false);
+PropEnum(Player, BallGlowColor, "Ball Glow Color"s, "Color of the ball glow"s, int, 0, "Green"s, "White"s, "Yellow"s, "Orange"s, "Red"s, "Magenta"s, "Hot Pink"s, "Blue"s, "Cyan"s);
+PropFloatStepped(Player, BallGlowStrength, "Ball Glow Strength"s, "Strength of the ball glow"s, 0.f, 4.f, 0.05f, 1.f);
+PropFloatStepped(Player, BallGlowSize, "Ball Glow Size"s, "Size of the halo around the ball, relative to the ball size (100% for no halo, only the tint)"s, 1.f, 3.f, 0.05f, 1.05f);
 PropBool(Player, LegacyTableBallShadows, "Ball Shadows heuristic for pre-10.8 tables"s,
    "Heuristic to enable Ball Shadows for certain lights only (can lead to rendering quirks though).\n"
    "Note that an older table loaded with the setting enabled will save the shadow-enable flag for these selected lights, too.\n"
