@@ -332,9 +332,15 @@ void InGameUIPage::AdjustItem(float direction, bool isInitialPress)
          m_pressedItemScroll += speedFactor * direction;
       break;
 
-   case InGameUIItem::Type::Navigation: m_player->m_liveUI->m_inGameUI.Navigate(item->m_path); break;
+   case InGameUIItem::Type::Navigation:
+      if (isInitialPress)
+         m_player->m_liveUI->m_inGameUI.Navigate(item->m_path);
+      break;
 
-   case InGameUIItem::Type::Runnable: item->m_runnable(); break;
+   case InGameUIItem::Type::Runnable:
+      if (isInitialPress)
+         item->m_runnable();
+      break;
 
    case InGameUIItem::Type::ResetToDefaults: // Defaults (allow continuously applying as defaults may be dynamic, for example for VR, headtracking, dynamic room exposure,...)
       ResetToDefaults();
