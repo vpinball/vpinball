@@ -1,0 +1,563 @@
+// license:GPLv3+
+
+#include "core/stdafx.h"
+#include "core/player.h"
+
+#include <array>
+#include <filesystem>
+
+#include "audio/AudioPlayer.h"
+#include "core/editablereg.h"
+#include "core/VPApp.h"
+#include "core/VPXPluginAPIImpl.h"
+#include "parts/ball.h"
+#include "parts/flasher.h"
+#include "parts/pintable.h"
+#include "parts/primitive.h"
+#include "parts/Sound.h"
+#include "physics/cabinet/NudgeHandler.h"
+#include "physics/PhysicsEngine.h"
+#include "plugins/ControllerPlugin.h"
+#include "plugins/MsgPlugin.h"
+#include "renderer/Renderer.h"
+#include "renderer/Shader.h"
+#include "ui/live/LiveUI.h"
+
+// The table session lifecycle is owned by the session object, with the host services
+// (renderer, audio, input, UI, plugins) reached through the player until the service
+// dependencies are peeled out with the mode layer.
+
+void GameSession::InitTableSession(Player& host, const bool isInitial, const bool preloadTextures)
+{
+   constexpr float progressPhysicLength = 10.f;
+   constexpr float progressTextureLength = 40.f;
+   constexpr float progressVisualLength = 5.f;
+   constexpr float progressRendererLength = 30.f;
+
+   // Prepare table for playing
+
+   if (!isInitial)
+      host.m_loadProgress->SetProgress("Starting Table Session..."s, 0.f);
+
+   // Evaluate the table dependent configuration of the session (re-evaluated on each table switch)
+   // Setup the audio listener: fixed pose in front of the table for desktop/cabinet play,
+   // head tracked pose with per-output spatial/binaural rendering for VR play
+   host.m_audioPlayer->SetTableDimensions(host.m_ptable->m_right - host.m_ptable->m_left, host.m_ptable->m_bottom - host.m_ptable->m_top);
+   if (host.m_renderer->m_stereo3D == STEREO_VR)
+      host.m_audioPlayer->SetSpatialMode(host.m_ptable->GetSettings().GetPlayerVR_SpatialAudioBackglass(), host.m_ptable->GetSettings().GetPlayerVR_SpatialAudioPlayfield());
+
+   m_detectScriptHang = host.m_ptable->GetSettings().GetPlayer_DetectHang();
+
+   m_minphyslooptime = host.m_ptable->GetSettings().GetPlayer_MinPhysLoopTime();
+
+   PLOGI << "Compiling script"; // For profiling
+
+   // make sure the load directory is the active directory
+   std::error_code cwdError; // Ignored, as before
+   std::filesystem::current_path(host.m_ptable->m_filename.parent_path(), cwdError);
+
+   host.m_ptable->SetupLookUpTables(true);
+
+   // parse the (optional) override-physics-sets that can be set globally
+   if (host.m_ptable->m_overridePhysics)
+   {
+      host.m_ptable->m_fOverrideGravityConstant = GRAVITYCONST * host.m_ptable->GetSettings().GetPlayer_TablePhysicsGravityConstant(host.m_ptable->m_overridePhysics - 1);
+      host.m_ptable->m_fOverrideContactFriction = max(host.m_ptable->GetSettings().GetPlayer_TablePhysicsContactFriction(host.m_ptable->m_overridePhysics - 1), 0.f); // The setting is unbounded, but friction can not be negative
+      host.m_ptable->m_fOverrideElasticity = host.m_ptable->GetSettings().GetPlayer_TablePhysicsElasticity(host.m_ptable->m_overridePhysics - 1);
+      host.m_ptable->m_fOverrideElasticityFalloff = host.m_ptable->GetSettings().GetPlayer_TablePhysicsElasticityFalloff(host.m_ptable->m_overridePhysics - 1);
+      host.m_ptable->m_fOverrideScatterAngle = host.m_ptable->GetSettings().GetPlayer_TablePhysicsScatterAngle(host.m_ptable->m_overridePhysics - 1);
+      host.m_ptable->m_fOverrideMinSlope = host.m_ptable->GetSettings().GetPlayer_TablePhysicsMinSlope(host.m_ptable->m_overridePhysics - 1);
+      host.m_ptable->m_fOverrideMaxSlope = host.m_ptable->GetSettings().GetPlayer_TablePhysicsMaxSlope(host.m_ptable->m_overridePhysics - 1);
+      const float fOverrideContactScatterAngle = host.m_ptable->GetSettings().GetPlayer_TablePhysicsContactScatterAngle(host.m_ptable->m_overridePhysics - 1);
+      c_hardScatter = ANGTORAD(host.m_ptable->m_overridePhysics ? fOverrideContactScatterAngle : host.m_ptable->m_defaultScatter);
+   }
+
+   if (!host.IsEditorMode())
+   {
+      for (int i = 0; i < 3; i++)
+         host.m_ptable->mViewSetups[i].ApplyTableOverrideSettings(host.m_ptable->GetSettings(), (ViewSetupID)i);
+   }
+
+   // 'playfield' windowed mode is defined in the settings (not in the table file)
+   if (ViewSetup &viewSetup = host.m_ptable->GetViewSetup(); viewSetup.mMode == VLM_WINDOW)
+      viewSetup.SetWindowModeFromSettings(host.m_ptable);
+
+   // Cabinet autofit, so that the loading screen already uses its view (window mode, which also decides the rotation).
+   // Applied again after the script start (see below)
+   host.SetCabinetAutoFitMode(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode());
+   host.SetCabinetAutoFitPos(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
+
+   host.m_backglassVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_MusicVolume());
+   host.m_playfieldVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_SoundVolume());
+   host.m_hapticVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_HapticVolume());
+   host.UpdateVolume();
+
+   PLOGI << "Initializing inputs & implicit objects"; // For profiling
+
+   // Apply the (eventually per table overridden) keyboard nudge settings to the input live state
+   host.m_pininput.m_nudgeHandler->SetKeyboardNudgeMode(static_cast<VPX::Physics::NudgeHandler::KeyboardNudgeMode>(host.m_ptable->GetSettings().GetPlayer_KeyboardNudgeMode()));
+   host.m_pininput.m_nudgeHandler->SetKeyboardNudgeStrength(host.m_ptable->GetSettings().GetPlayer_KeyboardNudgeStrength());
+
+   Ball::ResetBallIDCounter();
+
+   // Add a playfield primitive if it is missing
+   m_implicitPlayfieldMesh = nullptr;
+   bool hasExplicitPlayfield = false;
+   for (const IEditable *const pedit : host.m_ptable->GetParts())
+   {
+      if (pedit->GetItemType() == ItemTypeEnum::eItemPrimitive && ((const Primitive *)pedit)->IsPlayfield())
+      {
+         hasExplicitPlayfield = true;
+         break;
+      }
+   }
+   if (!hasExplicitPlayfield)
+   {
+      m_implicitPlayfieldMesh = (Primitive *)EditableRegistry::CreateAndInit(ItemTypeEnum::eItemPrimitive, host.m_ptable, 0, 0);
+      if (m_implicitPlayfieldMesh)
+      {
+         m_implicitPlayfieldMesh->SetName("playfield_mesh"s);
+         m_implicitPlayfieldMesh->m_desktopBackdrop = false;
+         m_implicitPlayfieldMesh->m_d.m_staticRendering = true;
+         m_implicitPlayfieldMesh->m_d.m_reflectionEnabled = true;
+         m_implicitPlayfieldMesh->m_d.m_collidable = false;
+         m_implicitPlayfieldMesh->m_d.m_toy = true;
+         m_implicitPlayfieldMesh->m_d.m_use3DMesh = true;
+         m_implicitPlayfieldMesh->m_d.m_vSize.Set(1.0f, 1.0f, 1.0f);
+         m_implicitPlayfieldMesh->m_d.m_depthBias = 100000.0f; // Draw before the other objects
+         m_implicitPlayfieldMesh->m_mesh.m_vertices.resize(4);
+         m_implicitPlayfieldMesh->m_d.m_disableLightingBelow = 1.0f;
+         m_implicitPlayfieldMesh->m_d.m_displayTexture = host.m_ptable->m_winEditorBackdrop;
+         for (unsigned int y = 0; y <= 1; ++y)
+            for (unsigned int x = 0; x <= 1; ++x)
+            {
+               const unsigned int offs = x + y * 2;
+               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].x = (x & 1) ? host.m_ptable->m_right : host.m_ptable->m_left;
+               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].y = (y & 1) ? host.m_ptable->m_bottom : host.m_ptable->m_top;
+               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].z = 0.0f;
+               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].tu = (x & 1) ? 1.f : 0.f;
+               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].tv = (y & 1) ? 1.f : 0.f;
+               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].nx = 0.f;
+               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].ny = 0.f;
+               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].nz = 1.f;
+            }
+         m_implicitPlayfieldMesh->m_mesh.m_indices.resize(6);
+         m_implicitPlayfieldMesh->m_mesh.m_indices[0] = 0;
+         m_implicitPlayfieldMesh->m_mesh.m_indices[1] = 1;
+         m_implicitPlayfieldMesh->m_mesh.m_indices[2] = 2;
+         m_implicitPlayfieldMesh->m_mesh.m_indices[3] = 2;
+         m_implicitPlayfieldMesh->m_mesh.m_indices[4] = 1;
+         m_implicitPlayfieldMesh->m_mesh.m_indices[5] = 3;
+         m_implicitPlayfieldMesh->m_mesh.m_validBounds = false;
+         host.m_ptable->AddPart(m_implicitPlayfieldMesh);
+         m_implicitPlayfieldMesh->Release();
+      }
+   }
+
+   m_implicitVRBackglass = nullptr;
+   if (host.IsVR())
+   {
+      m_implicitVRBackglass = (Flasher *)EditableRegistry::CreateAndInit(ItemTypeEnum::eItemFlasher, host.m_ptable, 0.5f * (host.m_ptable->m_right - host.m_ptable->m_left), 0.f);
+      if (m_implicitVRBackglass)
+      {
+         m_implicitVRBackglass->SetName(host.m_ptable->GetUniqueName("vr_backglass"s));
+         constexpr float flasherWidth = 100.f; // We should gather this from the object instead of guessing the default size
+         constexpr float flasherHeight = 100.f;
+         constexpr float backglassScale = 1.2f;
+         const float backglassWidth = backglassScale * (host.m_ptable->m_right - host.m_ptable->m_left);
+         const float backglassHeight = backglassWidth * (float)(3. / 4.);
+         m_implicitVRBackglass->Scale(backglassWidth / flasherWidth, backglassHeight / flasherHeight, Vertex2D {}, true);
+         m_implicitVRBackglass->m_d.m_rotX = -90.f;
+         m_implicitVRBackglass->m_d.m_height = backglassHeight * 0.5f + host.m_ptable->m_glassTopHeight;
+         m_implicitVRBackglass->m_d.m_renderMode = FlasherData::EXT_RENDER;
+         m_implicitVRBackglass->m_d.m_renderStyle = VPXWindowId::VPXWINDOW_Backglass;
+         m_implicitVRBackglass->m_d.m_depthBias = 10000.0f; // Draw before other objects
+         m_implicitVRBackglass->m_d.m_isVisible = host.m_ptable->GetSettings().GetPlayerVR_AddBackglass();
+         host.m_ptable->AddPart(m_implicitVRBackglass);
+         m_implicitVRBackglass->Release();
+      }
+   }
+
+   // Adjust the implicit playfield reflection probe
+   RenderProbe *pf_reflection_probe = host.m_ptable->GetRenderProbe(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
+   if (pf_reflection_probe)
+   {
+      constexpr vec4 plane{0.f, 0.f, 1.f, 0.f};
+      pf_reflection_probe->SetReflectionPlane(plane);
+   }
+
+   PLOGI << "Initializing physics"; // For profiling
+   host.m_loadProgress->SetProgress("Initializing Physics..."s, host.m_loadProgress->GetProgress() + progressRendererLength);
+   // Need to set timecur here, for init functions that set timers
+   m_physics = new PhysicsEngine(host.m_ptable);
+   m_physics->SetImplicitPlayfieldMesh(m_implicitPlayfieldMesh != nullptr);
+   const float minSlope = (host.m_ptable->m_overridePhysics ? host.m_ptable->m_fOverrideMinSlope : host.m_ptable->m_angletiltMin);
+   const float maxSlope = (host.m_ptable->m_overridePhysics ? host.m_ptable->m_fOverrideMaxSlope : host.m_ptable->m_angletiltMax);
+   const float slope = lerp(minSlope, maxSlope, host.m_ptable->m_globalDifficulty);
+   m_physics->SetGravity(slope, host.m_ptable->m_overridePhysics ? host.m_ptable->m_fOverrideGravityConstant : host.m_ptable->m_Gravity);
+
+   host.InitFPS();
+   host.m_liveUI->m_ballControl.LoadSettings(host.m_ptable->GetSettings());
+
+   // Reset per session runtime state
+   m_timeUpdateTimeStamp = 0;
+   m_time_sec = 0.0;
+   m_time_msec = 0;
+   m_last_frame_time_msec = 0;
+   m_nScriptErrorNotification = 0;
+   host.m_pauseMusicRefCount = 0;
+
+   host.m_tblMirrorEnabled = host.m_ptable->GetSettings().GetPlayer_Mirror();
+   if (isInitial)
+   {
+      // Flipper buttons held while the table loads: both mirror the table, the left one alone swaps the desktop/FSS view.
+      // Pending input events are processed first, so that the buttons of every input device are seen (a joystick is
+      // opened on its arrival event, then reports its pressed buttons on a later update)
+      host.m_pininput.SetAcceptStartupEvents(true);
+      for (int i = 0; i < 3; i++)
+      {
+         host.ProcessOSMessages();
+         SDL_Delay(10);
+      }
+      host.m_pininput.SetAcceptStartupEvents(false);
+      bool leftFlipPressed = host.m_pininput.IsPressed(host.m_pininput.GetLeftFlipperActionId());
+      bool rightFlipPressed = host.m_pininput.IsPressed(host.m_pininput.GetRightFlipperActionId());
+#ifdef VPX_HAS_WIN32_SDK
+      // Keys held since before the window got the focus are not reported as events: also check the keyboard directly
+      const int vkLeftFlip = host.m_pininput.GetWindowVirtualKeyForAction(host.m_pininput.GetLeftFlipperActionId());
+      const int vkRightFlip = host.m_pininput.GetWindowVirtualKeyForAction(host.m_pininput.GetRightFlipperActionId());
+      leftFlipPressed |= (GetAsyncKeyState(VK_LSHIFT) & 0x8000) || ((vkLeftFlip != ~0u) && (GetAsyncKeyState(vkLeftFlip) & 0x8000));
+      rightFlipPressed |= (GetAsyncKeyState(VK_RSHIFT) & 0x8000) || ((vkRightFlip != ~0u) && (GetAsyncKeyState(vkRightFlip) & 0x8000));
+#endif
+
+      // if both flippers are hold, then mirror table
+      if (leftFlipPressed && rightFlipPressed)
+      {
+         PLOGI << "Both flipper buttons detected as pressed during load, enabling table mirroring";
+         host.m_tblMirrorEnabled = true;
+      }
+
+      // if left flipper is hold during load, then swap DT/FS view (for quick testing)
+      if (host.m_ptable->GetViewMode() != BG_FSS && !host.m_tblMirrorEnabled && leftFlipPressed)
+      {
+         PLOGI << "Left flipper button detected as pressed during load, swapping playfield/backglass view";
+         switch (host.m_ptable->GetViewMode())
+         {
+         case BG_DESKTOP: host.m_ptable->SetViewSetupOverride(BG_FSS); break;
+         case BG_FSS: host.m_ptable->SetViewSetupOverride(BG_DESKTOP); break;
+         default: break;
+         }
+      }
+   }
+
+   if (host.m_tblMirrorEnabled && host.IsVR())
+   {
+      PLOGW << "Table mirroring is not supported in VR, so disabled (for now)";
+      host.m_tblMirrorEnabled = false;
+   }
+   host.m_pininput.m_nudgeHandler->SetMirrored(host.m_tblMirrorEnabled);
+   if (host.m_tblMirrorEnabled)
+   {
+      host.m_audioPlayer->SetMirrored(true);
+      int viewportWidth = host.m_playfieldWnd->GetWidth();
+      int viewportHeight = host.m_playfieldWnd->GetHeight();
+      if (const RenderTarget *const captureTarget = host.m_renderer->GetCapturePlayfieldTarget(); captureTarget != nullptr)
+      {
+         viewportWidth = captureTarget->GetWidth();
+         viewportHeight = captureTarget->GetHeight();
+      }
+      int rotation = (int)(host.m_ptable->GetViewSetup().GetRotation(host.m_renderer->m_stereo3D, viewportWidth, viewportHeight)) / 90;
+      host.m_renderer->SetFlip(rotation == 0 || rotation == 2 ? ModelViewProj::FLIPX : ModelViewProj::FLIPY);
+   }
+
+   // Loading screen for the rest of the startup (the UI rendering needs the physics)
+   if (preloadTextures)
+      host.BeginStartupLoadingScreen();
+
+#ifdef ENABLE_BGFX
+   // The texture compression cache is table specific: (re)configure it for every session, including in-place switched ones
+   if (host.m_ptable->IsOnDisk())
+      TexturePreloader::SetupCompressionCache(*host.m_renderer->m_renderDevice, g_app->m_fileLocator.GetTablePath(host.m_ptable, FileLocator::TableSubFolder::Cache, true));
+   else
+      host.m_renderer->m_renderDevice->m_texMan.SetCompressor(nullptr);
+#endif
+
+   //----------------------------------------------------------------------------------
+
+   if (preloadTextures)
+   {
+      // Images are loaded once per player (shared by a base table and its live copies). A preloaded image is decoded (and compressed),
+      // then kept in memory until first drawn, except the ones listed in the used textures cache (drawn in previous plays), which are
+      // uploaded right away. Play only preloads what it may draw: the images of the table, of the parts shown in play (see
+      // CollectPlayImages) and of the cache (f.e. swapped in by the script); the texture manager loads the others on first draw.
+      // The editor modes draw everything, so they preload everything
+      host.LoadUsedTextures();
+
+      const bool isEditorMode = host.m_playMode == Player::PlayMode::LiveEdit || host.m_playMode == Player::PlayMode::FullEdit;
+      vector<Texture *> preloadImages;
+      if (isEditorMode)
+         preloadImages = host.m_ptable->m_vimage;
+      else
+      {
+         ankerl::unordered_dense::set<const Texture *> used;
+         host.m_ptable->CollectPlayImages(used);
+         for (const auto &[name, entry] : m_usedTextures)
+            if (const Texture *const image = host.m_ptable->GetImage(name); image != nullptr)
+               used.insert(image);
+         for (Texture *const image : host.m_ptable->m_vimage)
+            if (used.contains(image))
+               preloadImages.push_back(image);
+         if (preloadImages.size() < host.m_ptable->m_vimage.size())
+	 {
+            PLOGI << (host.m_ptable->m_vimage.size() - preloadImages.size()) << " of " << host.m_ptable->m_vimage.size() << " images are not preloaded as no part shown in play uses them";
+	 }
+      }
+
+      TexturePreloader preloader(*host.m_renderer->m_renderDevice, m_texLoadStats, *host.m_loadProgress, [this, &host](const string &msg, int ms) { host.m_liveUI->PushNotification(msg, ms); });
+#ifdef ENABLE_BGFX
+      host.m_frameMutexHeld = false;
+      host.m_renderer->m_renderDevice->m_frameMutex.unlock();
+#endif
+
+      const bool startupScreen = m_isStartupLoading; // Already open, and stays open after the textures
+      if (startupScreen)
+         m_startupLoadingPhase = "Loading textures"s;
+      bool showLoadingUI = startupScreen;
+      auto pumpLoadingFrame = [this, &host, &showLoadingUI]()
+      {
+         host.ProcessOSMessages();
+         if (showLoadingUI)
+         {
+            host.m_pininput.ProcessInput();
+
+            if (host.GetCloseState() != Player::CS_PLAYING && host.GetCloseState() != Player::CS_USER_INPUT && host.GetCloseState() != Player::CS_CLOSE_CAPTURE_SCREENSHOT)
+               m_texLoadStats.skipCompression.store(true, std::memory_order_relaxed);
+
+#ifdef ENABLE_BGFX // The loading UI is only shown there (see below)
+            // If rendering thread is ready, push a new frame as soon as possible
+            if (host.m_renderer->m_renderDevice->m_frameRequested && !host.m_renderer->m_renderDevice->m_framePending && host.m_renderer->m_renderDevice->m_frameMutex.try_lock())
+            {
+               host.m_frameMutexHeld = true;
+               host.m_renderer->RenderUIScene();
+               host.SubmitFrame(); // Hands the recorded frame over to the render thread and releases the render frame mutex
+               host.m_frameMutexHeld = false;
+            }
+            else
+#endif
+            {
+               SDL_DelayNS(100000);
+            }
+         }
+         else
+         {
+#ifdef ENABLE_BGFX
+            // Enable a dedicated loading UI while the worker threads load & compress textures, giving the user progress feedback and a way to skip compression
+            // (in VR, the UI is drawn in the scene as a world-space quad, see LiveUI::RenderUIVR)
+            showLoadingUI = (host.m_playMode != Player::PlayMode::CaptureAttract) && (m_texLoadStats.nCompressed > 0);
+            if (showLoadingUI)
+            {
+               m_isLoading = true;
+               if (!host.m_liveUI->m_inGameUI.IsOpened())
+                  host.m_liveUI->m_inGameUI.Open("progress/preparing"s);
+               host.m_playfieldWnd->Show();
+               host.m_playfieldWnd->RaiseAndFocus();
+            }
+#endif
+            Sleep(0);
+         }
+      };
+      preloader.Run(preloadImages, m_usedTextures, static_cast<unsigned int>(host.m_ptable->GetSettings().GetPlayer_MaxTexDimension()), host.m_loadProgress->GetProgress() + progressPhysicLength,
+         progressTextureLength, pumpLoadingFrame);
+
+      if (showLoadingUI && !startupScreen)
+      {
+         host.m_liveUI->m_inGameUI.Close(); // Page is erased once its closing animation completes, during the first gameplay frames
+         m_isLoading = false;
+      }
+
+      host.LockRenderThread();
+
+      host.m_renderer->m_renderDevice->m_texMan.EndLoading(host.m_ptable->m_vimage);
+   }
+
+   //----------------------------------------------------------------------------------
+
+   PLOGI << "Initializing renderer"; // For profiling
+   host.m_loadProgress->SetProgress("Initializing Visuals..."s);
+   host.UpdateStartupLoadingScreen("Initializing visuals"s);
+
+   // Setup rendering and timers
+   RenderState state;
+   state.SetRenderState(RenderState::CULLMODE, host.m_tblMirrorEnabled ? RenderState::CULL_CW : RenderState::CULL_CCW);
+   host.m_renderer->m_renderDevice->CopyRenderStates(false, state);
+   host.m_renderer->m_renderDevice->SetDefaultRenderState();
+   host.m_renderer->SetAnisoFiltering(host.m_ptable->GetSettings().GetPlayer_ForceAnisotropicFiltering());
+   for (RenderProbe *probe : host.m_ptable->m_vrenderprobe)
+      probe->RenderSetup(host.m_renderer.get());
+   for (auto editable : host.m_ptable->GetParts())
+   {
+      if (editable->GetItemType() == ItemTypeEnum::eItemBall)
+         m_vball.push_back(static_cast<Ball *>(editable));
+
+      m_timers.TimerSetup(editable);
+
+      if (auto ph = editable->GetIRenderable(); ph)
+         ph->RenderSetup(host.m_renderer.get());
+   }
+
+   if (!host.IsEditorMode())
+   {
+      PLOGI << "Starting script"; // For profiling
+      host.m_loadProgress->SetProgress("Starting Game Scripts..."s, host.m_loadProgress->GetProgress() + progressVisualLength);
+      host.UpdateStartupLoadingScreen("Starting game scripts"s); // Last frame until the script start returns (it blocks the main thread)
+
+      // Setup script interpreter and run the main script
+      CComObject<ScriptInterpreter>::CreateInstance(&m_scriptInterpreter);
+      m_scriptInterpreter->AddRef();
+      m_scriptInterpreter->SetScriptErrorHandler([this, &host](ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump)
+         { host.OnScriptError(type, line, column, description, stackDump); });
+      m_scriptInterpreter->Start(host.m_ptable);
+      m_scriptInterpreter->Evaluate(host.m_pluginAPI.ApplyScriptCOMObjectOverrides(host.m_ptable->m_script_text), false);
+
+      // Fire Init event for table object itself and all table parts, also fire Animate event of parts having it, since initial setup is considered as the initial animation event
+      host.m_ptable->FireVoidEvent(DISPID_GameEvents_Init);
+      for (auto editable : host.m_ptable->GetParts())
+      {
+         editable->GetEventProxyBase()->FireVoidEvent(DISPID_GameEvents_Init);
+         const ItemTypeEnum type = editable->GetItemType();
+         if (type == ItemTypeEnum::eItemBumper || type == ItemTypeEnum::eItemDispReel || type == ItemTypeEnum::eItemFlipper || type == ItemTypeEnum::eItemGate
+          || type == ItemTypeEnum::eItemHitTarget || type == ItemTypeEnum::eItemLight || type == ItemTypeEnum::eItemSpinner || type == ItemTypeEnum::eItemTrigger)
+             editable->GetEventProxyBase()->FireVoidEvent(DISPID_AnimateEvents_Animate);
+      }
+      // Dispatch pending plugin callbacks queued during script Init (e.g. emulators registering
+      // their state sources through RunOnMainThread) so that everything is visible before the
+      // option event handlers query them
+      host.m_pluginManager.ProcessAsyncCallbacks();
+      host.m_ptable->FireOptionEvent(PinTable::OptionEventType::Initialized);
+
+      if (m_detectScriptHang)
+         m_scriptInterpreter->StartHangWatch([this, &host]() { return host.IsPlaying(false); });
+   }
+
+   // Suspend play if started
+   host.SetPlayState(false);
+
+   // Cabinet autofit again, as the script may change what is visible and taken into account (e.g. a VR cabinet model)
+   host.SetCabinetAutoFitMode(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode());
+   host.SetCabinetAutoFitPos(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
+   host.m_renderer->InvalidateLayout();
+
+   // Initialize stereo rendering
+   host.m_renderer->UpdateStereoShaderState();
+
+   // Signal plugins that a game session is starting (the only thing not fully initialized is the physics)
+   host.m_pluginAPI.OnGameStart();
+
+   // Update the play statistics of the frontend info file along the table (see docs/FileLayout.md)
+   m_trackTableSessionStats = !host.IsEditorMode() && (host.m_playMode != Player::PlayMode::CaptureAttract) && (host.m_playMode != Player::PlayMode::Frontend);
+   m_tableSessionPlayTime = 0;
+   m_tableSessionStartTime = (m_trackTableSessionStats && host.m_playing) ? SDL_GetTicksNS() / 1000 : 0;
+   if (m_trackTableSessionStats)
+      host.m_ptable->UpdateInfoFileOnGameStart();
+}
+
+void GameSession::ShutdownTableSession(Player& host)
+{
+   // Update the play statistics of the frontend info file along the table (see docs/FileLayout.md)
+   if (m_trackTableSessionStats)
+   {
+      if (m_tableSessionStartTime != 0)
+      {
+         m_tableSessionPlayTime += SDL_GetTicksNS() / 1000 - m_tableSessionStartTime;
+         m_tableSessionStartTime = 0;
+      }
+      m_trackTableSessionStats = false;
+      host.m_ptable->UpdateInfoFileOnGameEnd(static_cast<uint32_t>(m_tableSessionPlayTime / 1000000ull));
+      m_tableSessionPlayTime = 0;
+   }
+
+   // Signal plugins that the game session is ended
+   host.m_pluginAPI.OnGameEnd();
+
+   // signal the script that the game is now exited to allow any cleanup
+   if (!host.IsEditorMode())
+   {
+      host.m_ptable->FireVoidEvent(DISPID_GameEvents_Exit);
+   }
+
+   if (m_scriptInterpreter)
+   {
+      m_scriptInterpreter->Stop(host.m_ptable);
+      ULONG refCount = m_scriptInterpreter->Release();
+      assert(refCount == 0); // Script objects are expected to be released at this point
+      m_scriptInterpreter = nullptr;
+   }
+
+   // Save modified settings if any
+   if (host.m_playMode == Player::PlayMode::CaptureAttract)
+      host.m_ptable->GetSettings().SetModified(false);
+   host.m_ptable->GetSettings().Save();
+
+   // Save the used textures for the next plays (once the editor was opened, they were saved just before it, see SaveUsedTextures)
+   if (!(host.m_liveUI && host.m_liveUI->m_editorUI.WasOpened()))
+      host.SaveUsedTextures();
+
+   // Stop all sounds started during the session (on the default device, mirrored audio is stopped with the master)
+   for (VPX::Sound *sound : host.m_ptable->m_vsound)
+      host.m_audioPlayer->StopSound(sound);
+   host.m_audioPlayer->PauseMusic();
+   host.m_pauseMusicRefCount = 0;
+   if (host.m_audioLaneMixer)
+      host.m_audioLaneMixer->ClearLanes();
+
+   delete m_physics;
+   m_physics = nullptr;
+
+   // Release all per session runtime state
+   m_pauseTimeTarget = 0;
+   m_step = false;
+   m_timers.DiscardPendingChanges();
+   m_pactiveball = nullptr;
+   m_pactiveballDebug = nullptr;
+   m_vballDelete.clear();
+   if (host.m_liveUI)
+      host.m_liveUI->m_ballControl.EndBallDrag();
+
+   for (auto probe : host.m_ptable->m_vrenderprobe)
+      probe->RenderRelease();
+   for (auto editable : host.m_ptable->GetParts())
+   {
+      if (auto ph = editable->GetIRenderable(); ph)
+         ph->RenderRelease();
+      m_timers.TimerRelease(editable);
+   }
+   m_timers.Clear();
+   // Runtime balls are session objects: drop them from the table so that a new session on this table (e.g. getting back from a play test) starts clean
+   for (Ball *const ball : m_vball)
+      if (ball->m_runtimeBall && FindIndexOf(host.m_ptable->GetParts(), static_cast<IEditable *>(ball)) != -1)
+         host.m_ptable->RemovePart(ball);
+   m_vball.clear();
+
+   if (m_implicitPlayfieldMesh)
+   {
+      if (FindIndexOf(host.m_ptable->GetParts(), (IEditable *)m_implicitPlayfieldMesh) != -1)
+         host.m_ptable->RemovePart(m_implicitPlayfieldMesh);
+      m_implicitPlayfieldMesh = nullptr;
+   }
+
+   if (m_implicitVRBackglass)
+   {
+      if (FindIndexOf(host.m_ptable->GetParts(), (IEditable *)m_implicitVRBackglass) != -1)
+         host.m_ptable->RemovePart(m_implicitVRBackglass);
+      m_implicitVRBackglass = nullptr;
+   }
+
+   host.m_renderer->m_renderDevice->m_DMDShader->SetTextureNull(ShaderUniform::tex_dmd);
+   if (m_dmdFrame)
+   {
+      host.m_renderer->m_renderDevice->m_texMan.UnloadTexture(m_dmdFrame.get());
+      m_dmdFrame = nullptr;
+   }
+   m_dmdSize = int2(0, 0);
+   m_dmdFrameId = 0;
+}

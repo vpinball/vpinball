@@ -17,15 +17,21 @@ class Ball;
 class BaseTexture;
 class Flasher;
 class PhysicsEngine;
+class Player;
 class Primitive;
 
 // Runtime state of a table session: physics, script, timers and per session rendering state.
-// A session is started on a table by Player::InitTableSession and ended by Player::ShutdownTableSession.
-// For the time being, this is a plain data holder, the session logic still being implemented by the Player,
-// with the players members being reference forwarders to this state (so no caller observes the relocation).
+// A session is started on a table by GameSession::InitTableSession and ended by GameSession::ShutdownTableSession.
+// The host services (renderer, audio, input, UI, plugins) are reached through the player until the service
+// dependencies are peeled out with the mode layer, and the players members are reference forwarders to this
+// state (so no caller observes the relocation).
 class GameSession final
 {
 public:
+   // Lifecycle of the table session, driven by the player
+   void InitTableSession(Player &host, bool isInitial, bool preloadTextures);
+   void ShutdownTableSession(Player &host);
+
    // Play state control
    uint32_t m_pauseTimeTarget = 0;
    bool m_step = false; // If set to true, the physics engine will do a single physic step and stop simulation (turning this flag to false)
