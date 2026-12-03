@@ -129,7 +129,7 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
 
    const auto &pf = layout.elements[1].media;
    CHECK(!pf.themeFile);
-   CHECK(pf.mediaType == TableCatalog::MediaType::Playfield);
+   CHECK(pf.source == TableCatalog::MediaType::Playfield);
    CHECK(pf.autoRotate);
    CHECK(pf.rect.x == doctest::Approx(0.01f));
    CHECK((pf.startTriggers & FrontendTheme::TriggerNavLeft) != 0);
@@ -171,6 +171,32 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
    CHECK(layout.elements[4].list.fontSize == doctest::Approx(0.03f));
 }
 
+TEST_CASE("FrontendTheme::ParseLayout score view media type")
+{
+   using VPX::Frontend::FrontendTheme;
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout("elements:\n"
+                                    "  - type: media\n"
+                                    "    rect: [0, 0, 1, 1]\n"
+                                    "    source: table-type:ScoreView\n",
+      layout));
+   REQUIRE(layout.elements.size() == 1);
+   CHECK(layout.elements[0].media.source == TableCatalog::MediaType::ScoreView);
+}
+
+TEST_CASE("FrontendTheme::ParseLayout custom media type")
+{
+   using VPX::Frontend::FrontendTheme;
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout("elements:\n"
+                                    "  - type: media\n"
+                                    "    rect: [0, 0, 1, 1]\n"
+                                    "    source: table-type:CustomDisplay\n",
+      layout));
+   REQUIRE(layout.elements.size() == 1);
+   CHECK(layout.elements[0].media.source == "CustomDisplay"s);
+}
+
 TEST_CASE("FrontendTheme::ParseLayout invalid elements are dropped")
 {
    using VPX::Frontend::FrontendTheme;
@@ -180,7 +206,7 @@ TEST_CASE("FrontendTheme::ParseLayout invalid elements are dropped")
                                               "    rect: [0, 0, 1, 1]\n" // No source: dropped
                                               "  - type: media\n"
                                               "    rect: [0, 0, 1, 1]\n"
-                                              "    source: table-type:NotAType\n" // Unknown media type: dropped
+                                              "    source: table-type:\n" // Empty media type: dropped
                                               "  - type: wheel\n"
                                               "    rect: [0, 0.8, 1, 0.15]\n"
                                               "    band: [[0, 0.1, 0.9]]\n" // A single control point: dropped
@@ -190,7 +216,7 @@ TEST_CASE("FrontendTheme::ParseLayout invalid elements are dropped")
       layout);
    CHECK(ok);
    REQUIRE(layout.elements.size() == 1);
-   CHECK(layout.elements[0].media.mediaType == TableCatalog::MediaType::Backglass);
+   CHECK(layout.elements[0].media.source == TableCatalog::MediaType::Backglass);
 }
 
 TEST_CASE("FrontendTheme::ParseLayout invalid optional text style is ignored")
@@ -290,7 +316,7 @@ TEST_CASE("FrontendTheme::ParseLayout bundled theme")
    for (const auto &element : layout.elements)
    {
       hasWheel |= element.type == FrontendTheme::Element::Type::Wheel;
-      hasPlayfield |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.mediaType == TableCatalog::MediaType::Playfield;
+      hasPlayfield |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Playfield;
       if (element.type == FrontendTheme::Element::Type::Text)
          hasStyledInfo
             |= element.text.markdown.find("{#year}"s) != string::npos && element.text.color.has_value() && element.text.headings[0].scale.has_value() && !element.text.background.has_value();

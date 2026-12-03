@@ -47,16 +47,15 @@ public:
 
    // A media element: a still image, animated image or video drawn in its rectangle, keeping the
    // media aspect (letterboxed, centered). The source is either a file of the theme folder
-   // ('theme-file:filename') or a media of the selected table ('table-type:typename', the type
-   // names of TableCatalog like 'Playfield' or 'Backglass'). Hidden until one of its start
-   // triggers fires, hidden again on its stop triggers; animated medias restart playing from the
+   // ('theme-file:filename') or a media of the selected table ('table-type:typename', any table
+   // media type name like 'Playfield' or 'Backglass'). Hidden until one of its start triggers
+   // fires, hidden again on its stop triggers; animated medias restart playing from the
    // beginning when a start trigger fires and freeze while hidden.
    struct MediaElement
    {
       Rect rect;
       bool themeFile = false; // false: media of the selected table
       string source; // Theme file name, or the table media type name as written in the layout
-      TableCatalog::MediaType mediaType = TableCatalog::MediaType::Playfield; // Resolved type for table medias
       float rotation = 0.f; // Clockwise rotation in degrees; autoRotate applies the portrait/landscape rule instead
       bool autoRotate = false;
       uint8_t startTriggers = TriggerShow;

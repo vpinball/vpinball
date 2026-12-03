@@ -31,7 +31,7 @@ public:
    ~FrontendMedia();
 
    // The media of a catalog entry, if it exists and is decoded, else nullptr (keeps loading)
-   std::shared_ptr<Sampler> Get(const TableCatalog::Entry &entry, TableCatalog::MediaType type);
+   std::shared_ptr<Sampler> Get(const TableCatalog::Entry &entry, const string &type);
 
    // An arbitrary image file (theme underlay/overlay) or video, if decoded, else nullptr.
    // Videos decode at a bounded resolution (upload cost scales with the frame size): the
@@ -40,7 +40,7 @@ public:
    std::shared_ptr<Sampler> Get(const std::filesystem::path &path, unsigned int targetW = 0, unsigned int targetH = 0);
 
    // A GPU blurred version of the media of a catalog entry (for blurred backgrounds)
-   std::shared_ptr<Sampler> GetBlurred(const TableCatalog::Entry &entry, TableCatalog::MediaType type);
+   std::shared_ptr<Sampler> GetBlurred(const TableCatalog::Entry &entry, const string &type);
 
    // The latest decoded frame of a video media (auxiliary window textures), nullptr until the
    // first frame; seq is bumped on each new frame so callers can skip unchanged updates

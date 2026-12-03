@@ -135,10 +135,12 @@ Table Name (Manufacturer Year)/              <= We created a dedicated folder to
 ## Zero install table deployment guidelines
 
 When a table is added to an existing install, it may require a few steps to get it up and running. To simplify this process, the following guidelines are proposed. These are not directly linked to VPX implementation and are just guidelines for frontends that would want to use them as a reference:
-- Store frontend medias in a `medias` folder, following the same naming scheme as VPX and plugins does, prepended by the media type in brace. The predefined media types are:
-  - `(Playfield)`, `(Backglass)`, `(DMD)`, `(FullDMD)`, `(Topper)`, `(Other)`, `(RealDMD)`, `(RealColorDMD)`: medias for the corresponding displays
+- Store frontend medias in a `medias` folder, following the same naming scheme as VPX and plugins does, prepended by the media type in braces: `(Type) name.ext`. Media types are open-ended: any non-empty type name defines a media slot, looked up case-insensitively. Common media type conventions include:
+  - `(Playfield)`, `(Backglass)`, `(ScoreView)`, `(Topper)`, `(Other)`, `(RealDMD)`, `(RealColorDMD)`: medias for the corresponding displays
   - `(Wheel)`, `(GameHelp)`, `(GameInfo)`, `(Loading)`: wheel image, rule card, game flyer, loading video
-  - `(Audio)`, `(AudioLaunch)`: audio when showing/loading
+  - Type names beginning with `Audio`, conventionally `(Audio)` and `(AudioLaunch)`: audio when showing/loading
+
+  Frontends may use additional custom types for their own purposes. Types beginning with `Audio` are treated as audio medias; all other types use image or video files.
 - Have a common information file distributed with the table file, following the same naming scheme with a `.info` extension. This file is meant to be used by frontends as a distributed database, allowing to avoid additional installation steps when a new table is added, also allowing multiple frontends to share the same datas (for example, setup with 2 frontends with one for VR and one for desktop). The json file is read and written by frontends with a set of predefined or custom frontends fields:
   - the 'Info' field contains main static informations relating to the file/folder they apply.
   - The 'User' field contains user related informations at user/frontend discretion.
