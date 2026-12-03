@@ -2295,9 +2295,9 @@ void RenderView::Render()
          quadMvp.SetProj(eye, m_spaceProj[space][eye]);
       }
       Vertex3Ds quad[4] = {}; // Degenerate (invisible) quad while the UI is not shown
-      g_pplayer->m_vrDevice->GetUIQuadScene(quad);
+      const bool quadVisible = g_pplayer->m_vrDevice->GetUIQuadScene(quad);
       rd->SetRenderTarget("LiveUI"s, renderedRT, true, true);
-      g_pplayer->m_liveUI->RenderUIVR(quad, quadMvp);
+      g_pplayer->m_liveUI->RenderUIVR(quad, quadMvp, quadVisible);
       vrUIDrawn = true;
    }
 #endif
