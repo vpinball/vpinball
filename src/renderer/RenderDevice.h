@@ -17,6 +17,8 @@
 #include "RenderPass.h"
 #include "Window.h"
 
+#include <deque>
+
 #include <SDL3/SDL.h>
 
 #if defined(ENABLE_BGFX)
@@ -323,16 +325,22 @@ private:
    void ProcessScreenshotCompletions();
 #if defined(ENABLE_BGFX)
    void OnScreenshotCaptured(const char* filePath, uint32_t width, uint32_t height, uint32_t pitch, bgfx::TextureFormat::Enum format, const void* data, uint32_t size, bool yflip);
+   struct RenderTargetReadbackResource
+   {
+      RenderTarget* target = nullptr;
+      bgfx::TextureHandle texture = BGFX_INVALID_HANDLE;
+      vector<uint8_t> data;
+      int width = 0;
+      int height = 0;
+   };
    struct RenderTargetScreenshot
    {
       std::filesystem::path filename;
-      bgfx::TextureHandle texture = BGFX_INVALID_HANDLE;
-      vector<uint8_t> data;
+      RenderTargetReadbackResource* resource = nullptr;
       uint32_t readyFrame = 0;
-      int width = 0;
-      int height = 0;
       bool pending = false;
    };
+   std::deque<RenderTargetReadbackResource> m_renderTargetReadbackResources; // deque keeps resource pointers stable while new outputs are added
    vector<RenderTargetScreenshot> m_screenshotTargetReadback;
    void RequestRenderTargetScreenshot(size_t index);
    void ProcessRenderTargetScreenshots();

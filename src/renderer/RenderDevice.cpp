@@ -2671,16 +2671,24 @@ void RenderDevice::RequestRenderTargetScreenshot(size_t index)
    RenderTargetScreenshot& readback = m_screenshotTargetReadback[index];
    const int width = target->GetWidth();
    const int height = target->GetHeight();
-   if (readback.texture.idx == bgfx::kInvalidHandle || readback.width != width || readback.height != height)
+   RenderTargetReadbackResource* resource = nullptr;
+   for (RenderTargetReadbackResource& candidate : m_renderTargetReadbackResources)
+      if (candidate.target == target && candidate.width == width && candidate.height == height)
+      {
+         resource = &candidate;
+         break;
+      }
+   if (resource == nullptr)
    {
-      if (readback.texture.idx != bgfx::kInvalidHandle)
-         bgfx::destroy(readback.texture);
-      readback.texture = bgfx::createTexture2D(static_cast<uint16_t>(width), static_cast<uint16_t>(height), false, 1, bgfx::TextureFormat::RGBA8, BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK);
-      readback.data.resize(static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
-      readback.width = width;
-      readback.height = height;
+      resource = &m_renderTargetReadbackResources.emplace_back();
+      resource->target = target;
+      resource->width = width;
+      resource->height = height;
+      resource->texture
+         = bgfx::createTexture2D(static_cast<uint16_t>(width), static_cast<uint16_t>(height), false, 1, bgfx::TextureFormat::RGBA8, BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK);
+      resource->data.resize(static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
    }
-   if (readback.texture.idx == bgfx::kInvalidHandle)
+   if (resource->texture.idx == bgfx::kInvalidHandle)
    {
       PLOGE << "Failed to create render-target screenshot readback texture";
       return;
@@ -2692,13 +2700,14 @@ void RenderDevice::RequestRenderTargetScreenshot(size_t index)
    src.z = 0;
    src.depth = 1;
    bgfx::TextureRegion dst;
-   dst.init(readback.texture, 0, 0, static_cast<uint16_t>(width), static_cast<uint16_t>(height));
+   dst.init(resource->texture, 0, 0, static_cast<uint16_t>(width), static_cast<uint16_t>(height));
    dst.mip = 0;
    dst.z = 0;
    dst.depth = 1;
    bgfx::blit(m_activeViewId, dst, src);
    readback.filename = m_screenshotFilename[index];
-   readback.readyFrame = bgfx::read(dst, readback.data.data());
+   readback.resource = resource;
+   readback.readyFrame = bgfx::read(dst, resource->data.data());
    readback.pending = true;
 }
 
@@ -2706,43 +2715,41 @@ void RenderDevice::ProcessRenderTargetScreenshots()
 {
    for (;;)
    {
-      RenderTargetScreenshot completed;
-      bgfx::TextureHandle completedTexture = BGFX_INVALID_HANDLE;
-      bool found = false;
+      std::filesystem::path filename;
+      RenderTargetReadbackResource* resource = nullptr;
       {
          std::lock_guard lock(m_screenshotMutex);
          for (RenderTargetScreenshot& readback : m_screenshotTargetReadback)
          {
             if (readback.pending && m_lastPresentFrameIdx >= readback.readyFrame)
             {
-               completed = std::move(readback);
-               completedTexture = completed.texture;
-               readback.texture = BGFX_INVALID_HANDLE;
+               filename = readback.filename;
+               resource = readback.resource;
                readback.pending = false;
-               found = true;
                break;
             }
          }
       }
-      if (!found)
+      if (resource == nullptr)
          break;
-      if (completedTexture.idx != bgfx::kInvalidHandle)
-         bgfx::destroy(completedTexture);
-      const string path = PathToUTF8(completed.filename);
-      OnScreenshotCaptured(path.c_str(), completed.width, completed.height, completed.width * 4, bgfx::TextureFormat::RGBA8, completed.data.data(), static_cast<uint32_t>(completed.data.size()), false);
+      const string path = PathToUTF8(filename);
+      OnScreenshotCaptured(
+         path.c_str(), resource->width, resource->height, resource->width * 4, bgfx::TextureFormat::RGBA8, resource->data.data(), static_cast<uint32_t>(resource->data.size()), false);
    }
 }
 
 void RenderDevice::DestroyRenderTargetScreenshotTextures()
 {
    for (RenderTargetScreenshot& readback : m_screenshotTargetReadback)
-   {
-      if (readback.texture.idx != bgfx::kInvalidHandle)
-         bgfx::destroy(readback.texture);
-      readback.texture = BGFX_INVALID_HANDLE;
       readback.pending = false;
+   for (RenderTargetReadbackResource& resource : m_renderTargetReadbackResources)
+   {
+      if (resource.texture.idx != bgfx::kInvalidHandle)
+         bgfx::destroy(resource.texture);
+      resource.texture = BGFX_INVALID_HANDLE;
    }
 }
+
 #endif
 
 float RenderDevice::GetVisualLatency() const
