@@ -1110,6 +1110,8 @@ void InputManager::CreateInputActions()
                return;
             if (isPressed && m_player->m_playMode == Player::PlayMode::CaptureAttract)
             {
+               if (m_player->m_captureSpec != nullptr && m_player->m_captureSpec->batchState != nullptr)
+                  m_player->m_captureSpec->batchState->cancelRequested.store(true, std::memory_order_release);
                m_player->SetCloseState(Player::CS_STOP_PLAY);
             }
             else if (isPressed && m_player->m_liveUI->IsInGameUIOpened())

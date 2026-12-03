@@ -67,7 +67,17 @@ public:
    // a play or edit session on it.
    void LaunchSession(Player::PlayMode playMode, const std::filesystem::path &tablePath = {});
    // Starts an in-process capture session for the entry using the persisted frontend capture settings.
-   bool CaptureMedia(const TableCatalog::Entry &entry, string &error);
+   bool CaptureMedia(const TableCatalog::Entry &entry, string &error, bool missingOnly = false, const std::shared_ptr<CaptureBatchState> &batchState = nullptr);
+
+   struct MissingMediaCapturePlan
+   {
+      int tableCount = 0;
+      int mediaCount = 0;
+      int estimatedSeconds = 0;
+   };
+   MissingMediaCapturePlan BuildMissingMediaCapturePlan();
+   bool CaptureAllMissingMedia(string &error);
+   bool IsCatalogScanning() const { return m_catalogScan != nullptr; }
    static void OpenTableFile(const std::filesystem::path &tablePath) { s_openTableFile = tablePath; }
    // Restarts the frontend session on the same synthetic table with a different VR mode, to enter
    // (ForceOn) or leave (ForceOff) XR. In XR, LiveUI is submitted to the HMD as a head locked quad
@@ -351,6 +361,18 @@ private:
    };
    void BeginTableLoad(const TableCatalog::Entry &entry, Player::PlayMode playMode, Player::VROverride vr, const std::shared_ptr<CaptureSpec> &captureSpec = nullptr);
    std::shared_ptr<PendingTableLoad> m_tableLoad;
+
+   // Batch capture state survives the successive capture/frontend sessions: each capture replaces
+   // its frontend, then the next frontend resumes the shared queue before showing the wheel.
+   struct PendingCaptureBatch
+   {
+      std::shared_ptr<CaptureBatchState> state;
+      vector<TableCatalog::Entry> entries;
+      size_t next = 0;
+   };
+   void ResumeCaptureBatch();
+   bool StartNextBatchCapture();
+   static inline std::shared_ptr<PendingCaptureBatch> s_captureBatch;
    static inline std::filesystem::path s_openTableFile;
    // The loading screen is rendered by the frontend itself while the file parses (the in-game UI
    // chrome stays closed, it would else swallow the frontend's input)

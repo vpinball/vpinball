@@ -386,6 +386,12 @@ void FrontendCommand::Execute()
             {
                if (player->m_captureResults.empty())
                   player->m_captureFailed = true;
+               if (captureSpec != nullptr && captureSpec->batchState != nullptr)
+               {
+                  captureSpec->batchState->completed++;
+                  if (player->m_captureFailed)
+                     captureSpec->batchState->failed++;
+               }
                if (player->m_captureFailed)
                {
                   captureFeedback = "Table media capture failed"s;

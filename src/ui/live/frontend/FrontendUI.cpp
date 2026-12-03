@@ -52,6 +52,36 @@ static std::filesystem::path GetCaptureTargetFile(const TableCatalog::Entry &ent
    return entry.mediaFolder / std::format("({}) {}{}", TableCatalog::GetMediaTypeName(type), baseName, extension);
 }
 
+static TableCatalog::MediaType GetConfiguredCaptureMediaType(const Settings &settings, const CaptureSpec::DisplayId display, const int width, const int height)
+{
+   int typeWidth = width;
+   int typeHeight = height;
+   if ((typeWidth <= 0 || typeHeight <= 0) && display == CaptureSpec::DisplayId::ScoreView)
+   {
+      typeWidth = settings.GetWindow_Width(VPXWindowId::VPXWINDOW_ScoreView);
+      typeHeight = settings.GetWindow_Height(VPXWindowId::VPXWINDOW_ScoreView);
+   }
+   return GetCaptureMediaType(display, typeWidth, typeHeight);
+}
+
+static int CountMissingCaptureMedias(const TableCatalog::Entry &entry, const Settings &settings)
+{
+   int missing = 0;
+   const auto countDisplay = [&](CaptureSpec::DisplayId id, bool enabled, int width, int height)
+   {
+      if (enabled && !entry.HasMedia(GetConfiguredCaptureMediaType(settings, id, width, height)))
+         missing++;
+   };
+   countDisplay(
+      CaptureSpec::DisplayId::Playfield, settings.GetFrontend_CapturePlayfieldEnabled(), settings.GetFrontend_CapturePlayfieldWidth(), settings.GetFrontend_CapturePlayfieldHeight());
+   countDisplay(
+      CaptureSpec::DisplayId::Backglass, settings.GetFrontend_CaptureBackglassEnabled(), settings.GetFrontend_CaptureBackglassWidth(), settings.GetFrontend_CaptureBackglassHeight());
+   countDisplay(
+      CaptureSpec::DisplayId::ScoreView, settings.GetFrontend_CaptureScoreViewEnabled(), settings.GetFrontend_CaptureScoreViewWidth(), settings.GetFrontend_CaptureScoreViewHeight());
+   countDisplay(CaptureSpec::DisplayId::Topper, settings.GetFrontend_CaptureTopperEnabled(), settings.GetFrontend_CaptureTopperWidth(), settings.GetFrontend_CaptureTopperHeight());
+   return missing;
+}
+
 static void ApplyCaptureSpecToTable(PinTable *table, const CaptureSpec &spec)
 {
    Settings &tableSettings = table->GetSettings();
@@ -670,7 +700,7 @@ void FrontendUI::LaunchSession(const Player::PlayMode playMode, const std::files
    BeginTableLoad(*entry, playMode, vr);
 }
 
-bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error)
+bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error, const bool missingOnly, const std::shared_ptr<CaptureBatchState> &batchState)
 {
    if (m_tableLoad)
    {
@@ -740,11 +770,9 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error)
       display.height = height;
       int typeWidth = width;
       int typeHeight = height;
-      if ((typeWidth <= 0 || typeHeight <= 0) && id == CaptureSpec::DisplayId::ScoreView)
-      {
-         typeWidth = settings.GetWindow_Width(VPXWindowId::VPXWINDOW_ScoreView);
-         typeHeight = settings.GetWindow_Height(VPXWindowId::VPXWINDOW_ScoreView);
-      }
+      const TableCatalog::MediaType mediaType = GetConfiguredCaptureMediaType(settings, id, width, height);
+      if (missingOnly && captureEntry.HasMedia(mediaType))
+         return;
       display.file = GetCaptureTargetFile(captureEntry, id, typeWidth, typeHeight, spec->mode);
       spec->displays.push_back(display);
    };
@@ -760,12 +788,123 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error)
       return false;
    }
 
+   spec->batchState = batchState;
+
    // Captures run on the desktop renderer, even when they are started from a VR frontend
    // session. They run in-process: the frontend session is replaced by the capture session,
    // then the frontend host loops back to a fresh frontend when it ends.
    s_captureMediaFolderToRefresh = captureEntry.mediaFolder;
    BeginTableLoad(entry, Player::PlayMode::CaptureAttract, Player::VROverride::ForceOff, spec);
    return true;
+}
+
+FrontendUI::MissingMediaCapturePlan FrontendUI::BuildMissingMediaCapturePlan()
+{
+   MissingMediaCapturePlan plan;
+   const Settings &settings = g_settingsService.GetActiveSettings();
+   for (size_t i = 0; i < m_catalog.GetEntries().size(); ++i)
+   {
+      m_catalog.EnsureEntryDetails(i, false);
+      const TableCatalog::Entry &entry = m_catalog.GetEntries()[i];
+      if (!TableCatalog::TableExists(entry))
+         continue;
+      const int missing = CountMissingCaptureMedias(entry, settings);
+      if (missing == 0)
+         continue;
+      plan.tableCount++;
+      plan.mediaCount += missing;
+   }
+   const int captureSeconds = settings.GetFrontend_CaptureStartupWait() + 1 + (settings.GetFrontend_CaptureMode() == 1 ? 1 : std::max(1, settings.GetFrontend_CaptureVideoLength()));
+   plan.estimatedSeconds = plan.tableCount * captureSeconds;
+   return plan;
+}
+
+bool FrontendUI::CaptureAllMissingMedia(string &error)
+{
+   if (s_captureBatch != nullptr)
+   {
+      error = "A media capture batch is already running"s;
+      return false;
+   }
+   const Settings &settings = g_settingsService.GetActiveSettings();
+   vector<TableCatalog::Entry> entries;
+   int missingMediaCount = 0;
+   for (size_t i = 0; i < m_catalog.GetEntries().size(); ++i)
+   {
+      m_catalog.EnsureEntryDetails(i, false);
+      const TableCatalog::Entry &entry = m_catalog.GetEntries()[i];
+      if (!TableCatalog::TableExists(entry))
+         continue;
+      const int missing = CountMissingCaptureMedias(entry, settings);
+      if (missing == 0)
+         continue;
+      missingMediaCount += missing;
+      entries.push_back(entry);
+   }
+   if (entries.empty())
+   {
+      error = "No enabled media is missing from the table catalog"s;
+      return false;
+   }
+   const auto batch = std::make_shared<PendingCaptureBatch>();
+   batch->state = std::make_shared<CaptureBatchState>();
+   batch->state->total = static_cast<int>(entries.size());
+   batch->state->missingMediaCount = missingMediaCount;
+   batch->state->estimatedSeconds = BuildMissingMediaCapturePlan().estimatedSeconds;
+   batch->entries = std::move(entries);
+   s_captureBatch = batch;
+   if (!StartNextBatchCapture())
+   {
+      s_captureBatch.reset();
+      error = "No missing media capture could be started"s;
+      return false;
+   }
+   m_liveUI.PushNotification(std::format("Starting capture of {} missing medias on {} tables", batch->state->missingMediaCount, batch->state->total), 6000);
+   return true;
+}
+
+bool FrontendUI::StartNextBatchCapture()
+{
+   const std::shared_ptr<PendingCaptureBatch> batch = s_captureBatch;
+   if (batch == nullptr || m_tableLoad)
+      return false;
+   const Settings &settings = g_settingsService.GetActiveSettings();
+   while (batch->next < batch->entries.size())
+   {
+      const TableCatalog::Entry queued = batch->entries[batch->next++];
+      const TableCatalog::Entry *const current = FindEntry(queued.tablePath);
+      const TableCatalog::Entry entry = current != nullptr && current->detailsLoaded ? *current : queued;
+      if (!TableCatalog::TableExists(entry) || CountMissingCaptureMedias(entry, settings) == 0)
+         continue;
+      string error;
+      if (CaptureMedia(entry, error, true, batch->state))
+         return true;
+      m_liveUI.PushNotification(std::format("Capture of '{}' skipped: {}", entry.title, error), 5000);
+   }
+   return false;
+}
+
+void FrontendUI::ResumeCaptureBatch()
+{
+   if (s_captureBatch == nullptr || m_tableLoad)
+      return;
+   const std::shared_ptr<PendingCaptureBatch> batch = s_captureBatch;
+   if (batch->state->cancelRequested.load(std::memory_order_acquire))
+   {
+      m_liveUI.PushNotification(std::format("Media capture batch cancelled after {} of {} captures", batch->state->completed.load(), batch->state->total), 6000);
+      s_captureBatch.reset();
+      return;
+   }
+   if (StartNextBatchCapture())
+      return;
+   if (batch->next >= batch->entries.size())
+   {
+      const int failed = batch->state->failed.load();
+      m_liveUI.PushNotification(failed == 0 ? std::format("Media capture batch complete: {} captures", batch->state->total)
+                                            : std::format("Media capture batch complete: {} captures, {} failed", batch->state->total, failed),
+         8000);
+      s_captureBatch.reset();
+   }
 }
 
 void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::PlayMode playMode, const Player::VROverride vr, const std::shared_ptr<CaptureSpec> &captureSpec)
@@ -1547,6 +1686,8 @@ void FrontendUI::Update()
    if (m_player == nullptr)
       m_player = g_pplayer;
 
+   ResumeCaptureBatch();
+
    // An asynchronous table load completes on the main thread: adopt the result into a session
    // switch, or report the failure back on the wheel. The loading screen stays up through a
    // successful switch, the new session showing its own preparation screen when needed
@@ -1563,6 +1704,11 @@ void FrontendUI::Update()
       }
       else
       {
+         if (load->captureSpec != nullptr && load->captureSpec->batchState != nullptr)
+         {
+            load->captureSpec->batchState->completed++;
+            load->captureSpec->batchState->failed++;
+         }
          m_player->m_isLoading = false;
          m_loadingPage.reset();
          m_liveUI.PushNotification(std::format("Failed to load table '{}'", load->title), 4000);
