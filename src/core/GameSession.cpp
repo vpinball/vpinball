@@ -272,7 +272,7 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
 
    // Loading screen for the rest of the startup (the UI rendering needs the physics)
    if (preloadTextures)
-      host.BeginStartupLoadingScreen();
+      host.m_loadingUI.BeginStartupLoadingScreen(host);
 
 #ifdef ENABLE_BGFX
    // The texture compression cache is table specific: (re)configure it for every session, including in-place switched ones
@@ -319,9 +319,9 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
       host.m_renderer->m_renderDevice->m_frameMutex.unlock();
 #endif
 
-      const bool startupScreen = m_isStartupLoading; // Already open, and stays open after the textures
+      const bool startupScreen = host.m_isStartupLoading; // Already open, and stays open after the textures
       if (startupScreen)
-         m_startupLoadingPhase = "Loading textures"s;
+         host.m_startupLoadingPhase = "Loading textures"s;
       bool showLoadingUI = startupScreen;
       auto pumpLoadingFrame = [this, &host, &showLoadingUI]()
       {
@@ -333,20 +333,9 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
             if (host.GetCloseState() != Player::CS_PLAYING && host.GetCloseState() != Player::CS_USER_INPUT && host.GetCloseState() != Player::CS_CLOSE_CAPTURE_SCREENSHOT)
                m_texLoadStats.skipCompression.store(true, std::memory_order_relaxed);
 
-#ifdef ENABLE_BGFX // The loading UI is only shown there (see below)
-            // If rendering thread is ready, push a new frame as soon as possible
-            if (host.m_renderer->m_renderDevice->m_frameRequested && !host.m_renderer->m_renderDevice->m_framePending && host.m_renderer->m_renderDevice->m_frameMutex.try_lock())
-            {
-               host.m_frameMutexHeld = true;
-               host.m_renderer->RenderUIScene();
-               host.SubmitFrame(); // Hands the recorded frame over to the render thread and releases the render frame mutex
-               host.m_frameMutexHeld = false;
-            }
-            else
-#endif
-            {
+// If the rendering thread is ready, push a new frame as soon as possible
+            if (!host.m_loadingUI.TryPushFrame(host))
                SDL_DelayNS(100000);
-            }
          }
          else
          {
@@ -356,7 +345,7 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
             showLoadingUI = (host.m_playMode != Player::PlayMode::CaptureAttract) && (m_texLoadStats.nCompressed > 0);
             if (showLoadingUI)
             {
-               m_isLoading = true;
+               host.m_isLoading = true;
                if (!host.m_liveUI->m_inGameUI.IsOpened())
                   host.m_liveUI->m_inGameUI.Open("progress/preparing"s);
                host.m_playfieldWnd->Show();
@@ -372,7 +361,7 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
       if (showLoadingUI && !startupScreen)
       {
          host.m_liveUI->m_inGameUI.Close(); // Page is erased once its closing animation completes, during the first gameplay frames
-         m_isLoading = false;
+         host.m_isLoading = false;
       }
 
       host.LockRenderThread();
@@ -384,7 +373,7 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
 
    PLOGI << "Initializing renderer"; // For profiling
    host.m_loadProgress->SetProgress("Initializing Visuals..."s);
-   host.UpdateStartupLoadingScreen("Initializing visuals"s);
+   host.m_loadingUI.UpdateStartupLoadingScreen(host, "Initializing visuals"s);
 
    // Setup rendering and timers
    RenderState state;
@@ -409,7 +398,7 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
    {
       PLOGI << "Starting script"; // For profiling
       host.m_loadProgress->SetProgress("Starting Game Scripts..."s, host.m_loadProgress->GetProgress() + progressVisualLength);
-      host.UpdateStartupLoadingScreen("Starting game scripts"s); // Last frame until the script start returns (it blocks the main thread)
+      host.m_loadingUI.UpdateStartupLoadingScreen(host, "Starting game scripts"s); // Last frame until the script start returns (it blocks the main thread)
 
       // Setup script interpreter and run the main script
       CComObject<ScriptInterpreter>::CreateInstance(&m_scriptInterpreter);

@@ -16,6 +16,7 @@
 #include "core/AudioLaneMixer.h"
 #include "core/CaptureSpec.h"
 #include "core/GameSession.h"
+#include "core/LoadingUIController.h"
 #include "core/TexturePreloader.h"
 #include "core/TimerManager.h"
 #include "core/ScriptInterpreter.h"
@@ -76,6 +77,7 @@ class Player final
 {
    // The session lifecycle is implemented by the session object, reaching host services through the player
    friend class GameSession;
+   friend class LoadingUIController;
 
 public:
    enum class PlayMode
@@ -126,6 +128,7 @@ public:
    // Runtime state of the current table session: the session scoped members of the player are reference forwarders
    // to it, keeping the relocation transparent to their callers (they must be declared after the session object)
    GameSession m_gameSession;
+   LoadingUIController m_loadingUI;
 
    uint32_t &m_pauseTimeTarget = m_gameSession.m_pauseTimeTarget;
    bool &m_step = m_gameSession.m_step; // If set to true, the physics engine will do a single physic step and stop simulation (turning this flag to false)
@@ -227,15 +230,12 @@ private:
    void UnlockRenderThread(); // Release render frame ownership, letting the game loop resume (BGFX only)
    // Startup loading screen (BGFX, not in the mobile apps or the editor): shown after the physics initialization until the game starts.
    // The startup phases block the main thread, so frames are only rendered between them (continuously during the texture loading)
-   void BeginStartupLoadingScreen();
-   void UpdateStartupLoadingScreen(const string& phase);
-   void EndStartupLoadingScreen();
 
 public:
    TextureLoadStats &m_texLoadStats = m_gameSession.m_texLoadStats;
-   bool &m_isLoading = m_gameSession.m_isLoading; // True while the initial table content is being loaded (the loading UI is displayed instead of the game)
-   bool &m_isStartupLoading = m_gameSession.m_isStartupLoading; // True while the loading UI covers the whole startup (see BeginStartupLoadingScreen), not only the texture compression
-   string &m_startupLoadingPhase = m_gameSession.m_startupLoadingPhase; // Startup phase shown by the loading UI (main thread only)
+   bool &m_isLoading = m_loadingUI.m_isLoading; // True while the initial table content is being loaded (the loading UI is displayed instead of the game)
+   bool &m_isStartupLoading = m_loadingUI.m_isStartupLoading; // True while the loading UI covers the whole startup (see BeginStartupLoadingScreen), not only the texture compression
+   string &m_startupLoadingPhase = m_loadingUI.m_startupLoadingPhase; // Startup phase shown by the loading UI (main thread only)
    float GetStartupProgress() const { return m_loadProgress->GetProgress() / 100.f; } // Overall startup progress, 0..1
 
    uint64_t &m_timeUpdateTimeStamp = m_gameSession.m_timeUpdateTimeStamp; // Timestamp in computer time that correspond to last update of game time

@@ -78,7 +78,4 @@ public:
 
    // Texture loading state of the session preparation
    TextureLoadStats m_texLoadStats;
-   bool m_isLoading = false; // True while the initial table content is being loaded (the loading UI is displayed instead of the game)
-   bool m_isStartupLoading = false; // True while the loading UI covers the whole startup (see BeginStartupLoadingScreen), not only the texture compression
-   std::string m_startupLoadingPhase; // Startup phase shown by the loading UI (main thread only)
 };
