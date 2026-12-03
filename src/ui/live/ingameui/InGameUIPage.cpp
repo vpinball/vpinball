@@ -154,11 +154,7 @@ private:
                m_player->m_liveUI->m_inGameUI.NavigateBack();
             }));
       else
-         AddItem(std::make_unique<InGameUIItem>("Cancel"s, "Get back"s,
-            [this]()
-            {
-               m_player->m_liveUI->m_inGameUI.NavigateBack();
-            }));
+         AddItem(std::make_unique<InGameUIItem>("Cancel"s, "Get back"s, [this]() { m_player->m_liveUI->m_inGameUI.NavigateBack(); }));
    };
 
    InGameUIPage* m_page;
@@ -175,6 +171,11 @@ void InGameUIPage::Save()
    case SaveMode::None: break;
 
    case SaveMode::Both:
+      if (m_player->m_playMode == Player::PlayMode::Frontend)
+      {
+         SaveGlobally();
+         break;
+      }
       m_player->m_liveUI->m_inGameUI.AddPage("popup/save_select"s, [this, canSaveTableOverrides]() { return std::make_unique<SelectGlobalOrOverridePage>(this, canSaveTableOverrides); });
       m_player->m_liveUI->m_inGameUI.Navigate("popup/save_select"s);
       break;
