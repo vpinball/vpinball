@@ -504,6 +504,7 @@ public:
    void SetVisualNudgeStrength(float strength) { m_visualNudgeStrength = strength; }
 
 private:
+   void SetupEnvironmentMap(); // (Re)compute the environment map sampler and radiance of the table (called from ctor and SetTable)
    void ApplyTableSettings(); // (Re)load the cached table settings (called from ctor and SetTable)
 
    float m_visualNudgeStrength; // whether to shake the table/screen during nudges and how much
