@@ -1033,9 +1033,13 @@ PropInt(DefaultPropsFlasher, TimerInterval, "Timer Interval"s, "Timer interval i
 // Parts Defaults: Flipper
 PropFloatUnbounded(DefaultPropsFlipper, StartAngle, "StartAngle"s, ""s, 121.f);
 PropFloatUnbounded(DefaultPropsFlipper, EndAngle, "EndAngle"s, ""s, 70.f);
-PropFloatUnbounded(DefaultPropsFlipper, BaseRadius, "BaseRadius"s, ""s, 21.5f); // 15
-PropFloatUnbounded(DefaultPropsFlipper, EndRadius, "EndRadius"s, ""s, 13.f); // 6
-PropFloatUnbounded(DefaultPropsFlipper, Length, "Length (min difficulty)"s, ""s, 130.f); // 80
+// New flippers (loading falls back to the former values, see Flipper::SetDefaultPhysics): a 3" bat with its rubber, 147 VPU from the base to
+// the tip (base radius + length + end radius), and the flipper physics of the VPW (nFozzy) setup (JP's agrees on size, mass and friction, with
+// a bit lower elasticity, falloff and return). Mass 1.14: their
+// mass 1 was tuned on the 10.8 rod inertia, the 10.9 inertia of this shape (k = 0.878) needs 1 / k for the same feel (see PhysicsProfileMigration)
+PropFloatUnbounded(DefaultPropsFlipper, BaseRadius, "BaseRadius"s, ""s, 20.6f);
+PropFloatUnbounded(DefaultPropsFlipper, EndRadius, "EndRadius"s, ""s, 11.8f);
+PropFloatUnbounded(DefaultPropsFlipper, Length, "Length (min difficulty)"s, ""s, 114.6f);
 PropFloatUnbounded(DefaultPropsFlipper, MaxDifLength, "Length (max difficulty)"s, "Flipper length at maximum difficulty (0 = same as Length)"s, 0.f);
 PropIntUnbounded(DefaultPropsFlipper, Color, "Color"s, ""s, (int)RGB(255, 255, 255));
 PropIntUnbounded(DefaultPropsFlipper, RubberColor, "RubberColor"s, ""s, (int)RGB(128, 50, 50));
@@ -1050,11 +1054,11 @@ PropFloatUnbounded(DefaultPropsFlipper, Scatter, "Scatter"s, ""s, 0.f);
 PropFloatUnbounded(DefaultPropsFlipper, Strength, "Strength"s, ""s, 2200.f);
 PropFloatUnbounded(DefaultPropsFlipper, EOSTorque, "EOSTorque"s, ""s, 0.75f);
 PropFloatUnbounded(DefaultPropsFlipper, EOSTorqueAngle, "EOSTorqueAngle"s, ""s, 6.f);
-PropFloatUnbounded(DefaultPropsFlipper, ReturnStrength, "ReturnStrength"s, ""s, 0.058f);
-PropFloatUnbounded(DefaultPropsFlipper, Mass, "Mass"s, ""s, 1.f); // previously Mass was called Speed
-PropFloatUnbounded(DefaultPropsFlipper, Elasticity, "Elasticity"s, ""s, 0.8f);
-PropFloatUnbounded(DefaultPropsFlipper, ElasticityFalloff, "ElasticityFalloff"s, ""s, 0.43f);
-PropFloatUnbounded(DefaultPropsFlipper, Friction, "Friction"s, ""s, 0.6f);
+PropFloatUnbounded(DefaultPropsFlipper, ReturnStrength, "ReturnStrength"s, ""s, 0.055f);
+PropFloatUnbounded(DefaultPropsFlipper, Mass, "Mass"s, ""s, 1.14f); // previously Mass was called Speed
+PropFloatUnbounded(DefaultPropsFlipper, Elasticity, "Elasticity"s, ""s, 0.88f);
+PropFloatUnbounded(DefaultPropsFlipper, ElasticityFalloff, "ElasticityFalloff"s, ""s, 0.15f);
+PropFloatUnbounded(DefaultPropsFlipper, Friction, "Friction"s, ""s, 0.9f);
 PropFloatUnbounded(DefaultPropsFlipper, RampUp, "RampUp"s, ""s, 3.0f);
 PropBool(DefaultPropsFlipper, ReflectionEnabled, "Reflection Enabled"s, ""s, true);
 PropBool(DefaultPropsFlipper, TimerEnabled, "Timer Enabled"s, ""s, false);
@@ -1280,9 +1284,12 @@ PropFloatUnbounded(DefaultPropsRubber, RotX, "RotX"s, ""s, 0.f);
 PropFloatUnbounded(DefaultPropsRubber, RotY, "RotY"s, ""s, 0.f);
 PropFloatUnbounded(DefaultPropsRubber, RotZ, "RotZ"s, ""s, 0.f);
 PropBool(DefaultPropsRubber, ReflectionEnabled, "Reflection Enabled"s, ""s, true);
-PropFloatUnbounded(DefaultPropsRubber, Elasticity, "Elasticity"s, ""s, 0.8f);
-PropFloatUnbounded(DefaultPropsRubber, ElasticityFalloff, "ElasticityFalloff"s, ""s, 0.3f);
-PropFloatUnbounded(DefaultPropsRubber, Friction, "Friction"s, ""s, 0.6f);
+// New rubbers (loading falls back to the former values, see Rubber::SetDefaultPhysics): the measured rubber bounce curve of the nFozzy/VPW
+// scripts (Dampener: coefficient of restitution 0.97 at 3.77 VPU/VPT, 0.874 at 15.84, 0.64 at 56) fits elasticity 1.0 / falloff 0.17, JP's
+// 2026 rubber materials use 0.9 / 0.15 (posts) to 0.45 (long bands), both friction 0.9
+PropFloatUnbounded(DefaultPropsRubber, Elasticity, "Elasticity"s, ""s, 0.9f);
+PropFloatUnbounded(DefaultPropsRubber, ElasticityFalloff, "ElasticityFalloff"s, ""s, 0.17f);
+PropFloatUnbounded(DefaultPropsRubber, Friction, "Friction"s, ""s, 0.9f);
 PropFloatUnbounded(DefaultPropsRubber, Scatter, "Scatter"s, ""s, 5.f);
 PropBool(DefaultPropsRubber, TimerEnabled, "Timer Enabled"s, ""s, false);
 PropInt(DefaultPropsRubber, TimerInterval, "Timer Interval"s, "Timer interval in milliseconds (-1 = once per frame, -2 = on each game logic update)"s, -2, 10000, 100);

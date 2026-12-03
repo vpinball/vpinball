@@ -105,7 +105,7 @@ Changing the profile from 10.8 to 10.9 in the editors (Win32 and Live) opens a s
 2. Flippers: choose how to convert them (see below), with the planned change per flipper
 3. Rubbers: optionally restore the 10.8 collision friction of elastic rubbers (see below)
 4. Gates: raise the gates whose bracket plates reach into the ball (default, see below)
-5. Manual Checks: the parts and script lines found to behave differently (gates, spinners, kickers, flippers using a global physics set, script writes to Flipper.Mass/Strength, Gate.TwoWay, Kicker.HitAccuracy, nFozzy/Roth physics routines). Parts outside of the playfield space (e.g. VR room) are ignored. In the Live editor, picking an item selects its part or script line
+5. Manual Checks: the parts and script lines found to behave differently (gates, spinners, kickers, flippers using a global physics set, script writes to Flipper.Mass/Strength, Gate.TwoWay, Kicker.HitAccuracy, nFozzy/Roth and JP physics routines). Parts outside of the playfield space (e.g. VR room) are ignored. In the Live editor, picking an item selects its part or script line
 6. Review: the planned changes, and Apply
 
 After Apply, a last page lists what to re-test, with a report to copy.
@@ -118,7 +118,8 @@ Changing the profile back from 10.9 to 10.8 shows a warning: elements tuned with
 
 | Flipper (base radius / end radius / length) | k |
 |---|---|
-| 21.5 / 13 / 130 (default) | 0.90 |
+| 20.6 / 11.8 / 114.6 (new default, a 3" bat: 147 VPU to the tip) | 0.88 |
+| 21.5 / 13 / 130 (former default) | 0.90 |
 | 20.6 / 11.8 / 117.7 | 0.88 |
 | 25 / 13 / 130 | 0.84 |
 | 15 / 6 / 130 (thin) | 0.75 |
@@ -130,6 +131,11 @@ The wizard offers:
 - **Use the 10.9 flipper as is**: tapered flippers swing faster (default flipper: about 5% shorter swing time). The flipper tuning, including script physics routines, needs re-tuning
 
 Flippers using a global physics set (Override Physics) are not converted: their values are stored in the application settings, not in the table.
+
+New flippers and rubbers get new defaults (existing tables keep their values): a 3" flipper (147 VPU to the tip) with Mass 1.14, Elasticity 0.88,
+Elasticity Falloff 0.15, Friction 0.9 and Return 0.055, rubbers with Elasticity 0.9, Elasticity Falloff 0.17 and Friction 0.9. They follow the VPW (nFozzy)
+settings (JP's physics settings agree on the flipper size, mass and friction); their flipper Mass 1, tuned on 10.8, is 1.14 on 10.9 (Mass / k). See docs/PhysicValues.txt for the
+recommended values. The Scatter Angle of a flipper is not used by the physics.
 
 ### Rubbers and walls
 

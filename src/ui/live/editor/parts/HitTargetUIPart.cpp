@@ -175,7 +175,7 @@ void HitTargetUIPart::UpdatePropertyPane(PropertyPane& props)
       props.InputFloat<HitTarget>(
          m_part, "Elasticity Falloff"s, //
          [](const HitTarget* hitTarget) { return hitTarget->m_d.m_elasticityFalloff; }, //
-         [](HitTarget* hitTarget, float v) { hitTarget->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 3, "Reduce elasticity for slower impacts (0 = constant elasticity)");
+         [](HitTarget* hitTarget, float v) { hitTarget->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 3, "Reduce elasticity for faster impacts, as real rubber (0 = constant elasticity, 1 = halved at 1 m/s)");
       props.InputFloat<HitTarget>(
          m_part, "Friction"s, //
          [](const HitTarget* hitTarget) { return hitTarget->m_d.m_friction; }, //

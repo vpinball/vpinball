@@ -236,6 +236,9 @@
     <ClCompile Include="../../tests/physics/test-quadtree.cpp">
       <Filter>physics</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/physics/test-script-physics.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/physics/test-spinner-physics.cpp">
       <Filter>physics</Filter>
     </ClCompile>

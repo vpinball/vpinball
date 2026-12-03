@@ -305,7 +305,7 @@ void FlipperUIPart::UpdatePropertyPane(PropertyPane& props)
       props.InputFloat<Flipper>(
          m_part, "Elasticity Falloff"s, //
          [](const Flipper* flipper) { return flipper->m_d.m_elasticityFalloff; }, //
-         [](Flipper* flipper, float v) { flipper->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 3, "Reduce elasticity for slower impacts (0 = constant elasticity)");
+         [](Flipper* flipper, float v) { flipper->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 3, "Reduce elasticity for faster impacts, as real rubber (0 = constant elasticity, 1 = halved at 1 m/s)");
       props.InputFloat<Flipper>(
          m_part, "Friction"s, //
          [](const Flipper* flipper) { return flipper->m_d.m_friction; }, //
@@ -323,7 +323,7 @@ void FlipperUIPart::UpdatePropertyPane(PropertyPane& props)
       props.InputFloat<Flipper>(
          m_part, "Scatter Angle"s, //
          [](const Flipper* flipper) { return flipper->m_d.m_scatter; }, //
-         [](Flipper* flipper, float v) { flipper->m_d.m_scatter = v; }, PropertyPane::Unit::None, 3, "Random angle added to the ball's bounce direction");
+         [](Flipper* flipper, float v) { flipper->m_d.m_scatter = v; }, PropertyPane::Unit::None, 3, "Not used by the flipper physics (no random deflection off a flipper)");
       props.InputFloat<Flipper>(
          m_part, "EOS Torque"s, //
          [](const Flipper* flipper) { return flipper->m_d.m_torqueDamping; }, //

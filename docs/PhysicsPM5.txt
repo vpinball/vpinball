@@ -2,7 +2,7 @@ VP10 has a completely overhauled physics engine; see details below for more info
 
 1. Table properties > Physics:  Gravity Constant 1, Playfield Friction 0.08-0.1
 2. Table properties > Physics > Difficulty: set Slope for Min./Max. Difficulty (around 6 on modern DMD tables, lower for older SS and EM tables); the effective slope is interpolated by Game Difficulty
-3. Select all flippers and adjust the physics parameters: Mass 1, Strength around 1000-3000, Elasticity 0.8-0.9, Friction 0.8, Return Strength Ratio 0.10
+3. Select all flippers and adjust the physics parameters: Mass 1 (1.14 with the 10.9 physics profile), Strength around 1000-3000, Elasticity 0.8-0.9, Elasticity Falloff 0.1-0.15, Friction 0.9, Return Strength Ratio 0.04-0.09; a 3 inch flipper reaches 147 VPU from its base to its tip (see PhysicValues.txt)
 4. Due to the extra energy needed to get the ball rolling, plungers, slingshots, bumpers, etc., typically all need to have their force increased by 20-40%.
 5. Physics scripts like BMPR or light tap scripts should not be used with the new physics engine. Also, many VP9 tables have small helper routines which adjust the velocity of the ball on ramps etc, these often do not work well and should be removed.
 
@@ -91,3 +91,5 @@ Gameplay-wise, the effect of this parameter is most strongly felt in situations 
 Note that increasing this setting will decrease the speed of the flipper a bit and may need to be compensated with a higher Strength setting. Also, if this parameter is chosen too high, the flipper may feel sluggish and laggy.
 
 The proper choice for this parameter is not known yet, but I recommend 3 as a starting point for experimentation.
+
+The Scatter Angle of a flipper is not used by the physics: there is no random deflection off a flipper.

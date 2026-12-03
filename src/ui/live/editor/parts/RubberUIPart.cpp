@@ -183,7 +183,7 @@ void RubberUIPart::UpdatePropertyPane(PropertyPane& props)
       props.InputFloat<Rubber>(
          m_part, "Elasticity Falloff"s, //
          [](const Rubber* rubber) { return rubber->m_d.m_elasticityFalloff; }, //
-         [](Rubber* rubber, float v) { rubber->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 2, "Reduce elasticity for slower impacts (0 = constant elasticity)");
+         [](Rubber* rubber, float v) { rubber->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 2, "Reduce elasticity for faster impacts, as real rubber (0 = constant elasticity, 1 = halved at 1 m/s)");
       props.InputFloat<Rubber>(
          m_part, "Friction"s, //
          [](const Rubber* rubber) { return rubber->m_d.m_friction; }, //

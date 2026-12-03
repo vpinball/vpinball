@@ -203,7 +203,7 @@ void SurfaceUIPart::UpdatePropertyPane(PropertyPane& props)
       props.InputFloat<Surface>(
          m_part, "Elasticity Falloff"s, //
          [](const Surface* surface) { return surface->m_d.m_elasticityFalloff; }, //
-         [](Surface* surface, float v) { surface->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 3, "Reduce elasticity for slower impacts (0 = constant elasticity)");
+         [](Surface* surface, float v) { surface->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 3, "Reduce elasticity for faster impacts, as real rubber (0 = constant elasticity, 1 = halved at 1 m/s)");
       props.InputFloat<Surface>(
          m_part, "Friction"s, //
          [](const Surface* surface) { return surface->m_d.m_friction; }, //

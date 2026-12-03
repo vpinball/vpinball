@@ -139,16 +139,34 @@ void Flipper::SetDefaults(const bool fromMouseClick)
 
 void Flipper::SetDefaultPhysics(const bool fromMouseClick)
 {
-   LinkProp(m_d.m_scatter, Scatter);
-   LinkProp(m_d.m_strength, Strength);
-   LinkProp(m_d.m_torqueDamping, EOSTorque);
-   LinkProp(m_d.m_torqueDampingAngle, EOSTorqueAngle);
-   LinkProp(m_d.m_return, ReturnStrength);
-   LinkProp(m_d.m_mass, Mass);
-   LinkProp(m_d.m_elasticity, Elasticity);
-   LinkProp(m_d.m_elasticityFalloff, ElasticityFalloff);
-   LinkProp(m_d.m_friction, Friction);
-   LinkProp(m_d.m_rampUp, RampUp);
+   if (fromMouseClick)
+   {
+      LinkProp(m_d.m_scatter, Scatter);
+      LinkProp(m_d.m_strength, Strength);
+      LinkProp(m_d.m_torqueDamping, EOSTorque);
+      LinkProp(m_d.m_torqueDampingAngle, EOSTorqueAngle);
+      LinkProp(m_d.m_return, ReturnStrength);
+      LinkProp(m_d.m_mass, Mass);
+      LinkProp(m_d.m_elasticity, Elasticity);
+      LinkProp(m_d.m_elasticityFalloff, ElasticityFalloff);
+      LinkProp(m_d.m_friction, Friction);
+      LinkProp(m_d.m_rampUp, RampUp);
+   }
+   else
+   {
+      // Loading: the values of the fields an older file lacks (VP9 tables have no ramp up, EOS torque, falloff, friction or scatter), not
+      // the defaults of new flippers: these tables keep loading as before
+      m_d.m_scatter = 0.f;
+      m_d.m_strength = 2200.f;
+      m_d.m_torqueDamping = 0.75f;
+      m_d.m_torqueDampingAngle = 6.f;
+      m_d.m_return = 0.058f;
+      m_d.m_mass = 1.f;
+      m_d.m_elasticity = 0.8f;
+      m_d.m_elasticityFalloff = 0.43f;
+      m_d.m_friction = 0.6f;
+      m_d.m_rampUp = 3.f;
+   }
    m_d.m_OverridePhysics = 0;
    //m_d.m_angleEOS = 0;
 }

@@ -79,7 +79,8 @@ FEATURES:
 
 - improved environment and light reflections: glossy materials now blur the environment correctly over the whole roughness range (blending with the diffuse
   lighting for the roughest ones); the diffuse environment lighting pre-computation step is now computed exactly (no more issues with bright HDR suns plus faster table loading);
-  glossy materials now also feature the missing edge term for the environment lighting (matching point lights);
+  glossy materials now also feature the missing edge term for the environment lighting; for both the environment and the point lights it
+  follows the masking/shadowing of a rough surface (GGX/Smith): rough materials (e.g. rubbers) only get a faint rim, smooth ones a strong one;
   and the balls now reflect lights according to their bulb size and distance, picks the brightest nearby lights (lights that are off are ignored), and no longer doubles the inserts already reflected from the playfield
 
 - balls can now be created and edited directly from the editor like all other parts, and not only from the script
@@ -339,7 +340,8 @@ FIXES:
   NOTE: Look below for a helper section on how to move from 10.8 to 10.9 profile!
   Also, changing the profile from 10.8 to 10.9 in the editors (Win32 and Live) opens a step by step conversion wizard: it converts the
   flippers to keep their 10.8 behavior (default) or only their 10.8 swing, can restore the 10.8 collision friction of elastic
-  rubbers, raises gates whose bracket plates reach into the ball (default), lists the parts and script lines to check by hand,
+  rubbers, raises gates whose bracket plates reach into the ball (default), lists the parts and script lines to check by hand
+  (including the nFozzy/VPW and JP script physics routines),
   and what to re-test (the whole conversion is one undo step)
   (changing it back from 10.9 to 10.8 only warns about the elements to re-tweak).
 
@@ -425,7 +427,13 @@ FIXES:
 
 - new part defaults due to the 10.9 profile: gates Height 56 instead of 50 (axle above the ball), plungers Stroke 141 (3 inch) / Pull Speed 0.25 /
   Release Speed 100 instead of 80 / 5 / 80 (as the template tables), and new physics materials (also imported with a mesh)
-  start with the physics of a default wall (elasticity/friction 0.3) instead of 0 (no bounce, no grip)
+  start with the physics of a default wall (elasticity/friction 0.3) instead of 0 (no bounce, no grip).
+  New flippers are a 3 inch bat (base radius 20.6 / length 114.6 / end radius 11.8, 147 VPU to the tip, instead of 21.5 / 130 / 13) with
+  Mass 1.14, Elasticity 0.88, Elasticity Falloff 0.15, Friction 0.9, Return 0.055 (instead of 1 / 0.8 / 0.43 / 0.6 / 0.058), the VPW
+  (nFozzy) settings (JP's agree on size, mass and friction; their mass 1 is tuned on the 10.8 inertia, 1.14 gives the same on 10.9). New rubbers get Elasticity
+  0.9 / Falloff 0.17 / Friction 0.9 (instead of 0.8 / 0.3 / 0.6), the measured rubber bounce of the VPW scripts. Loaded tables are not
+  affected (fields older files lack keep their former values). The template and example tables use these flipper and rubber values,
+  with Strength 2200 and EOS Torque 0.75 (no scripted EOS handling)
 
 - the gate wire/plate is now pushed by the ball contact under all physics profiles (the ball pushes the wire/plate
   as it passes, instead of the wire/plate lagging the axis hit and clipping through the ball), without changing ball

@@ -413,7 +413,7 @@ void PrimitiveUIPart::UpdatePropertyPane(PropertyPane& props)
       props.InputFloat<Primitive>(
          m_part, "Elasticity Falloff"s, //
          [](const Primitive* primitive) { return primitive->m_d.m_elasticityFalloff; }, //
-         [](Primitive* primitive, float v) { primitive->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 3, "Reduce elasticity for slower impacts (0 = constant elasticity)");
+         [](Primitive* primitive, float v) { primitive->m_d.m_elasticityFalloff = v; }, PropertyPane::Unit::None, 3, "Reduce elasticity for faster impacts, as real rubber (0 = constant elasticity, 1 = halved at 1 m/s)");
       props.InputFloat<Primitive>(
          m_part, "Friction"s, //
          [](const Primitive* primitive) { return primitive->m_d.m_friction; }, //

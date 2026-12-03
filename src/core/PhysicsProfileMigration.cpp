@@ -158,7 +158,7 @@ namespace
       std::istringstream stream(table.m_script_text);
       string line;
       int lineNumber = 0;
-      bool nFozzyReported = false;
+      bool nFozzyReported = false, jpReported = false;
       while (std::getline(stream, line))
       {
          lineNumber++;
@@ -172,6 +172,17 @@ namespace
                "The script contains physics routines (flipper polarity/tricks, rubber dampeners, CoR tracking) tuned on the 10.8 collision results. With "
                "'Keep the 10.8 flipper' their flipper part should still fit; with the other flipper options, re-tune them. The rubber dampeners act on the "
                "collision results, which change with the rubber friction compensation.");
+            item.scriptLine = lineNumber;
+         }
+         // JP's VPX Physics: flipper EOS timer and ball speed cap (in his rolling sound timer)
+         if (!jpReported
+            && (code.find("fullstrokeeos_torque") != string::npos || code.find("livestrokeeos_torque") != string::npos || code.find("speedfactorx") != string::npos))
+         {
+            jpReported = true;
+            TableAuditItem &item = AddFinding(findings, TableAuditItem::Severity::Info, "Script physics routines (JP) tuned on 10.8",
+               "The script contains JP's physics routines (flipper EOS torque switched while held, ball speed cap) tuned on 10.8. With 'Keep the 10.8 "
+               "flipper' they should still fit; with the other flipper options, re-check holding the ball and catches. The speed cap still limits the "
+               "fastest balls under 10.9.");
             item.scriptLine = lineNumber;
          }
          if (code.size() > 4096)

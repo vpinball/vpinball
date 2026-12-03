@@ -160,6 +160,31 @@ TEST_CASE("PhysicsProfileMigration: script findings")
    table->Release();
 }
 
+TEST_CASE("PhysicsProfileMigration: script physics routines")
+{
+   // nFozzy/VPW and JP routines are each reported once, at their first line; a commented out one is not
+   PinTable *const table = CreateTestTable();
+   table->m_script_text = "' Const FullStrokeEOS_Torque = 0.9\n"
+                          "Class FlipperPolarity\n"
+                          "End Class\n"
+                          "Sub FlipperTricks (Flipper, FlipperPress, FCount, FEndAngle, FState)\n"
+                          "End Sub\n"
+                          "Const FullStrokeEOS_Torque = 0.9\n"
+                          "Const LiveStrokeEOS_Torque = 0.2\n"
+                          "speedfactorx = ABS(maxvel / BOT(b).VelX)\n";
+   const PhysicsProfileMigration migration = PhysicsProfileMigration::Analyze(*table);
+   vector<std::pair<string, int>> routines;
+   for (const TableAuditItem &item : migration.findings)
+      if (item.summary.find("Script physics routines") != string::npos)
+         routines.emplace_back(item.summary, item.scriptLine);
+   REQUIRE(routines.size() == 2);
+   CHECK(routines[0].first.find("nFozzy") != string::npos);
+   CHECK(routines[0].second == 2);
+   CHECK(routines[1].first.find("JP") != string::npos);
+   CHECK(routines[1].second == 6);
+   table->Release();
+}
+
 TEST_CASE("PhysicsProfileMigration: gate angle limit finding")
 {
    // The former default gate (axle at 50, length 100, 0..90 degrees) passes balls under 10.9 (its flat wire only presses a touching ball
