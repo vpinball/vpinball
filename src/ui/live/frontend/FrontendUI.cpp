@@ -31,54 +31,39 @@ namespace VPX::Frontend
 
 static uint32_t FrontendTimeMs() { return static_cast<uint32_t>(SDL_GetTicks()); }
 
-static TableCatalog::MediaType GetCaptureMediaType(const CaptureSpec::DisplayId display, const int width, const int height)
+static const string &GetCaptureMediaType(const CaptureSpec::DisplayId display)
 {
    switch (display)
    {
    case CaptureSpec::DisplayId::Backglass: return TableCatalog::MediaType::Backglass;
-   case CaptureSpec::DisplayId::ScoreView: return height > 0 && width >= height * 2 ? TableCatalog::MediaType::DMD : TableCatalog::MediaType::FullDMD;
+   case CaptureSpec::DisplayId::ScoreView: return TableCatalog::MediaType::ScoreView;
    case CaptureSpec::DisplayId::Topper: return TableCatalog::MediaType::Topper;
    case CaptureSpec::DisplayId::Playfield:
    default: return TableCatalog::MediaType::Playfield;
    }
 }
 
-static std::filesystem::path GetCaptureTargetFile(const TableCatalog::Entry &entry, const CaptureSpec::DisplayId display, const int width, const int height, const CaptureSpec::Mode mode)
+static std::filesystem::path GetCaptureTargetFile(const TableCatalog::Entry &entry, const CaptureSpec::DisplayId display, const CaptureSpec::Mode mode)
 {
    std::error_code ec;
    const string baseName = PathToUTF8(std::filesystem::is_directory(entry.tablePath, ec) ? entry.tablePath.filename() : entry.tablePath.stem());
-   const TableCatalog::MediaType type = GetCaptureMediaType(display, width, height);
+   const string &type = GetCaptureMediaType(display);
    const string extension = mode == CaptureSpec::Mode::Still ? ".webp"s : ".f4v"s;
-   return entry.mediaFolder / std::format("({}) {}{}", TableCatalog::GetMediaTypeName(type), baseName, extension);
-}
-
-static TableCatalog::MediaType GetConfiguredCaptureMediaType(const Settings &settings, const CaptureSpec::DisplayId display, const int width, const int height)
-{
-   int typeWidth = width;
-   int typeHeight = height;
-   if ((typeWidth <= 0 || typeHeight <= 0) && display == CaptureSpec::DisplayId::ScoreView)
-   {
-      typeWidth = settings.GetWindow_Width(VPXWindowId::VPXWINDOW_ScoreView);
-      typeHeight = settings.GetWindow_Height(VPXWindowId::VPXWINDOW_ScoreView);
-   }
-   return GetCaptureMediaType(display, typeWidth, typeHeight);
+   return entry.mediaFolder / std::format("({}) {}{}", type, baseName, extension);
 }
 
 static int CountMissingCaptureMedias(const TableCatalog::Entry &entry, const Settings &settings)
 {
    int missing = 0;
-   const auto countDisplay = [&](CaptureSpec::DisplayId id, bool enabled, int width, int height)
+   const auto countDisplay = [&](CaptureSpec::DisplayId id, bool enabled)
    {
-      if (enabled && !entry.HasMedia(GetConfiguredCaptureMediaType(settings, id, width, height)))
+      if (enabled && !entry.HasMedia(GetCaptureMediaType(id)))
          missing++;
    };
-   countDisplay(
-      CaptureSpec::DisplayId::Playfield, settings.GetFrontend_CapturePlayfieldEnabled(), settings.GetFrontend_CapturePlayfieldWidth(), settings.GetFrontend_CapturePlayfieldHeight());
-   countDisplay(
-      CaptureSpec::DisplayId::Backglass, settings.GetFrontend_CaptureBackglassEnabled(), settings.GetFrontend_CaptureBackglassWidth(), settings.GetFrontend_CaptureBackglassHeight());
-   countDisplay(
-      CaptureSpec::DisplayId::ScoreView, settings.GetFrontend_CaptureScoreViewEnabled(), settings.GetFrontend_CaptureScoreViewWidth(), settings.GetFrontend_CaptureScoreViewHeight());
-   countDisplay(CaptureSpec::DisplayId::Topper, settings.GetFrontend_CaptureTopperEnabled(), settings.GetFrontend_CaptureTopperWidth(), settings.GetFrontend_CaptureTopperHeight());
+   countDisplay(CaptureSpec::DisplayId::Playfield, settings.GetFrontend_CapturePlayfieldEnabled());
+   countDisplay(CaptureSpec::DisplayId::Backglass, settings.GetFrontend_CaptureBackglassEnabled());
+   countDisplay(CaptureSpec::DisplayId::ScoreView, settings.GetFrontend_CaptureScoreViewEnabled());
+   countDisplay(CaptureSpec::DisplayId::Topper, settings.GetFrontend_CaptureTopperEnabled());
    return missing;
 }
 
@@ -201,10 +186,8 @@ int MSGPIAPI FrontendUI::RenderAncillary(VPXRenderContext2D *ctx, void *context)
             media = entry.GetMedia(TableCatalog::MediaType::Backglass);
          break;
       case VPXWindowId::VPXWINDOW_ScoreView:
-         if (entry.HasMedia(TableCatalog::MediaType::FullDMD))
-            media = entry.GetMedia(TableCatalog::MediaType::FullDMD);
-         else if (entry.HasMedia(TableCatalog::MediaType::DMD))
-            media = entry.GetMedia(TableCatalog::MediaType::DMD);
+         if (entry.HasMedia(TableCatalog::MediaType::ScoreView))
+            media = entry.GetMedia(TableCatalog::MediaType::ScoreView);
          break;
       case VPXWindowId::VPXWINDOW_Topper:
          if (entry.HasMedia(TableCatalog::MediaType::Topper))
@@ -768,12 +751,10 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error, c
       display.id = id;
       display.width = width;
       display.height = height;
-      int typeWidth = width;
-      int typeHeight = height;
-      const TableCatalog::MediaType mediaType = GetConfiguredCaptureMediaType(settings, id, width, height);
+      const string &mediaType = GetCaptureMediaType(id);
       if (missingOnly && captureEntry.HasMedia(mediaType))
          return;
-      display.file = GetCaptureTargetFile(captureEntry, id, typeWidth, typeHeight, spec->mode);
+      display.file = GetCaptureTargetFile(captureEntry, id, spec->mode);
       spec->displays.push_back(display);
    };
    addDisplay(CaptureSpec::DisplayId::Playfield, settings.GetFrontend_CapturePlayfieldEnabled(), settings.GetFrontend_CapturePlayfieldWidth(), settings.GetFrontend_CapturePlayfieldHeight());
@@ -922,8 +903,8 @@ void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::
 
    m_tableAudio.reset();
    m_launchAudio.reset();
-   if (g_settingsService.GetActiveSettings().GetFrontend_LaunchAudio() && entry.HasMedia(TableCatalog::MediaType::AudioLaunch))
-      m_launchAudio = CreateAudioMedia(entry.GetMedia(TableCatalog::MediaType::AudioLaunch));
+   if (g_settingsService.GetActiveSettings().GetFrontend_LaunchAudio() && entry.HasMedia("AudioLaunch"s))
+      m_launchAudio = CreateAudioMedia(entry.GetMedia("AudioLaunch"s));
 
    // The table file is parsed on a worker thread: the load may take seconds on a full
    // featured table, and the loading screen keeps giving the user feedback meanwhile
@@ -1313,7 +1294,7 @@ bool FrontendUI::IsMeaningfulInputHeld(bool &pointerHeld, bool &keyboardHeld) co
 // would leave the screen empty
 static bool HasJukeboxDisplayMedia(const TableCatalog::Entry &entry)
 {
-   return entry.HasMedia(TableCatalog::MediaType::Playfield) || entry.HasMedia(TableCatalog::MediaType::Backglass) || entry.HasMedia(TableCatalog::MediaType::GameHelp);
+   return entry.HasMedia(TableCatalog::MediaType::Playfield) || entry.HasMedia(TableCatalog::MediaType::Backglass) || entry.HasMedia("GameHelp"s);
 }
 
 void FrontendUI::EnterJukebox()
@@ -1823,9 +1804,9 @@ static std::filesystem::path ResolveMediaPath(const VPX::Frontend::FrontendTheme
    }
    if (selected == nullptr)
       return {};
-   if (selected->HasMedia(media.mediaType))
-      return selected->GetMedia(media.mediaType);
-   if (media.mediaType == TableCatalog::MediaType::Playfield && selected->HasMedia(TableCatalog::MediaType::Backglass))
+   if (selected->HasMedia(media.source))
+      return selected->GetMedia(media.source);
+   if (StrCompareNoCase(media.source, TableCatalog::MediaType::Playfield) && selected->HasMedia(TableCatalog::MediaType::Backglass))
       return selected->GetMedia(TableCatalog::MediaType::Backglass);
    return {};
 }
@@ -2008,12 +1989,12 @@ void FrontendUI::MakeDefaultLayout()
    m_themeFolder.clear();
 
    FrontendTheme::Layout layout;
-   const auto mediaElement = [](const TableCatalog::MediaType type, const float x, const float y, const float w, const float h)
+   const auto mediaElement = [](const string &type, const float x, const float y, const float w, const float h)
    {
       FrontendTheme::Element element;
       element.type = FrontendTheme::Element::Type::Media;
       element.media.themeFile = false;
-      element.media.mediaType = type;
+      element.media.source = type;
       element.media.autoRotate = type == TableCatalog::MediaType::Playfield;
       element.media.rect = { x, y, w, h };
       return element;

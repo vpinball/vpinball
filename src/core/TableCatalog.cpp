@@ -12,14 +12,6 @@
 #include <unordered_map>
 
 
-const char* TableCatalog::GetMediaTypeName(MediaType type)
-{
-   static const char* const names[]
-      = { "Playfield", "Backglass", "DMD", "FullDMD", "Topper", "Other", "RealDMD", "RealColorDMD", "Wheel", "GameHelp", "GameInfo", "Loading", "Audio", "AudioLaunch" };
-   const int index = static_cast<int>(type);
-   return (index >= 0 && index < static_cast<int>(MediaType::Count)) ? names[index] : "";
-}
-
 
 namespace
 {
@@ -356,8 +348,7 @@ size_t TableCatalog::EnsureEntryDetails(const size_t index, const bool repositio
    if (entry.hasInfoFile)
       ReadInfoFile(entry);
    const MediaSet& medias = GetMediaSet(entry.mediaFolder);
-   for (size_t i = 0; i < medias.size(); ++i)
-      entry.medias[i] = medias[i];
+   entry.medias = medias;
    entry.detailsLoaded = true;
    entry.sortTitle = lowerCase(entry.title);
 
@@ -409,8 +400,7 @@ void TableCatalog::InvalidateMediaFolder(const std::filesystem::path& folder)
       if (isSameFolder(entry.mediaFolder))
       {
          entry.detailsLoaded = false;
-         for (std::filesystem::path& media : entry.medias)
-            media.clear();
+         entry.medias.clear();
       }
 }
 
@@ -576,8 +566,7 @@ static TableCatalog::Entry MergeScannedEntry(const TableCatalog::Entry& cached, 
    merged.info = cached.info;
    merged.user = cached.user;
    merged.vpx = cached.vpx;
-   for (int type = 0; type < static_cast<int>(TableCatalog::MediaType::Count); ++type)
-      merged.medias[type] = cached.medias[type];
+   merged.medias = cached.medias;
    return merged;
 }
 
@@ -689,7 +678,7 @@ TableCatalog::Entry TableCatalog::BuildEntry(const std::filesystem::path& tableP
 // through the shared VPX::MediaPlayer decoding service, audio is streamed by the audio player.
 static bool IsSupportedMediaFile(const std::filesystem::path& path) { return TableCatalog::IsImageFile(path) || TableCatalog::IsVideoFile(path); }
 
-static bool IsAudioMediaType(const TableCatalog::MediaType type) { return type == TableCatalog::MediaType::Audio || type == TableCatalog::MediaType::AudioLaunch; }
+static bool IsAudioMediaType(const string& type) { return lowerCase(type).starts_with("audio"sv); }
 
 bool TableCatalog::IsAudioFile(const std::filesystem::path& path)
 {
@@ -726,8 +715,20 @@ bool TableCatalog::IsVideoFile(const std::filesystem::path& path)
 
 TableCatalog::MediaSet TableCatalog::BuildMediaSet(const vector<std::filesystem::path>& files)
 {
+   // Scan deterministically so the type capitalization and the selected candidate do not
+   // depend on filesystem enumeration order
+   vector<std::filesystem::path> sortedFiles(files);
+   std::ranges::sort(sortedFiles,
+      [](const std::filesystem::path& a, const std::filesystem::path& b)
+      {
+         const string aName = lowerCase(PathToUTF8(a.filename()));
+         const string bName = lowerCase(PathToUTF8(b.filename()));
+         return aName != bName ? aName < bName : a < b;
+      });
+
    MediaSet medias;
-   for (const std::filesystem::path& path : files)
+   ankerl::unordered_dense::map<string, size_t> slots;
+   for (const std::filesystem::path& path : sortedFiles)
    {
       const bool audio = IsAudioFile(path);
       if (!audio && !IsSupportedMediaFile(path))
@@ -739,18 +740,29 @@ TableCatalog::MediaSet TableCatalog::BuildMediaSet(const vector<std::filesystem:
       if (close == string::npos)
          continue;
       const string typeName = filename.substr(1, close - 1);
-      for (int type = 0; type < static_cast<int>(MediaType::Count); ++type)
-         if (IsAudioMediaType(static_cast<MediaType>(type)) == audio && StrCompareNoCase(typeName, GetMediaTypeName(static_cast<MediaType>(type))))
-         {
-            // Animated medias (videos, animated images) are favored over stills: the
-            // animation check opens the file, so it only runs when several candidates
-            // compete for a same media type
-            if (medias[type].empty())
-               medias[type] = path;
-            else if (IsAnimatedMediaFile(path) && !IsAnimatedMediaFile(medias[type]))
-               medias[type] = path;
-         }
+      if (typeName.empty() || IsAudioMediaType(typeName) != audio)
+         continue;
+
+      // Animated medias (videos, animated images) are favored over stills: the
+      // animation check opens the file, so it only runs when several candidates
+      // compete for a same media type
+      const string key = lowerCase(typeName);
+      const auto slot = slots.find(key);
+      if (slot == slots.end())
+      {
+         slots.emplace(key, medias.size());
+         medias.push_back({ typeName, path });
+      }
+      else if (IsAnimatedMediaFile(path) && !IsAnimatedMediaFile(medias[slot->second].file))
+         medias[slot->second].file = path;
    }
+   std::ranges::sort(medias,
+      [](const Media& a, const Media& b)
+      {
+         const string aType = lowerCase(a.type);
+         const string bType = lowerCase(b.type);
+         return aType != bType ? aType < bType : a.type < b.type;
+      });
    return medias;
 }
 
@@ -769,7 +781,7 @@ const TableCatalog::MediaSet& TableCatalog::GetMediaSet(const std::filesystem::p
 // Binary scan cache. This is intentionally a private, versioned format: it is not user data,
 // only a fast snapshot of the last scan, and may be invalidated freely when the layout changes.
 static constexpr char kCatalogCacheMagic[8] = { 'V', 'P', 'X', 'T', 'C', 'A', 'T', '1' };
-static constexpr uint32_t kCatalogCacheVersion = 2;
+static constexpr uint32_t kCatalogCacheVersion = 4;
 
 static vector<string> CatalogCacheRootKeys(const vector<std::filesystem::path>& roots)
 {
@@ -952,8 +964,12 @@ static void WriteCacheEntry(std::ostream& out, const TableCatalog::Entry& entry)
    WriteString(out, entry.vpx.lastRun);
    WriteI64(out, entry.vpx.startCount);
    WriteI64(out, entry.vpx.runTime);
-   for (const std::filesystem::path& media : entry.medias)
-      WritePath(out, media);
+   WriteU32(out, static_cast<uint32_t>(entry.medias.size()));
+   for (const TableCatalog::Media& media : entry.medias)
+   {
+      WriteString(out, media.type);
+      WritePath(out, media.file);
+   }
 }
 
 static bool ReadCacheEntry(CatalogCacheReader& reader, TableCatalog::Entry& entry)
@@ -973,9 +989,18 @@ static bool ReadCacheEntry(CatalogCacheReader& reader, TableCatalog::Entry& entr
    entry.user.runTime = userRunTime;
    entry.vpx.startCount = static_cast<int>(vpxStartCount);
    entry.vpx.runTime = vpxRunTime;
-   for (std::filesystem::path& media : entry.medias)
-      if (!reader.ReadPath(media))
+   uint32_t mediaCount = 0;
+   if (!reader.ReadU32(mediaCount) || mediaCount > 10000)
+      return false;
+   entry.medias.clear();
+   entry.medias.reserve(mediaCount);
+   for (uint32_t i = 0; i < mediaCount; ++i)
+   {
+      TableCatalog::Media media;
+      if (!reader.ReadString(media.type) || !reader.ReadPath(media.file) || media.type.empty())
          return false;
+      entry.medias.push_back(std::move(media));
+   }
    return !entry.tablePath.empty();
 }
 

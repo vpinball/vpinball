@@ -4,7 +4,6 @@
 
 #include "unordered_dense.h"
 
-#include <array>
 #include <atomic>
 #include <unordered_map>
 
@@ -15,26 +14,27 @@
 class TableCatalog
 {
 public:
-   // Media file types stored as 'medias/(<Type>) <name>.<ext>' along each table
-   enum class MediaType
+   // Media type names with a direct frontend use. Media types are open-ended: every non-empty
+   // '(Type)' prefix of a media filename defines a type, looked up case-insensitively.
+   struct MediaType
    {
-      Playfield,
-      Backglass,
-      DMD,
-      FullDMD,
-      Topper,
-      Other,
-      RealDMD,
-      RealColorDMD,
-      Wheel,
-      GameHelp,
-      GameInfo,
-      Loading,
-      Audio,
-      AudioLaunch,
-      Count
+      static inline const string Playfield = "Playfield";
+      static inline const string Backglass = "Backglass";
+      static inline const string ScoreView = "ScoreView";
+      static inline const string Topper = "Topper";
+      static inline const string Wheel = "Wheel";
+      static inline const string Audio = "Audio";
    };
-   static const char* GetMediaTypeName(MediaType type);
+
+   // A media file located for a table, typed by the parenthesized prefix of its filename
+   struct Media
+   {
+      bool operator==(const Media&) const = default;
+
+      string type;
+      std::filesystem::path file;
+   };
+   using MediaSet = vector<Media>;
 
    // 'Info' section of the companion file (static, frontend maintained datas)
    struct Info
@@ -100,9 +100,21 @@ public:
       UserStats user;
       VpxStats vpx;
 
-      std::filesystem::path medias[static_cast<int>(MediaType::Count)]; // Located media file per type (empty if none)
-      bool HasMedia(MediaType type) const { return !medias[static_cast<int>(type)].empty(); }
-      const std::filesystem::path& GetMedia(MediaType type) const { return medias[static_cast<int>(type)]; }
+      MediaSet medias; // Located media files, sorted by type
+      const Media* FindMedia(const string& type) const
+      {
+         for (const Media& media : medias)
+            if (StrCompareNoCase(media.type, type))
+               return &media;
+         return nullptr;
+      }
+      bool HasMedia(const string& type) const { return FindMedia(type) != nullptr; }
+      const std::filesystem::path& GetMedia(const string& type) const
+      {
+         static const std::filesystem::path empty;
+         const Media* const media = FindMedia(type);
+         return media != nullptr ? media->file : empty;
+      }
    };
 
    const vector<Entry>& GetEntries() const { return m_entries; }
@@ -189,7 +201,7 @@ public:
    // Whether a media file is a video (decoded through the shared media service, not BaseTexture)
    static bool IsVideoFile(const std::filesystem::path& path);
 
-   // Whether a media file is an audio file (Audio and AudioLaunch media types only)
+   // Whether a media file is an audio file (media types beginning with 'Audio' only)
    static bool IsAudioFile(const std::filesystem::path& path);
 
    // Whether an image media file is animated (APNG). Animated images keep the still image naming
@@ -201,8 +213,6 @@ public:
    static bool IsAnimatedMediaFile(const std::filesystem::path& path);
 
 private:
-   using MediaSet = std::array<std::filesystem::path, static_cast<size_t>(MediaType::Count)>;
-
    static void ScanFolder(const std::filesystem::path& folder, vector<Entry>& entries, const std::function<void(size_t)>& progress, vector<std::filesystem::path>* cacheFolders);
    static Entry BuildEntry(const std::filesystem::path& tablePath, bool isPack, const FolderFileIndex& folderFiles, const std::filesystem::path& sharedMediaFolder);
    static MediaSet BuildMediaSet(const vector<std::filesystem::path>& files);

@@ -19,23 +19,26 @@ nothing but VPX cache files (`used_textures.xml`, `last_played`, `textures/`) ar
 catalog is therefore never treated as authoritative: launch/edit actions validate that the table
 still exists, stale media fail gracefully, and metadata is reread before being written back (see
 [FileLayout.md](FileLayout.md) for the conventions, e.g. `(Wheel)`, `(Playfield)`, `(Backglass)`,
-`(Topper)`, `(GameInfo)` media files).
+`(ScoreView)`, `(Topper)`, `(GameInfo)` media files).
 
 ## Media
 
-Each `medias` slot accepts a still image (`.png`, `.jpg`, `.webp`, ...), an animated image (`.apng`,
+Media types are open-ended: every `(Type) name.ext` file found in a `medias` folder defines a
+media slot, looked up case-insensitively. Each non-audio `medias` slot accepts a still image
+(`.png`, `.jpg`, `.webp`, ...), an animated image (`.apng`,
 or a `.png` carrying APNG animation chunks) or a video (`.mp4`, `.mkv`, `.webm`, `.avi`, `.mov`,
 `.mpg`, `.mpeg`, `.m4v`, `.f4v`, `.wmv`, `.flv`). Videos and animated images are decoded through the
 shared media service (FFmpeg runtime libraries, lazily loaded on Windows) and play muted on a loop:
 a `(Wheel) table.mp4` animates its wheel cell, a `(Backglass)` video plays on the preview pane and
-on the cabinet's backglass window, and so on. When a media type has both a still image and an
-animated media, the animated one is selected. Decoding starts when the media becomes visible and is
+on the cabinet's backglass window, a `(ScoreView)` video plays on the cabinet's score view window,
+and so on. When a media type has both a still image and an animated media, the animated one is
+selected. Decoding starts when the media becomes visible and is
 paused when it scrolls out of view; sessions that stay unused are closed.
 
-The `(Audio)` and `(AudioLaunch)` slots accept an audio file (`.mp3`, `.ogg`, `.opus`, `.wav`,
-`.flac`), played on the backglass sound device at the backglass volume scaled by
-`Frontend.TableAudioVolume`. With `Frontend.TableAudio` enabled, the selected table's `(Audio)` media
-loops once the selection has been still for a moment; it stops when the selection changes, while a menu
+Media types whose names begin with `Audio` are sound medias and accept an audio file (`.mp3`,
+`.ogg`, `.opus`, `.wav`, `.flac`), played on the backglass sound device at the backglass volume
+scaled by `Frontend.TableAudioVolume`. With `Frontend.TableAudio` enabled, the selected table's
+`(Audio)` media loops once the selection has been still for a moment; it stops when the selection changes, while a menu
 is open and when a table is launched. With `Frontend.LaunchAudio` enabled, the `(AudioLaunch)` media
 plays once when a table is launched.
 
@@ -207,9 +210,9 @@ The element types are:
   aspect (letterboxed, centered). Its fields are:
   - `rect` (required): `[x, y, width, height]` in canvas fractions
   - `source` (required): `theme-file:filename` for a file of the theme folder, or
-    `table-type:typename` for a media of the selected table, the type names being the ones of
-    the table catalog (`Playfield`, `Backglass`, `GameHelp`, `Wheel`, ...). The playfield media
-    falls back to the backglass when the table has none
+    `table-type:typename` for a media of the selected table. Any media type discovered by the
+    table catalog may be referenced (`Playfield`, `Backglass`, `ScoreView`, `GameHelp`, `Wheel`,
+    or a custom type). The playfield media falls back to the backglass when the table has none
   - `rotation` (optional): a clockwise rotation in degrees, or `auto` to turn landscape
     playfield media 90 degrees when shown in a portrait rectangle
   - `start-trigger` / `stop-trigger` (optional): the events driving the visibility and playback

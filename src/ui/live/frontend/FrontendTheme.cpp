@@ -578,15 +578,9 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
          {
             current.media.themeFile = false;
             current.media.source = src.substr(std::size("table-type:") - 1);
-            for (int t = 0; t < static_cast<int>(TableCatalog::MediaType::Count); t++)
-               if (StrCompareNoCase(current.media.source, TableCatalog::GetMediaTypeName(static_cast<TableCatalog::MediaType>(t))))
-               {
-                  current.media.mediaType = static_cast<TableCatalog::MediaType>(t);
-                  hasSource = true;
-                  break;
-               }
+            hasSource = !current.media.source.empty();
             if (!hasSource)
-               fail("unknown table media type '" + current.media.source + "'");
+               fail("table media type must not be empty");
          }
          else
             fail("media source must be 'theme-file:<name>' or 'table-type:<type>'");

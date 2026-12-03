@@ -276,7 +276,7 @@ void FrontendMedia::StopVideoSession(const std::shared_ptr<VideoSession> &sessio
    m_stopping.push_back(session);
 }
 
-std::shared_ptr<Sampler> FrontendMedia::Get(const TableCatalog::Entry &entry, const TableCatalog::MediaType type)
+std::shared_ptr<Sampler> FrontendMedia::Get(const TableCatalog::Entry &entry, const string &type)
 {
    if (!entry.HasMedia(type))
       return nullptr;
@@ -288,7 +288,7 @@ std::shared_ptr<Sampler> FrontendMedia::Get(const std::filesystem::path &path, c
    return Load(path, path, false, targetW, targetH);
 }
 
-std::shared_ptr<Sampler> FrontendMedia::GetBlurred(const TableCatalog::Entry &entry, const TableCatalog::MediaType type)
+std::shared_ptr<Sampler> FrontendMedia::GetBlurred(const TableCatalog::Entry &entry, const string &type)
 {
    if (!entry.HasMedia(type))
       return nullptr;

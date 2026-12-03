@@ -17,7 +17,7 @@ public:
 private:
    void BuildPage() override;
 
-   int m_armedType = -1; // Media type whose delete action awaits its confirmation press
+   string m_armedType; // Media type whose delete action awaits its confirmation press
 };
 
 }

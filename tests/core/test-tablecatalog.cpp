@@ -55,9 +55,12 @@ TEST_CASE("TableCatalog")
    writeFile(folderA / "medias"sv / "(AudioLaunch) intro.mp3"s);
    writeFile(folderA / "medias"sv / "(Audio) music.ogg"s);
    writeFile(folderA / "medias"sv / "(Audio) cover.png"s); // decoy: an image is not an audio media
+   writeFile(folderA / "medias"sv / "(AudioAmbience) ambience.ogg"s); // every type beginning with Audio is an audio media
+   writeFile(folderA / "medias"sv / "(AudioAmbience) cover.png"s); // decoy: an image is not an audio media
    writeFile(folderA / "medias"sv / "(Backglass) theme.mp3"s); // decoy: audio is not a visual media
    writeFile(folderA / "medias"sv / "(GameInfo) clip.f4v"s); // f4v is a supported video (PinballY convention)
    writeFile(folderA / "medias"sv / "(Playfield) clip.mp4"s); // video is favored over the still
+   writeFile(folderA / "medias"sv / "(ScoreView) score.mp4"s);
    writeFile(folderA / "medias"sv / "(Topper) clip.mp4"s); // video media, played through the shared decoding service
    writeFile(folderA / "medias"sv / "(Playfield) decoy.vpx"s); // decoy: files inside medias are never tables
    // An APNG file: 'acTL' animation control chunk between IHDR and the first IDAT
@@ -67,6 +70,7 @@ TEST_CASE("TableCatalog")
       + string(12, '\0') + "\x00\x00\x00\x00IDAT"s;
    writeFile(folderA / "medias"sv / "(Wheel) animated.png"s, apng); // animated image is favored over the still
    writeFile(folderA / "medias"sv / "(Other) alt.apng"s); // .apng is a supported extension
+   writeFile(folderA / "medias"sv / "(CustomDisplay) custom.png"s); // media types are open-ended
 
    // A loose table file with an info file named after it
    writeFile(root / "Medieval Madness.vpx"s);
@@ -213,14 +217,19 @@ TEST_CASE("TableCatalog")
       CHECK(entry->HasMedia(TableCatalog::MediaType::Playfield));
       CHECK(entry->HasMedia(TableCatalog::MediaType::Wheel));
       CHECK(!entry->HasMedia(TableCatalog::MediaType::Backglass));
-      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::AudioLaunch).filename()) == "(AudioLaunch) intro.mp3"s);
+      CHECK(PathToUTF8(entry->GetMedia("AudioLaunch"s).filename()) == "(AudioLaunch) intro.mp3"s);
       CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Audio).filename()) == "(Audio) music.ogg"s);
+      CHECK(PathToUTF8(entry->GetMedia("audioambience"s).filename()) == "(AudioAmbience) ambience.ogg"s);
       CHECK(entry->HasMedia(TableCatalog::MediaType::Topper));
       CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) clip.mp4"s); // the video wins over the still
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::ScoreView).filename()) == "(ScoreView) score.mp4"s);
       CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Wheel).filename()) == "(Wheel) animated.png"s); // the animated image wins over the still
-      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::GameInfo).filename()) == "(GameInfo) clip.f4v"s);
+      CHECK(PathToUTF8(entry->GetMedia("GameInfo"s).filename()) == "(GameInfo) clip.f4v"s);
       CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Topper).filename()) == "(Topper) clip.mp4"s);
-      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Other).filename()) == "(Other) alt.apng"s);
+      CHECK(PathToUTF8(entry->GetMedia("Other"s).filename()) == "(Other) alt.apng"s);
+      REQUIRE(entry->FindMedia("customdisplay") != nullptr);
+      CHECK(entry->FindMedia("customdisplay")->type == "CustomDisplay"s);
+      CHECK(PathToUTF8(entry->GetMedia("CUSTOMDISPLAY").filename()) == "(CustomDisplay) custom.png"s);
    }
 
    SUBCASE("animated images are detected by their content")
@@ -351,7 +360,7 @@ TEST_CASE("TableCatalog")
          CHECK(actual.detailsLoaded);
          CHECK(actual.title == expected.title);
          CHECK(actual.tableWriteTime == expected.tableWriteTime);
-         CHECK(actual.medias[static_cast<size_t>(TableCatalog::MediaType::Wheel)] == expected.medias[static_cast<size_t>(TableCatalog::MediaType::Wheel)]);
+         CHECK(actual.medias == expected.medias);
       }
 
       TableCatalog wrongRoots;
