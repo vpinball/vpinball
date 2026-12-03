@@ -26,6 +26,11 @@ public:
 
    void Update();
 
+   // Rectangle occupied by the FPS window in overlay space, as of the last Update()
+   // (zero sized while the perf overlay is disabled)
+   ImVec2 GetFPSWindowPos() const { return m_fpsWindowPos; }
+   ImVec2 GetFPSWindowSize() const { return m_fpsWindowSize; }
+
 private:
    void RenderFPS();
    void RenderStats() const;
@@ -44,4 +49,7 @@ private:
    PlotData m_plotPhysxSmoothed;
    PlotData m_plotScript;
    PlotData m_plotScriptSmoothed;
+
+   ImVec2 m_fpsWindowPos = ImVec2(0.f, 0.f);
+   ImVec2 m_fpsWindowSize = ImVec2(0.f, 0.f);
 };

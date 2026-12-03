@@ -353,7 +353,8 @@ void LiveUI::UpdateScale()
       m_uiScale *= 1.35f;
    if (m_uiScale != prevDPI)
    {
-      m_perfUI.SetUIScale(overlayScale);
+      // The perf overlay is displayed twice as large in VR, where it rests on the table glass
+      m_perfUI.SetUIScale(m_player->IsVR() ? overlayScale * 2.f : overlayScale);
       m_plumbOverlay.SetUIScale(overlayScale);
       SetupImGuiStyle(m_editorUI.IsOpened());
       // The overlay context has its own independent style state (always the non editor variant)
@@ -1085,14 +1086,14 @@ void LiveUI::BuildOverlayUI()
       ImGui::End();
    }
 
+   // Display performance overlays (first, so the plumb overlay can stack around the FPS window)
+   m_perfUI.Update();
+
    // Display plumb state overlay
    m_plumbOverlay.Update();
 
    // Display notification overlays except when script has an unaligned rotation
    m_notificationOverlay.Update(true, m_overlayFont);
-
-   // Display performance overlays
-   m_perfUI.Update();
 
    ImGui::PopFont();
 }
