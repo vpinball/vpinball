@@ -30,6 +30,24 @@ New in 3.62 (Update by mfuegemann, JP, Mike Welsh, toxie)
   the queue shift copied that callback a second time without Set, which stopped the script with error 450
 - cvpmTimer.AddTimer2 accepts an object as its ID, and a fired timer no longer keeps a reference to it
 - cvpmTimer.Update removes a timer before calling it, so a callback that raises an error no longer fires on every tick and blocks the timers queued behind it
+- Fixed cvpmTimer.PulseSw: a pulse stacked on a pulse of the same switch closed it again in the pass that opened it, so the emulation saw a single
+  closure (e.g. two quick spinner or bumper hits counted once); it now closes one pass later
+- cvpmTimer.AddTimer2 with a string callback accepts an object ID too (passed through a global)
+- Fixed cvpmSaucer: after a ball entered through an external kicker (CreateEvents with a second kicker) and was kicked out, every later kick out (e.g. a ball search) created a new ball
+- cvpmTrough and cvpmSaucer restore their switches on vpmTimer.Reset (e.g. emulation restart), like cvpmBallStack
+- Fixed cvpmDropTarget.SolUnhit (and so the reset solenoids) for walls: only HitTargets were raised, walls stayed dropped
+- Fixed cvpmTrough.IsTrough = False: other troughs could no longer register as the default trough, and the add ball key failed
+- Fixed cvpmTrough.CreateEvents for entries that are not objects (used an undefined variable, now the exit kicker as cvpmBallStack)
+- Fixed cvpmDips with more than 100 items (subscript out of range)
+- cvpmDips instances created by the vpmShowDips handler on every option change no longer pile up (the new ones replace the previous ones)
+- vpmInit no longer hides errors of the flipper setup (fast flips silently disabled)
+- Fixed vpmFlips.RomFlip calling an unset flipper callback (operator precedence)
+- CheckScript/LoadScript now find scripts next to the table (searched like GetTextFile: table folder, then the VPX script folders; a file found nowhere logs one error line)
+- Performance tweaks: the delayed ball kicks of cvpmTrough/cvpmBallStack and the delayed flipper disable of cvpmFlips2.TiltSol no longer go through
+  Execute (compiled on each call, a potential stutter on each ball release); the PinMAME timer no longer calls unset callbacks
+  (Lamp/PDLed/MotorCallback, each raised and swallowed an error on every update) and reads the vpmMultiLights master and the
+  flipper solenoid number once
+- Controller.vbs 1.3: LoadVPinMAME now reports when VPinMAME can't be loaded, the B2S.Server fallback no longer relies on an error in "Is Nothing" (also for the standalone VBScript engine)
 
 New in 3.61 (Update by vbousquet, wiesshund)
 - Setup PinMameTimer to be a controller sync timer (interval = -2)

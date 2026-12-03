@@ -1,4 +1,4 @@
-'***Controller.vbs version 1.2***'
+'***Controller.vbs version 1.3***'
 '
 'by arngrim
 '
@@ -6,7 +6,10 @@
 'It will also try to load the B2S.Server and if it is not present (or forced off),
 'just the standard VPinMAME.Controller is loaded for SS generation games, or no controller for EM ones.
 '
-'At the first launch of a table using Controller.vbs, it will write into the registry with these default values
+'Its settings are read from the VPX settings, section Controller (DOF section of the settings in VPX):
+'ForceDisableB2S, DOFContactors, DOFKnocker, DOFChimes, DOFBell, DOFGear, DOFShaker, DOFFlippers, DOFTargets, DOFDropTargets
+'
+'Before VPX 10.7.4 these were stored in the registry instead: at the first launch of a table using Controller.vbs, it writes these default values
 'ForceDisableB2S= 0
 'DOFContactors	= 2
 'DOFKnocker		= 2
@@ -20,7 +23,7 @@
 '
 'Note that the value can be 0,1 or 2 (0 enables only digital sound, 1 only DOF and 2 both)
 '
-'If B2S.Server is setup but one doesn't want to use it, one should change the registry entry for ForceDisableB2S to 1
+'If B2S.Server is setup but one doesn't want to use it, one should set ForceDisableB2S to 1
 '
 '
 'Table script usage:
@@ -63,9 +66,9 @@
 '
 '  LoadEM
 '
-'For PROC tables, in the table_init, call:
+'For PROC tables, call (like LoadVPM):
 '
-'  LoadPROC
+'  LoadPROC VPMver, VBSfile, VBSver
 '
 'Finally, all calls to the B2S.Server Controller properties must be surrounded by a B2SOn check, so for example:
 '
@@ -89,14 +92,14 @@
 '
 '  PlaySound SoundFX("sound", DOF_toy_category)
 '
-'If the specific DOF_toy_category (knocker, chimes, etc) is set to 1 in the Controller.txt,
+'If the specific DOF_toy_category (knocker, chimes, etc) is set to 1 (DOF only) in the settings,
 'it will not play the sound but play "" instead.
 '
 'For EM tables, usually DOF calls are scripted and directly linked with a sound, so SoundFX and DOF can be combined to one method:
 '
 '  PlaySound SoundFXDOF("sound", DOFevent, State, DOF_toy_category)
 '
-'If the specific DOF_toy_category (knocker, chimes, etc) is set to 1 in the Controller.txt,
+'If the specific DOF_toy_category (knocker, chimes, etc) is set to 1 (DOF only) in the settings,
 'it will not play the sound but just trigger the DOF call instead.
 '
 'For pure DOF calls without any sound (lights for example), the DOF method can be used:
@@ -163,9 +166,13 @@ Sub LoadVBSFiles(VBSfile)
 End Sub
 
 Sub LoadVPinMAME(VPMver, VBSfile, VBSver)
+	On Error Resume Next ' Own handler: otherwise an error returns to the caller's handler and skips the messages below
 	Err.Clear ' Clear any error that happened before and that we would report wrongly
 	Set Controller = CreateObject("VPinMAME.Controller")
-	If Err Then MsgBox "Can't load VPinMAME." & vbNewLine & Err.Description
+	If Err Then
+		MsgBox "Can't load VPinMAME." & vbNewLine & Err.Description
+		Exit Sub
+	End If
 	If VPMver > "" Then If Controller.Version < VPMver Or Err Then MsgBox "VPinMAME ver " & VPMver & " required."
 	If VPinMAMEDriverVer < VBSver Or Err Then MsgBox VBSFile & " ver " & VBSver & " or higher required."
 End Sub
@@ -237,11 +244,12 @@ Sub LoadController(TableType, VPMver, VBSfile, VBSver)
 		End If
 		If DisableB2S = 0 Then
 			On Error Resume Next
-			If Controller is Nothing Then
+			If Not IsObject(Controller) Then
 				Err.Clear
 			Else
+				Err.Clear
 				Set B2SController = CreateObject("B2S.Server")
-				If B2SController is Nothing Then
+				If Err Then
 					Err.Clear
 				Else
 					B2SController.B2SName = B2ScGameName
@@ -256,8 +264,9 @@ Sub LoadController(TableType, VPMver, VBSfile, VBSver)
 	Else
 		If DisableB2S = 0 Then
 			On Error Resume Next
+			Err.Clear
 			Set Controller = CreateObject("B2S.Server")
-			If Controller is Nothing Then
+			If Err Then
 				Err.Clear
 				If TableType = "VPM" Then
 					LoadVPinMAME VPMver, VBSfile, VBSver

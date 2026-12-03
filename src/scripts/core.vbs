@@ -48,6 +48,8 @@ Dim vpmShowDips  ' Show DIPs function
 Dim vpmDipsObjs : vpmDipsObjs = Array(Empty) ' cvpmDips instances notified of option changes by vpmOptionEvent
 Dim vpmDipsCount : vpmDipsCount = 0
 Dim vpmDipsNotifId : vpmDipsNotifId = 0 ' In-game notification reused when extra options change
+Dim vpmDipsRunStart : vpmDipsRunStart = 0 ' First cvpmDips instance created by the last vpmShowDips run
+Dim vpmTimerCbArg ' Object argument of a string timer callback (cvpmTimer.Update)
 
 ' Check if VPX version offers FrameIndex property
 Dim HasFrameIndex : HasFrameIndex = Not IsEmpty(Eval("FrameIndex"))
@@ -89,22 +91,25 @@ Private Const conMaxSwHit	= 5  ' Don't stack up more than 5 events for each swit
 Private Const conFlipRetStrength = 0.01  ' Flipper return strength
 Private Const conFlipRetSpeed	 = 0.137 ' Flipper return speed
 
-Function CheckScript(file) 'Checks Tables and Scripts directories for specified vbs file, and if it exists, will load it.
-	CheckScript = False
+Function CheckScript(file) 'True if the vbs file exists: full path, VPX Scripts folder, or wherever GetTextFile finds it (table folder first)
+	Dim check, found, content
+	found = False ' Assignments only: an error in an If condition would run its Then branch
 	On Error Resume Next
-	Dim check:Set check = CreateObject("Scripting.FileSystemObject")
-	If check.FileExists(file) Then ' file is directly specified with path
-		CheckScript = True
-	ElseIf check.FileExists(ScriptsDirectory & file) Then ' file is in main application Scripts directory (core scripts)
-		CheckScript = True
-	Else
-		Dim TablesDirectory:TablesDirectory = Left(ActiveTable.FileName,InStrRev(ActiveTable.FileName,"\",InStrRev(ActiveTable.FileName,"\")-1))
-		If check.FileExists(TablesDirectory & file) Then CheckScript = True ' file is in current table directory
+	Set check = CreateObject("Scripting.FileSystemObject")
+	found = check.FileExists(file)
+	If Not found Then found = check.FileExists(ScriptsDirectory & file)
+	If Not found Then
+		' ActiveTable.FileName is only the table name: let VPX search the table folder (logs when the file exists nowhere)
+		Err.Clear
+		content = GetTextFile(file)
+		If Err.Number = 0 Then found = Len(content) > 0
 	End If
+	CheckScript = found
+	Err.Clear
 	On Error Goto 0
 End Function
 
-Function LoadScript(file) 'Checks Tables and Scripts directories for specified vbs file, and if it exists, will load it.
+Function LoadScript(file) 'Loads the vbs file if it exists (see CheckScript)
 	LoadScript = False
 	On Error Resume Next
 	If CheckScript(file) Then ExecuteGlobal GetTextFile(file):LoadScript = True
@@ -230,24 +235,25 @@ Class cvpmTimer
 	End Sub
 
 	Public Sub Update
-		Dim ii, jj, sw, obj, mQuecopy, callback, callbackArg
+		Dim ii, jj, sw, obj, mQuecopy, vpmCbRef, vpmCbArg, opened
 
 		For Each obj In mSlowUpdates.Keys : obj.Update : Next
 		If mTimers = 0 Then Exit Sub
 		mNow = mNow + 1 : ii = 1
+		opened = "|" ' Switches opened by a pulse in this pass
 
 		Do While ii <= mTimers
 			If mQue0(ii) <= mNow Then
 				If mQue1(ii)= 0 Then
 					If isObject(mQue3(ii)) Then
-					   Set callback = mQue3(ii)
+					   Set vpmCbRef = mQue3(ii)
 					Else
-					   callback = mQue3(ii)
+					   vpmCbRef = mQue3(ii)
 					End If
 					If isObject(mQue2(ii)) Then
-					   Set callbackArg = mQue2(ii)
+					   Set vpmCbArg = mQue2(ii)
 					Else
-					   callbackArg = mQue2(ii)
+					   vpmCbArg = mQue2(ii)
 					End If
 					mTimers = mTimers - 1
 					For jj = ii To mTimers
@@ -267,20 +273,33 @@ Class cvpmTimer
 					Next
 					mQue2(mTimers+1) = Empty : mQue3(mTimers+1) = Empty
 					ii = ii - 1
-					If isObject(callback) Then
-						Call callback(callbackArg)
-					ElseIf varType(callback) = vbString Then
+					If isObject(vpmCbRef) Then
+						Call vpmCbRef(vpmCbArg)
+					ElseIf varType(vpmCbRef) = vbString Then
 						' Warning: calling Execute is a direct cause of stutters since it triggers OS security. We should avoid using it here
-						If callback > "" Then Execute callback & " " & callbackArg & " "
+						If vpmCbRef > "" Then
+							If IsObject(vpmCbArg) Then
+								' An object ID (AddTimer2) can't be put into the string: pass it through a global
+								Set vpmTimerCbArg = vpmCbArg
+								Execute vpmCbRef & " vpmTimerCbArg"
+								vpmTimerCbArg = Empty
+							Else
+								Execute vpmCbRef & " " & vpmCbArg & " "
+							End If
+						End If
 					End If
 				ElseIf mQue1(ii) = 1 Then
 					mQuecopy = mQue2(ii)
 					Controller.Switch(mQuecopy) = False
+					opened = opened & mQuecopy & "|"
 					mQue0(ii) = mNow + mQue4(ii) : mQue1(ii) = 0
 				Else '2
 					mQuecopy = mQue2(ii)
-					Controller.Switch(mQuecopy) = True
-					mQue1(ii) = 1
+					' Not in the pass that opened it (stacked pulses): the emulation would never see the switch open
+					If InStr(opened, "|" & mQuecopy & "|") = 0 Then
+						Controller.Switch(mQuecopy) = True
+						mQue1(ii) = 1
+					End If
 				End If
 			End If
 			ii = ii + 1
@@ -388,18 +407,20 @@ Class cvpmTrough
 		mDebug = False
 
 		If Not IsObject(vpmTrough) Then Set vpmTrough = Me
+		vpmTimer.AddResetObj Me ' Reset (emulation restart) restores the trough switches
 	End Sub
 
 	Public Property Let IsTrough(aYes)
 		If aYes Then
 			Set vpmTrough = Me
-		ElseIf Me Is vpmTrough Then
-			Set vpmTrough = Nothing
+		ElseIf IsObject(vpmTrough) Then
+			If vpmTrough Is Me Then vpmTrough = Empty ' Not Nothing: IsObject(Nothing) is True, so no other trough could register
 		End If
 	End Property
 
 	Public Property Get IsTrough
-		IsTrough = (Me Is vpmTrough)
+		IsTrough = False
+		If IsObject(vpmTrough) Then IsTrough = (vpmTrough Is Me)
 	End Property
 
 	' Initialization
@@ -530,7 +551,7 @@ Class cvpmTrough
 			If isObject(obj) Then
 				vpmBuildEvent obj, "Hit", aName & ".AddBall Me"
 			Else
-				vpmBuildEvent mKicker, "Hit", aName & ".AddBall Me"
+				vpmBuildEvent mExitKicker, "Hit", aName & ".AddBall Me"
 			End If
 		Next
 	End Sub
@@ -723,14 +744,14 @@ Class cvpmTrough
 		If aEnabled Then
 			For iiBall = 0 to (mMaxBallsPerKick - 1)
 				kDir = (mExitDir + (Rnd - 0.5) * mDirVar)
+				' 0.8 * iiBall should be 0.8 ^ iiBall ? (as first ball gets no force variance, later ones more. Kept for legacy table usage)
 				kForce = vpMax(1, mExitForce + (Rnd - 0.5) * mForceVar * (0.8 * iiBall)) ' Dampen force a bit on subsequent balls.
 
 				If mSlot(0) > 0 Then
 					' Remove ball from this slot.
 					mSlot(0) = mSlot(0) - 1
 					If isObject(mExitKicker) Then
-						vpmTimer.AddTimer ballsEjected*200, "vpmCreateBall(" & mExitKicker.Name & ").Kick " &_
-							CInt(kDir) & "," & Replace(kForce,",",".") & ", 0 '"
+						vpmTimer.AddTimer2 ballsEjected*200, GetRef("vpmDelayedKick"), Array(mExitKicker, CInt(kDir), kForce, 0)
 					End If
 
 					ballsEjected = ballsEjected + 1
@@ -769,6 +790,7 @@ Class cvpmSaucer
 		mDirVar = 0 : mForceVar = 0
 
 		Set mSounds = New cvpmDictionary
+		vpmTimer.AddResetObj Me
 	End Sub
 
 	' Initialization
@@ -843,6 +865,14 @@ Class cvpmSaucer
 		CorePlaySoundAt mSounds.Item("add"), mKicker
 	End Sub
 
+	' vpmTimer.Reset (emulation restart): restore the saucer switch
+	Public Sub Reset
+		Dim mSwcopy
+		If mSw = 0 Or Not IsObject(mKicker) Then Exit Sub
+		mSwcopy = mSw
+		Controller.Switch(mSwcopy) = HasBall
+	End Sub
+
 	Public Property Get HasBall
 		HasBall = False
 		If IsObject(mExternalKicker) Then
@@ -874,6 +904,7 @@ Class cvpmSaucer
 				vpmCreateBall mKicker
 				mExternalKicker.DestroyBall
 				mExternalKicker.Enabled = True
+				mExternalKicker = 0
 			Else
 				mKicker.Enabled = True
 			End If
@@ -1041,8 +1072,7 @@ Class cvpmBallStack
 				If isObject(mExitKicker) Then
 					If kForce < 1 Then kForce = 1
 					kDir = kBaseDir + (Rnd - 0.5)*KickAngleVar
-					vpmTimer.AddTimer 200*(ii-1), "vpmCreateBall(" & mExitKicker.Name & ").Kick " &_
-					  CInt(kDir) & "," & Replace(kForce,",",".") & "," & Replace(KickZ,",",".") & " '"
+					vpmTimer.AddTimer2 200*(ii-1), GetRef("vpmDelayedKick"), Array(mExitKicker, CInt(kDir), kForce, KickZ)
 				End If
 				kForce = kForce * 0.8
 			Next
@@ -1098,7 +1128,10 @@ Class cvpmBallStack
 		End If
 	End Property
 
-	Public Property Get IsTrough : IsTrough = vpmTrough Is Me : End Property
+	Public Property Get IsTrough
+		IsTrough = False
+		If IsObject(vpmTrough) Then IsTrough = (vpmTrough Is Me)
+	End Property
 
 	Public Sub InitAltKick(aDir, aForce)
 		mExitDir2 = aDir : mExitForce2 = aForce
@@ -1325,10 +1358,10 @@ Class cvpmDropTarget
 		Dim ii : If Not aEnabled Then Exit Sub
 		If TypeName(mDropObj(aNo-1)) = "HitTarget" Then
 			CorePlaySoundAt mRaiseSnd, mDropObj(aNo-1)
-			vpmSolWall mDropObj(aNo-1), False, False
 		Else
 			PlaySound mRaiseSnd
 		End If
+		vpmSolWall mDropObj(aNo-1), False, False
 		mSwcopy = mDropSw(aNo-1)
 		Controller.Switch(mSwcopy) = False
 		mAllDn = False : CheckAllDn False
@@ -1837,7 +1870,7 @@ Class cvpmDips
 
 	Private Sub GrowItems
 		Dim n
-		If mItemCount > UBound(mItemsType) Then
+		If mItemCount + 1 > UBound(mItemsType) Then ' Called before the increment
 			n = UBound(mItemsType) + 100
 			ReDim Preserve mItemsType(n), mItemsKind(n), mItemsName(n), mItemsMask(n), mItemsVals(n), mItemsLbls(n), mItemsDef(n)
 		End If
@@ -2028,6 +2061,19 @@ Class cvpmDips
 	End Function
 End Class
 
+' Removes the cvpmDips instances aFrom to aTo-1 from the option event list
+Sub vpmDipsDrop(aFrom, aTo)
+	Dim ii, n : n = aTo - aFrom
+	If n <= 0 Then Exit Sub
+	For ii = aFrom To vpmDipsCount - 1 - n
+		Set vpmDipsObjs(ii) = vpmDipsObjs(ii + n)
+	Next
+	For ii = vpmDipsCount - n To vpmDipsCount - 1
+		vpmDipsObjs(ii) = Empty
+	Next
+	vpmDipsCount = vpmDipsCount - n
+End Sub
+
 ' Called by VPX when a table option event happens, in addition to the table's
 ' own <TableName>_OptionEvent event, so that shared core scripts can track
 ' option changes even when the table defines its own OptionEvent handler.
@@ -2035,11 +2081,12 @@ End Class
 '          2 = options reset (legacy, unused), 3 = option page closed
 Sub vpmOptionEvent(ByVal eventId)
 	On Error Resume Next
-	Dim ii, obj
+	Dim ii, obj, before
 	If eventId = 0 Then
 		' Let scripts register their dip switch / custom options now that the
 		' table's own options are initialized (so that they are listed last on
 		' the table options page)
+		vpmDipsRunStart = vpmDipsCount
 		If IsObject(vpmShowDips) Then vpmShowDips
 		vpmOptInit
 	End If
@@ -2064,7 +2111,10 @@ Sub vpmOptionEvent(ByVal eventId)
 		' Re-run the show dips handler so that scripts which consume the
 		' ViewDipsExtra result (saving it into their own settings and applying
 		' it, like the VPW options UI template) stay in sync on every change
+		before = vpmDipsCount
 		If IsObject(vpmShowDips) Then vpmShowDips
+		' Instances created by this run (scripts creating their cvpmDips in the handler) replace those of the previous run
+		If vpmDipsCount > before Then vpmDipsDrop vpmDipsRunStart, before
 		' Apply a change of the VPinMAME table options, if any
 		vpmOptApply
 	End If
@@ -2456,6 +2506,7 @@ Class cvpmFlips2 'test fastflips switches to rom control after 100ms or so delay
 		ButtonState(aIdx) = aEnabled 'track flipper button states: the game-on sol flips immediately if the button is held down
 		'debug.print "Key Flip " & aIdx &" @ " & gametime & " FF ON: " & OnOff & " Circuit On? " & FlippersEnabled
 		Dim cb: Set cb = FlipperSubRef(aIdx)
+		debug.print "vpmFlips key " & aIdx & "=" & aEnabled & " @" & GameTime & " OnOff=" & OnOff & " Circuit=" & FlippersEnabled '!! REMOVE AGAIN (late flip trace)
 		If OnOff and FlippersEnabled or DebugOn then
 			If Not cb is Nothing Then cb aEnabled
 			FlipAt(aIdx) = GameTime
@@ -2471,7 +2522,8 @@ Class cvpmFlips2 'test fastflips switches to rom control after 100ms or so delay
 		SolState(aIdx) = aEnabled
 
 		Dim cb: Set cb = FlipperSubRef(aIdx)
-		If Not OnOff OR GameTime >= FlipAt(aIdx) + RomControlDelay And Not cb is Nothing Then
+		debug.print "vpmFlips rom " & aIdx & "=" & aEnabled & " @" & GameTime & " OnOff=" & OnOff & " FlipAt=" & FlipAt(aIdx) '!! REMOVE AGAIN (late flip trace)
+		If (Not OnOff Or GameTime >= FlipAt(aIdx) + RomControlDelay) And Not cb Is Nothing Then
 			cb aEnabled
 			'tb.text = "Rom Flip " & aIdx & " state:" & aEnabled &vbnewline&_
 			'GameTime & " >= " & FlipAt(aIdx) & "+" & RomControlDelay
@@ -2481,8 +2533,9 @@ Class cvpmFlips2 'test fastflips switches to rom control after 100ms or so delay
 
 	Public Sub TiltSol(ByVal aEnabled) 'Handle solenoid / Delay (if delayinit)
 		aEnabled = cBool(aEnabled)
+		If aEnabled <> cBool(FlippersEnabled) Then debug.print "vpmFlips gameon " & aEnabled & " @" & GameTime '!! REMOVE AGAIN (late flip trace)
 		If delay > 0 and not aEnabled then 'handle delay
-			vpmtimer.addtimer Delay, Name & ".FireDelay" & "'"
+			vpmTimer.AddTimer2 Delay, GetRef("vpmFlipsFireDelay"), Me
 			LagCompensation = 1
 		else
 			If Delay > 0 then LagCompensation = 0
@@ -2570,6 +2623,8 @@ Public Sub vpmInit(aTable)
 		End If
 	End If
 
+	On Error Goto 0 ' The guard above also covers SolMask (FIXME PROC); errors in the flipper setup must show
+
 	If HasTimeFence Then
 		' Force emulation to be in sync with VPX (in turn it pauses it on startup until VPX is ready, this way both start together in sync)
 		If PreciseGameTime > 0 Then Controller.TimeFence = PreciseGameTime Else Controller.TimeFence = 0.01
@@ -2584,6 +2639,12 @@ Public Sub vpmExit : End Sub
 ' All classes call this function to create a ball
 ' Assign vpmCreateBall if you want a custom function
 '------------------------------------------------------
+' Timer callbacks for cvpmTimer.AddTimer2 with GetRef (Execute would compile a string on each call, a potential stutter)
+' Delayed kick out of a new ball (cvpmTrough, cvpmBallStack): a = Array(kicker, direction, force, z force)
+Private Sub vpmDelayedKick(a) : vpmCreateBall(a(0)).Kick a(1), a(2), a(3) : End Sub
+' Delayed flipper disable of cvpmFlips2.TiltSol
+Private Sub vpmFlipsFireDelay(aFlips) : aFlips.FireDelay : End Sub
+
 Private Function vpmDefCreateBall(aKicker)
 	If Not IsEmpty(vpmBallImage) Then aKicker.Createball.Image = vpmBallImage Else aKicker.Createball : End If
 	Set vpmDefCreateBall = aKicker
@@ -2668,7 +2729,7 @@ Private Function vpmHasDmdFrame(aPixels)
 End Function
 
 Sub PinMAMETimer_Timer
-	Dim ChgLamp,ChgSol,ChgGI,ChgLed, ii, tmp, idx
+	Dim ChgLamp,ChgSol,ChgGI,ChgLed, ii, tmp, idx, mlState, mlColor
 	Dim DMDp
 	Dim ChgNVRAM
 
@@ -2710,8 +2771,17 @@ Sub PinMAMETimer_Timer
 					End If
 				End If
 			End If
-			If UseLamps Then ChgLamp = Controller.ChangedLamps Else LampCallback
-			If UsePdbLeds Then ChgLed = Controller.ChangedPDLeds Else PDLedCallback
+			' Unset callbacks are skipped: calling an Empty variable raises (and here swallows) an error on every update
+			If UseLamps Then
+				ChgLamp = Controller.ChangedLamps
+			ElseIf IsObject(LampCallback) Then
+				LampCallback
+			End If
+			If UsePdbLeds Then
+				ChgLed = Controller.ChangedPDLeds
+			ElseIf IsObject(PDLedCallback) Then
+				PDLedCallback
+			End If
 			If (Not GICallback is Nothing) Or (Not GICallback2 is Nothing) Then ChgGI = Controller.ChangedGIStrings
 		End If
 		If UseNVRAM Then
@@ -2721,14 +2791,15 @@ Sub PinMAMETimer_Timer
 			End If
 		End If
 		If UseSolenoids Then ChgSol = Controller.ChangedSolenoids
-		MotorCallback
+		If IsObject(MotorCallback) Then MotorCallback
 	On Error Goto 0
 
 	Dim pwmScale: If UseModSol >= 2 Then pwmScale = 1.0 / 255.0 Else pwmScale = 1 ' User has activated physical output and expects a 0..1 value for solenoids/lamps/GI/AlphaNumSegments
 
 	If Not IsEmpty(ChgSol) Then
 		InitSolCallbacks
-		Dim cb, nsol, state, bstate
+		Dim cb, nsol, state, bstate, flipSol
+		flipSol = -1 : If UseSolenoids > 1 Then flipSol = vpmFlips.Solenoid
 		For ii = 0 To UBound(ChgSol)
 			nsol = ChgSol(ii, 0)
 			state = ChgSol(ii, 1) * pwmScale
@@ -2742,7 +2813,7 @@ Sub PinMAMETimer_Timer
 				Set cb = SolModCallbackRef(nsol)
 				If Not cb Is Nothing Then cb state
 			End If
-			If UseSolenoids > 1 Then If nsol = vpmFlips.Solenoid Then vpmFlips.TiltSol bstate
+			If nsol = flipSol Then vpmFlips.TiltSol bstate
 		Next
 	End If
 
@@ -2757,9 +2828,12 @@ Sub PinMAMETimer_Timer
 				End If
 			Next
 			For Each tmp In vpmMultiLights
-				For ii = 1 To UBound(tmp) : tmp(ii).State = tmp(0).State : Next
+				If IsArray(tmp) Then
+					mlState = tmp(0).State
+					For ii = 1 To UBound(tmp) : tmp(ii).State = mlState : Next
+				End If
 			Next
-			LampCallback
+			If IsObject(LampCallback) Then LampCallback
 		On Error Goto 0
 	End If
 
@@ -2784,9 +2858,12 @@ Sub PinMAMETimer_Timer
 				End If
 			Next
 			For Each tmp In vpmMultiLights
-				For ii = 1 To UBound(tmp) : tmp(ii).Color = tmp(0).Color : tmp(ii).State = tmp(0).State : Next
+				If IsArray(tmp) Then
+					mlColor = tmp(0).Color : mlState = tmp(0).State
+					For ii = 1 To UBound(tmp) : tmp(ii).Color = mlColor : tmp(ii).State = mlState : Next
+				End If
 			Next
-			PDLedCallback
+			If IsObject(PDLedCallback) Then PDLedCallback
 		On Error Goto 0
 	End If
 	'Me.Enabled = True 'this was supposed to be some kind of weird mutex, disable it
