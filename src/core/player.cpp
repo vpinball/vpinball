@@ -415,7 +415,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
 
    // Initialize the table session: physics, script, per part rendering and timers
    m_gameSession.InitTableSession(*this, true, true);
-   EndStartupLoadingScreen();
+   m_loadingUI.EndStartupLoadingScreen(*this);
 
    // First-run machine setup: after the loading screen, before any session-specific UI
    if ((playMode == PlayMode::Play || playMode == PlayMode::Frontend) && VPX::InGameUI::StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings())
@@ -503,73 +503,6 @@ void Player::UnlockRenderThread()
    m_frameMutexHeld = false;
    m_renderer->m_renderDevice->m_frameMutex.unlock();
 #endif
-}
-
-void Player::BeginStartupLoadingScreen()
-{
-#ifdef ENABLE_BGFX
-   // Not in the Android/iOS apps (libvpinball), which show their own loading screen during the whole startup, fed by m_loadProgress
-   if (g_isMobile || IsEditorMode())
-      return;
-#ifdef _WIN32
-   // The script start can block the main thread for seconds: keep the loading screen instead of the '(Not Responding)' ghost
-   // window Windows shows after 5s. Process wide and permanent, so it also applies to the Win32 editor afterwards
-   DisableProcessWindowsGhosting();
-#endif
-   m_isLoading = true;
-   m_isStartupLoading = true;
-   m_startupLoadingPhase = "Initializing physics"s;
-   if (m_playMode != PlayMode::CaptureAttract && !m_liveUI->m_inGameUI.IsOpened())
-      m_liveUI->m_inGameUI.Open("progress/preparing"s);
-   m_playfieldWnd->Show();
-   m_playfieldWnd->RaiseAndFocus();
-   UpdateStartupLoadingScreen(m_startupLoadingPhase);
-#endif
-}
-
-void Player::UpdateStartupLoadingScreen(const string& phase)
-{
-#ifdef ENABLE_BGFX
-   if (!m_isStartupLoading)
-      return;
-   m_startupLoadingPhase = phase;
-   // Render one loading frame: release the game thread's frame ownership and wait (at most 100ms) for the render thread to request a frame
-   const bool wasHeld = m_frameMutexHeld;
-   if (wasHeld)
-      UnlockRenderThread();
-   RenderDevice *const rd = m_renderer->m_renderDevice;
-   for (const uint64_t start = SDL_GetTicksNS() / 1000; SDL_GetTicksNS() / 1000 - start < 100000;)
-   {
-      ProcessOSMessages();
-      if (m_playMode == PlayMode::CaptureAttract)
-         m_pininput.ProcessInput();
-      if (rd->m_frameRequested && !rd->m_framePending && rd->m_frameMutex.try_lock())
-      {
-         m_frameMutexHeld = true;
-         m_renderer->RenderUIScene();
-         SubmitFrame(); // Hands the recorded frame over to the render thread and releases the render frame mutex
-         m_frameMutexHeld = false;
-         break;
-      }
-      SDL_DelayNS(1000);
-   }
-   if (wasHeld)
-      LockRenderThread();
-#else
-   (void)phase;
-#endif
-}
-
-void Player::EndStartupLoadingScreen()
-{
-   if (!m_isStartupLoading)
-      return;
-   // No final loading frame: the loading page would resume the play that the session start just paused (see InGameUI::Update),
-   // before the physics start. The last loading frame stays on screen until the first game frame.
-   if (m_liveUI->m_inGameUI.IsOpened())
-      m_liveUI->m_inGameUI.Close(); // While m_isLoading: no play state change, no option event. The page is erased once its closing animation ends
-   m_isStartupLoading = false;
-   m_isLoading = false;
 }
 
 
@@ -1077,7 +1010,7 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
    const PinTable *const oldBaseTable = oldTable->m_liveBaseTable ? oldTable->m_liveBaseTable : oldTable;
    const bool sharedImages = (newTable == oldBaseTable) || (newTable->m_liveBaseTable == oldBaseTable);
    m_gameSession.InitTableSession(*this, false, !sharedImages && !newTable->m_vimage.empty());
-   EndStartupLoadingScreen();
+   m_loadingUI.EndStartupLoadingScreen(*this);
 
    // Restore the editor UI if it was opened in the restored/previous session, except on a play tested
    // live copy which runs without the editor (it may still be opened manually in inspect mode)

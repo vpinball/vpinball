@@ -1,0 +1,34 @@
+// license:GPLv3+
+
+#pragma once
+
+#include <string>
+
+class Player;
+
+// Controls the loading UI shown while the main thread performs blocking work (table session
+// preparation, texture compression): the loading page lifecycle, the loading state (input
+// lockout, startup coverage, phase message) and the frame pumping that keeps the UI alive
+// while there is no game loop to drive the render thread.
+//
+// The loading state is player UI state, not gameplay session state: the input lockout spans
+// session switches, since the loading UI deliberately stays up through an in-place transition.
+// The host services (renderer, windows, input, UI) are reached through the player until the
+// service dependencies are peeled out with the mode layer.
+class LoadingUIController
+{
+public:
+   // Loading state, read across the UI and input code (through the player's reference forwarders)
+   bool m_isLoading = false; // True while the loading UI is displayed instead of the game (input is locked out)
+   bool m_isStartupLoading = false; // True while the loading UI covers the whole session startup, not only the texture compression
+   std::string m_startupLoadingPhase; // Startup phase shown by the loading UI (main thread only)
+
+   // Lifecycle of the startup loading screen covering a session preparation
+   void BeginStartupLoadingScreen(Player& host);
+   void UpdateStartupLoadingScreen(Player& host, const std::string& phase);
+   void EndStartupLoadingScreen(Player& host);
+
+   // Renders and submits one UI frame if the render thread is waiting for one. Returns true
+   // if a frame was pushed. Blocking work must pump frames with it to keep the loading UI alive.
+   bool TryPushFrame(Player& host);
+};
