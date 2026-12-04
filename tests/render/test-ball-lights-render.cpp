@@ -159,7 +159,7 @@ BallCapture CaptureBalls(const string& screenshot, const bool probe)
          state->capture->center[i][1] = 0.5f - 0.5f * c.y;
          state->capture->radius[i] = 0.5f * fabsf(e.x - c.x);
       }
-      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, { state->path },
+      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, {}, { state->path },
          [](bool success)
          {
 #ifdef ENABLE_BGFX

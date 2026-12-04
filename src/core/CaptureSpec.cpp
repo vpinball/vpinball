@@ -50,15 +50,6 @@ bool IsX264Preset(const string& preset)
 
 } // namespace
 
-bool CaptureSpec::UseOffscreenOutputs()
-{
-#ifdef ENABLE_BGFX
-   return true;
-#else
-   return false;
-#endif
-}
-
 CaptureSpec CaptureSpec::CreateLegacy(const std::filesystem::path& table, int frames, int fps, bool trimToLoop)
 {
    CaptureSpec spec;

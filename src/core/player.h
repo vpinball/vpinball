@@ -103,9 +103,6 @@ public:
    struct CaptureRuntimeOptions
    {
       bool hideWindows = false;
-      bool allowOversizedWindows = false;
-      bool forceWindowedOutput = false;
-      bool offscreenPlayfieldOutput = false;
       int playfieldWidth = 0;
       int playfieldHeight = 0;
       int uiRotationQuarterTurns = 0;

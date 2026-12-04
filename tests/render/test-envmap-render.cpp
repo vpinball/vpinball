@@ -261,7 +261,7 @@ SphereCapture CaptureSpheres(const string& screenshot, const bool hdr)
          state->capture->edgeCenter[i][1] = 0.5f - 0.5f * c.y;
          state->capture->edgeRadius[i] = 0.5f * fabsf(e.x - c.x);
       }
-      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, { state->path },
+      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, {}, { state->path },
          [](bool success)
          {
 #ifdef ENABLE_BGFX

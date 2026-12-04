@@ -90,7 +90,7 @@ static void CaptureDisplays(const string& screenshotPath, const bool mirror, Dis
             rect = { min(rect.left, x), min(rect.top, y), max(rect.right, x), max(rect.bottom, y) };
          }
       }
-      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, { state->path }, [](bool success) { g_pplayer->SetCloseState(Player::CS_STOP_PLAY); });
+      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, {}, { state->path }, [](bool success) { g_pplayer->SetCloseState(Player::CS_STOP_PLAY); });
    };
    CComObject<PinTable>* table;
    CComObject<PinTable>::CreateInstance(&table);

@@ -30,7 +30,7 @@ static void CaptureMultiView(const string& screenshotPath)
       if (g_pplayer->m_renderer->IsTemporalAccumulationInProgress() && g_pplayer->m_overall_frames < 512)
          return;
       state->captureRequested = true;
-      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, { state->path }, [](bool success) { g_pplayer->SetCloseState(Player::CS_STOP_PLAY); });
+      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, {}, { state->path }, [](bool success) { g_pplayer->SetCloseState(Player::CS_STOP_PLAY); });
    };
    CComObject<PinTable>* table;
    CComObject<PinTable>::CreateInstance(&table);

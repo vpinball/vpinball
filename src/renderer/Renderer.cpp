@@ -387,7 +387,6 @@ void Renderer::SetTable(PinTable* const table)
 
 RenderTarget* Renderer::EnableCaptureAncillaryOutput(VPXWindowId window, int width, int height)
 {
-#ifdef ENABLE_BGFX
    assert(VPXWindowId::VPXWINDOW_Backglass <= window && window <= VPXWindowId::VPXWINDOW_Topper);
    static std::array<string, 3> hdrRTNames = { "BackglassBackBuffer"s, "ScoreViewBackBuffer"s, "TopperBackBuffer"s };
    width = clamp(width, 1, 8192);
@@ -397,14 +396,10 @@ RenderTarget* Renderer::EnableCaptureAncillaryOutput(VPXWindowId window, int wid
       captureRT = std::make_unique<RenderTarget>(m_renderDevice, SurfaceType::RT_DEFAULT, hdrRTNames[window - VPXWindowId::VPXWINDOW_Backglass] + ".Capture"s, width, height,
          colorFormat::RGBA8, false, 1, "Fatal Error: unable to create ancillary capture render target");
    return captureRT.get();
-#else
-   return nullptr;
-#endif
 }
 
 RenderTarget* Renderer::EnableCapturePlayfieldOutput(int width, int height)
 {
-#ifdef ENABLE_BGFX
    if (width <= 0)
       width = m_renderDevice->m_outputWnd[0]->GetPixelWidth();
    if (height <= 0)
@@ -417,9 +412,6 @@ RenderTarget* Renderer::EnableCapturePlayfieldOutput(int width, int height)
    m_primaryView->SetOutputRenderTarget(m_capturePlayfieldRT.get());
    m_primaryView->SetRenderLiveUI(false);
    return m_capturePlayfieldRT.get();
-#else
-   return nullptr;
-#endif
 }
 
 Renderer::~Renderer()
@@ -1869,6 +1861,7 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
       outputX = 0;
       outputY = 0;
    }
+#endif
    else if (output.GetMode() == VPX::RenderOutput::OM_CAPTURE)
    {
       outputW = max(1, output.GetWidth());
@@ -1877,7 +1870,6 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
       outputY = 0;
       outputRT = EnableCaptureAncillaryOutput(window, outputW, outputH);
    }
-#endif
    else
    {
       return nullptr;
@@ -2261,7 +2253,7 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
 
    rd->ResetRenderState();
    if (output.GetMode() == VPX::RenderOutput::OM_WINDOW || output.GetMode() == VPX::RenderOutput::OM_CAPTURE)
-      rd->Clear(clearType::TARGET | clearType::ZBUFFER, 0x00000000);
+      rd->Clear(outputRT->HasDepth() ? clearType::TARGET | clearType::ZBUFFER : clearType::TARGET, 0x00000000);
 
    bool rendered = false;
    // A quarter turn swaps what the renderers should lay out for, the projection then rotates it onto the output

@@ -45,8 +45,6 @@ public:
          {
          case CaptureSpec::DisplayId::Playfield:
             output.renderTarget = m_player->m_renderer->GetCapturePlayfieldTarget();
-            if (output.renderTarget == nullptr)
-               output.window = m_player->m_playfieldWnd;
             break;
          case CaptureSpec::DisplayId::Backglass: renderOutput = &m_player->m_backglassOutput; break;
          case CaptureSpec::DisplayId::ScoreView: renderOutput = &m_player->m_scoreViewOutput; break;
@@ -57,10 +55,8 @@ public:
          {
             if (renderOutput->GetMode() == VPX::RenderOutput::OM_WINDOW)
                output.window = renderOutput->GetWindow();
-#ifdef ENABLE_BGFX
             else if (renderOutput->GetMode() == VPX::RenderOutput::OM_CAPTURE)
                output.renderTarget = m_player->m_renderer->EnableCaptureAncillaryOutput(CaptureSpec::GetWindowId(display.id), renderOutput->GetWidth(), renderOutput->GetHeight());
-#endif
             else if (!legacyOptionalBackglass)
                m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' is not a dedicated output window"s;
          }
@@ -100,17 +96,6 @@ public:
       }
       if (m_outputs.empty() && m_initializationError.empty())
          m_initializationError = "Capture specification does not resolve to any output window"s;
-
-#ifndef ENABLE_BGFX
-      // Legacy single-window renderers can not show the capture UI without contaminating
-      // window captures, so they keep the former minimal progress window.
-      if (m_spec.hide)
-      {
-         m_progressWindow = SDL_CreateWindow("VPX Media Capture", 520, 88, SDL_WINDOW_BORDERLESS | SDL_WINDOW_UTILITY);
-         if (m_progressWindow != nullptr)
-            m_progressRenderer = SDL_CreateRenderer(m_progressWindow, nullptr);
-      }
-#endif
    }
 
    ~Impl()
@@ -119,10 +104,6 @@ public:
       // and results this object owns (the session close then proceeds without its outputs)
       if (m_finalizeThread.joinable())
          m_finalizeThread.join();
-      if (m_progressRenderer != nullptr)
-         SDL_DestroyRenderer(m_progressRenderer);
-      if (m_progressWindow != nullptr)
-         SDL_DestroyWindow(m_progressWindow);
       std::error_code ec;
       for (const CaptureOutput &output : m_outputs)
       {
@@ -147,8 +128,6 @@ public:
    void Update()
    {
       std::lock_guard lock(m_captureMutex);
-
-      RenderLegacyProgress();
 
       if (!m_initializationError.empty())
       {
@@ -283,20 +262,17 @@ public:
          m_captureIssuedAtFrame = m_player->m_overall_frames;
          m_captureFrameNumber++;
          m_captureTime += 1000000 / max(1, m_player->m_frameCaptureFPS);
-#ifdef ENABLE_BGFX
-         m_waitingScreenshotBatchId = m_player->m_renderer->m_renderDevice->CaptureScreenshot(
+         const uint32_t screenshotBatchId = m_player->m_renderer->m_renderDevice->CaptureScreenshot(
             windows, renderTargets, filenames,
             [weakCapture, captureFrame](bool success)
-#else
-         m_player->m_renderer->m_renderDevice->CaptureScreenshot(
-            windows, filenames,
-            [weakCapture, captureFrame](bool success)
-#endif
             {
                if (const std::shared_ptr<AttractCapture> capture = weakCapture.lock())
                   capture->OnCapture(success, captureFrame);
             },
             1);
+#ifdef ENABLE_BGFX
+         m_waitingScreenshotBatchId = screenshotBatchId;
+#endif
       }
    }
 
@@ -337,38 +313,10 @@ public:
    void EmitProgress(const string &phase, int frame, int total)
    {
       const float progress = total <= 0 ? 0.f : std::clamp(static_cast<float>(frame) / static_cast<float>(total), 0.f, 1.f);
-      {
-         std::lock_guard stateLock(m_progressStateMutex);
-         m_progressPhase = phase;
-         m_progressValue = progress;
-      }
-      if (m_player->m_captureProgressScreen != nullptr)
-         m_player->m_captureProgressScreen->SetProgress(phase, progress);
+      m_player->m_captureProgressScreen->SetProgress(phase, progress);
       if (!m_spec.progressEvents)
          return;
       std::cout << "VPXCAPTURE {\"event\":\"progress\",\"phase\":\"" << phase << "\",\"frame\":" << frame << ",\"total\":" << total << '}' << std::endl;
-   }
-
-   // The legacy minimal progress window, drawn on the main thread from the latest emitted
-   // progress state (the finalization encode reports its progress from its worker thread)
-   void RenderLegacyProgress()
-   {
-      if (m_progressRenderer == nullptr)
-         return;
-      float progress;
-      {
-         std::lock_guard stateLock(m_progressStateMutex);
-         progress = m_progressValue;
-      }
-      SDL_SetRenderDrawColor(m_progressRenderer, 24, 24, 30, 255);
-      SDL_RenderClear(m_progressRenderer);
-      SDL_FRect bar { 20.f, 34.f, 480.f * progress, 20.f };
-      SDL_FRect frameRect { 20.f, 34.f, 480.f, 20.f };
-      SDL_SetRenderDrawColor(m_progressRenderer, 70, 70, 82, 255);
-      SDL_RenderFillRect(m_progressRenderer, &frameRect);
-      SDL_SetRenderDrawColor(m_progressRenderer, 80, 170, 255, 255);
-      SDL_RenderFillRect(m_progressRenderer, &bar);
-      SDL_RenderPresent(m_progressRenderer);
    }
 
    void RecordLightState(int frameNumber)
@@ -657,17 +605,10 @@ public:
    vector<Player::CaptureResult> m_finalizeResults;
    bool m_finalizeFailed = false;
 
-   std::mutex m_progressStateMutex;
-   string m_progressPhase = "preparing"s;
-   float m_progressValue = 0.f;
-
    uint64_t m_captureTime = SDL_GetTicksNS() / 1000;
    uint64_t m_captureStartupEndTime = SDL_GetTicksNS() / 1000;
    uint64_t m_captureStartupEndPhysicsTime = SDL_GetTicksNS() / 1000;
    bool m_startupInitialized = false;
-
-   SDL_Window *m_progressWindow = nullptr;
-   SDL_Renderer *m_progressRenderer = nullptr;
 
    int m_nLights;
    vector<vector<float>> m_lightStates;

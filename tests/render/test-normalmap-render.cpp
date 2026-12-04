@@ -170,7 +170,7 @@ QuadCapture CaptureQuad(const string& screenshot, const NormalMap type, const Fr
          state->rect[2] = max(state->rect[2], x);
          state->rect[3] = max(state->rect[3], y);
       }
-      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, { state->path },
+      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, {}, { state->path },
          [](bool success)
          {
 #ifdef ENABLE_BGFX
