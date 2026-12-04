@@ -203,6 +203,7 @@ Shader::TechniqueDef Shader::shaderTechniqueNames[static_cast<unsigned int>(Shad
    SHADER_TECHNIQUE(SSReflection),
 #ifdef ENABLE_BGFX
    SHADER_TECHNIQUE(fb_copy_depth),
+   SHADER_TECHNIQUE(fb_output_encode), // Convert to the colorspace of a HDR output (HDR10 PQ or scRGB)
 #endif
 
    SHADER_TECHNIQUE(NFAA),
@@ -1462,7 +1463,7 @@ void Shader::Load()
       // Screen Space post-processes
       BGFX_EMBEDDED_SHADER_ST(fs_pp_ao_filter), BGFX_EMBEDDED_SHADER_ST(fs_pp_ao_nofilter), BGFX_EMBEDDED_SHADER_ST(fs_pp_ao_display), BGFX_EMBEDDED_SHADER_ST(fs_pp_ssao),
       BGFX_EMBEDDED_SHADER_ST(fs_pp_bloom), BGFX_EMBEDDED_SHADER_ST(fs_pp_mirror), BGFX_EMBEDDED_SHADER_ST(fs_pp_copy), BGFX_EMBEDDED_SHADER_ST(fs_pp_ssr),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_copy_depth), BGFX_EMBEDDED_SHADER(fs_pp_passthrough),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_copy_depth), BGFX_EMBEDDED_SHADER_ST(fs_pp_output_encode), BGFX_EMBEDDED_SHADER(fs_pp_passthrough),
       // Motion Blur as post-processes
       BGFX_EMBEDDED_SHADER_ST(fs_pp_motionblur),
       // Anti-Aliasing as post-processes
@@ -1613,6 +1614,7 @@ void Shader::Load()
       loadProgram(embeddedShaders, ShaderTechnique::fb_copy, STEREO(vs_postprocess), STEREO(fs_pp_copy));
       loadProgram(embeddedShaders, ShaderTechnique::SSReflection, STEREO(vs_postprocess), STEREO(fs_pp_ssr));
       loadProgram(embeddedShaders, ShaderTechnique::fb_copy_depth, STEREO(vs_postprocess), STEREO(fs_pp_copy_depth));
+      loadProgram(embeddedShaders, ShaderTechnique::fb_output_encode, STEREO(vs_postprocess), STEREO(fs_pp_output_encode));
 
       // Postprocessed motion blur
       loadProgram(embeddedShaders, ShaderTechnique::fb_motionblur, STEREO(vs_postprocess), STEREO(fs_pp_motionblur));

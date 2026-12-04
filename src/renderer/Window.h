@@ -4,6 +4,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <atomic>
+
 #include "core/Settings.h"
 #include "plugins/VPXPlugin.h"
 
@@ -48,6 +50,14 @@ private:
    int m_width, m_height;
 };
 
+// Encoding of the values written to a window backbuffer
+enum class BackBufferColorSpace
+{
+   SRGB,     // SDR: Rec.709 primaries, sRGB transfer function (or the platform default colorspace)
+   HDR10_PQ, // HDR10/BT.2100: BT.2020 primaries, SMPTE ST.2084 (PQ) transfer function, 1.0 is 10000 nits (RGB10A2 backbuffer)
+   SCRGB,    // scRGB: Rec.709 primaries, linear, 1.0 is 80 nits (the SDR white under macOS EDR), above 1.0 are HDR highlights (RGBA16F backbuffer)
+};
+
 // All coordinates are given in pixels, not logical units.
 class Window final
 {
@@ -69,9 +79,15 @@ public:
    void SetRefreshRate(const float refreshRate) { m_refreshrate = refreshRate; }
    WindowMode GetWindowMode() const { return m_windowMode; }
    int GetBitDepth() const { return m_bitdepth; }
-   bool IsWCGDisplay() const { return m_wcgDisplay; } // Whether this window is on a WCG enabled display
-   float GetSDRWhitePoint() const { return m_sdrWhitePoint; } // Selected SDR White Point of display in multiple of 80nits (so 3 gives 240nits for SDR white)
-   float GetHDRHeadRoom() const { return m_hdrHeadRoom; } // Maximum luminance of display expressed in multiple of SDRWhitePoint (so 6 means 6 times the SDR whitepoint)
+   bool IsWCGDisplay() const { return m_wcgDisplay; } // Whether this window is on a display in HDR mode (evaluated at creation: switching HDR on/off needs a restart)
+   // SDR white point and HDR headroom follow the display (see UpdateHDRProperties), and may be read from any thread
+   float GetSDRWhitePoint() const; // Selected SDR White Point of display in multiple of 80nits (so 3 gives 240nits for SDR white), see the macOS note in Window.cpp
+   float GetHDRHeadRoom() const { return m_hdrHeadRoom.load(std::memory_order_relaxed); } // Maximum luminance of display expressed in multiple of SDRWhitePoint (so 6 means 6 times the SDR whitepoint)
+   // Refresh the SDR white point and HDR headroom. To be called from the OS thread on SDL_EVENT_WINDOW_HDR_STATE_CHANGED
+   void UpdateHDRProperties();
+   // To be called periodically from the OS thread. Under macOS, refreshes the HDR properties of a HDR window, as the current EDR headroom
+   // follows the display brightness without SDL reporting it. Does nothing on other platforms
+   void PollHDRProperties();
    // Logical units
    void GetPos(int& x, int& y) const;
    int GetWidth() const { return m_width; }
@@ -98,9 +114,10 @@ public:
 
    bool IsPositioningSupported() const { return m_isPositioningSupported; } // If false, GetPos/GetPixelPos/SetPos/SetPixelPos will all fail, thanks Wayland
 
-   void SetBackBuffer(RenderTarget* rt, const bool wcgBackbuffer = false);
+   void SetBackBuffer(RenderTarget* rt, const BackBufferColorSpace colorSpace = BackBufferColorSpace::SRGB);
    RenderTarget* GetBackBuffer() const { return m_backBuffer; }
-   bool IsWCGBackBuffer() const { return m_wcgBackbuffer; } // Return true for HDR10/BT.2100 colorspace, otherwise Rec 709 colorspace
+   BackBufferColorSpace GetBackBufferColorSpace() const { return m_backBufferColorSpace.load(std::memory_order_relaxed); } // May be read from any thread
+   bool IsWCGBackBuffer() const { return GetBackBufferColorSpace() != BackBufferColorSpace::SRGB; } // HDR backbuffer (HDR10 or scRGB)
 
    SDL_Window* GetCore() const { return m_nwnd; }
 
@@ -147,10 +164,11 @@ private:
    float m_refreshrate;
    int m_bitdepth;
    const VPXWindowId m_windowId;
-   float m_sdrWhitePoint = 1.f;
-   float m_hdrHeadRoom = 1.f;
+   std::atomic<float> m_sdrWhitePoint { 1.f };
+   std::atomic<float> m_hdrHeadRoom { 1.f };
    bool m_wcgDisplay = false;
-   bool m_wcgBackbuffer = false;
+   bool m_reportedHDREnabled = false; // Last HDR mode seen by UpdateHDRProperties, to report a change once (m_wcgDisplay keeps the initial one)
+   std::atomic<BackBufferColorSpace> m_backBufferColorSpace { BackBufferColorSpace::SRGB };
    bool m_isPositioningSupported = true;
    const bool m_isVR;
 

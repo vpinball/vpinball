@@ -386,6 +386,7 @@ public:
 
    ToneMapper m_toneMapper = TM_AGX;
    bool m_HDRforceDisableToneMapper = true;
+   int m_HDRHighlightMapping = 0; // Player.HDRHighlightMapping, used when m_HDRforceDisableToneMapper: 0 = legacy spline, 1/2 = BT.2390 based mapping on max(R,G,B)/luminance
    float m_exposure = 1.f;
 
    CGpuProfiler m_gpu_profiler;
@@ -448,6 +449,7 @@ private:
    void DrawEmbeddedQuad(RenderTarget* outputRT, int x, int y, int w, int h, float r, float g, float b);
    void RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT, const vector<AncillaryRendererDef>& ancillaryWndRenderers);
    std::unique_ptr<RenderTarget> m_ancillaryWndHdrRT[VPXWindowId::VPXWINDOW_Topper + 1];
+   std::unique_ptr<RenderTarget> m_ancillaryWndSdrRT[VPXWindowId::VPXWINDOW_Topper + 1]; // sRGB composition of OM_WINDOW outputs with a HDR backbuffer, converted to it afterwards
    std::unique_ptr<RenderTarget> m_captureAncillaryRT[VPXWindowId::VPXWINDOW_Topper + 1]; // OM_CAPTURE targets, owned for the whole capture session
    std::unique_ptr<RenderTarget> m_capturePlayfieldRT; // Offscreen playfield output for media captures
    bool m_ancillaryWndRendered[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // Whether a renderer claimed the window on the last frame
@@ -544,4 +546,5 @@ public:
 
 // Tonemapping parameter helpers shared by the scene tonemapper (RenderView) and the ancillary window HDR output path (Renderer)
 void PrecompSplineTonemap(const float displayMaxLum, float out[6]);
+void PrecompBT2390Tonemap(const float displayMaxLum, float out[4]);
 void PrecompAgXTonemap(float out[4]);

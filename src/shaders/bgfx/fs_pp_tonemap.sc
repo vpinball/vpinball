@@ -16,10 +16,6 @@ $input v_eye
 // . for parallax stereo, w_h_height.z keeps source texture height, w_h_height.w keeps the 3D offset
 uniform vec4 w_h_height;
 
-uniform vec4 do_color_grade; // converted to vec4 for BGFX
-uniform vec4 do_dither; // converted to vec4 for BGFX
-uniform vec4 do_bloom; // converted to vec4 for BGFX
-
 uniform vec4 bloom_dither_colorgrade;
 #define do_bloom       (bloom_dither_colorgrade.x == 1.)
 #define do_dither      (bloom_dither_colorgrade.y == 1.)
@@ -28,22 +24,32 @@ uniform vec4 bloom_dither_colorgrade;
 uniform vec4 exposure_wcg;
 #define exposure                    (exposure_wcg.x)
 #define sceneLum_x_invDisplayMaxLum (exposure_wcg.y)
-#define displayMaxLum               (exposure_wcg.z)
-#define isHDR2020                   (exposure_wcg.w == 1.)
+#define displayMaxLum               (exposure_wcg.z) // Display max luminance in output units: 1.0 is 10000 nits for HDR10 (PQ), 80 nits for scRGB
+#define isHDR2020                   (exposure_wcg.w == 1. || exposure_wcg.w == 3.) // HDR output: HDR10/BT.2100 (PQ) or scRGB
 #define isLinearFrameBuffer         (exposure_wcg.w == 2.)
+#define isScRGB                     (exposure_wcg.w == 3.) // scRGB output: linear Rec.709, 1.0 is 80 nits, values above are HDR highlights
 
 // allenwp AgX tonemapping curve parameters, computed on the CPU: x = contrast, y = toe_a, z = slope, w = w
 uniform vec4 agx_params;
 
-// HDR->HDR spline based remapping
+// HDR->HDR highlight mapping (WCG technique), selected by Player.HDRHighlightMapping
 uniform vec4 spline1;
 uniform vec4 spline2;
+#define isBT2390Mapping             (spline2.z >= 1.) // 0 = legacy spline, 1 = BT.2390 based mapping on max(R,G,B), 2 = BT.2390 based mapping on luminance
+#define isBT2390Luminance           (spline2.z == 2.)
+// Legacy spline (videolan based), parameters from PrecompSplineTonemap
 #define spline_src_pivot            (spline1.x)
 #define spline_dst_pivot            (spline1.y)
 #define spline_slope                (spline1.z)
 #define spline_pa                   (spline1.w)
 #define spline_qa                   (spline2.x)
 #define spline_qb                   (spline2.y)
+// ITU-R BT.2390 EETF based mapping (deliberately without clipping, see below), parameters from PrecompBT2390Tonemap
+#define eetf_knee                   (spline1.x) // Knee start, PQ normalized to the assumed scene maximum (1.0: no shoulder)
+#define eetf_maxL                   (spline1.y) // Reported display peak, PQ normalized to the assumed scene maximum
+#define eetf_srcMaxPQ               (spline1.z) // Assumed scene maximum, PQ encoded
+#define eetf_endSlope               (spline1.w) // Shoulder slope at the assumed scene maximum, continued above it (PQ normalized domain)
+#define eetf_peakNits               (spline2.w) // Reported display peak in nits
 
 // Define which tonemapper outputs are in linear sRGB and which are in gamma compressed sRGB
 #if defined(FILMIC) || defined(AGX)
@@ -605,24 +611,58 @@ void main()
          //  MaxCLL); however, HDR10 distribution systems must deliver the static metadata, when present."
          // -> thus, do own tonemapping (also as BGFX sets the static metadata (state: 11/2024) just to the displays capacities)
 
-         // bring back into original range (so NOT scaled to display range)
-         result /= sceneLum_x_invDisplayMaxLum;
-
-         const float y_old = dot(result,vec3(0.2627,0.6780,0.0593));
-         if(y_old >= FLT_MIN_VALUE)
+         BRANCH if (isBT2390Mapping)
          {
-            float y = y_old;
-
-            // simple spline based curve from videolan, which ends up almost linear in practice with the parameters we use, up to being fully linear on ~1000+ nits displays
-            y -= spline_src_pivot;
-            y = y > 0. ? ((spline_qa * y + spline_qb) * y + spline_slope) * y : (spline_pa * y + spline_slope) * y;
-            y += spline_dst_pivot;
-
-            result *= y/y_old; //!! very minimalistic simplistic "brightness" scale
+            // Based on the ITU-R BT.2390 EETF: 1:1 up to its knee, then a Hermite shoulder reaching the reported display peak at the assumed
+            // scene maximum. Deliberate deviation from BT.2390: the shoulder ends with a non-zero slope (instead of flattening) and continues
+            // with it above the assumed scene maximum, instead of clipping. The reported peak may be wrong (EDID values, brightness limiting),
+            // so VPX does not clip, the display does (like the legacy spline): highlights still use the range of a display brighter than reported.
+            // Applied to a brightness measure, scaling all components by the same ratio (keeps the hue):
+            // - max(R,G,B): compresses saturated highlights more (darker), keeps all components within the reported peak up to the scene maximum
+            // - Rec.709 luminance: compresses saturated highlights less, a component may exceed the reported peak (clipped by the display)
+            // result is relative to the reported display peak here (1.0 is eetf_peakNits)
+            const float brightness = isBT2390Luminance ? dot(result, vec3(0.2126, 0.7152, 0.0722)) : max(result.r, max(result.g, result.b));
+            if (brightness >= FLT_MIN_VALUE && eetf_knee < 1.) // Without shoulder (display peak above the assumed scene maximum), values are left unchanged
+            {
+               const float e1 = PQEncode(brightness * eetf_peakNits * (1. / 10000.)) / eetf_srcMaxPQ;
+               float e2 = e1;
+               if (e1 > 1.)
+                  e2 = eetf_maxL + (e1 - 1.) * eetf_endSlope; // Above the assumed scene maximum: continue with the shoulder end slope (BT.2390 clips)
+               else if (e1 > eetf_knee)
+               {
+                  const float t = (e1 - eetf_knee) / (1. - eetf_knee);
+                  const float t2 = t * t;
+                  const float t3 = t2 * t;
+                  // BT.2390 Hermite shoulder, with an end tangent of eetf_endSlope (0 in BT.2390)
+                  e2 = (2. * t3 - 3. * t2 + 1.) * eetf_knee + (t3 - 2. * t2 + t) * (1. - eetf_knee) + (-2. * t3 + 3. * t2) * eetf_maxL
+                     + (t3 - t2) * (1. - eetf_knee) * eetf_endSlope;
+               }
+               result *= PQDecode(e2 * eetf_srcMaxPQ) * (10000. / eetf_peakNits) / brightness;
+            }
          }
+         else
+         {
+            // Legacy spline. Note: the spline parameters are in nits, while the luminance below is relative to the SDR white (1.0)
 
-         // do not scale by headroom twice, so divide by it (see col *= displayMaxLum;)
-         result *= sceneLum_x_invDisplayMaxLum;
+            // bring back into original range (so NOT scaled to display range)
+            result /= sceneLum_x_invDisplayMaxLum;
+
+            const float y_old = dot(result,vec3(0.2126,0.7152,0.0722)); // Rec.709 luminance (the values are linear sRGB)
+            if(y_old >= FLT_MIN_VALUE)
+            {
+               float y = y_old;
+
+               // simple spline based curve from videolan, which ends up almost linear in practice with the parameters we use, up to being fully linear on ~1000+ nits displays
+               y -= spline_src_pivot;
+               y = y > 0. ? ((spline_qa * y + spline_qb) * y + spline_slope) * y : (spline_pa * y + spline_slope) * y;
+               y += spline_dst_pivot;
+
+               result *= y/y_old; //!! very minimalistic simplistic "brightness" scale
+            }
+
+            // do not scale by headroom twice, so divide by it (see col *= displayMaxLum;)
+            result *= sceneLum_x_invDisplayMaxLum;
+         }
       #endif
    }
    #ifdef TM_OUT_GAMMA
@@ -687,27 +727,35 @@ void main()
       // Apply display max luminance to scale the 0..1 tonemapped range to the maximum nits supported
       col *= displayMaxLum;
 
-      // Linear sRGB to REC2020
-      const mat3 LINEAR_SRGB_TO_LINEAR_REC2020 = mtxFromRows3
-      (
-         vec3(0.6274, 0.0691, 0.0164),
-         vec3(0.3293, 0.9195, 0.0880),
-         vec3(0.0433, 0.0113, 0.8956)
-      );
-      col = mul(col, LINEAR_SRGB_TO_LINEAR_REC2020);
+      BRANCH if (isScRGB)
+      {
+         // scRGB is linear sRGB (Rec.709 primaries), scaled so that 1.0 is 80 nits (displayMaxLum is in this unit)
+         gl_FragColor = vec4(col, 1.0);
+      }
+      else
+      {
+         // Linear sRGB to REC2020
+         const mat3 LINEAR_SRGB_TO_LINEAR_REC2020 = mtxFromRows3
+         (
+            vec3(0.6274, 0.0691, 0.0164),
+            vec3(0.3293, 0.9195, 0.0880),
+            vec3(0.0433, 0.0113, 0.8956)
+         );
+         col = mul(col, LINEAR_SRGB_TO_LINEAR_REC2020);
 
-      // Apply REC20 PQ
-      // HDR10 ( 497,  497,  497) encodes exactly D65 white at 80 nits luminance
-      // HDR10 (1023, 1023, 1023) encodes exactly D65 white at 10000 nits luminance
-      // Linear -> ST2084
-      const float m1 = (2610. / 4096.) / 4.;
-      const float m2 = (2523. / 4096.) * 128.;
-      const float c1 =  3424. / 4096.;
-      const float c2 = (2413. / 4096.) * 32.;
-      const float c3 = (2392. / 4096.) * 32.;
-      const vec3 cp = pow(col, vec3_splat(m1));
-      col = pow((c1 + c2 * cp) / (1.0 + c3 * cp), vec3_splat(m2));
+         // Apply REC20 PQ
+         // HDR10 ( 497,  497,  497) encodes exactly D65 white at 80 nits luminance
+         // HDR10 (1023, 1023, 1023) encodes exactly D65 white at 10000 nits luminance
+         // Linear -> ST2084
+         const float m1 = (2610. / 4096.) / 4.;
+         const float m2 = (2523. / 4096.) * 128.;
+         const float c1 =  3424. / 4096.;
+         const float c2 = (2413. / 4096.) * 32.;
+         const float c3 = (2392. / 4096.) * 32.;
+         const vec3 cp = pow(col, vec3_splat(m1));
+         col = pow((c1 + c2 * cp) / (1.0 + c3 * cp), vec3_splat(m2));
 
-      gl_FragColor = vec4(col, 1.0);
+         gl_FragColor = vec4(col, 1.0);
+      }
    }
 }

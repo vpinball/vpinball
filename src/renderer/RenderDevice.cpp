@@ -4,6 +4,7 @@
 #include "renderer/Renderer.h"
 
 #include "math/matrix.h"
+#include "math/math.h"
 #include "parts/Collection.h"
 #include "utils/denormals.h"
 
@@ -133,7 +134,7 @@ void RenderDevice::tBGFXCallback::screenShot(
 
 // Converts a RGB10A2 backbuffer capture to 8 bit sRGBA. The packing is the same for DXGI R10G10B10A2_UNORM and Vulkan
 // A2B10G10R10_UNORM_PACK32: R in bits 0-9, G in bits 10-19, B in bits 20-29, A in bits 30-31.
-// - sRGB swapchain (created without BGFX_SWAP_CHAIN_HDR10): the data is already sRGB encoded, it is only requantized to 8 bits
+// - sRGB swapchain: the data is already sRGB encoded, it is only requantized to 8 bits
 // - HDR10 swapchain: PQ (SMPTE ST.2084) BT.2020 is decoded to linear, converted to Rec.709, scaled so that the display SDR white
 //   level maps to 1.0, then sRGB encoded. Highlights above the SDR white level are clipped as a 8 bit sRGB file can not store them.
 static void ConvertRGB10A2ToSRGBA8(uint8_t* const dst, const uint8_t* const src, const uint32_t width, const uint32_t height, const uint32_t pitch, const bool pq, const float sdrWhiteNits)
@@ -185,30 +186,66 @@ static void ConvertRGB10A2ToSRGBA8(uint8_t* const dst, const uint8_t* const src,
    }
 }
 
-// Saves a HDR10 (PQ BT.2020) RGB10A2 backbuffer capture as a lossless 16 bit RGB PNG, tagged as HDR10 by a cICP chunk
-// (PNG Third Edition: colour primaries 9 = BT.2020, transfer function 16 = SMPTE ST.2084 PQ, matrix 0 = RGB, full range).
-// The 10 bit PQ values are stored unchanged (only widened to 16 bits), and a sBIT chunk records the 10 significant bits.
+// Converts a scRGB RGBA16F backbuffer capture (linear Rec.709, 1.0 is 80 nits) to 8 bit sRGBA: scaled so that the display SDR white level
+// maps to 1.0, then sRGB encoded. Highlights above the SDR white level, and colors outside of the Rec.709 gamut (negative values), are clipped
+static void ConvertScRGBToSRGBA8(uint8_t* const dst, const uint8_t* const src, const uint32_t width, const uint32_t height, const uint32_t pitch, const float sdrWhiteNits)
+{
+   const float scale = 80.f / max(sdrWhiteNits, 1.f);
+   for (uint32_t y = 0; y < height; y++)
+   {
+      const uint16_t* const __restrict srcRow = reinterpret_cast<const uint16_t*>(src + static_cast<size_t>(y) * pitch);
+      uint8_t* __restrict dstPixel = dst + static_cast<size_t>(y) * width * 4;
+      for (uint32_t x = 0; x < width; x++, dstPixel += 4)
+      {
+         for (int c = 0; c < 3; c++)
+         {
+            const float v = half2float(srcRow[x * 4 + c]) * scale;
+            dstPixel[c] = static_cast<uint8_t>(clamp(sRGB(clamp(v, 0.f, 1.f)) * 255.f + 0.5f, 0.f, 255.f));
+         }
+         dstPixel[3] = 255;
+      }
+   }
+}
+
+// Encodes linear Rec.709 values (1.0 is 10000 nits) to 16 bit HDR10 (PQ BT.2020) samples, with the same steps as LinearSRGBToPQBT2020 (common.sh)
+static void LinearRec709ToPQ16(const float r, const float g, const float b, uint16_t* const out)
+{
+   constexpr float m1 = (float)((2610. / 4096.) / 4.);
+   constexpr float m2 = (float)((2523. / 4096.) * 128.);
+   constexpr float c1 = (float)( 3424. / 4096.);
+   constexpr float c2 = (float)((2413. / 4096.) * 32.);
+   constexpr float c3 = (float)((2392. / 4096.) * 32.);
+   const float rgb2020[3] = { //
+      0.6274f * r + 0.3293f * g + 0.0433f * b, //
+      0.0691f * r + 0.9195f * g + 0.0113f * b, //
+      0.0164f * r + 0.0880f * g + 0.8956f * b };
+   for (int c = 0; c < 3; c++)
+   {
+      const float cp = powf(clamp(rgb2020[c], 0.f, 1.f), m1);
+      const float pq = powf((c1 + c2 * cp) / (1.f + c3 * cp), m2);
+      out[c] = static_cast<uint16_t>(clamp(pq * 65535.f + 0.5f, 0.f, 65535.f));
+   }
+}
+
+// Saves a HDR capture as a lossless 16 bit RGB PNG, tagged as HDR10 by a cICP chunk (PNG Third Edition: colour primaries
+// 9 = BT.2020, transfer function 16 = SMPTE ST.2084 PQ, matrix 0 = RGB, full range). readRow fills the 16 bit PQ BT.2020 RGB
+// samples of a row (width * 3 values, top to bottom), and a sBIT chunk records the significant bits of these samples.
 // Viewers that do not support cICP display the PQ values as if they were sRGB, which looks washed out.
-static bool SaveHDR10PNG(const std::filesystem::path& filepath, const uint8_t* const src, const uint32_t width, const uint32_t height, const uint32_t pitch, const bool yflip)
+static bool SaveHDR10PNG(const std::filesystem::path& filepath, const uint32_t width, const uint32_t height, const uint8_t significantBits, const std::function<void(uint32_t y, uint16_t* rgb)>& readRow)
 {
    // Raw scanlines: filter type byte (0 = none) followed by 16 bit big endian RGB samples
    const size_t rowSize = 1 + static_cast<size_t>(width) * 6;
    vector<uint8_t> raw(rowSize * height);
+   vector<uint16_t> row(static_cast<size_t>(width) * 3);
    for (uint32_t y = 0; y < height; y++)
    {
-      const uint32_t* const srcRow = reinterpret_cast<const uint32_t*>(src + static_cast<size_t>(yflip ? height - 1 - y : y) * pitch);
+      readRow(y, row.data());
       uint8_t* dst = raw.data() + static_cast<size_t>(y) * rowSize;
       *dst++ = 0;
-      for (uint32_t x = 0; x < width; x++)
+      for (const uint16_t c16 : row)
       {
-         const uint32_t v = srcRow[x]; // R in bits 0-9, G in bits 10-19, B in bits 20-29 (see ConvertRGB10A2ToSRGBA8)
-         for (int c = 0; c < 3; c++)
-         {
-            const uint32_t c10 = (v >> (10 * c)) & 0x3FFu;
-            const uint32_t c16 = (c10 << 6) | (c10 >> 4); // Exact 10 to 16 bit widening (0 -> 0, 1023 -> 65535)
-            *dst++ = static_cast<uint8_t>(c16 >> 8);
-            *dst++ = static_cast<uint8_t>(c16 & 0xFFu);
-         }
+         *dst++ = static_cast<uint8_t>(c16 >> 8);
+         *dst++ = static_cast<uint8_t>(c16 & 0xFFu);
       }
    }
 
@@ -247,7 +284,7 @@ static bool SaveHDR10PNG(const std::filesystem::path& filepath, const uint8_t* c
    appendChunk("IHDR", ihdr, sizeof(ihdr));
    const uint8_t cicp[4] = { 9, 16, 0, 1 }; // BT.2020 primaries, SMPTE ST.2084 (PQ) transfer, RGB (identity matrix), full range
    appendChunk("cICP", cicp, sizeof(cicp));
-   const uint8_t sbit[3] = { 10, 10, 10 }; // Significant bits per channel
+   const uint8_t sbit[3] = { significantBits, significantBits, significantBits }; // Significant bits per channel
    appendChunk("sBIT", sbit, sizeof(sbit));
    appendChunk("IDAT", compressed.data(), compressedSize);
    appendChunk("IEND", nullptr, 0);
@@ -320,13 +357,26 @@ bool RenderDevice::ProcessScreenshotJob(const ScreenshotProcessJob& job) const
 
       case bgfx::TextureFormat::RGB10A2:
       {
-         // HDR10 swapchains (only the playfield, see IsWCGBackBuffer) saved as PNG are exported as HDR (see SaveHDR10PNG).
-         // Other file formats can not store HDR10, so they get a SDR conversion. Other windows using RGB10A2 (sharing the
-         // HDR display with the playfield, see AddWindow) are sRGB swapchains and are saved as SDR whatever the file format.
-         const bool pq = job.hdr10PQ;
+         // HDR10 swapchains saved as PNG are exported as HDR (see SaveHDR10PNG), other file formats get a SDR conversion. RGB10A2 can also
+         // be a 10 bit sRGB swapchain (ancillary window sharing the playfield HDR display, see AddWindow), always saved as SDR.
+         const bool pq = job.colorSpace == VPX::BackBufferColorSpace::HDR10_PQ;
          if (pq && lowerCase(PathToUTF8(path.extension())) == ".png")
          {
-            success = SaveHDR10PNG(path, static_cast<const uint8_t*>(_data), _width, _height, _pitch, _yflip);
+            const uint8_t* const src = static_cast<const uint8_t*>(_data);
+            success = SaveHDR10PNG(path, _width, _height, 10,
+               [src, _height, _pitch, _yflip, _width](uint32_t y, uint16_t* __restrict rgb)
+               {
+                  const uint32_t* const __restrict srcRow = reinterpret_cast<const uint32_t*>(src + static_cast<size_t>(_yflip ? _height - 1 - y : y) * _pitch);
+                  for (uint32_t x = 0; x < _width; x++)
+                  {
+                     const uint32_t v = srcRow[x]; // R in bits 0-9, G in bits 10-19, B in bits 20-29 (see ConvertRGB10A2ToSRGBA8)
+                     for (int c = 0; c < 3; c++)
+                     {
+                        const uint32_t c10 = (v >> (10 * c)) & 0x3FFu;
+                        *rgb++ = static_cast<uint16_t>((c10 << 6) | (c10 >> 4)); // The 10 bit PQ values are stored unchanged, exactly widened to 16 bits (0 -> 0, 1023 -> 65535)
+                     }
+                  }
+               });
             if (!success)
             {
                PLOGE << "Failed to save HDR screenshot " << PathToUTF8(path);
@@ -344,8 +394,39 @@ bool RenderDevice::ProcessScreenshotJob(const ScreenshotProcessJob& job) const
          break;
       }
 
+      case bgfx::TextureFormat::RGBA16F:
+      {
+         // Floating point swapchains are only created for scRGB output (linear Rec.709, 1.0 is 80 nits). Saved as PNG, exported as HDR10
+         // (see SaveHDR10PNG), other file formats get a SDR conversion (highlights above the display SDR white level are clipped)
+         if (job.colorSpace == VPX::BackBufferColorSpace::SCRGB && lowerCase(PathToUTF8(path.extension())) == ".png")
+         {
+            const uint8_t* const src = static_cast<const uint8_t*>(_data);
+            success = SaveHDR10PNG(path, _width, _height, 16,
+               [src, _height, _pitch, _yflip, _width](uint32_t y, uint16_t* __restrict rgb)
+               {
+                  const uint16_t* const __restrict srcRow = reinterpret_cast<const uint16_t*>(src + static_cast<size_t>(_yflip ? _height - 1 - y : y) * _pitch);
+                  constexpr float scRGBToPQ = 80.f / 10000.f; // scRGB 1.0 is 80 nits, PQ 1.0 is 10000 nits
+                  for (uint32_t x = 0; x < _width; x++, rgb += 3)
+                     LinearRec709ToPQ16(half2float(srcRow[x * 4 + 0]) * scRGBToPQ, half2float(srcRow[x * 4 + 1]) * scRGBToPQ, half2float(srcRow[x * 4 + 2]) * scRGBToPQ, rgb);
+               });
+            if (!success)
+            {
+               PLOGE << "Failed to save HDR screenshot " << PathToUTF8(path);
+            }
+            hdrSaved = true;
+            break;
+         }
+         if (job.colorSpace == VPX::BackBufferColorSpace::SCRGB)
+         {
+            PLOGI << "Screenshot " << PathToUTF8(path) << " is converted to SDR as its file format can not store HDR (use .png for a HDR export)";
+         }
+         ConvertScRGBToSRGBA8(static_cast<uint8_t*>(tex->data()), static_cast<const uint8_t*>(_data), _width, _height, _pitch, job.sdrWhiteNits);
+         success = true;
+         break;
+      }
+
       case bgfx::TextureFormat::RGB8: // Unsupported yet
-      default: // RGBA16F, ... are not supported either
+      default: // Other formats are not supported either
          break;
       }
 
@@ -461,7 +542,7 @@ void RenderDevice::OnScreenshotCaptured(
       job.pitch = _pitch;
       job.format = _format;
       job.yflip = _yflip;
-      job.hdr10PQ = capturedWnd != nullptr && capturedWnd->IsWCGBackBuffer();
+      job.colorSpace = capturedWnd != nullptr ? capturedWnd->GetBackBufferColorSpace() : VPX::BackBufferColorSpace::SRGB;
       job.sdrWhiteNits = capturedWnd != nullptr ? capturedWnd->GetSDRWhitePoint() * 80.f : 80.f;
       auto pixels = std::make_shared<vector<uint8_t>>();
       if (_data != nullptr && _size != 0)
@@ -474,9 +555,81 @@ void RenderDevice::OnScreenshotCaptured(
    QueueScreenshotProcessing(std::move(job));
 }
 
-bgfx::TextureFormat::Enum RenderDevice::SelectBackBufferFormat(const VPX::Window* wnd, bgfx::TextureFormat::Enum defaultFormat, bool allowHDR10) const
+// The functions below check backend capabilities, evaluated by BGFX once at init for the main window surface. They are not a display
+// state: the display must also be in HDR mode (see allowHDRColorSpace in RenderThread).
+static bool IsBackBufferFormatSupported(bgfx::TextureFormat::Enum format)
+{
+   return (bgfx::getCaps()->formats[format] & BGFX_CAPS_FORMAT_TEXTURE_BACKBUFFER) != 0;
+}
+
+// Whether the backend can present a RGB10A2 swapchain in the HDR10 (PQ BT.2020) colorspace. BGFX_CAPS_HDR10 alone is not enough:
+// under Vulkan, it is also set when the surface only lists RGBA16F in scRGB, and HDR10 would then silently fall back to sRGB.
+// Caps::colorSpace[Bt2100Pq] requires the surface to list the PQ colorspace (with any format). DX11/DX12 and Metal set both together.
+static bool IsHDR10OutputSupported()
+{
+   const bgfx::Caps* const caps = bgfx::getCaps();
+   return (caps->supported & BGFX_CAPS_HDR10) != 0 && caps->colorSpace[bgfx::ColorSpace::Bt2100Pq] && IsBackBufferFormatSupported(bgfx::TextureFormat::RGB10A2);
+}
+
+// Whether the backend can present a RGBA16F swapchain in the scRGB (linear Rec.709, 1.0 is 80 nits) colorspace. DX11/DX12: same condition
+// as HDR10 (a display in HDR mode at init). Metal: macOS displays with EDR headroom, where 1.0 is the SDR white. Vulkan: the surface must
+// list VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT (with any format, see the Vulkan note in RenderThread). OpenGL: never.
+static bool IsScRGBOutputSupported()
+{
+   return bgfx::getCaps()->colorSpace[bgfx::ColorSpace::ScRgb] && IsBackBufferFormatSupported(bgfx::TextureFormat::RGBA16F);
+}
+
+// Backbuffer format for HDR output (RGB10A2 for HDR10, RGBA16F for scRGB) following Player.HDROutputColorSpace (RenderDevice::m_hdrOutputMode)
+// and the backend support, or Count if HDR output is not supported.
+static bgfx::TextureFormat::Enum SelectHDRBackBufferFormat(const int hdrOutputMode)
+{
+   const bgfx::TextureFormat::Enum hdr10 = IsHDR10OutputSupported() ? bgfx::TextureFormat::RGB10A2 : bgfx::TextureFormat::Count;
+   const bgfx::TextureFormat::Enum scRGB = IsScRGBOutputSupported() ? bgfx::TextureFormat::RGBA16F : bgfx::TextureFormat::Count;
+   switch (hdrOutputMode)
+   {
+   case 1: return scRGB != bgfx::TextureFormat::Count ? scRGB : hdr10; // scRGB first, HDR10 as fallback (experimental)
+   case 2: return hdr10 != bgfx::TextureFormat::Count ? hdr10 : scRGB; // HDR10 first, scRGB as fallback (experimental)
+   default: return hdr10; // HDR10 only (default)
+   }
+}
+
+// Colorspace to request for a swapchain: HDR10 (PQ BT.2020) or scRGB if format is the requested HDR format (hdrFormat, see SelectHDRBackBufferFormat),
+// otherwise sRGB if explicitSRGB is set (Player.ColorManagedSDR), or the platform default (bgfx::ColorSpace::Count: sRGB under DX11/DX12/Vulkan/
+// OpenGL, the display colorspace without color management under Metal).
+static bgfx::ColorSpace::Enum SelectBackBufferColorSpace(bgfx::TextureFormat::Enum format, bgfx::TextureFormat::Enum hdrFormat, bool explicitSRGB)
+{
+   if (hdrFormat != bgfx::TextureFormat::Count && format == hdrFormat)
+      return format == bgfx::TextureFormat::RGBA16F ? bgfx::ColorSpace::ScRgb : bgfx::ColorSpace::Bt2100Pq;
+   return explicitSRGB ? bgfx::ColorSpace::Srgb : bgfx::ColorSpace::Count;
+}
+
+static const char* ColorSpaceName(bgfx::ColorSpace::Enum colorSpace)
+{
+   switch (colorSpace)
+   {
+   case bgfx::ColorSpace::Srgb: return "sRGB";
+   case bgfx::ColorSpace::DisplayP3: return "Display P3";
+   case bgfx::ColorSpace::ScRgb: return "scRGB";
+   case bgfx::ColorSpace::Bt2100Pq: return "HDR10";
+   case bgfx::ColorSpace::Bt2100Hlg: return "HLG";
+   default: return "default colorspace";
+   }
+}
+
+static VPX::BackBufferColorSpace ToVPXColorSpace(bgfx::ColorSpace::Enum colorSpace)
+{
+   switch (colorSpace)
+   {
+   case bgfx::ColorSpace::Bt2100Pq: return VPX::BackBufferColorSpace::HDR10_PQ;
+   case bgfx::ColorSpace::ScRgb: return VPX::BackBufferColorSpace::SCRGB;
+   default: return VPX::BackBufferColorSpace::SRGB;
+   }
+}
+
+bgfx::TextureFormat::Enum RenderDevice::SelectBackBufferFormat(const VPX::Window* wnd, bgfx::TextureFormat::Enum defaultFormat, bgfx::TextureFormat::Enum hdrFormat) const
 {
    // If we already have a backbuffer on this display, use the same format (it seems to cause issues on Linux otherwise, and the selection process should lead to the same result anyway)
+   // Except a RGBA16F one, only created for scRGB output (and composited as scRGB by DXGI whatever the requested colorspace): only reused for scRGB
    SDL_DisplayID displayId = SDL_GetDisplayForWindow(wnd->GetCore());
    for (const VPX::Window* existingWnd : m_outputWnd)
    {
@@ -484,7 +637,10 @@ bgfx::TextureFormat::Enum RenderDevice::SelectBackBufferFormat(const VPX::Window
          continue;
       if (SDL_DisplayID existingDisplayId = SDL_GetDisplayForWindow(existingWnd->GetCore()); existingDisplayId == displayId)
       {
-         return existingWnd->GetBackBuffer()->GetCoreColorFormat();
+         const bgfx::TextureFormat::Enum existingFormat = existingWnd->GetBackBuffer()->GetCoreColorFormat();
+         if (existingFormat == bgfx::TextureFormat::RGBA16F && hdrFormat != bgfx::TextureFormat::RGBA16F)
+            continue;
+         return existingFormat;
       }
    }
 
@@ -512,10 +668,10 @@ bgfx::TextureFormat::Enum RenderDevice::SelectBackBufferFormat(const VPX::Window
          case SDL_PIXELFORMAT_BGRA5551: defaultFormat = bgfx::TextureFormat::BGR5A1; break;
          case SDL_PIXELFORMAT_ARGB1555: defaultFormat = bgfx::TextureFormat::RGB5A1; break;
          case SDL_PIXELFORMAT_RGBA5551: defaultFormat = bgfx::TextureFormat::RGB5A1; break;
-         case SDL_PIXELFORMAT_XRGB2101010: defaultFormat = allowHDR10 ? bgfx::TextureFormat::RGB10A2 : bgfx::TextureFormat::RGBA8; break;
-         case SDL_PIXELFORMAT_ARGB2101010: defaultFormat = allowHDR10 ? bgfx::TextureFormat::RGB10A2 : bgfx::TextureFormat::RGBA8; break;
-         case SDL_PIXELFORMAT_XBGR2101010: defaultFormat = allowHDR10 ? bgfx::TextureFormat::RGB10A2 : bgfx::TextureFormat::BGRA8; break;
-         case SDL_PIXELFORMAT_ABGR2101010: defaultFormat = allowHDR10 ? bgfx::TextureFormat::RGB10A2 : bgfx::TextureFormat::BGRA8; break;
+         case SDL_PIXELFORMAT_XRGB2101010: defaultFormat = hdrFormat != bgfx::TextureFormat::Count ? hdrFormat : bgfx::TextureFormat::RGBA8; break;
+         case SDL_PIXELFORMAT_ARGB2101010: defaultFormat = hdrFormat != bgfx::TextureFormat::Count ? hdrFormat : bgfx::TextureFormat::RGBA8; break;
+         case SDL_PIXELFORMAT_XBGR2101010: defaultFormat = hdrFormat != bgfx::TextureFormat::Count ? hdrFormat : bgfx::TextureFormat::BGRA8; break;
+         case SDL_PIXELFORMAT_ABGR2101010: defaultFormat = hdrFormat != bgfx::TextureFormat::Count ? hdrFormat : bgfx::TextureFormat::BGRA8; break;
          default:
             PLOGE << "Unsupported SDL pixel format encountered: " << SDL_GetPixelFormatName(displayMode->format);
             defaultFormat = bgfx::TextureFormat::RGBA8;
@@ -551,11 +707,9 @@ bgfx::TextureFormat::Enum RenderDevice::SelectBackBufferFormat(const VPX::Window
             // until the swapchain format is negotiated against vkGetPhysicalDeviceSurfaceFormatsKHR in bgfx
             heuristic += fmt == bimg::TextureFormat::RGBA8 ? 1 : 0;
 #endif
-            if (allowHDR10) // This needs a display that support RGB10A2 backbuffer and the HDR10 colorspace (see DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020)
-               heuristic += fmt == bimg::TextureFormat::RGB10A2 ? 50000 : 0;
-            // Note that RGBA16F is not used: BGFX would drive it as scRGB (DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 / VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT),
-            // but only with BGFX_SWAP_CHAIN_HDR10 set, which is gated by the same BGFX_CAPS_HDR10 as HDR10, and we don't have a tonemapper output for this colorspace
-            //if (allowHDR16F) heuristic += fmt == bimg::TextureFormat::RGBA16F ? 50000 : 0; 
+            // The HDR format needs a display in HDR mode, and the backend to support its colorspace (see SelectHDRBackBufferFormat)
+            if (hdrFormat != bgfx::TextureFormat::Count)
+               heuristic += bgfx::TextureFormat::Enum(fmt) == hdrFormat ? 50000 : 0;
             if (heuristic > colorSelect)
             {
                colorSelect = heuristic;
@@ -707,15 +861,15 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
    // somewhat deprecated anyway as some OS do not offer it at all, and others implement it through GPU multiplane overlay to actually achieve zero-overhead backbuffer flips)
    assert(rd->m_outputWnd[0]->GetWindowMode() != VPX::Window::WindowMode::ExclusiveFullscreen);
 
-   // Note: BGFX_CAPS_HDR10 below is a backend capability, not a display one, so the display state has to be
-   // checked as well: a 10 bit SDR display would otherwise be driven with PQ, and SDL then reports
-   // neither an SDR white point nor a headroom for the tonemapper to target, too
-   // Note: 'WCG' here means HDR10 output only. Wide color gamut on SDR displays (e.g. Windows Auto Color Management,
-   // which needs a scRGB RGBA16F swapchain) is not supported: under DX11/DX12, BGFX only sets BGFX_CAPS_HDR10 when a
-   // display is in HDR mode at init and otherwise drops BGFX_SWAP_CHAIN_HDR10, so the swapchain stays sRGB (supporting
-   // it needs a BGFX change and a scRGB tonemapper output). BGFX_CAPS_HDR10 is only evaluated at init: changing the
-   // HDR mode needs a BGFX restart.
-   const bool allowHDR10ColorSpace = true //
+   // HDR output needs the display to be in HDR mode, as SelectHDRBackBufferFormat only checks backend capabilities: a 10 bit SDR display
+   // would otherwise be driven with PQ, without SDR white point nor headroom for the tonemapper to target.
+   // 'WCG' here means HDR output only (HDR10, or scRGB with the experimental Player.HDROutputColorSpace modes). Wide color gamut on SDR
+   // displays (e.g. Windows Auto Color Management, which needs scRGB) is not supported: DX11/DX12 only offer scRGB, like HDR10, when a
+   // display is in HDR mode at init (supporting it needs a BGFX change). The caps are only evaluated at init: changing the HDR mode needs a restart.
+   // With Player.ColorManagedSDR (experimental), SDR output requests sRGB instead of the platform default: no change under DX11/DX12/Vulkan/
+   // OpenGL, color managed output under Metal.
+   const bool explicitSRGB = rd->m_colorManagedSDR;
+   const bool allowHDRColorSpace = true //
       && rd->m_outputWnd[0]->IsWCGDisplay() // Display must be in HDR mode
       && g_pplayer->m_playMode != Player::PlayMode::CaptureAttract // Disable WCG colorspace as it causes issues with video recording for the time being
       && !rd->m_isAnaglyph // Anaglyph stereo requires an sRGB colorspace
@@ -749,6 +903,7 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
    // We first run in headless mode to initialize the underlying backend and try to gather information to select a supported backbuffer format
    // This is needed to select a safe backbuffer format but will fail under OpenGL or Linux. For these, we start using BGRA8 which seems to be supported everywhere and adjust afterward
    init.swapChain.formatColor = bgfx::TextureFormat::BGRA8;
+   bgfx::TextureFormat::Enum headlessHDRFormat = bgfx::TextureFormat::Count; // HDR backbuffer format if HDR output is allowed and supported, as reported by the headless pass
    if (init.swapChain.nwh && init.type != bgfx::RendererType::OpenGL && init.type != bgfx::RendererType::OpenGLES && init.type != bgfx::RendererType::Direct3D12)
    {
       const uint32_t width = init.swapChain.width;
@@ -760,7 +915,7 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
       init.platformData.queue = nullptr;
       init.swapChain.width = 0;
       init.swapChain.height = 0;
-      init.swapChain.flags &= ~BGFX_SWAP_CHAIN_HDR10;
+      init.swapChain.colorSpace = bgfx::ColorSpace::Count;
       init.swapChain.nwh = nullptr;
       init.swapChain.ndt = nullptr;
       init.platformData.context = nullptr;
@@ -769,7 +924,8 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
       {
          // Select the backbuffer color format, after initializing in headless mode to have access to the list of supported backbuffer format
          // This may fail on some backends that need a surface to report its capabilities (for example Linux/Vulkan)
-         init.swapChain.formatColor = rd->SelectBackBufferFormat(rd->m_outputWnd[0], bgfx::TextureFormat::Count, allowHDR10ColorSpace && (bgfx::getCaps()->supported & BGFX_CAPS_HDR10));
+         headlessHDRFormat = allowHDRColorSpace ? SelectHDRBackBufferFormat(rd->m_hdrOutputMode) : bgfx::TextureFormat::Count;
+         init.swapChain.formatColor = rd->SelectBackBufferFormat(rd->m_outputWnd[0], bgfx::TextureFormat::Count, headlessHDRFormat);
          bgfx::shutdown();
       }
       else
@@ -784,11 +940,11 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
       init.platformData.queue = queue;
    }
 
-   // Handle HDR10 color space: BGFX selects the swapchain colorspace from the backbuffer format AND this flag. Without the flag,
-   // the swapchain is always sRGB (DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 / VK_COLOR_SPACE_SRGB_NONLINEAR_KHR), whatever its format.
-   // With it, RGB10A2 gives HDR10 PQ BT.2020 (and RGBA16F would give scRGB). BGFX also ignores the flag if BGFX_CAPS_HDR10 is not set.
+   // The swapchain colorspace is requested explicitly (see SelectBackBufferColorSpace), BGFX ignores one not listed in Caps::colorSpace.
+   // BGFX_SWAP_CHAIN_HDR10 is not used: it is BGFX's legacy way to derive the colorspace from the format, ignored when a colorspace is requested.
+   // Backends without a headless pass (OpenGL, DX12, or when it failed) start in SDR and get their colorspace from the validation below.
    init.swapChain.flags &= ~BGFX_SWAP_CHAIN_HDR10;
-   init.swapChain.flags |= init.swapChain.formatColor == bgfx::TextureFormat::RGB10A2 ? BGFX_SWAP_CHAIN_HDR10 : 0;
+   init.swapChain.colorSpace = SelectBackBufferColorSpace(init.swapChain.formatColor, headlessHDRFormat, explicitSRGB);
    bgfx::renderFrame();
    if (!bgfx::init(init))
    {
@@ -807,35 +963,41 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
    if (init.swapChain.nwh)
    {
       // Validate the backbuffer format now that we have a swapchain (handles buggy platforms like Linux/Vulkan where capabilities of the swapchain is only reported after creation of the swapchain...)
+      // The colorspace as well, as the surface capabilities may differ from the headless ones (or the headless pass was skipped).
       const bgfx::TextureFormat::Enum initFormatColor = init.swapChain.formatColor;
-      init.swapChain.formatColor = rd->SelectBackBufferFormat(rd->m_outputWnd[0], initFormatColor, allowHDR10ColorSpace && (bgfx::getCaps()->supported & BGFX_CAPS_HDR10));
-      if (initFormatColor != init.swapChain.formatColor)
+      const bgfx::ColorSpace::Enum initColorSpace = init.swapChain.colorSpace;
+      const bgfx::TextureFormat::Enum hdrFormat = allowHDRColorSpace ? SelectHDRBackBufferFormat(rd->m_hdrOutputMode) : bgfx::TextureFormat::Count;
+      init.swapChain.formatColor = rd->SelectBackBufferFormat(rd->m_outputWnd[0], initFormatColor, hdrFormat);
+      init.swapChain.colorSpace = SelectBackBufferColorSpace(init.swapChain.formatColor, hdrFormat, explicitSRGB);
+      if (initFormatColor != init.swapChain.formatColor || initColorSpace != init.swapChain.colorSpace)
       {
-         init.swapChain.flags &= ~BGFX_SWAP_CHAIN_HDR10;
-         init.swapChain.flags |= init.swapChain.formatColor == bgfx::TextureFormat::RGB10A2 ? BGFX_SWAP_CHAIN_HDR10 : 0;
          bgfx::reset(init.reset, &init.swapChain);
          rd->InvalidateUniformCache();
       }
-      // Note: under Vulkan, the colorspace BGFX finally uses is not reported back. BGFX_CAPS_HDR10 is set if the surface lists either
-      // RGB10A2 + VK_COLOR_SPACE_HDR10_ST2084_EXT or RGBA16F + VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT, and RGB10A2 is reported as a
-      // backbuffer format if the surface lists A2B10G10R10 with any colorspace. If the driver does not list the exact HDR10 pair,
-      // BGFX silently falls back to VK_COLOR_SPACE_SRGB_NONLINEAR_KHR while we still output PQ (washed out image). Undetectable,
-      // so only log a hint. DX11/DX12 are not affected (the colorspace follows the flag and BGFX_CAPS_HDR10).
-      if (bgfx::getRendererType() == bgfx::RendererType::Vulkan && (init.swapChain.flags & BGFX_SWAP_CHAIN_HDR10) != 0)
+      // Note: under Vulkan, the colorspace BGFX finally uses is not reported back. The caps tell that the surface lists the HDR10 (or scRGB)
+      // colorspace with any format, and RGB10A2 (or RGBA16F) with any colorspace. If the driver does not list the exact pair, BGFX silently
+      // falls back to sRGB while we still output HDR values (washed out or overblown image). Undetectable, so only log a hint.
+      // DX11/DX12 and Metal are not affected (their HDR caps imply RGB10A2 in HDR10 and RGBA16F in scRGB).
+      if (bgfx::getRendererType() == bgfx::RendererType::Vulkan
+         && (init.swapChain.colorSpace == bgfx::ColorSpace::Bt2100Pq || init.swapChain.colorSpace == bgfx::ColorSpace::ScRgb))
       {
+         const char* const hdrName = init.swapChain.colorSpace == bgfx::ColorSpace::ScRgb ? "scRGB" : "HDR10";
 #if BX_PLATFORM_WINDOWS
-         PLOGW << "HDR10 output requested under Vulkan: the driver may not support the HDR10 colorspace for this display, which can not "
+         PLOGW << hdrName << " output requested under Vulkan: the driver may not support the " << hdrName << " colorspace for this display, which can not "
                   "be verified. If the image looks washed out, try updating the graphics driver, select the Direct3D 11 or Direct3D 12 "
                   "backend, or disable HDR in the OS";
 #else
-         PLOGW << "HDR10 output requested under Vulkan: the driver may not support the HDR10 colorspace for this display, which can not "
+         PLOGW << hdrName << " output requested under Vulkan: the driver may not support the " << hdrName << " colorspace for this display, which can not "
                   "be verified. If the image looks washed out, try updating the graphics driver, or disable HDR in the OS";
 #endif
       }
    }
 
+   rd->m_hdrOutputAllowed = allowHDRColorSpace;
+   rd->m_scRGBOutputSupported = IsScRGBOutputSupported();
+
    PLOGI << "BGFX initialized using " << bgfx::getRendererName(bgfx::getRendererType()) << " backend (" << init.swapChain.width << 'x' << init.swapChain.height << " "
-         << bimg::getName(bimg::TextureFormat::Enum(init.swapChain.formatColor)) << ')';
+         << bimg::getName(bimg::TextureFormat::Enum(init.swapChain.formatColor)) << ' ' << ColorSpaceName(init.swapChain.colorSpace) << ')';
    rd->ConfigureUniformCacheBackend();
 
    const uint16_t vendorId = bgfx::getCaps()->vendorId;
@@ -868,7 +1030,7 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
    {
       RenderTarget* backbuffer = new RenderTarget(rd, SurfaceType::RT_DEFAULT, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, init.swapChain.formatColor, BGFX_INVALID_HANDLE,
          init.swapChain.formatDepthStencil, "BackBuffer", init.swapChain.width, init.swapChain.height, BGFXtoVPXTextureFormat(init.swapChain.formatColor));
-      rd->m_outputWnd[0]->SetBackBuffer(backbuffer, (init.swapChain.flags & BGFX_SWAP_CHAIN_HDR10) != 0);
+      rd->m_outputWnd[0]->SetBackBuffer(backbuffer, ToVPXColorSpace(init.swapChain.colorSpace));
       rd->m_framePending = false; // Request first frame to be prepared as soon as possible
    }
 
@@ -919,11 +1081,11 @@ void RenderDevice::BGFXOpenXRRenderLoop(const bgfx::Init& init)
             // Set acquired swapchain images as render target, request a new renderframe from GameLogic thread, and wait for it
             BEGIN_SPAN(tagSpanFF, "vpxWaitFrame")
             g_pplayer->m_renderProfiler->EnterProfileSection(FrameProfiler::PROFILE_RENDER_WAIT);
-            m_outputWnd[0]->SetBackBuffer(vrRenderTarget, false);
+            m_outputWnd[0]->SetBackBuffer(vrRenderTarget);
             m_frameRequested = true; // Open the render frame gate while a valid output target is bound
             m_frameReadySem.acquire();
             m_frameRequested = false;
-            m_outputWnd[0]->SetBackBuffer(nullptr, false); // as the vrRenderTarget is not valid outside of this scope
+            m_outputWnd[0]->SetBackBuffer(nullptr); // as the vrRenderTarget is not valid outside of this scope
             g_pplayer->m_renderProfiler->ExitProfileSection();
             END_SPAN(tagSpanFF)
             if (!m_framePending)
@@ -1703,7 +1865,7 @@ RenderDevice::RenderDevice(
 #else
       RenderTarget* backbuffer = new RenderTarget(this, SurfaceType::RT_DEFAULT, desktopWnd->GetPixelWidth(), desktopWnd->GetPixelHeight(), colorFormat::RGBA8);
 #endif
-      desktopWnd->SetBackBuffer(backbuffer, false);
+      desktopWnd->SetBackBuffer(backbuffer);
       desktopWnd->Show();
       desktopWnd->RaiseAndFocus();
       m_outputWnd.push_back(desktopWnd);
@@ -1730,6 +1892,10 @@ RenderDevice::RenderDevice(
    int maxPrerenderedFrames = isVR ? 0 : g_settingsService.GetActiveSettings().GetPlayer_MaxPrerenderedFrames();
 
 #if defined(ENABLE_BGFX)
+   m_hdrOutputMode = g_settingsService.GetActiveSettings().GetPlayer_HDROutputColorSpace();
+   m_colorManagedSDR = g_settingsService.GetActiveSettings().GetPlayer_ColorManagedSDR();
+   m_hdrAncillaryWindows = g_settingsService.GetActiveSettings().GetPlayer_HDRAncillaryWindows();
+
    ///////////////////////////////////
    // BGFX device initialization
    bgfx::Init init;
@@ -2510,17 +2676,28 @@ void RenderDevice::AddWindow(VPX::Window* wnd)
 #if defined(ENABLE_BGFX)
    if ((bgfx::getCaps()->supported & BGFX_CAPS_SWAP_CHAIN) == 0)
       return;
-   // HDR10 is not requested here, but SelectBackBufferFormat reuses the format of any backbuffer already on
-   // this display, so this may still be RGB10A2. Without BGFX_SWAP_CHAIN_HDR10 on swapChainDesc, BGFX creates
-   // it as 10 bit sRGB (not HDR10), matching the direct sRGB composition of ancillary windows (see
-   // Renderer::RenderAncillaryWindow): never a WCG backbuffer, whatever its format.
-   // Outputting PQ here (per window tonemapping, FIXME below) needs both BGFX_SWAP_CHAIN_HDR10 on swapChainDesc
-   // and reporting the window as WCG, never one without the other.
-   bgfx::TextureFormat::Enum bgfxFormat = SelectBackBufferFormat(wnd, bgfx::TextureFormat::Count, false);
-   constexpr bool wcgBackBuffer = false;
+   // By default, ancillary windows are SDR. SelectBackBufferFormat may still reuse the RGB10A2 format of a HDR10 backbuffer on the same
+   // display, which is then a 10 bit sRGB swapchain, matching the direct sRGB composition of ancillary windows (see Renderer::RenderAncillaryWindow).
+   // With the experimental Player.HDRAncillaryWindows, a window on a display in HDR mode uses the main window HDR colorspace instead, and
+   // Renderer::RenderAncillaryWindow converts its sRGB composition to it. The requested colorspace and the one reported to the window
+   // (SetBackBuffer) must always match. Note: the HDR caps are those of the main window surface: under Vulkan, a window on another display
+   // may not support its colorspace, which BGFX silently replaces by sRGB (see the Vulkan note in RenderThread).
+   bgfx::TextureFormat::Enum hdrFormat = bgfx::TextureFormat::Count;
+   if (m_hdrAncillaryWindows && wnd->IsWCGDisplay() && !m_outputWnd.empty() && m_outputWnd[0] != nullptr && m_outputWnd[0]->GetBackBuffer() != nullptr
+      && g_pplayer->m_playMode != Player::PlayMode::CaptureAttract && !m_isAnaglyph)
+   {
+      switch (m_outputWnd[0]->GetBackBufferColorSpace())
+      {
+      case VPX::BackBufferColorSpace::HDR10_PQ: hdrFormat = bgfx::TextureFormat::RGB10A2; break;
+      case VPX::BackBufferColorSpace::SCRGB: hdrFormat = bgfx::TextureFormat::RGBA16F; break;
+      default: break;
+      }
+   }
+   bgfx::TextureFormat::Enum bgfxFormat = SelectBackBufferFormat(wnd, bgfx::TextureFormat::Count, hdrFormat);
+   const bgfx::ColorSpace::Enum colorSpace = SelectBackBufferColorSpace(bgfxFormat, hdrFormat, m_colorManagedSDR);
    colorFormat vpxFormat = BGFXtoVPXTextureFormat(bgfxFormat);
    PLOGD << "Creating BGFX swap chain for window " << SDL_GetWindowTitle(wnd->GetCore()) << " (" << wnd->GetPixelWidth() << 'x' << wnd->GetPixelHeight() << " "
-         << bimg::getName(bimg::TextureFormat::Enum(bgfxFormat)) << ')';
+         << bimg::getName(bimg::TextureFormat::Enum(bgfxFormat)) << ' ' << ColorSpaceName(colorSpace) << ')';
    SDL_Window* sdlWnd = wnd->GetCore();
    void* nwh;
 #if BX_PLATFORM_LINUX || BX_PLATFORM_BSD
@@ -2554,12 +2731,11 @@ void RenderDevice::AddWindow(VPX::Window* wnd)
    swapChainDesc.width = wnd->GetPixelWidth();
    swapChainDesc.height = wnd->GetPixelHeight();
    swapChainDesc.formatColor = bgfxFormat;
+   swapChainDesc.colorSpace = colorSpace;
    bgfx::FrameBufferHandle fbh = bgfx::createFrameBuffer(swapChainDesc);
    m_outputWnd.push_back(wnd);
    wnd->SetBackBuffer(new RenderTarget(this, SurfaceType::RT_DEFAULT, fbh, BGFX_INVALID_HANDLE, bgfxFormat, BGFX_INVALID_HANDLE, bgfx::TextureFormat::Count,
-      "BackBuffer #" + std::to_string(m_outputWnd.size()), wnd->GetPixelWidth(), wnd->GetPixelHeight(), vpxFormat), wcgBackBuffer);
-   // Ancillary windows compose directly in sRGB (see Renderer::RenderAncillaryWindow), which suits their sRGB swapchain
-   // FIXME Outputting them as HDR10 needs the per window tonemapping pass, still disabled (see the note above)
+      "BackBuffer #" + std::to_string(m_outputWnd.size()), wnd->GetPixelWidth(), wnd->GetPixelHeight(), vpxFormat), ToVPXColorSpace(colorSpace));
 #endif
 }
 

@@ -377,6 +377,13 @@ void GraphicSettingsPage::BuildPage()
       [this]() { return m_player->m_renderer->m_HDRforceDisableToneMapper; }, //
       [this](bool v) { m_player->m_renderer->m_HDRforceDisableToneMapper = v; }));
 
+   // Live, to compare the curves (only used with HDR output and 'Disable tonemapping on HDR display')
+   if (m_player->m_playfieldWnd->IsWCGBackBuffer())
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propPlayer_HDRHighlightMapping, //
+         [this]() { return m_player->m_renderer->m_HDRHighlightMapping; }, //
+         [this](int, int v) { m_player->m_renderer->m_HDRHighlightMapping = v; }));
+
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_HDRGlobalExposure, 1.f, "%4.2f"s, //
@@ -386,6 +393,57 @@ void GraphicSettingsPage::BuildPage()
          g_settingsService.GetActiveSettings().SetPlayer_HDRGlobalExposure(v, false);
          NotifySavedForNextStart();
       }));
+
+#if defined(ENABLE_BGFX)
+   // Color output: swapchains are created at startup (see RenderDevice), so these are directly persisted and applied on next start.
+   // Each one is only offered where it changes something with the current setup (they stay in the settings file otherwise)
+   {
+      const RenderDevice* const rd = m_player->m_renderer->m_renderDevice;
+      const std::array<const VPX::RenderOutput*, 3> ancillaryOutputs = { &m_player->m_backglassOutput, &m_player->m_scoreViewOutput, &m_player->m_topperOutput };
+
+      // The choices only differ when scRGB is available (otherwise all lead to HDR10 if available, SDR otherwise), and need HDR output
+      // to be allowed (playfield display in HDR mode at startup, no VR, anaglyph stereo or video capture)
+      if (rd->m_hdrOutputAllowed && rd->m_scRGBOutputSupported)
+         AddItem(std::make_unique<InGameUIItem>( //
+            Settings::m_propPlayer_HDROutputColorSpace, //
+            [this]() { return g_settingsService.GetActiveSettings().GetPlayer_HDROutputColorSpace(); }, //
+            [this](int, int v)
+            {
+               g_settingsService.GetActiveSettings().SetPlayer_HDROutputColorSpace(v, false);
+               NotifySavedForNextStart();
+            }));
+
+      // Tagging SDR output as sRGB only changes something under Metal, where an untagged output is not color managed, for a SDR playfield
+      // or ancillary window (the player's windows are used, as the render device window list may be modified by the render thread)
+      bool hasSDRWindow = m_player->m_playfieldWnd->GetBackBufferColorSpace() == VPX::BackBufferColorSpace::SRGB;
+      for (const VPX::RenderOutput* output : ancillaryOutputs)
+         hasSDRWindow |= output->GetMode() == VPX::RenderOutput::OM_WINDOW && output->GetWindow() != nullptr
+            && output->GetWindow()->GetBackBufferColorSpace() == VPX::BackBufferColorSpace::SRGB;
+      if (bgfx::getRendererType() == bgfx::RendererType::Metal && hasSDRWindow)
+         AddItem(std::make_unique<InGameUIItem>( //
+            Settings::m_propPlayer_ColorManagedSDR, //
+            [this]() { return g_settingsService.GetActiveSettings().GetPlayer_ColorManagedSDR(); }, //
+            [this](bool v)
+            {
+               g_settingsService.GetActiveSettings().SetPlayer_ColorManagedSDR(v, false);
+               NotifySavedForNextStart();
+            }));
+
+      // HDR ancillary windows need a HDR playfield output, and an ancillary window (not embedded) on a display in HDR mode
+      bool hasAncillaryWindowOnHDRDisplay = false;
+      for (const VPX::RenderOutput* output : ancillaryOutputs)
+         hasAncillaryWindowOnHDRDisplay |= output->GetMode() == VPX::RenderOutput::OM_WINDOW && output->GetWindow() != nullptr && output->GetWindow()->IsWCGDisplay();
+      if (m_player->m_playfieldWnd->IsWCGBackBuffer() && hasAncillaryWindowOnHDRDisplay)
+         AddItem(std::make_unique<InGameUIItem>( //
+            Settings::m_propPlayer_HDRAncillaryWindows, //
+            [this]() { return g_settingsService.GetActiveSettings().GetPlayer_HDRAncillaryWindows(); }, //
+            [this](bool v)
+            {
+               g_settingsService.GetActiveSettings().SetPlayer_HDRAncillaryWindows(v, false);
+               NotifySavedForNextStart();
+            }));
+   }
+#endif
 
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
 #if defined(ENABLE_BGFX)

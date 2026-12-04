@@ -17,6 +17,29 @@
 #pragma comment(lib, "dxgi.lib")
 #endif
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_OSX && !defined(__LIBVPINBALL__)
+#define VPX_MACOS_EDR
+// Objective-C runtime, called from C++ like in XRMetalBackend.h
+extern "C" void objc_msgSend(void);
+extern "C" void* sel_registerName(const char* str);
+
+// Current EDR headroom of the screen showing the window ([[nsWindow screen] maximumExtendedDynamicRangeColorComponentValue]), 0 if not
+// available. AppKit: main thread only. objc_msgSend also returns double values on arm64 and x86_64 (objc_msgSend_fpret is i386 only).
+static float GetCurrentEDRHeadroom(SDL_Window* const wnd)
+{
+   void* const nsWindow = SDL_GetPointerProperty(SDL_GetWindowProperties(wnd), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+   if (nsWindow == nullptr)
+      return 0.f;
+   void* const screen = reinterpret_cast<void* (*)(void*, void*)>(objc_msgSend)(nsWindow, sel_registerName("screen"));
+   if (screen == nullptr)
+      return 0.f;
+   return static_cast<float>(reinterpret_cast<double (*)(void*, void*)>(objc_msgSend)(screen, sel_registerName("maximumExtendedDynamicRangeColorComponentValue")));
+}
+#endif
+#endif
+
 #ifdef __LIBVPINBALL__
 #include "lib/src/VPinballLib.h"
 #endif
@@ -81,7 +104,7 @@ Window::Window(const int width, const int height)
    m_sdrWhitePoint = 1.f;
    m_hdrHeadRoom = 1.f;
    m_wcgDisplay = false;
-   m_wcgBackbuffer = false;
+   m_backBufferColorSpace = BackBufferColorSpace::SRGB;
    m_backBuffer = nullptr;
 }
 
@@ -302,11 +325,12 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
       m_pixelDensity = 1.f;
    }
 
-   // Needs to happen after the fullscreen switch: SDL derives all three from the display the window is on, and
-   // a window that has not been placed yet, may report HDR as disabled. NOTE: These are a snapshot, as
-   // SDL_EVENT_WINDOW_HDR_STATE_CHANGED is not handled yet, so toggling HDR in the OS,etc, needs a VPX/player restart
+   // Needs to happen after the fullscreen switch: SDL derives all three from the display the window is on, and a window that has not
+   // been placed yet, may report HDR as disabled. The HDR mode is kept (switching it would need to recreate the swapchains, so needs a
+   // restart), while the SDR white point and HDR headroom are kept up to date (see UpdateHDRProperties)
    props = SDL_GetWindowProperties(m_nwnd);
    m_wcgDisplay = SDL_GetBooleanProperty(props, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false);
+   m_reportedHDREnabled = m_wcgDisplay;
    m_sdrWhitePoint = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f);
    m_hdrHeadRoom = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0f);
 
@@ -545,11 +569,72 @@ Window::DisplayConfig Window::GetDisplayConfig(const string& display)
    return selectedDisplay;
 }
 
-void Window::SetBackBuffer(RenderTarget* rt, const bool wcgBackbuffer)
+void Window::UpdateHDRProperties()
+{
+   if (m_nwnd == nullptr)
+      return;
+   const SDL_PropertiesID props = SDL_GetWindowProperties(m_nwnd);
+   const float sdrWhitePoint = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f);
+   float hdrHeadRoom = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0f);
+#ifdef VPX_MACOS_EDR
+   // SDL reports the potential EDR headroom (up to 16 on XDR displays) while the current one is 1.0, which is the case until EDR content
+   // is shown, and only updates it on screen configuration changes. Once our backbuffer is HDR (BGFX enables EDR on its layer), use the
+   // current headroom: what the display can show now, depending on its brightness (down to 1.0, highlights then being clipped at the SDR
+   // white). SDL always reports a SDR white level of 1.0 under macOS
+   if (IsWCGBackBuffer())
+   {
+      if (const float edrHeadroom = GetCurrentEDRHeadroom(m_nwnd); edrHeadroom >= 1.f)
+         hdrHeadRoom = edrHeadroom;
+   }
+#endif
+   // The HDR mode stays the one evaluated at creation (IsWCGDisplay), matching the swapchains which are not recreated: only report a change
+   if (const bool hdrEnabled = SDL_GetBooleanProperty(props, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false); hdrEnabled != m_reportedHDREnabled)
+   {
+      m_reportedHDREnabled = hdrEnabled;
+      PLOGW << "Display HDR mode of window '" << SDL_GetWindowTitle(m_nwnd) << "' changed to " << (hdrEnabled ? "on" : "off")
+            << (hdrEnabled != m_wcgDisplay ? ", restart to apply it" : " (back to the mode in use)");
+   }
+   const float prevSdrWhitePoint = m_sdrWhitePoint.exchange(sdrWhitePoint, std::memory_order_relaxed);
+   const float prevHdrHeadRoom = m_hdrHeadRoom.exchange(hdrHeadRoom, std::memory_order_relaxed);
+   if (prevSdrWhitePoint != sdrWhitePoint || prevHdrHeadRoom != hdrHeadRoom)
+   {
+      PLOGD << "HDR properties of window '" << SDL_GetWindowTitle(m_nwnd) << "' updated: SDR white " << GetSDRWhitePoint() * 80.f << " nits, headroom " << hdrHeadRoom;
+   }
+}
+
+float Window::GetSDRWhitePoint() const
+{
+   const float sdrWhitePoint = m_sdrWhitePoint.load(std::memory_order_relaxed);
+#ifdef VPX_MACOS_EDR
+   // macOS EDR is relative: 1.0 is the SDR white at the current brightness, and SDL reports a SDR white level of 1.0 (80 nits in our
+   // units, see the Windows note below). scRGB output (linear, 1.0 is the SDR white) is therefore placed right. HDR10 (PQ, absolute) is
+   // mapped to EDR by macOS: Apple's documented convention for PQ content is a 100 nits reference white mapped to EDR 1.0 (WWDC21 10161
+   // 'Explore HDR rendering with EDR', also HDR10 opticalOutputScale), so the SDR white is placed at 100 nits for a HDR10 backbuffer.
+   // Caveats: Apple documents this for apps converting PQ to EDR themselves, not explicitly for the compositor handling a PQ tagged layer
+   // (to be checked on a Mac: UI white against desktop white). Newer PQ specs use a 203 nits reference white (ITU-R BT.2408). The display
+   // peak derived for the tonemapping is then headroom x 100 nits for HDR10 (headroom x 80 nits for scRGB), not the physical one, which no
+   // public API reports (e.g. Pro Display XDR: 1600 nits peak, SDR white from 4 to 500 nits depending on the brightness).
+   // Windows note: SDL reports the SDR content brightness slider (DISPLAYCONFIG_SDR_WHITE_LEVEL) in multiples of 80 nits, and the headroom
+   // from the display peak luminance (DXGI_OUTPUT_DESC1), physical values which apply to HDR10 and scRGB alike
+   if (GetBackBufferColorSpace() == BackBufferColorSpace::HDR10_PQ)
+      return sdrWhitePoint * (100.f / 80.f);
+#endif
+   return sdrWhitePoint;
+}
+
+void Window::PollHDRProperties()
+{
+#ifdef VPX_MACOS_EDR
+   if (IsWCGBackBuffer())
+      UpdateHDRProperties();
+#endif
+}
+
+void Window::SetBackBuffer(RenderTarget* rt, const BackBufferColorSpace colorSpace)
 {
    assert(rt == nullptr || (rt->GetWidth() == m_pixelWidth && rt->GetHeight() == m_pixelHeight));
    m_backBuffer = rt;
-   m_wcgBackbuffer = wcgBackbuffer;
+   m_backBufferColorSpace = colorSpace;
 }
 
 #if defined(_WIN32)

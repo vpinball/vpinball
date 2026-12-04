@@ -874,10 +874,19 @@ void LiveUI::RenderVRPointer(const Vertex3Ds uiQuadScene[4], const ModelViewProj
 
 void LiveUI::RenderUI()
 {
-   // SDR white level to place UI white at, normalized to the 10000 nits PQ encodes (the white point counts in multiples of 80 nits). 0 for a sRGB output
-   const bool wcg = (m_player != nullptr) && m_player->m_playfieldWnd->IsWCGBackBuffer();
+   // SDR white level to place the UI white at (see RenderUIInternal), the white point counting in multiples of 80 nits
+   float sdrWhite = 0.f;
+   if (m_player != nullptr)
+   {
+      switch (m_player->m_playfieldWnd->GetBackBufferColorSpace())
+      {
+      case VPX::BackBufferColorSpace::HDR10_PQ: sdrWhite = m_player->m_playfieldWnd->GetSDRWhitePoint() * (float)(80. / 10000.); break;
+      case VPX::BackBufferColorSpace::SCRGB: sdrWhite = -m_player->m_playfieldWnd->GetSDRWhitePoint(); break;
+      default: break;
+      }
+   }
    ImGui::SetCurrentContext(m_mainContext);
-   RenderUIInternal(wcg ? m_player->m_playfieldWnd->GetSDRWhitePoint() * (float)(80. / 10000.) : 0.f, true);
+   RenderUIInternal(sdrWhite, true);
 }
 
 #ifdef ENABLE_XR
@@ -1210,7 +1219,7 @@ float LiveUI::EmitDrawListCommands(ImDrawData *const draw_data, vec4 uiParams, c
    return depthSort;
 }
 
-float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhitePQ, const float depthStart, bool &hasContent, UIGeometryPool &pool)
+float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhite, const float depthStart, bool &hasContent, UIGeometryPool &pool)
 {
    const ImGuiIO &io = ImGui::GetIO();
    const Matrix3D matRotate = Matrix3D::MatrixRotateZ(static_cast<float>(m_rotate * (M_PI / 2.0)));
@@ -1232,7 +1241,7 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
       matView[1] = matView[0];
    m_rd->m_uiShader->SetMatrix(ShaderUniform::matWorldView, &matView[0], m_rd->m_nEyes);
    // UI shader parameters: y = texture is sRGB decoded (set per draw, unused on DX9), w = HDR white level (BGFX)
-   vec4 uiParams(0.f, 0.f, 0.f, sdrWhitePQ);
+   vec4 uiParams(0.f, 0.f, 0.f, sdrWhite);
    m_rd->ResetRenderState();
    m_rd->SetRenderState(RenderState::COLORWRITEENABLE, RenderState::RGBMASK_RGBA);
    m_rd->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_TRUE);
@@ -1251,7 +1260,7 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
    return EmitDrawListCommands(draw_data, uiParams, depthStart, hasContent, pool);
 }
 
-void LiveUI::RenderUIInternal(const float sdrWhitePQ, const bool withOverlay)
+void LiveUI::RenderUIInternal(const float sdrWhite, const bool withOverlay)
 {
    if (m_player == nullptr || m_player->GetCloseState() != Player::CS_PLAYING || m_rd->GetCurrentPass() == nullptr)
       return;
@@ -1272,7 +1281,7 @@ void LiveUI::RenderUIInternal(const float sdrWhitePQ, const bool withOverlay)
       ImDrawData *const draw_data = ImGui::GetDrawData();
       UpdateImGuiTextures(draw_data);
       bool hasContent = false;
-      depthSort = EmitDrawListsOrtho(draw_data, sdrWhitePQ, depthSort, hasContent, m_mainUIPool);
+      depthSort = EmitDrawListsOrtho(draw_data, sdrWhite, depthSort, hasContent, m_mainUIPool);
 
       m_uiLayerShown = hasContent;
       if (m_player->m_vrDevice)
@@ -1294,7 +1303,7 @@ void LiveUI::RenderUIInternal(const float sdrWhitePQ, const bool withOverlay)
       ImDrawData *const draw_data = ImGui::GetDrawData();
       UpdateImGuiTextures(draw_data);
       bool hasContent = false;
-      EmitDrawListsOrtho(draw_data, sdrWhitePQ, depthSort, hasContent, m_overlayUIPool);
+      EmitDrawListsOrtho(draw_data, sdrWhite, depthSort, hasContent, m_overlayUIPool);
 
       NewOverlayFrame();
    }
@@ -1333,9 +1342,18 @@ void LiveUI::UpdateTouchUI()
    const auto alpha = [opacity](int a) { return static_cast<int>(static_cast<float>(a) * opacity); };
    // A HDR10 backbuffer blends the UI in PQ (see fs_imgui.sc), much steeper toward black than sRGB: a translucent black darkens about
    // twice as much as on SDR. 1 - sqrt(1 - alpha) matches SDR within ~10% over 5% to 100% of the SDR white. Translucent white is close enough
-   const bool pqBlend = m_player->m_playfieldWnd->IsWCGBackBuffer();
-   const auto darkAlpha = [&alpha, pqBlend](int a)
-   { return pqBlend ? static_cast<int>(255.f * (1.f - sqrtf(1.f - static_cast<float>(alpha(a)) / 255.f)) + 0.5f) : alpha(a); };
+   // A scRGB backbuffer blends linearly, where a translucent black darkens less than on SDR: 1 - (1 - alpha)^2.2 matches SDR blending
+   const VPX::BackBufferColorSpace outputColorSpace = m_player->m_playfieldWnd->GetBackBufferColorSpace();
+   const auto darkAlpha = [&alpha, outputColorSpace](int a)
+   {
+      const float srcAlpha = static_cast<float>(alpha(a)) / 255.f;
+      switch (outputColorSpace)
+      {
+      case VPX::BackBufferColorSpace::HDR10_PQ: return static_cast<int>(255.f * (1.f - sqrtf(1.f - srcAlpha)) + 0.5f);
+      case VPX::BackBufferColorSpace::SCRGB: return static_cast<int>(255.f * (1.f - powf(1.f - srcAlpha, 2.2f)) + 0.5f);
+      default: return alpha(a);
+      }
+   };
    ImDrawList *drawList = ImGui::GetBackgroundDrawList();
    ImFont *const font = m_overlayBoldFont ? m_overlayBoldFont : ImGui::GetFont();
    // Boxes drawn inset in their regions (the touch area itself is the whole region)

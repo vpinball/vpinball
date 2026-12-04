@@ -209,6 +209,7 @@ enum class ShaderTechnique : unsigned int
    SHADER_TECHNIQUE(SSReflection),
 #ifdef ENABLE_BGFX
    SHADER_TECHNIQUE(fb_copy_depth),
+   SHADER_TECHNIQUE(fb_output_encode), // Convert to the colorspace of a HDR output (HDR10 PQ or scRGB)
 #endif
 
    SHADER_TECHNIQUE(NFAA),

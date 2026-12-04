@@ -222,6 +222,8 @@ private:
       float aaFactor = 1.f;
       string soundDeviceBG, soundDevice, soundDeviceHaptic;
       int sound3D = 0, sound3DBackglass = 0, sound3DHaptic = 0;
+      int hdrOutputColorSpace = 0; // Color output settings (BGFX only, see RenderDevice::m_hdrOutputMode)
+      bool colorManagedSDR = false, hdrAncillaryWindows = false;
       vector<std::pair<VPX::Properties::PropertyRegistry::PropId, bool>> pluginEnables; // Enable setting and state of each plugin at creation
       static CreationConfig FromSettings(const Settings &settings);
    };

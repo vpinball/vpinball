@@ -608,6 +608,9 @@ Player::CreationConfig Player::CreationConfig::FromSettings(const Settings &sett
    config.sound3D = static_cast<int>(settings.GetPlayer_Sound3D());
    config.sound3DBackglass = static_cast<int>(settings.GetPlayer_Sound3DBackglass());
    config.sound3DHaptic = static_cast<int>(settings.GetPlayer_Sound3DHaptic());
+   config.hdrOutputColorSpace = settings.GetPlayer_HDROutputColorSpace();
+   config.colorManagedSDR = settings.GetPlayer_ColorManagedSDR();
+   config.hdrAncillaryWindows = settings.GetPlayer_HDRAncillaryWindows();
    return config; // pluginEnables: filled by the plugin loading (see the constructor)
 }
 
@@ -667,6 +670,16 @@ bool Player::CanSwitchTableInPlace(PinTable *const table, const PlayMode playMod
          PLOGI << "In-place table switch refused: plugin enable mismatch";
          return false;
       }
+#if defined(ENABLE_BGFX)
+   // Color output settings, which define the swapchains (see RenderDevice::m_hdrOutputMode)
+   if (next.hdrOutputColorSpace != current.hdrOutputColorSpace || next.colorManagedSDR != current.colorManagedSDR || next.hdrAncillaryWindows != current.hdrAncillaryWindows)
+   {
+      PLOGI << "In-place table switch refused: color output settings mismatch (HDR output format " << next.hdrOutputColorSpace << '/' << current.hdrOutputColorSpace
+            << ", color managed SDR " << next.colorManagedSDR << '/' << current.colorManagedSDR << ", HDR ancillary windows " << next.hdrAncillaryWindows << '/'
+            << current.hdrAncillaryWindows << ')';
+      return false;
+   }
+#endif
    PLOGI << "Table switch converted to in-place transition";
    return true;
 }
@@ -1531,6 +1544,18 @@ void Player::ProcessOSMessages(const bool isInitialized)
    bool isPFWnd = true;
    static Vertex2D dragStart;
    static int dragging = 0;
+
+   // OS windows of the outputs: playfield, ancillary windows, and the desktop display window presented in VR (owned by the render device)
+   const auto forEachOutputWindow = [this](const std::function<void(VPX::Window*)>& fn)
+   {
+      if (m_playfieldWnd != nullptr)
+         fn(m_playfieldWnd);
+      for (VPX::RenderOutput* const output : { &m_backglassOutput, &m_scoreViewOutput, &m_topperOutput })
+         if (output->GetMode() == VPX::RenderOutput::OM_WINDOW && output->GetWindow() != nullptr)
+            fn(output->GetWindow());
+      if (IsVR() && m_renderer && m_renderer->m_renderDevice->m_outputWnd.size() >= 2 && m_renderer->m_renderDevice->m_outputWnd[1] != nullptr)
+         fn(m_renderer->m_renderDevice->m_outputWnd[1]);
+   };
 #ifndef __LIBVPINBALL__
    while (SDL_PollEvent(&e) != 0)
 #else
@@ -1557,6 +1582,17 @@ void Player::ProcessOSMessages(const bool isInitialized)
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
          isPFWnd = (SDL_GetWindowFromID(e.window.windowID) == m_playfieldWnd->GetCore()) || IsVR();
          RequestCloseFromOS();
+         break;
+
+      case SDL_EVENT_WINDOW_HDR_STATE_CHANGED:
+         // SDR white point or HDR headroom changed, as reported by SDL (Windows display configuration changes, Wayland compositor, window moved to another display).
+         // The tonemapping, UI and ancillary window conversions read them each frame. A HDR on/off switch is only reported (needs a restart)
+         forEachOutputWindow(
+            [&e](VPX::Window* wnd)
+            {
+               if (wnd->GetCore() != nullptr && SDL_GetWindowID(wnd->GetCore()) == e.window.windowID)
+                  wnd->UpdateHDRProperties();
+            });
          break;
 
       case SDL_EVENT_WINDOW_RESIZED:
@@ -1663,6 +1699,15 @@ void Player::ProcessOSMessages(const bool isInitialized)
       // Limit to 1ms of OS message processing per call
       if ((SDL_GetTicksNS() / 1000 - startTick) > 1000ull)
          break;
+   }
+
+   // Under macOS, follow the current EDR headroom of HDR windows, which changes with the display brightness without SDL reporting it
+   // (see Window::PollHDRProperties, a no-op on other platforms). 4 times per second, as macOS itself animates headroom changes
+   static uint64_t lastHDRPollTick = 0;
+   if (const uint64_t now = SDL_GetTicksNS() / 1000; now - lastHDRPollTick > 250000ull)
+   {
+      lastHDRPollTick = now;
+      forEachOutputWindow([](VPX::Window* wnd) { wnd->PollHDRProperties(); });
    }
 
    #if BX_PLATFORM_WINDOWS

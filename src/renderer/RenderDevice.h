@@ -258,6 +258,16 @@ public:
    // Swap chain always has at least one output window (OpenGL & DX9 only supports one, DX10+/Metal/Vulkan support multiple)
    vector<VPX::Window*> m_outputWnd;
 
+   // Color output settings, read once when the device is created (BGFX only). All swapchains are created with them, including the ones created
+   // later for ancillary windows, which must match the main one: changing them needs a new render device (see Player::CanSwitchTableInPlace)
+   int m_hdrOutputMode = 0; // Player.HDROutputColorSpace: 0 = HDR10 only, 1 = scRGB first then HDR10, 2 = HDR10 first then scRGB
+   bool m_colorManagedSDR = false; // Player.ColorManagedSDR: request sRGB explicitly for SDR swapchains instead of the platform default
+   bool m_hdrAncillaryWindows = false; // Player.HDRAncillaryWindows: ancillary windows on a display in HDR mode use the main window HDR colorspace
+   // Evaluated at init (BGFX only): whether HDR output is allowed (playfield display in HDR mode, no VR, anaglyph stereo or video capture),
+   // and whether the backend supports scRGB output for the main window (used to only offer the color output settings that change something)
+   bool m_hdrOutputAllowed = false;
+   bool m_scRGBOutputSupported = false;
+
    // Capture a mix of window backbuffers (non-null entries in wnd) and offscreen render targets (non-null entries in renderTargets)
    uint32_t CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<RenderTarget*>& renderTargets, const vector<std::filesystem::path>& filename,
       const std::function<void(bool)>& callback, int frameDelay = 3);
@@ -317,7 +327,8 @@ private:
       uint32_t batchId = 0;
       uint32_t width = 0, height = 0, pitch = 0;
       bgfx::TextureFormat::Enum format = bgfx::TextureFormat::RGBA8;
-      bool yflip = false, hdr10PQ = false;
+      bool yflip = false;
+      VPX::BackBufferColorSpace colorSpace = VPX::BackBufferColorSpace::SRGB; // Colorspace of the captured window backbuffer (SRGB for render targets)
       float sdrWhiteNits = 80.f;
    };
    struct ScreenshotProcessResult
@@ -459,7 +470,8 @@ private:
    unsigned int m_curUniformCacheUploads = 0, m_frameUniformCacheUploads = 0;
    unsigned int m_curUniformCacheSkippedBytes = 0, m_frameUniformCacheSkippedBytes = 0;
 
-   bgfx::TextureFormat::Enum SelectBackBufferFormat(const VPX::Window* wnd, bgfx::TextureFormat::Enum defaultFormat, bool isWCG) const;
+   // hdrFormat is the backbuffer format to favor for HDR output (RGB10A2 for HDR10, RGBA16F for scRGB), or Count for SDR output
+   bgfx::TextureFormat::Enum SelectBackBufferFormat(const VPX::Window* wnd, bgfx::TextureFormat::Enum defaultFormat, bgfx::TextureFormat::Enum hdrFormat) const;
    static colorFormat BGFXtoVPXTextureFormat(bgfx::TextureFormat::Enum format);
    static void RenderThread(RenderDevice* rd, bgfx::Init init);
    void BGFXDesktopRenderLoop(const bgfx::Init& init);

@@ -247,9 +247,19 @@ RenderTarget* RenderView::GetPostProcessRenderTarget1()
    {
       // Buffers for post-processing. Postprocess is done at scene resolution, on a LDR render target without MSAA nor full scene supersampling
       // excepted when using downsampled render buffer where upscaling is done after postprocessing.
+      // A HDR output uses floating point buffers, holding the HDR10 (PQ) tonemapped render, and for scRGB with stereo, its scRGB conversion
+      // (values above 1.0, see m_tonemapToPQ). 8 bits are not enough for PQ: only ~150 of 256 levels cover the 0..200 nits SDR range (vs
+      // ~600 for the 10 bit output), without dithering (disabled for HDR), leading to visible banding.
+      // Possible optimization: RGB10A2 for HDR10 would halve the bandwidth, but DLAA (edge mask) and SMAA (blend weights) keep data in the
+      // 2 bit alpha (buffers to recreate when switching to/from them), each pass would requantize PQ to 10 bits without dithering (faint
+      // banding risk in dark gradients), and scRGB with stereo needs values above 1.0.
+      // SDR outputs stay 8 bits (dithered by the tonemapping). The RGBA10 test never matches with BGFX (floating point scene render buffer,
+      // and a RGB10A2 backbuffer maps to colorFormat::RGB10), it is kept to not change the SDR output.
+      const colorFormat format = GetOutputColorSpace() != VPX::BackBufferColorSpace::SRGB ? colorFormat::RGBA16F
+         : GetBackBufferTexture()->GetColorFormat() == RGBA10                             ? colorFormat::RGBA10
+                                                                                          : colorFormat::RGBA8;
       m_pPostProcessRenderTarget1 = new RenderTarget(m_renderer->m_renderDevice, GetBackBufferTexture()->m_type, "PostProcess1"s, min(GetBackBufferTexture()->GetWidth(), m_renderWidth),
-         min(GetBackBufferTexture()->GetHeight(), m_renderHeight), GetBackBufferTexture()->GetColorFormat() == RGBA10 ? colorFormat::RGBA10 : colorFormat::RGBA8, false, 1,
-         "Fatal Error: unable to create stereo3D/post-processing AA/sharpen buffer!");
+         min(GetBackBufferTexture()->GetHeight(), m_renderHeight), format, false, 1, "Fatal Error: unable to create stereo3D/post-processing AA/sharpen buffer!");
    }
    return m_pPostProcessRenderTarget1;
 }
@@ -1368,7 +1378,10 @@ void RenderView::SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonema
 
    // The wide color gamut setup applies to the window being rendered to: the desktop display for the VR desktop scene, the playfield window otherwise
    VPX::Window* const outputWnd = m_outputWnd;
-   const bool isHdr2020 = outputWnd != nullptr && (g_pplayer->m_vrDevice == nullptr || IsMirror()) && outputWnd->IsWCGBackBuffer();
+   const VPX::BackBufferColorSpace outputColorSpace = GetOutputColorSpace();
+   const bool isHdr2020 = outputColorSpace != VPX::BackBufferColorSpace::SRGB; // HDR output, HDR10 or scRGB
+   // scRGB is written directly, unless a postprocess tail follows, which then receives HDR10 (see m_tonemapToPQ)
+   const bool isScRGB = outputColorSpace == VPX::BackBufferColorSpace::SCRGB && !m_tonemapToPQ;
    if (isHdr2020)
    {
       const float maxDisplayLuminance = outputWnd->GetHDRHeadRoom()
@@ -1376,13 +1389,25 @@ void RenderView::SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonema
       rd->m_FBShader->SetVector(ShaderUniform::exposure_wcg, r->m_exposure,
          (outputWnd->GetSDRWhitePoint() * 80.f)
             / maxDisplayLuminance, // Apply SDR whitepoint (1.0 -> white point in nits), then scale down by maximum luminance (in nits) of display to get a relative value before tonemapping, equal to 1/GetHDRHeadRoom()
-         maxDisplayLuminance / 10000.f, // Apply back maximum luminance in nits of display after tonemapping, scaled down to PQ limits (1.0 is 10000 nits)
-         1.f);
+         isScRGB ? maxDisplayLuminance / 80.f // Apply back maximum luminance in nits of display after tonemapping, scaled down to scRGB unit (1.0 is 80 nits)
+                 : maxDisplayLuminance / 10000.f, // Apply back maximum luminance in nits of display after tonemapping, scaled down to PQ limits (1.0 is 10000 nits)
+         isScRGB ? 3.f : 1.f); // Output: 1 = HDR10 (PQ), 3 = scRGB
 
-      float spline_params[6];
-      PrecompSplineTonemap(maxDisplayLuminance, spline_params);
-      rd->m_FBShader->SetVector(ShaderUniform::spline1, spline_params[0], spline_params[1], spline_params[2], spline_params[3]);
-      rd->m_FBShader->SetVector(ShaderUniform::spline2, spline_params[4], spline_params[5], 0.f, 0.f);
+      // Highlight mapping of the WCG technique (see fs_pp_tonemap.sc), live selectable for comparison
+      if (r->m_HDRHighlightMapping == 1 || r->m_HDRHighlightMapping == 2)
+      {
+         float eetf_params[4];
+         PrecompBT2390Tonemap(maxDisplayLuminance, eetf_params);
+         rd->m_FBShader->SetVector(ShaderUniform::spline1, eetf_params[0], eetf_params[1], eetf_params[2], eetf_params[3]);
+         rd->m_FBShader->SetVector(ShaderUniform::spline2, 0.f, 0.f, static_cast<float>(r->m_HDRHighlightMapping), maxDisplayLuminance);
+      }
+      else
+      {
+         float spline_params[6];
+         PrecompSplineTonemap(maxDisplayLuminance, spline_params);
+         rd->m_FBShader->SetVector(ShaderUniform::spline1, spline_params[0], spline_params[1], spline_params[2], spline_params[3]);
+         rd->m_FBShader->SetVector(ShaderUniform::spline2, spline_params[4], spline_params[5], 0.f, 0.f);
+      }
    }
    else
    {
@@ -1474,8 +1499,7 @@ RenderTarget* RenderView::ApplyTonemapping(RenderTarget* renderedRT, RenderTarge
    if (!r->m_embeddedRegions.empty() && (g_pplayer->GetInfoMode() == IF_NONE) && r->m_table->GetImage(r->m_table->m_imageColorGrade) != nullptr)
    {
       // The flags SetupTonemapping just set, with only the color grade cleared
-      VPX::Window* const outputWnd = m_outputWnd;
-      const bool isHdr2020 = outputWnd != nullptr && (g_pplayer->m_vrDevice == nullptr || IsMirror()) && outputWnd->IsWCGBackBuffer();
+      const bool isHdr2020 = GetOutputColorSpace() != VPX::BackBufferColorSpace::SRGB;
       rd->m_FBShader->SetVector(ShaderUniform::bloom_dither_colorgrade, //
          r->IsBloomEnabled() ? 1.f : 0.f, // Bloom
          (!isHdr2020 && (GetOutput()->GetColorFormat() != colorFormat::RGBA10)) ? 1.f : 0.f, // Dither
@@ -1890,6 +1914,43 @@ RenderTarget* RenderView::ApplyUpscaling(RenderTarget* renderedRT, RenderTarget*
    return outputRT;
 }
 
+VPX::BackBufferColorSpace RenderView::GetOutputColorSpace() const
+{
+   // The wide color gamut setup applies to the window being rendered to: the desktop display for the VR desktop scene, the playfield window otherwise
+   if (m_outputWnd == nullptr || (g_pplayer->m_vrDevice != nullptr && !IsMirror()))
+      return VPX::BackBufferColorSpace::SRGB;
+   return m_outputWnd->GetBackBufferColorSpace();
+}
+
+RenderTarget* RenderView::ApplyOutputEncoding(RenderTarget* renderedRT, RenderTarget* outputBackBuffer)
+{
+#if defined(ENABLE_BGFX)
+   Renderer* const r = m_renderer;
+   RenderDevice* const rd = r->m_renderDevice;
+   rd->ResetRenderState();
+   rd->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_FALSE);
+   rd->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
+   rd->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+   rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
+
+   assert(renderedRT != outputBackBuffer);
+   RenderTarget* outputRT = outputBackBuffer ? outputBackBuffer : GetPostProcessRenderTarget(renderedRT);
+   assert(outputRT != renderedRT);
+   rd->SetRenderTarget("Output Encoding"s, outputRT, outputRT == GetOutput() && !IsFullOutputArea());
+   rd->AddRenderTargetDependency(renderedRT);
+   rd->m_FBShader->SetTexture(ShaderUniform::tex_fb_filtered, renderedRT->GetColorSampler(), SamplerFilter::SF_BILINEAR);
+   rd->m_FBShader->SetTechnique(ShaderTechnique::fb_output_encode);
+   rd->m_FBShader->SetVector(
+      ShaderUniform::w_h_height, (float)(1.0 / renderedRT->GetWidth()), (float)(1.0 / renderedRT->GetHeight()), (float)(1.0 / outputRT->GetWidth()), (float)(1.0 / outputRT->GetHeight()));
+   // HDR10 (PQ, 1.0 is 10000 nits) input to scRGB (linear, 1.0 is 80 nits) output (see fs_pp_copy.sc)
+   rd->m_FBShader->SetVector(ShaderUniform::exposure_wcg, 10000.f / 80.f, 1.f, 0.f, 0.f);
+   DrawOutputQuad(rd->m_FBShader, outputRT);
+   return outputRT;
+#else
+   return renderedRT;
+#endif
+}
+
 RenderTarget* RenderView::ApplyStereo(RenderTarget* renderedRT, RenderTarget* outputBackBuffer)
 {
    Renderer* const r = m_renderer;
@@ -2250,8 +2311,14 @@ void RenderView::Render()
    const bool hasStereoPass = m_applyPostFX && r->m_stereo3Denabled && (r->m_stereo3D != STEREO_OFF);
 #endif
 
+   // scRGB holds linear values above 1.0, which the postprocess tail mishandles as it expects display referred 0..1 values (e.g. CAS clamps them,
+   // clipping highlights at 80 nits). With a tail, the tonemapping outputs HDR10 (perceptual 0..1 values) to the postprocess render targets,
+   // converted to scRGB at the end of the tail (see ApplyOutputEncoding)
+   const bool hasPostProcessTail = hasAntialiasPass || hasSharpenPass || hasStereoPass || hasUpscalerPass;
+   m_tonemapToPQ = hasPostProcessTail && GetOutputColorSpace() == VPX::BackBufferColorSpace::SCRGB;
+
    // Perform color grade LUT / dither / tonemapping, also applying bloom and AO
-   RenderTarget* const tonemapRT = ApplyTonemapping(renderedRT, (hasAntialiasPass || hasSharpenPass || hasStereoPass || hasUpscalerPass) ? GetPostProcessRenderTarget1() : GetOutput());
+   RenderTarget* const tonemapRT = ApplyTonemapping(renderedRT, hasPostProcessTail ? GetPostProcessRenderTarget1() : GetOutput());
 
    // Postprocess tail: ball motion blur, AA, sharpening, upscaling (skipped by views without postprocess, e.g. the VR desktop display scene render)
    if (m_applyPostFX)
@@ -2260,13 +2327,21 @@ void RenderView::Render()
       renderedRT = ApplyBallMotionBlur(renderedRT, tonemapRT);
 
       // Perform post processed anti aliasing
-      renderedRT = ApplyPostProcessedAntialiasing(renderedRT, (hasSharpenPass || hasStereoPass || hasUpscalerPass) ? nullptr : GetOutput());
+      renderedRT = ApplyPostProcessedAntialiasing(renderedRT, (hasSharpenPass || hasStereoPass || hasUpscalerPass || m_tonemapToPQ) ? nullptr : GetOutput());
 
       // Performs sharpening
-      renderedRT = ApplySharpening(renderedRT, (hasStereoPass || hasUpscalerPass) ? nullptr : GetOutput());
+      renderedRT = ApplySharpening(renderedRT, (hasStereoPass || hasUpscalerPass || m_tonemapToPQ) ? nullptr : GetOutput());
 
-      // Upscale: When using downscaled backbuffer (for performance reason), upscaling is done after postprocessing
-      renderedRT = ApplyUpscaling(renderedRT, hasStereoPass ? nullptr : GetOutput());
+      if (m_tonemapToPQ)
+      {
+         // Convert to scRGB, also upscaling (bilinear, like ApplyUpscaling) when writing to the output
+         renderedRT = ApplyOutputEncoding(renderedRT, hasStereoPass ? nullptr : GetOutput());
+      }
+      else
+      {
+         // Upscale: When using downscaled backbuffer (for performance reason), upscaling is done after postprocessing
+         renderedRT = ApplyUpscaling(renderedRT, hasStereoPass ? nullptr : GetOutput());
+      }
    }
    else
       renderedRT = tonemapRT; // Without postprocess, the tonemapped render is the final output

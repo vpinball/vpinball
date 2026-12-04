@@ -146,6 +146,46 @@ PropEnum(Player, ShowFPS, "Show FPS"s, "Performance overlay display mode"s, int 
 PropBool(Player, SSRefl, "Additive Screen Space Reflection"s, "Add global screen space reflections to the entire scene (for tables that enable them)"s, true);
 PropBool(Player, HDRDisableToneMapper, "Disable tonemapping on HDR display"s, "Do not perform tonemapping when rendering on a high dynamic range (HDR) capable monitor/gfxboard/OS"s, true);
 PropFloat(Player, HDRGlobalExposure, "HDR Display Global Exposure"s, "Global exposure scale multiplier for high dynamic range (HDR) capable monitors"s, 0.f, 5.f, 1.f);
+
+// TODO Revisit the defaults here and/or remove completely: once compared on enough displays, consider BT.2390 as the default (keeps the normal brightness range mostly 1:1, unlike the older custom spline)
+PropEnum(Player, HDRHighlightMapping, "HDR Highlight Mapping"s,
+   "How the brightest parts of the image are fitted into the brightness range of a HDR display ('Disable tonemapping on HDR display' must be enabled).\n"
+   "- Legacy spline (default): custom curve.\n"
+   "- BT.2390 (experimental): keeps the normal brightness range mostly unchanged (1:1) and only compresses the brightest highlights smoothly. "
+   "(based on ITU-R BT.2390 EETF). Brighter highlights keep rising slowly instead of being "
+   "clipped, as the display peak reported by the system may be wrong. The brightness of a color is its "
+   "brightest component (saturated highlights being compressed more).\n"
+   "- BT.2390, luminance based (experimental): same curve, using the luminance as brightness, which compresses saturated highlights less, but lets "
+   "them exceed the display range sooner in one component.\n"
+   "Applied immediately, to compare them."s,
+   int, 0, "Legacy spline (default)"s, "BT.2390 (experimental)"s, "BT.2390, luminance based (experimental)"s);
+
+// Color output settings (read once when the render device is created, see RenderDevice::m_hdrOutputMode)
+// TODO Revisit: experimental, so the defaults keep the previous behavior. Once tested on enough setups, candidates for new defaults:
+//  . HDROutputColorSpace: 'HDR10 first' instead of 'HDR10 only' everywhere (only adds the scRGB fallback: HDR instead of SDR output when HDR10
+//    is not offered). 'scRGB first' on macOS (native EDR format, relative to the SDR white), maybe on Windows (native compositor format, more
+//    precision, linear UI blending).
+//  . ColorManagedSDR: always on (no effect outside Metal, correct colors on wide gamut Apple displays), then remove the setting.
+//  . HDRAncillaryWindows: on, once their brightness (content at the SDR white) is confirmed to match the playfield and UI.
+//  Then also reconsider the RGB10A2 note on the HDR postprocess buffers (RenderView::GetPostProcessRenderTarget1).
+PropEnum(Player, HDROutputColorSpace, "HDR Output Format"s,
+   "How the image is sent to a HDR display.\n"
+   "- HDR10 only (default): 10 bit HDR10 output (PQ, BT.2020). If the display or graphics driver does not support it, the output stays SDR.\n"
+   "- scRGB first (experimental): 16 bit floating point scRGB output (linear, Rec.709/sRGB), native format of the Windows desktop "
+   "compositor and of macOS EDR, which some drivers may offer without HDR10. Falls back to HDR10, then to SDR.\n"
+   "- HDR10 first (experimental): HDR10 when supported, otherwise scRGB, otherwise SDR.\n"
+   "Applied when the player is restarted (e.g. on next table launch)."s,
+   int, 0, "HDR10 only (default)"s, "scRGB first, HDR10 as fallback (experimental)"s, "HDR10 first, scRGB as fallback (experimental)"s);
+PropBool(Player, ColorManagedSDR, "Color Managed SDR Output (experimental)"s,
+   "Tell macOS that SDR output (anything not sent as HDR) is in the sRGB color space, instead of leaving it unspecified.\n"
+   "This lets the system adapt the colors to the display, avoiding oversaturated colors on wide gamut (Display P3) screens. "
+   "Applied when the player is restarted (e.g. on next table launch)."s, false);
+PropBool(Player, HDRAncillaryWindows, "HDR Ancillary Windows (experimental)"s,
+   "When the backglass, score view or topper windows are on a HDR display, output them in the same HDR format as the playfield (HDR10 or scRGB), "
+   "with their content (images, videos, DMD) placed at the display's SDR white level (brightness of regular desktop content). "
+   "Without, these are output as SDR and the operating system converts them. Needs the playfield to be running in HDR.\n"
+   "Applied when the player is restarted (e.g. on next table launch)."s, false);
+
 PropBool(Player, ForceBloomOff, "Disable Bloom"s, "Disable postprocessed bloom filter (always disabled for HDR)"s, false);
 PropBool(Player, ForceMotionBlurOff, "Disable Motion Blur"s, "Disable ball motion blur.\nThis feature is BGFX only (and not supported in VR, stereo or headtracking)"s, false);
 PropBool(Player, ForceAnisotropicFiltering, "Force Anisotropic Filtering"s, "Force anisotropic filtering for better rendering quality/texture clarity at the cost of a bit of performance"s, true);

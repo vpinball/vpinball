@@ -145,15 +145,15 @@ private:
    // the staticColor_Alpha shader uniform (its y component is overridden per command for sRGB textures)
    float EmitDrawListCommands(ImDrawData *const drawData, vec4 uiParams, const float depthStart, bool &hasContent, UIGeometryPool &pool);
    // Rasterizes ImGui draw lists orthogonally onto the current render target (display space UI path)
-   float EmitDrawListsOrtho(ImDrawData *const drawData, const float sdrWhitePQ, const float depthStart, bool &hasContent, UIGeometryPool &pool);
+   float EmitDrawListsOrtho(ImDrawData *const drawData, const float sdrWhite, const float depthStart, bool &hasContent, UIGeometryPool &pool);
    // Applies pending ImGui texture creates/updates/destroys (shared font atlas: the first layer to
    // process a frame's updates clears them, the other one sees nothing to do)
    void UpdateImGuiTextures(ImDrawData *const drawData);
    // Shared implementation of RenderUI/RenderUIVR: rasterizes the ImGui draw lists orthogonally onto
-   // the current render target, sdrWhitePQ is the output's PQ-encoded SDR white level (0 for sRGB).
+   // the current render target. sdrWhite is the output SDR white level: > 0 for HDR10 (1.0 is 10000 nits), < 0 for scRGB (negated, 1.0 is 80 nits), 0 for sRGB (see fs_imgui.sc).
    // withOverlay selects whether the overlay layer is also rendered (outside of VR, or while loading
    // in VR where there is no scene pass to receive the world-space glass overlay)
-   void RenderUIInternal(const float sdrWhitePQ, const bool withOverlay);
+   void RenderUIInternal(const float sdrWhite, const bool withOverlay);
 #ifdef ENABLE_XR
    // Renders the controller beam and contact point after the VR UI panel composite
    void RenderVRPointer(const Vertex3Ds uiQuadScene[4], const ModelViewProj &uiMVP);

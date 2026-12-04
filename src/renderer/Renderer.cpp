@@ -248,6 +248,7 @@ void Renderer::ApplyTableSettings()
    Settings::SetTableOverride_ToneMapper_Default(m_table->GetToneMapper());
    m_toneMapper = GetValidToneMapper(m_table->GetSettings().GetTableOverride_ToneMapper());
    m_HDRforceDisableToneMapper = m_table->GetSettings().GetPlayer_HDRDisableToneMapper();
+   m_HDRHighlightMapping = m_table->GetSettings().GetPlayer_HDRHighlightMapping();
    Settings::SetTableOverride_Exposure_Default(m_table->GetExposure());
    m_exposure = m_table->GetSettings().GetTableOverride_Exposure();
    m_dynamicAO = m_table->GetSettings().GetPlayer_DynamicAO();
@@ -424,7 +425,10 @@ Renderer::~Renderer()
    m_ballTrailMeshBuffer = nullptr;
    delete m_tonemapLUT;
    for (int window = 0; window <= VPXWindowId::VPXWINDOW_Topper; window++)
+   {
       m_ancillaryWndHdrRT[window] = nullptr;
+      m_ancillaryWndSdrRT[window] = nullptr;
+   }
    m_envRadianceTexture.reset();
    m_ballEnvSampler = nullptr;
    m_envSampler = nullptr;
@@ -1915,6 +1919,8 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
    // so dedicated windows compose directly in sRGB. Embedded windows on the other hand are composited
    // into the linear render buffer and converted by the shared postprocess chain, which is what keeps
    // them correct on an HDR10/BT.2100 backbuffer, where sRGB values would be read as PQ and blow out.
+   // Dedicated windows with a HDR backbuffer (experimental Player.HDRAncillaryWindows) also compose in sRGB, into an intermediate render
+   // target converted to their HDR colorspace afterwards (see RenderAncillaryWindow)
    // TODO we should allow plugins to decide if they want linear colorspace + tonemapping or simple sRGB composition
    isOutputLinear = output.GetMode() == VPX::RenderOutput::OM_EMBEDDED;
 
@@ -1927,6 +1933,15 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
             m_ancillaryWndHdrRT[window] = std::unique_ptr<RenderTarget>(
                new RenderTarget(rd, SurfaceType::RT_DEFAULT, hdrRTName, outputW, outputH, colorFormat::RGBA16F, false, 1, "Fatal Error: unable to create ancillary window back buffer"));
          rd->SetRenderTarget(renderPassName, m_ancillaryWndHdrRT[window].get(), false, true);
+      }
+      else if (output.GetWindow()->IsWCGBackBuffer())
+      {
+         static std::array<string, 3> sdrRTNames = { "BackglassSDRBuffer"s, "ScoreViewSDRBuffer"s, "TopperSDRBuffer"s };
+         std::unique_ptr<RenderTarget>& sdrRT = m_ancillaryWndSdrRT[window];
+         if (sdrRT == nullptr || sdrRT->GetWidth() != outputW || sdrRT->GetHeight() != outputH) // Follows the backbuffer size (recreated when the window is resized)
+            sdrRT = std::make_unique<RenderTarget>(rd, SurfaceType::RT_DEFAULT, sdrRTNames[window - VPXWindowId::VPXWINDOW_Backglass], outputW, outputH, colorFormat::RGBA8, false, 1,
+               "Fatal Error: unable to create ancillary window SDR buffer");
+         rd->SetRenderTarget(renderPassName, sdrRT.get(), false, true);
       }
       else
       {
@@ -2146,6 +2161,21 @@ void PrecompSplineTonemap(const float displayMaxLum, float out[6])
    out[3] = Pa;
    out[4] = Qa;
    out[5] = Qb;
+}
+
+// Precompute the parameters of the ITU-R BT.2390 EETF based mapping (see fs_pp_tonemap.sc) for the reported display peak luminance (in nits).
+// The scene maximum is assumed to be 1000 nits like for PrecompSplineTonemap, or the display peak if higher (no shoulder then).
+// Deliberate deviation from BT.2390: the shoulder end slope is the average shoulder slope instead of 0, and is continued above the assumed
+// scene maximum instead of clipping, leaving the clipping to the display as the reported peak may be wrong (checked monotonic numerically)
+void PrecompBT2390Tonemap(const float displayMaxLum, float out[4])
+{
+   const float srcMaxPQ = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, max(1000.f, displayMaxLum));
+   const float maxL = min(pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, displayMaxLum) / srcMaxPQ, 1.f);
+   const float knee = maxL >= 1.f ? 1.f : clamp(1.5f * maxL - 0.5f, 0.f, 1.f); // BT.2390 knee start: KS = 1.5 * maxLum - 0.5
+   out[0] = knee;
+   out[1] = maxL;
+   out[2] = srcMaxPQ;
+   out[3] = knee < 1.f ? (maxL - knee) / (1.f - knee) : 1.f; // Shoulder end slope (BT.2390: 0)
 }
 
 // Precompute the allenwp tonemapping curve parameters for AgX on the CPU,
@@ -2380,6 +2410,31 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
             rd->m_FBShader->SetVector(ShaderUniform::agx_params, agx_params[0], agx_params[1], agx_params[2], agx_params[3]);
             rd->DrawFullscreenTexturedQuad(rd->m_FBShader);
          }
+#if defined(ENABLE_BGFX)
+         else if (outputRT == m_ancillaryWndSdrRT[window].get())
+         {
+            // HDR backbuffer (experimental Player.HDRAncillaryWindows): convert the sRGB composition to it, with white at the display SDR white
+            // level, like the LiveUI (see fs_imgui.sc)
+            static std::array<string, 3> encodePassNames = { "Backglass HDR Encoding"s, "ScoreView HDR Encoding"s, "Topper HDR Encoding"s };
+            RenderTarget* const backBuffer = wnd->GetBackBuffer();
+            const bool pq = wnd->GetBackBufferColorSpace() == VPX::BackBufferColorSpace::HDR10_PQ;
+            const float sdrWhite = wnd->GetSDRWhitePoint(); // In multiples of 80 nits
+            rd->ResetRenderState();
+            rd->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_FALSE);
+            rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
+            rd->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+            rd->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
+            rd->SetRenderTarget(encodePassNames[window - VPXWindowId::VPXWINDOW_Backglass], backBuffer, false, true);
+            rd->AddRenderTargetDependency(outputRT, false);
+            rd->m_FBShader->SetTexture(ShaderUniform::tex_fb_filtered, outputRT->GetColorSampler());
+            rd->m_FBShader->SetTechnique(ShaderTechnique::fb_output_encode);
+            rd->m_FBShader->SetVector(ShaderUniform::w_h_height, (float)(1.0 / outputRT->GetWidth()), (float)(1.0 / outputRT->GetHeight()),
+               (float)(1.0 / backBuffer->GetWidth()), (float)(1.0 / backBuffer->GetHeight()));
+            // sRGB input, scaled to the SDR white level in output units (HDR10: 1.0 is 10000 nits, scRGB: 1.0 is 80 nits), see fs_pp_copy.sc
+            rd->m_FBShader->SetVector(ShaderUniform::exposure_wcg, pq ? sdrWhite * (80.f / 10000.f) : sdrWhite, 0.f, pq ? 1.f : 0.f, 0.f);
+            rd->DrawFullscreenTexturedQuad(rd->m_FBShader);
+         }
+#endif
       }
    }
 

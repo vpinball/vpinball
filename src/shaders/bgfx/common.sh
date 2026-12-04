@@ -305,6 +305,49 @@ vec3 LinearSRGBToPQBT2020(const vec3 color)
     return pow((c1 + c2 * cp) / (1.0 + c3 * cp), vec3_splat(m2));
 }
 
+// SMPTE ST.2084 (PQ) transfer function for a single value, linear 1.0 is 10000 nits
+float PQEncode(const float linear)
+{
+    const float m1 = (2610. / 4096.) / 4.;
+    const float m2 = (2523. / 4096.) * 128.;
+    const float c1 =  3424. / 4096.;
+    const float c2 = (2413. / 4096.) * 32.;
+    const float c3 = (2392. / 4096.) * 32.;
+    const float cp = pow(max(linear, 0.0), m1);
+    return pow((c1 + c2 * cp) / (1.0 + c3 * cp), m2);
+}
+
+float PQDecode(const float pq)
+{
+    const float m1 = (2610. / 4096.) / 4.;
+    const float m2 = (2523. / 4096.) * 128.;
+    const float c1 =  3424. / 4096.;
+    const float c2 = (2413. / 4096.) * 32.;
+    const float c3 = (2392. / 4096.) * 32.;
+    const float ep = pow(saturate(pq), 1.0 / m2);
+    return pow(max(ep - c1, 0.0) / (c2 - c3 * ep), 1.0 / m1);
+}
+
+// Inverse of LinearSRGBToPQBT2020: HDR10/BT.2100 (PQ BT.2020) encoded values to linear sRGB (Rec.709 primaries), normalized
+// so that 1.0 is 10000 nits. BT.2020 colors outside of the Rec.709 gamut give negative components (kept, as scRGB can hold them)
+vec3 PQBT2020ToLinearSRGB(const vec3 color)
+{
+    const float m1 = (2610. / 4096.) / 4.;
+    const float m2 = (2523. / 4096.) * 128.;
+    const float c1 =  3424. / 4096.;
+    const float c2 = (2413. / 4096.) * 32.;
+    const float c3 = (2392. / 4096.) * 32.;
+    const vec3 ep = pow(saturate(color), vec3_splat(1.0 / m2));
+    const vec3 rec2020 = pow(max(ep - c1, vec3_splat(0.0)) / (c2 - c3 * ep), vec3_splat(1.0 / m1));
+    const mat3 LINEAR_REC2020_TO_LINEAR_SRGB = mtxFromRows3
+    (
+        vec3( 1.6605, -0.1246, -0.0182),
+        vec3(-0.5876,  1.1329, -0.1006),
+        vec3(-0.0728, -0.0083,  1.1187)
+    );
+    return mul(rec2020, LINEAR_REC2020_TO_LINEAR_SRGB);
+}
+
 vec3 InvToneMap(const vec3 color)
 {
     const float inv_2bh = 0.5/BURN_HIGHLIGHTS;

@@ -17,6 +17,7 @@ class Vertex3D_TexelOnly;
 namespace VPX
 {
 class Window;
+enum class BackBufferColorSpace; // See Window.h
 }
 
 // A RenderView is one rendering of the scene toward a target: the desktop player window, the VR headset,
@@ -224,6 +225,7 @@ private:
    // Postprocess passes
    void UpdateAmbientOcclusion(RenderTarget* renderedRT, unsigned int jitterIndex);
    void UpdateBloom(RenderTarget* renderedRT);
+   VPX::BackBufferColorSpace GetOutputColorSpace() const; // Colorspace of the output window backbuffer (desktop window for the VR mirror), sRGB for an offscreen output or the VR headset
    void SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonemapRT, bool isFullTonemap);
    RenderTarget* ApplyTonemapping(RenderTarget* renderedRT, RenderTarget* tonemapRT);
    RenderTarget* ApplyAdditiveScreenSpaceReflection(RenderTarget* renderedRT);
@@ -231,6 +233,9 @@ private:
    RenderTarget* ApplyPostProcessedAntialiasing(RenderTarget* renderedRT, RenderTarget* outputBackBuffer);
    RenderTarget* ApplySharpening(RenderTarget* renderedRT, RenderTarget* outputBackBuffer);
    RenderTarget* ApplyUpscaling(RenderTarget* renderedRT, RenderTarget* outputBackBuffer);
+   RenderTarget* ApplyOutputEncoding(RenderTarget* renderedRT, RenderTarget* outputBackBuffer);
+   // scRGB output with a postprocess tail: the tonemapping outputs HDR10 to the postprocess render targets, converted to scRGB by ApplyOutputEncoding
+   bool m_tonemapToPQ = false;
 
    Renderer* const m_renderer;
    const Kind m_kind;
