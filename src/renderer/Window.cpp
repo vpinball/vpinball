@@ -112,7 +112,11 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
    : m_windowId(windowId)
    , m_isVR(false)
 {
+#ifdef __EMSCRIPTEN__
+   m_windowMode = WindowMode::Windowed;
+#else
    m_windowMode = g_isMobile ? WindowMode::BorderlessFullscreen : forceWindowed ? WindowMode::Windowed : static_cast<WindowMode>(settings.GetWindow_FullScreen(m_windowId));
+#endif
    
    // Both fullscreen and windowed modes are anchored to a user selected display
    const string configuredDisplay = settings.GetWindow_Display((int)m_windowId);

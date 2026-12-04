@@ -417,10 +417,12 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    m_gameSession.InitTableSession(*this, true, true);
    m_loadingUI.EndStartupLoadingScreen(*this);
 
+#ifndef __EMSCRIPTEN__
    // First-run machine setup: after the loading screen, before any session-specific UI
    if ((playMode == PlayMode::Play || playMode == PlayMode::Frontend) && VPX::InGameUI::StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings())
       && m_liveUI->m_inGameUI.UsesDesktopRenderer() && !IsVR())
       m_liveUI->OpenInGameUI("settings/startup_wizard"s);
+#endif
 
    // Open UI if requested (this also disables static prerendering, so must be done before performing it)
    if (playMode == PlayMode::EditPOV)
@@ -491,7 +493,11 @@ void Player::LockRenderThread()
    while (m_renderer->m_renderDevice->m_framePending || !m_renderer->m_renderDevice->m_frameMutex.try_lock())
    {
       ProcessOSMessages();
+#ifdef __EMSCRIPTEN__
+      emscripten_sleep(0);
+#else
       Sleep(0);
+#endif
    }
    m_frameMutexHeld = true;
 #endif

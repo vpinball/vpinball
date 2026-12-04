@@ -3,6 +3,9 @@
 #include "core/stdafx.h"
 #include <ctime>
 #include <SDL3/SDL_atomic.h> // SDL_CPUPauseInstruction
+#ifdef __EMSCRIPTEN__
+#include <unistd.h>
+#endif
 #ifdef VPX_HAS_WIN32_SDK
 #include <mmsystem.h> // TIMECAPS, timeGetDevCaps, timeBeginPeriod
 #endif
@@ -100,7 +103,11 @@ void uSleep(const uint64_t u)
    for (uint64_t now = SDL_GetTicksNS(); now < end; now = SDL_GetTicksNS())
    {
       if (end - now > 2000000ull)
+#ifdef __EMSCRIPTEN__
+         usleep(1000);
+#else
          SDL_DelayNS(1000000ull); // Really pause the thread for 1-2ms (depending on the OS)
+#endif
 #ifdef _WIN32
       else if (end - now > 1000000ull)
          SDL_DelayNS(500000ull); // 0.5-1ms with the high resolution waitable timer SDL uses (Windows 10 1803+), else no wait (spins)
