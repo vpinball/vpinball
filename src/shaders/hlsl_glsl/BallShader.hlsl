@@ -254,7 +254,7 @@ float4 psBall( const in voutQuad IN, uniform bool equirectangularMap, uniform bo
     const float coverage = saturate(discr / max(fwidth(discr), 1e-7) + 0.5);
     // Evaluated before the discards (for a ray missing the sphere, at its closest point): the decal gradients need every
     // pixel of each 2x2 quad
-    const float t_dir = -b - sqrt(max(discr, 0.0)); // along the normalized direction
+    const float t_dir = -b - (discr > 0.0 ? sqrt(discr) : 0.0); // along the normalized direction
     const float3 n_obj = normalize(o_o + t_dir * dir); // hit point on the unit sphere = exact normal
     const float t_hit = t_dir * invLenD; // ray parameter, shared with view space
 
