@@ -80,9 +80,6 @@ public:
    void Save(const std::filesystem::path& filename) const;
    bool Validate(string& error) const;
 
-   // Whether capture outputs can be rendered to offscreen targets instead of OS windows
-   static bool UseOffscreenOutputs();
-
    static string GetDisplayId(DisplayId id);
    static bool TryParseDisplayId(const string& value, DisplayId& id);
    static VPXWindowId GetWindowId(DisplayId id);

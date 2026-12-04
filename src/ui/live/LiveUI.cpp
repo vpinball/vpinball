@@ -558,7 +558,7 @@ void LiveUI::NewFrame()
       // Rotation from the render size like the 3D view (see RenderView), not from the display size above, which depends on SDL's window size
       if (m_renderer->m_stereo3D == STEREO_VR)
          m_rotate = 0;
-      else if (m_player->m_playMode == Player::PlayMode::CaptureAttract && m_player->m_captureOptions.offscreenPlayfieldOutput)
+      else if (m_player->m_playMode == Player::PlayMode::CaptureAttract)
          m_rotate = m_player->m_captureOptions.uiRotationQuarterTurns;
       else
          m_rotate = static_cast<int>(m_player->m_ptable->GetViewSetup().GetRotation(stereoMode, static_cast<int>(renderWidth), static_cast<int>(renderHeight)) / 90.0f);

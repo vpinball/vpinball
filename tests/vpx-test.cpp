@@ -127,7 +127,7 @@ void CaptureRender(const string& tablePath, const string& screenshotPath)
          MESSAGE("Timed out waiting for static prerender accumulation");
       }
       state->captureRequested = true;
-      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, { state->tmpScreenshotPath },
+      g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, {}, { state->tmpScreenshotPath },
          [state](bool success)
          {
 #ifdef ENABLE_BGFX

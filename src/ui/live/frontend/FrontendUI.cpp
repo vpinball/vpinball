@@ -81,10 +81,8 @@ static void ApplyCaptureSpecToTable(PinTable *table, const CaptureSpec &spec)
          tableSettings.SetWindow_Height(output, display.height, true);
       }
    }
-   const bool useOffscreenOutputs = CaptureSpec::UseOffscreenOutputs();
-   const VPX::RenderOutput::OutputMode captureMode = useOffscreenOutputs ? VPX::RenderOutput::OM_CAPTURE : VPX::RenderOutput::OM_WINDOW;
    for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; output++)
-      tableSettings.SetWindow_Mode(output, enabledOutput[output] ? captureMode : VPX::RenderOutput::OM_DISABLED, true);
+      tableSettings.SetWindow_Mode(output, enabledOutput[output] ? VPX::RenderOutput::OM_CAPTURE : VPX::RenderOutput::OM_DISABLED, true);
 
    tableSettings.SetPlayer_Stereo3D(STEREO_OFF, true);
    tableSettings.SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);

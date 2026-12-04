@@ -310,10 +310,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
       }
       else
       {
-         const bool captureUsesPlayfieldWindow = !m_captureOptions.offscreenPlayfieldOutput;
-         m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield, captureUsesPlayfieldWindow && m_captureOptions.allowOversizedWindows,
-            captureUsesPlayfieldWindow ? m_captureOptions.playfieldWidth : 0, captureUsesPlayfieldWindow ? m_captureOptions.playfieldHeight : 0,
-            captureUsesPlayfieldWindow && m_captureOptions.forceWindowedOutput);
+         m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield);
 
          const float pfRefreshRate = m_playfieldWnd->GetRefreshRate();
          m_maxFramerate = m_ptable->GetSettings().GetPlayer_MaxFramerate();
@@ -361,7 +358,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    try
    {
       m_renderer = std::make_unique<Renderer>(m_ptable, m_playfieldWnd, m_videoSyncMode, stereo3D);
-      if (m_captureOptions.offscreenPlayfieldOutput)
+      if (m_playMode == PlayMode::CaptureAttract)
          m_renderer->EnableCapturePlayfieldOutput(m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight);
    }
    catch (HRESULT hr)
@@ -391,7 +388,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    m_liveUI = new LiveUI(m_renderer->m_renderDevice);
    // Media capture renders to dedicated offscreen targets: the playfield window can therefore
    // safely host the progress UI without contaminating the captured frames.
-   if (m_playMode == PlayMode::CaptureAttract && m_renderer->GetCapturePlayfieldTarget() != nullptr)
+   if (m_playMode == PlayMode::CaptureAttract)
       m_captureProgressScreen = std::make_unique<CaptureProgressScreen>(this);
    // Route the texture manager memory pressure notifications to the in-game UI
    m_renderer->m_renderDevice->m_texMan.m_notify = [this](const string& message, int lengthMs, unsigned int reuseId) -> unsigned int {
@@ -768,9 +765,6 @@ void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMod
    if (captureSpec)
    {
       m_pendingSwitch.captureOptions.hideWindows = captureSpec->hide;
-      m_pendingSwitch.captureOptions.allowOversizedWindows = true;
-      m_pendingSwitch.captureOptions.forceWindowedOutput = true;
-      m_pendingSwitch.captureOptions.offscreenPlayfieldOutput = CaptureSpec::UseOffscreenOutputs();
       m_pendingSwitch.captureOptions.uiRotationQuarterTurns = m_liveUI != nullptr ? m_liveUI->GetUIOrientation() : 0;
       for (const CaptureSpec::Display &display : captureSpec->displays)
          if (display.id == CaptureSpec::DisplayId::Playfield)
@@ -904,7 +898,7 @@ void Player::SetupAncillaryOutputs(const PinTable *const previousTable)
          && AncillaryOutputSettingsDiffer(wndId, previousTable->GetSettings(), settings))
          output.SetMode(settings, VPX::RenderOutput::OM_DISABLED);
 
-      output.SetMode(settings, static_cast<VPX::RenderOutput::OutputMode>(settings.GetWindow_Mode(wndId)), m_captureOptions.allowOversizedWindows, m_captureOptions.forceWindowedOutput);
+      output.SetMode(settings, static_cast<VPX::RenderOutput::OutputMode>(settings.GetWindow_Mode(wndId)));
 
 #if defined(ENABLE_BGFX)
       // Keep the render device window registration in sync with the output windows (created hidden, only shown when rendering them)

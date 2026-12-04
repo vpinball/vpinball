@@ -1456,22 +1456,36 @@ void APIENTRY GLDebugMessageCallback(GLenum source, GLenum type, GLuint id, GLen
 
 void RenderDevice::CaptureGLScreenshot()
 {
-   assert(m_screenshotFilename.size() == 1);
-   const std::filesystem::path screenshotFilename = m_screenshotFilename[0];
+   assert(!m_screenshotFilename.empty());
+   const vector<std::filesystem::path> screenshotFilenames = m_screenshotFilename;
+   const vector<VPX::Window*> screenshotWindows = m_screenshotWindow;
+   const vector<RenderTarget*> screenshotRenderTargets = m_screenshotRenderTarget;
    m_screenshotFilename.clear();
    m_screenshotWindow.clear();
+   m_screenshotRenderTarget.clear();
    m_screenshotFrameDelay = 0;
-   bool success = false;
-   int width = m_outputWnd[0]->GetWidth();
-   int height = m_outputWnd[0]->GetHeight();
-   if (auto tex = BaseTexture::Create(width, height, BaseTexture::SRGBA); tex)
+   bool success = true;
+   for (size_t outputIndex = 0; outputIndex < screenshotFilenames.size(); outputIndex++)
    {
-      m_outputWnd[0]->GetBackBuffer()->Activate();
-      glPixelStorei(GL_PACK_ALIGNMENT, 1);
-      glReadBuffer(GL_BACK);
-      glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, tex->data());
-      tex->FlipY();
-      success = tex->Save(screenshotFilename);
+      RenderTarget* captureTarget = screenshotRenderTargets[outputIndex];
+      if (captureTarget == nullptr && screenshotWindows[outputIndex] != nullptr)
+         captureTarget = screenshotWindows[outputIndex]->GetBackBuffer();
+      bool outputSuccess = false;
+      if (captureTarget != nullptr)
+      {
+         const int width = captureTarget->GetWidth();
+         const int height = captureTarget->GetHeight();
+         if (auto tex = BaseTexture::Create(width, height, BaseTexture::SRGBA); tex)
+         {
+            captureTarget->Activate();
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadBuffer(captureTarget->IsBackBuffer() ? GL_BACK : GL_COLOR_ATTACHMENT0);
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, tex->data());
+            tex->FlipY();
+            outputSuccess = tex->Save(screenshotFilenames[outputIndex]);
+         }
+      }
+      success = outputSuccess && success;
    }
    m_screenshotCallback(success);
 }
@@ -1536,62 +1550,61 @@ static constexpr D3DVERTEXELEMENT9 VertexImGuiElement[] = { { 0, 0 * sizeof(floa
 
 void RenderDevice::CaptureDX9Screenshot()
 {
-   assert(m_screenshotFilename.size() == 1);
-   const std::filesystem::path screenshotFilename = m_screenshotFilename[0];
+   assert(!m_screenshotFilename.empty());
+   const vector<std::filesystem::path> screenshotFilenames = m_screenshotFilename;
+   const vector<VPX::Window*> screenshotWindows = m_screenshotWindow;
+   const vector<RenderTarget*> screenshotRenderTargets = m_screenshotRenderTarget;
    m_screenshotFilename.clear();
    m_screenshotWindow.clear();
-   bool success = false;
+   m_screenshotRenderTarget.clear();
    m_screenshotFrameDelay = 0;
    IDirect3DDevice9* pd3dDevice = GetCoreDevice();
-   IDirect3DSurface9* pBackBuffer = NULL;
-   if (FAILED(pd3dDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &pBackBuffer)))
+   const auto captureOutput = [pd3dDevice](RenderTarget* captureTarget, const std::filesystem::path& screenshotFilename)
    {
-      m_screenshotCallback(false);
-      return;
-   }
-   D3DSURFACE_DESC desc;
-   pBackBuffer->GetDesc(&desc);
-   LPDIRECT3DSURFACE9 pSurface = NULL;
-   if (FAILED(pd3dDevice->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &pSurface, NULL)))
-   {
-      pBackBuffer->Release();
-      m_screenshotCallback(false);
-      return;
-   }
-   if (FAILED(pd3dDevice->GetRenderTargetData(pBackBuffer, pSurface)))
-   {
-      pSurface->Release();
-      pBackBuffer->Release();
-      m_screenshotCallback(false);
-      return;
-   }
-   D3DLOCKED_RECT lockedRect;
-   if (FAILED(pSurface->LockRect(&lockedRect, nullptr, D3DLOCK_READONLY)))
-   {
-      pSurface->Release();
-      pBackBuffer->Release();
-      m_screenshotCallback(false);
-      return;
-   }
-   auto tex = BaseTexture::Create(desc.Width, desc.Height, BaseTexture::SRGBA);
-   if (tex)
-   {
-      // Row by row: the locked surface rows may be padded (lockedRect.Pitch >= width * 4), the texture rows are not
-      uint8_t* const __restrict bits = static_cast<uint8_t*>(tex->data());
-      const uint8_t* const __restrict pixels = static_cast<const uint8_t*>(lockedRect.pBits);
-      const size_t texPitch = tex->pitch();
-      for (unsigned int i = 0; i < desc.Height; ++i)
+      IDirect3DSurface9* const pSourceSurface = captureTarget == nullptr ? nullptr : captureTarget->GetCoreColorSurface();
+      if (pSourceSurface == nullptr)
+         return false;
+      D3DSURFACE_DESC desc;
+      pSourceSurface->GetDesc(&desc);
+      LPDIRECT3DSURFACE9 pSurface = NULL;
+      if (FAILED(pd3dDevice->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &pSurface, NULL)))
+         return false;
+      bool success = false;
+      if (SUCCEEDED(pd3dDevice->GetRenderTargetData(pSourceSurface, pSurface)))
       {
-         uint8_t* const row = bits + i * texPitch;
-         copy_bgra_rgba<true>(reinterpret_cast<unsigned int*>(row), reinterpret_cast<const unsigned int*>(pixels + (size_t)i * lockedRect.Pitch), desc.Width); // Backbuffer is BGRA
-         for (unsigned int j = 0; j < desc.Width; ++j)
-            row[j * 4 + 3] = 0xFF; // Make the image opaque
+         D3DLOCKED_RECT lockedRect;
+         if (SUCCEEDED(pSurface->LockRect(&lockedRect, nullptr, D3DLOCK_READONLY)))
+         {
+            auto tex = BaseTexture::Create(desc.Width, desc.Height, BaseTexture::SRGBA);
+            if (tex)
+            {
+               // Row by row: the locked surface rows may be padded (lockedRect.Pitch >= width * 4), the texture rows are not
+               uint8_t* const __restrict bits = static_cast<uint8_t*>(tex->data());
+               const uint8_t* const __restrict pixels = static_cast<const uint8_t*>(lockedRect.pBits);
+               const size_t texPitch = tex->pitch();
+               for (unsigned int i = 0; i < desc.Height; ++i)
+               {
+                  uint8_t* const row = bits + i * texPitch;
+                  copy_bgra_rgba<true>(reinterpret_cast<unsigned int*>(row), reinterpret_cast<const unsigned int*>(pixels + (size_t)i * lockedRect.Pitch), desc.Width); // Backbuffer is BGRA
+                  for (unsigned int j = 0; j < desc.Width; ++j)
+                     row[j * 4 + 3] = 0xFF; // Make the image opaque
+               }
+               success = tex->Save(screenshotFilename);
+            }
+            pSurface->UnlockRect();
+         }
       }
-      success = tex->Save(screenshotFilename);
+      pSurface->Release();
+      return success;
+   };
+   bool success = true;
+   for (size_t outputIndex = 0; outputIndex < screenshotFilenames.size(); outputIndex++)
+   {
+      RenderTarget* captureTarget = screenshotRenderTargets[outputIndex];
+      if (captureTarget == nullptr && screenshotWindows[outputIndex] != nullptr)
+         captureTarget = screenshotWindows[outputIndex]->GetBackBuffer();
+      success = captureOutput(captureTarget, screenshotFilenames[outputIndex]) && success;
    }
-   pSurface->UnlockRect();
-   pSurface->Release();
-   pBackBuffer->Release();
    m_screenshotCallback(success);
 }
 
@@ -2564,26 +2577,36 @@ bool RenderDevice::DepthBufferReadBackAvailable() const
 #endif
 }
 
-uint32_t RenderDevice::CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay)
+uint32_t RenderDevice::CaptureScreenshot(
+   const vector<VPX::Window*>& wnd, const vector<RenderTarget*>& renderTargets, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay)
 {
    assert(frameDelay >= 1);
    assert(wnd.size() == filename.size());
-   if (wnd.empty() || wnd.size() != filename.size())
+   assert(renderTargets.empty() || renderTargets.size() == wnd.size());
+   bool valid = !wnd.empty() && wnd.size() == filename.size() && (renderTargets.empty() || renderTargets.size() == wnd.size());
+   for (size_t i = 0; valid && i < wnd.size(); i++)
+   {
+      RenderTarget* const renderTarget = renderTargets.empty() ? nullptr : renderTargets[i];
+      valid = (wnd[i] == nullptr) != (renderTarget == nullptr);
+   }
+   if (!valid)
    {
       PLOGE << "Invalid screenshot capture request.";
       callback(false);
       return 0;
    }
+
 #if defined(ENABLE_BGFX)
    std::lock_guard lock(m_screenshotMutex);
    const uint32_t batchId = m_nextScreenshotBatchId++;
    m_screenshotBatches.push_back({ batchId, static_cast<int>(wnd.size()), 0, true, callback });
    for (size_t i = 0; i < wnd.size(); i++)
    {
+      RenderTarget* const renderTarget = renderTargets.empty() ? nullptr : renderTargets[i];
       m_screenshotBatchId.push_back(batchId);
       m_screenshotFrameDelay.push_back(frameDelay);
       m_screenshotWindow.push_back(wnd[i]);
-      m_screenshotRenderTarget.push_back(nullptr);
+      m_screenshotRenderTarget.push_back(renderTarget);
       m_screenshotFilename.push_back(filename[i]);
       m_screenshotTargetReadback.emplace_back();
    }
@@ -2595,6 +2618,7 @@ uint32_t RenderDevice::CaptureScreenshot(const vector<VPX::Window*>& wnd, const 
       {
          m_screenshotSuccess = true;
          m_screenshotWindow = wnd;
+         m_screenshotRenderTarget = renderTargets.empty() ? vector<RenderTarget*>(wnd.size(), nullptr) : renderTargets;
          m_screenshotFilename = filename;
          m_screenshotCallback = callback;
          m_screenshotFrameDelay = frameDelay;
@@ -2609,34 +2633,6 @@ uint32_t RenderDevice::CaptureScreenshot(const vector<VPX::Window*>& wnd, const 
 }
 
 #if defined(ENABLE_BGFX)
-uint32_t RenderDevice::CaptureScreenshot(
-   const vector<VPX::Window*>& wnd, const vector<RenderTarget*>& renderTargets, const vector<std::filesystem::path>& filename, const std::function<void(bool)>& callback, int frameDelay)
-{
-   assert(frameDelay >= 1);
-   assert(wnd.size() == filename.size());
-   assert(renderTargets.empty() || renderTargets.size() == wnd.size());
-   if (wnd.empty() || wnd.size() != filename.size() || (!renderTargets.empty() && renderTargets.size() != wnd.size()))
-   {
-      PLOGE << "Invalid screenshot capture request.";
-      callback(false);
-      return 0;
-   }
-   std::lock_guard lock(m_screenshotMutex);
-   const uint32_t batchId = m_nextScreenshotBatchId++;
-   m_screenshotBatches.push_back({ batchId, static_cast<int>(wnd.size()), 0, true, callback });
-   for (size_t i = 0; i < wnd.size(); i++)
-   {
-      RenderTarget* const renderTarget = renderTargets.empty() ? nullptr : renderTargets[i];
-      assert((wnd[i] == nullptr) != (renderTarget == nullptr));
-      m_screenshotBatchId.push_back(batchId);
-      m_screenshotFrameDelay.push_back(frameDelay);
-      m_screenshotWindow.push_back(wnd[i]);
-      m_screenshotRenderTarget.push_back(renderTarget);
-      m_screenshotFilename.push_back(filename[i]);
-      m_screenshotTargetReadback.emplace_back();
-   }
-   return batchId;
-}
 
 void RenderDevice::ProcessScreenshotRequests(RenderTarget* vrRenderTarget)
 {
