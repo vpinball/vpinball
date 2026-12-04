@@ -9,6 +9,7 @@
 #include "math/math.h"
 #include "renderer/Renderer.h"
 #include "renderer/TextureCompressor.h"
+#include "renderer/TextureManager.h"
 #include "utils/BiffReader.h"
 #include "utils/lzwreader.h"
 
@@ -72,6 +73,7 @@ BaseTexture::BaseTexture(const unsigned int w, const unsigned int h, const Forma
 
 BaseTexture::~BaseTexture()
 {
+   TextureManager::OnTextureDestroyed(m_liveHash);
    SDL_aligned_free(m_data);
 }
 
@@ -1105,6 +1107,7 @@ Texture* Texture::CreateFromFile(const std::filesystem::path& filename, const bo
 
 Texture::~Texture()
 {
+   TextureManager::OnTextureDestroyed(m_liveHash);
    delete m_ppb;
 }
 

@@ -21,13 +21,13 @@ class TextureCompressor;
 class TextureManager final
 {
 public:
-   TextureManager(RenderDevice& rd) : m_rd(rd)
-   { }
+   TextureManager(RenderDevice& rd);
+   ~TextureManager();
 
-   ~TextureManager()
-   {
-      UnloadAll();
-   }
+   // Called by the texture destructors. Entries are keyed by a hash unique to each texture object: a destroyed texture's entry is never used
+   // again, but would keep its GPU memory and a dangling 'tex' (e.g. the images of a table released by an in-place table switch, or part
+   // textures never unloaded). Thread safe: the entries are dropped by the next LoadTexture or GetUsedTextures
+   static void OnTextureDestroyed(uint64_t liveHash);
 
    void AddPlaceHolder(ITexManCacheable* memtex);
    void AddPendingUpload(ITexManCacheable* memtex, std::shared_ptr<const BaseTexture> bitmap = nullptr);
@@ -40,7 +40,7 @@ public:
    void UnloadTexture(ITexManCacheable* memtex);
    void UnloadAll();
 
-   vector<ITexManCacheable*> GetUsedTextures() const; // Textures used since the player started (not only uploaded)
+   vector<ITexManCacheable*> GetUsedTextures(); // Textures used since the player started (not only uploaded)
 
    // Max texture dimension of the loaded images (0 for no limit), applied by all loads (see LoadBitmapCC)
    void SetMaxTexDimension(const unsigned int maxTexDimension) { m_maxTexDimension = maxTexDimension; }
@@ -97,6 +97,13 @@ private:
    // Held for whole calls: code run under it (sampler creation, bitmap decode) must not call back into the manager.
    mutable std::mutex m_mapMutex;
    ankerl::unordered_dense::map<uint64_t, MapEntry> m_map;
+
+   // Hashes of the textures destroyed since the last purge. Own lock, as a texture may be destroyed with m_mapMutex held (a pending upload
+   // dropped with its entry): lock order m_mapMutex, then m_destroyedMutex
+   void PurgeDestroyed(); // m_mapMutex held
+   std::mutex m_destroyedMutex;
+   vector<uint64_t> m_destroyed;
+   std::atomic<bool> m_hasDestroyed = false;
    typedef ankerl::unordered_dense::map<uint64_t, MapEntry>::iterator Iter;
    typedef ankerl::unordered_dense::map<uint64_t, MapEntry>::const_iterator CIter;
 
