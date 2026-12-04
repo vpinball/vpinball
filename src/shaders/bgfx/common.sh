@@ -305,15 +305,15 @@ vec3 LinearSRGBToPQBT2020(const vec3 color)
     return pow((c1 + c2 * cp) / (1.0 + c3 * cp), vec3_splat(m2));
 }
 
-// SMPTE ST.2084 (PQ) transfer function for a single value, linear 1.0 is 10000 nits
-float PQEncode(const float linear)
+// SMPTE ST.2084 (PQ) transfer function for a single value, linear_v 1.0 is 10000 nits
+float PQEncode(const float linear_v)
 {
     const float m1 = (2610. / 4096.) / 4.;
     const float m2 = (2523. / 4096.) * 128.;
     const float c1 =  3424. / 4096.;
     const float c2 = (2413. / 4096.) * 32.;
     const float c3 = (2392. / 4096.) * 32.;
-    const float cp = pow(max(linear, 0.0), m1);
+    const float cp = pow(max(linear_v, 0.0), m1);
     return pow((c1 + c2 * cp) / (1.0 + c3 * cp), m2);
 }
 
