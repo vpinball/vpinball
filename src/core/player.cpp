@@ -1010,6 +1010,10 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
    const PinTable *const oldBaseTable = oldTable->m_liveBaseTable ? oldTable->m_liveBaseTable : oldTable;
    const bool sharedImages = (newTable == oldBaseTable) || (newTable->m_liveBaseTable == oldBaseTable);
    m_gameSession.InitTableSession(*this, false, !sharedImages && !newTable->m_vimage.empty());
+#ifdef ENABLE_XR
+   if (m_vrDevice)
+      m_vrDevice->SetTable(m_ptable->GetSettings());
+#endif
    m_loadingUI.EndStartupLoadingScreen(*this);
 
    // Restore the editor UI if it was opened in the restored/previous session, except on a play tested

@@ -315,6 +315,7 @@ public:
    bool IsOpenXRHMDReady() const { return m_systemID != XR_NULL_SYSTEM_ID; }
    void CreateSession();
    void ReleaseSession();
+   void SetTable(const Settings& settings);
    void* GetGraphicContext() const;
    void* GetGraphicPlatformQueue() const;
    bgfx::RendererType::Enum GetGraphicContextType() const;
@@ -501,6 +502,7 @@ private:
    std::unique_ptr<class XRGraphicBackend> m_backend;
 
    float m_sceneSize = 0.f;
+   void UpdateSceneSize();
 
    XRInputHandler* m_xrInputHandler = nullptr;
 #endif
