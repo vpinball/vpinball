@@ -150,6 +150,8 @@ PropBool(Player, ForceBloomOff, "Disable Bloom"s, "Disable postprocessed bloom f
 PropBool(Player, ForceMotionBlurOff, "Disable Motion Blur"s, "Disable ball motion blur.\nThis feature is BGFX only (and not supported in VR, stereo or headtracking)"s, false);
 PropBool(Player, ForceAnisotropicFiltering, "Force Anisotropic Filtering"s, "Force anisotropic filtering for better rendering quality/texture clarity at the cost of a bit of performance"s, true);
 PropBool(Player, CompressTextures, "Compress Textures"s, "Compress textures to GPU formats to reduce memory use (pre-processed on first load, cached afterwards). BGFX only"s, true);
+PropBool(Player, SimplifyMeshes, "Simplify Meshes"s, "Draw the large 3D parts of heavy tables with fewer triangles where the difference cannot be seen from the point of view (simplified while the table loads; the full mesh is drawn when getting closer). Turning it on applies to the next start if it was off when the table was loaded"s, false);
+PropFloat(Player, SimplifyMeshesError, "Simplification Error"s, "Largest deviation of a simplified part from its mesh, in pixels of the view at its full render resolution"s, 0.25f, 4.f, 1.f);
 PropBool(Player, UseNVidiaAPI, "Alternative Depth Buffer"s, "Use NVidia API to manage Depth Buffer on DirectX 9 only. May solve some rendering issues"s, false);
 PropBool(Player, SoftwareVertexProcessing, "Software Vertex Processing"s, "Activate this on DirectX 9 only, if you have issues using an old Intel graphics chip"s, false);
 PropBool(Player, DisableAO, "Disable Ambient Occlusion"s, ""s, false);

@@ -930,6 +930,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/renderer/Anaglyph.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/renderer/IndexBuffer.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/renderer/MeshBuffer.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/renderer/MeshSimplifier.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/renderer/RenderCommand.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/renderer/RenderDevice.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/renderer/RenderFrame.cpp" />
@@ -1223,6 +1224,12 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../third-party/include/gpuprofiler.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../third-party/include/meshoptimizer/allocator.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../third-party/include/meshoptimizer/simplifier.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../third-party/include/miniz/miniz.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <GenerateXMLDocumentationFiles>false</GenerateXMLDocumentationFiles>
@@ -1937,6 +1944,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/renderer/Anaglyph.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/IndexBuffer.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/MeshBuffer.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/renderer/MeshSimplifier.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/Renderable.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/RenderCommand.h" />
     <ClInclude Include="$(SolutionDir)/../../src/renderer/RenderDevice.h" />
@@ -2283,6 +2291,7 @@
     <ClInclude Include="$(SolutionDir)/../../third-party/include/freeimage.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/glad/include/glad/gl.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/gpuprofiler.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/meshoptimizer/meshoptimizer.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/nvapi/nvapi.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/nvapi/nvapi_lite_common.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/nvapi/nvapi_lite_d3dext.h" />
