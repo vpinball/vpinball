@@ -337,7 +337,6 @@ void PUPMediaManager::Stop(PUPPlaylist* pPlaylist, const std::filesystem::path& 
 void PUPMediaManager::SetBounds(const SDL_Rect& rect)
 {
    m_bounds = rect;
-   m_player.SetBounds(rect);
 }
 
 void PUPMediaManager::SetMask(const std::filesystem::path& path)
