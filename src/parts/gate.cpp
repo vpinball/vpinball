@@ -105,9 +105,19 @@ void Gate::SetDefaultPhysics(const bool fromMouseClick)
 {
    LinkProp(m_d.m_elasticity, Elasticity);
    LinkProp(m_d.m_friction, Friction);
-   LinkProp(m_d.m_damping, AntiFriction);
    LinkProp(m_d.m_scatter, Scatter);
-   LinkProp(m_d.m_gravityfactor, GravityFactor);
+   if (fromMouseClick)
+   {
+      LinkProp(m_d.m_damping, AntiFriction);
+      LinkProp(m_d.m_gravityfactor, GravityFactor);
+   }
+   else
+   {
+      // Loading: the values of the fields an older file lacks, not the defaults of new gates (which swing as a real
+      // gate, period ~0.35 s): these tables keep loading as before
+      m_d.m_damping = 0.985f;
+      m_d.m_gravityfactor = 0.25f;
+   }
 }
 #undef LinkProp
 

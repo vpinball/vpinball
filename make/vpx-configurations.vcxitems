@@ -52,5 +52,7 @@
   </ItemGroup>
   <PropertyGroup>
     <VpxBaseConfig>$(Configuration.Replace('_BGFX','').Replace('_GL',''))</VpxBaseConfig>
+    <!-- 64 bit compiler and linker: the 32 bit host runs out of address space on the largest units (C1002, e.g. BGFX tests) -->
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
   </PropertyGroup>
 </Project>

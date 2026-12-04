@@ -424,7 +424,8 @@ FIXES:
     whose angle limit keeps the wire/plate from clearing the ball (it now stops the ball), and the damping and elasticity tuning
   . balls with a non-default mass now rest and roll like default ones: re-check script code compensating for it
 
-- new part defaults due to the 10.9 profile: gates Height 56 instead of 50 (axle above the ball), plungers Stroke 141 (3 inch) / Pull Speed 0.25 /
+- new part defaults due to the 10.9 profile: gates Height 56 instead of 50 (axle above the ball), Gravity Factor 3 / Damping 0.975 instead of
+  0.25 / 0.985 (swing period ~0.35 s as a real gate instead of ~1.3 s; older tables keep their values), plungers Stroke 141 (3 inch) / Pull Speed 0.25 /
   Release Speed 100 instead of 80 / 5 / 80 (as the template tables), and new physics materials (also imported with a mesh)
   start with the physics of a default wall (elasticity/friction 0.3) instead of 0 (no bounce, no grip).
   New flippers are a 3 inch bat (base radius 20.6 / length 114.6 / end radius 11.8, 147 VPU to the tip, instead of 21.5 / 130 / 13) with
