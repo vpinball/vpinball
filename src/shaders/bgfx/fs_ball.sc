@@ -88,12 +88,11 @@ vec3 DoBallLight(const vec3 pos, const vec3 N, const vec3 V, const vec3 diffuse,
       const vec3 H = normalize(L + V); // half vector
       const float NdotH = dot(N, H);
       const float LdotH = dot(L, H);
-      const float VdotH = dot(V, H);
-      if ((NdotH > 0.0) && (LdotH > 0.0) && (VdotH > 0.0))
+      if ((NdotH > 0.0) && (LdotH > 0.0) /*&& (VdotH > 0.0)*/) // as VdotH = LdotH
       {
          const float power = glossyPower / (1.0 + glossyPower * min(sqr(lightEmission[i].w) / sqrl_lightDir, 1.0) * (1.0/16.0));
          const float probe = probeStrength * smoothstep(0.0, 0.15, -dot(probeNormal, L)); // probe weight of main, for the reflected direction L
-         Out += (1.0 - probe) * FresnelSchlick(glossy, LdotH, edge) * (((power + 1.0) / (8.0*VdotH)) * pow(NdotH, power) * GlossyVisibility(NdotL, dot(N, V), VdotH, power));
+         Out += (1.0 - probe) * FresnelSchlick(glossy, LdotH, edge) * (((power + 1.0) * 0.125) * pow(NdotH, power) * GlossyVisibility(NdotL, dot(N, V), power)); // VdotH was factored out here, as it cancels with the masking!
       }
    }
 

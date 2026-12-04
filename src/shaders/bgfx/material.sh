@@ -60,16 +60,14 @@ vec3 FresnelSchlick(const vec3 spec, const float LdotH, const float edge)
     return spec + (vec3(edge,edge,edge) - spec) * pow(1.0 - LdotH, 5.); // UE4: vec3(edge,edge,edge) = saturate(50.0*spec.g)
 }
 
-// Smith masking-shadowing of the glossy lobe (GGX, alpha^2 = 2/(power+2) from the Blinn-Phong power), relative to the visibility
-// NdotV/VdotH the glossy terms below imply: on rough surfaces the microfacets hide each other from grazing lights and views (a much weaker rim),
-// ~1 for smooth ones and at normal incidence
-float GlossyVisibility(const float NdotL, const float NdotV, const float VdotH, const float glossyPower)
+// Smith masking-shadowing of the glossy lobe (GGX, alpha^2 = 2/(power+2) from the Blinn-Phong power): G1(L) * G1(V) / NdotV, the
+// visibility of the lobe ((power+1)/8 * NdotH^power * this): on rough surfaces the microfacets hide each other from grazing lights and
+// views (a much weaker rim), ~1 for smooth ones and at normal incidence. One division: G1(x)/x = 2/(x + sqrt(a2 + (1-a2)*x^2))
+float GlossyVisibility(const float NdotL, const float NdotV, const float glossyPower) // VdotH was factored out here, as it cancels with the callers VdotH!
 {
     const float a2 = 2.0 / (glossyPower + 2.0);
     const float nv = max(NdotV, 0.0);
-    const float g1L = 2.0 * NdotL / (NdotL + sqrt(a2 + (1.0 - a2) * NdotL * NdotL));
-    const float g1VOverNdotV = 2.0 / (nv + sqrt(a2 + (1.0 - a2) * nv * nv));
-    return g1L * g1VOverNdotV * VdotH;
+    return 4.0 * NdotL / ((NdotL + sqrt(a2 + (1.0 - a2) * NdotL * NdotL)) * (nv + sqrt(a2 + (1.0 - a2) * nv * nv)));
 }
 
 //
@@ -97,9 +95,8 @@ vec3 DoPointLight(const vec3 pos, const vec3 N, const vec3 V, const vec3 diffuse
      const vec3 H = normalize(L + V); // half vector
      const float NdotH = dot(N, H);
      const float LdotH = dot(L, H);
-     const float VdotH = dot(V, H);
-     if ((NdotH > 0.0) && (LdotH > 0.0) && (VdotH > 0.0))
-        Out += FresnelSchlick(glossy, LdotH, edge) * (((glossyPower + 1.0) / (8.0*VdotH)) * pow(NdotH, glossyPower) * GlossyVisibility(NdotL, dot(N, V), VdotH, glossyPower));
+     if ((NdotH > 0.0) && (LdotH > 0.0) /*&& (VdotH > 0.0)*/) // as VdotH = LdotH
+        Out += FresnelSchlick(glossy, LdotH, edge) * (((glossyPower + 1.0) * 0.125) * pow(NdotH, glossyPower) * GlossyVisibility(NdotL, dot(N, V), glossyPower)); // VdotH was factored out here, as it cancels with the masking!
    }
 
    //float fAtten = saturate( 1.0 - dot(lightDir/cAmbient_LightRange.w, lightDir/cAmbient_LightRange.w) );
