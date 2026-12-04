@@ -680,21 +680,15 @@ void VRDevice::ApplyDisplayRefreshRate()
    }
 }
 
-void VRDevice::CreateSession()
+void VRDevice::UpdateSceneSize()
 {
-   assert(m_xrInstance != XR_NULL_HANDLE);
-   assert(m_systemID != XR_NULL_SYSTEM_ID);
-   assert(m_session == XR_NULL_HANDLE);
-   assert(m_backend != nullptr);
-
-   m_visibilityMaskDirty = true;
-
    // Evaluate scene size to be able to define a good far plane
    // Adjust near/far plane for each projected bounding box
    vector<Vertex3Ds> bounds;
    bounds.reserve(16);
    Vertex3Ds sceneMin(FLT_MAX, FLT_MAX, FLT_MAX);
    Vertex3Ds sceneMax(-FLT_MAX, -FLT_MAX, -FLT_MAX);
+   bool hasBounds = false;
    for (IEditable* editable : g_pplayer->m_ptable->GetParts())
    {
       bool prevVisibility;
@@ -716,9 +710,30 @@ void VRDevice::CreateSession()
          sceneMax.y = max(sceneMax.y, v.y);
          sceneMax.z = max(sceneMax.z, v.z);
       }
+      hasBounds |= !bounds.empty();
       bounds.clear();
    }
-   m_sceneSize = (sceneMax - sceneMin).Length();
+   m_sceneSize = hasBounds ? (sceneMax - sceneMin).Length() : 0.f;
+}
+
+void VRDevice::SetTable(const Settings& settings)
+{
+   m_tableOffset.y = settings.GetPlayerVR_TableOffsetY();
+   m_tableOffset.z = settings.GetPlayerVR_TableOffsetZ();
+   UpdateSceneSize();
+   m_worldDirty = true;
+}
+
+void VRDevice::CreateSession()
+{
+   assert(m_xrInstance != XR_NULL_HANDLE);
+   assert(m_systemID != XR_NULL_SYSTEM_ID);
+   assert(m_session == XR_NULL_HANDLE);
+   assert(m_backend != nullptr);
+
+   m_visibilityMaskDirty = true;
+
+   UpdateSceneSize();
 
    // Create an XrSessionCreateInfo structure.
    XrSessionCreateInfo sessionCI { XR_TYPE_SESSION_CREATE_INFO };
