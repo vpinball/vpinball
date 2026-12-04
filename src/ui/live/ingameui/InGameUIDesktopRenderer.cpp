@@ -210,7 +210,12 @@ void InGameUIDesktopRenderer::RenderPages(const vector<InGameUIPage*>& pages, fl
       m_navEntries.clear();
       for (const auto& item : rootPage->GetItems())
          if (item->m_type == InGameUIItem::Type::Navigation)
-            m_navEntries.push_back({ item->m_label, item->m_path });
+         {
+            string label = item->m_label;
+            if (item->m_path.starts_with("settings/"s) && label.ends_with(" Settings"sv))
+               label.resize(label.size() - " Settings"sv.size());
+            m_navEntries.push_back({ label, item->m_path });
+         }
    }
 
    // The plugins homepage's navigation items (one per plugin) are cached the same
