@@ -549,6 +549,11 @@ RenderTarget::~RenderTarget()
    }
 
 #elif defined(ENABLE_OPENGL)
+   // The samplers may outlive this render target (shader state, recorded commands)
+   if (m_color_sampler)
+      m_color_sampler->Invalidate();
+   if (m_depth_sampler && !m_shared_depth)
+      m_depth_sampler->Invalidate();
    glDeleteTextures(1, &m_color_tex);
    if (m_depth_tex && !m_shared_depth)
       glDeleteTextures(1, &m_depth_tex);
@@ -557,6 +562,11 @@ RenderTarget::~RenderTarget()
       glDeleteFramebuffers(m_nLayers, m_framebuffer_layers);
 
 #elif defined(ENABLE_DX9)
+   // The samplers may outlive this render target (shader state, recorded commands)
+   if (m_color_sampler)
+      m_color_sampler->Invalidate();
+   if (m_depth_sampler && !m_shared_depth)
+      m_depth_sampler->Invalidate();
    // Texture share its refcount with surface, it must be decremented, but it won't be 0 until surface is also released
    SAFE_RELEASE_NO_RCC(m_color_tex);
    SAFE_RELEASE(m_color_surface);

@@ -383,6 +383,13 @@ void GameSession::InitializePhysics(Player &host, const bool isInitial)
       int rotation = (int)(host.m_ptable->GetViewSetup().GetRotation(host.m_renderer->m_stereo3D, viewportWidth, viewportHeight)) / 90;
       host.m_renderer->SetFlip(rotation == 0 || rotation == 2 ? ModelViewProj::FLIPX : ModelViewProj::FLIPY);
    }
+   else
+   {
+      // Undo the mirroring of a previous session (in-place table switch)
+      host.m_audioPlayer->SetMirrored(false);
+      if (!host.IsVR()) // Not mirrored in VR (see above), where the flip is not supported
+         host.m_renderer->SetFlip(ModelViewProj::NONE);
+   }
 }
 
 void GameSession::PrepareTextureLoading(Player &host, const bool preloadTextures)

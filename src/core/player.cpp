@@ -124,6 +124,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
 {
    if (captureOptions != nullptr)
       m_captureOptions = *captureOptions;
+   m_creationConfig = CreationConfig::FromSettings(table->GetSettings());
 
    // For the time being, lots of access are made through the global singleton, so ensure we are unique, and define it as soon as needed
    assert(g_pplayer == nullptr);
@@ -220,7 +221,9 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
       else
          enableId = Settings::GetRegistry().Register(
             std::make_unique<VPX::Properties::BoolPropertyDef>("Plugin." + plugin->m_id, "Enable"s, "Enable"s, "Enable/Disable plugin '" + plugin->m_name + '\'', true, false));
-      if (m_ptable->GetSettings().GetBool(enableId))
+      const bool pluginEnabled = m_ptable->GetSettings().GetBool(enableId);
+      m_creationConfig.pluginEnables.emplace_back(enableId, pluginEnabled);
+      if (pluginEnabled)
       {
          plugin->Load(&m_pluginManager.GetMsgAPI());
       }
@@ -591,12 +594,26 @@ void Player::SaveUsedTextures()
 }
 
 
+Player::CreationConfig Player::CreationConfig::FromSettings(const Settings &settings)
+{
+   CreationConfig config;
+   config.stereo3D = static_cast<int>(settings.GetPlayer_Stereo3D());
+   config.msaaSamples = static_cast<int>(settings.GetPlayer_MSAASamples());
+   config.compressTextures = settings.GetPlayer_CompressTextures();
+   config.useNVidiaAPI = settings.GetPlayer_UseNVidiaAPI();
+   config.aaFactor = Settings::GetPlayer_AAFactor_Property()->GetValid(settings.GetPlayer_AAFactor());
+   config.soundDeviceBG = settings.GetPlayer_SoundDeviceBG();
+   config.soundDevice = settings.GetPlayer_SoundDevice();
+   config.soundDeviceHaptic = settings.GetPlayer_SoundDeviceHaptic();
+   config.sound3D = static_cast<int>(settings.GetPlayer_Sound3D());
+   config.sound3DBackglass = static_cast<int>(settings.GetPlayer_Sound3DBackglass());
+   config.sound3DHaptic = static_cast<int>(settings.GetPlayer_Sound3DHaptic());
+   return config; // pluginEnables: filled by the plugin loading (see the constructor)
+}
+
 // Evaluates whether a session on the given table can be performed in-place, keeping the player and its render device
-// alive. The render device configuration is bound at player creation (stereo/VR, MSAA, texture compression): switching
-// in-place requires the new session to lead to the same configuration. The comparison uses the current table settings:
-// since the device never changes over the player lifetime, matching settings transitively guarantee the match with the
-// device configuration (device-level setting edits applied mid-session only take effect on the next player recreation,
-// as before). When in doubt, the conservative answer is no and the host recreates the player (the historical behavior).
+// alive. This requires the new table to lead to the configuration the player was created with (VR, m_creationConfig).
+// When in doubt, the answer is no and the host recreates the player (the historical behavior).
 bool Player::CanSwitchTableInPlace(PinTable *const table, const PlayMode playMode, const VROverride vr) const
 {
    // Suspended sessions of the current table can not be restored once switched away to an unrelated table (their
@@ -624,21 +641,32 @@ bool Player::CanSwitchTableInPlace(PinTable *const table, const PlayMode playMod
       return false;
    }
 
-   const Settings &currentSettings = m_ptable->GetSettings();
+   const CreationConfig &current = m_creationConfig;
    const Settings &newSettings = table->GetSettings();
-   if (!IsVR() && newSettings.GetPlayer_Stereo3D() != currentSettings.GetPlayer_Stereo3D()) // The stereo setting does not apply to VR sessions
+   const CreationConfig next = CreationConfig::FromSettings(newSettings);
+   if (!IsVR() && next.stereo3D != current.stereo3D) // The stereo setting does not apply to VR sessions
    {
-      PLOGI << "In-place table switch refused: stereo mode mismatch (" << (int)newSettings.GetPlayer_Stereo3D() << " vs " << (int)currentSettings.GetPlayer_Stereo3D() << ")";
+      PLOGI << "In-place table switch refused: stereo mode mismatch (" << next.stereo3D << " vs " << current.stereo3D << ')';
       return false;
    }
-   if (newSettings.GetPlayer_MSAASamples() != currentSettings.GetPlayer_MSAASamples() || newSettings.GetPlayer_CompressTextures() != currentSettings.GetPlayer_CompressTextures()
-      || newSettings.GetPlayer_UseNVidiaAPI() != currentSettings.GetPlayer_UseNVidiaAPI())
+   if (next.msaaSamples != current.msaaSamples || next.compressTextures != current.compressTextures || next.useNVidiaAPI != current.useNVidiaAPI || next.aaFactor != current.aaFactor)
    {
-      PLOGI << "In-place table switch refused: device settings mismatch (MSAA " << (int)newSettings.GetPlayer_MSAASamples() << "/" << (int)currentSettings.GetPlayer_MSAASamples()
-            << ", compression " << newSettings.GetPlayer_CompressTextures() << "/" << currentSettings.GetPlayer_CompressTextures() << ", NVidia API " << newSettings.GetPlayer_UseNVidiaAPI()
-            << "/" << currentSettings.GetPlayer_UseNVidiaAPI() << ")";
+      PLOGI << "In-place table switch refused: device settings mismatch (MSAA " << next.msaaSamples << '/' << current.msaaSamples << ", compression " << next.compressTextures << '/'
+            << current.compressTextures << ", NVidia API " << next.useNVidiaAPI << '/' << current.useNVidiaAPI << ", AA factor " << next.aaFactor << '/' << current.aaFactor << ')';
       return false;
    }
+   if (next.soundDeviceBG != current.soundDeviceBG || next.soundDevice != current.soundDevice || next.soundDeviceHaptic != current.soundDeviceHaptic || next.sound3D != current.sound3D
+      || next.sound3DBackglass != current.sound3DBackglass || next.sound3DHaptic != current.sound3DHaptic)
+   {
+      PLOGI << "In-place table switch refused: audio device settings mismatch";
+      return false;
+   }
+   for (const auto &[enableId, enabled] : current.pluginEnables)
+      if (newSettings.GetBool(enableId) != enabled)
+      {
+         PLOGI << "In-place table switch refused: plugin enable mismatch";
+         return false;
+      }
    PLOGI << "Table switch converted to in-place transition";
    return true;
 }
@@ -834,8 +862,9 @@ void Player::SetCloseState(const CloseState state)
 void Player::ProcessTableTransitions()
 {
    // Transitions cannot be applied while the game thread owns the render frame mutex (e.g. when UpdateGameLogic
-   // is called from inside a frame section like PrepareFrame): defer to the next update cycle
-   if (m_frameMutexHeld)
+   // is called from inside a frame section like PrepareFrame), nor before a recorded frame is submitted (single
+   // threaded loops): defer to the next update cycle
+   if (m_frameMutexHeld || m_framePrepared)
       return;
 
    if (m_pendingTablePop)
@@ -970,6 +999,16 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
       m_tableStack.push_back({ oldTable, m_playMode, editorWasOpened, IsVR() });
    }
 
+#ifdef ENABLE_DX9
+   // The effects hold a reference on their bound textures: unbind them, as the player teardown does, so that the session's textures are
+   // released with it (see also Sampler::Invalidate)
+   m_renderer->m_renderDevice->m_basicShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_DMDShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_FBShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_flasherShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_lightShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_ballShader->UnbindSamplers();
+#endif
    m_gameSession.ShutdownTableSession(*this);
 
    m_ptable = newTable; // The adopted reference becomes the player's one
@@ -1003,6 +1042,8 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
    // live copies share it, keeping their swap fast; unrelated tables get the full preparation, covered by the loading screen
    const PinTable *const oldBaseTable = oldTable->m_liveBaseTable ? oldTable->m_liveBaseTable : oldTable;
    const bool sharedImages = (newTable == oldBaseTable) || (newTable->m_liveBaseTable == oldBaseTable);
+   if (!sharedImages && newTable->m_vimage.empty())
+      LoadUsedTextures(); // Not done by the preload (no images): the cache saved at the end of the session must be the new table's
    m_gameSession.InitTableSession(*this, false, !sharedImages && !newTable->m_vimage.empty());
 #ifdef ENABLE_XR
    if (m_vrDevice)
@@ -1034,6 +1075,10 @@ Player::~Player()
 {
    assert(g_pplayer == this && g_pplayer->m_closing != CS_CLOSED);
 
+   // A cancelled media capture may have screenshots in flight (render thread, worker pool): they would write files after the capture
+   // cleanup and call back into the capture and its progress screen while destroyed
+   if (m_attractCapture != nullptr && m_renderer != nullptr)
+      m_renderer->m_renderDevice->AbortScreenshots();
    m_attractCapture.reset();
    m_captureProgressScreen.reset();
    m_closing = CS_CLOSED;
@@ -1789,11 +1834,13 @@ void Player::GPUQueueStuffingGameLoop()
 
       UpdateGameLogic();
 
+      m_framePrepared = true; // Before PrepareFrame, which runs the game logic while recording
       PrepareFrame();
 
       UpdateGameLogic();
 
       SubmitFrame();
+      m_framePrepared = false;
 
       UpdateGameLogic();
 
@@ -1812,7 +1859,9 @@ void Player::GPUQueueStuffingGameLoop()
       FinishFrame();
 
       // Adjust framerate if requested by user (i.e. not using a synchronization mode that will lead to blocking calls aligned to the display refresh rate)
-      const bool limitUIOnly = IsUIOnlyFrameRateLimited();
+      // UI-only frames are limited to the display refresh, unless already synchronized to it (as the BGFX loop: a sleep on top of a blocking
+      // present may miss the next vblank)
+      const bool limitUIOnly = m_videoSyncMode == VideoSyncMode::VSM_NONE && IsUIOnlyFrameRateLimited();
       if (limitUIOnly || m_videoSyncMode == VideoSyncMode::VSM_NONE || m_maxFramerate < m_playfieldWnd->GetRefreshRate()) // The synchronization is not already performed by VSYNC
       {
          const int timeForFrame = static_cast<int>(SDL_GetTicksNS() / 1000 - m_startFrameTick);
@@ -1884,12 +1933,14 @@ void Player::FramePacingGameLoop()
       UpdateGameLogic();
 
       PLOGI_IF(debugLog) << "Frame Collect [Last frame length: " << ((double)m_renderProfiler->GetPrev(FrameProfiler::PROFILE_FRAME) / 1000.0) << "ms] at " << SDL_GetTicksNS() / 1000;
+      m_framePrepared = true; // Before PrepareFrame, which runs the game logic while recording
       PrepareFrame();
 
       UpdateGameLogic();
 
       PLOGI_IF(debugLog) << "Frame Submit at " << SDL_GetTicksNS() / 1000;
       SubmitFrame();
+      m_framePrepared = false;
       m_renderProfiler->EnterProfileSection(FrameProfiler::PROFILE_RENDER_SLEEP);
 
       // Wait for at least one VBlank after last frame submission (adaptive sync)

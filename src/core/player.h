@@ -205,9 +205,27 @@ private:
    PlayMode m_pendingTablePlayMode = PlayMode::Play;
    volatile bool m_pendingTablePop = false;
    bool m_frameMutexHeld = false; // True while the game thread owns the render frame mutex, in which case table transitions must be deferred (BGFX only)
+   // Single threaded loops (DX9/OpenGL): true from PrepareFrame to SubmitFrame, as the recorded frame references the session's render
+   // resources (render probe targets, meshes, samplers): table transitions are deferred until it is submitted
+   bool m_framePrepared = false;
    void ProcessTableTransitions();
    void ApplyTableTransition(PinTable *newTable, bool stackTable, const StackedTable *restore, const PlayMode *playModeOverride = nullptr);
    bool CanSwitchTableInPlace(PinTable *table, PlayMode playMode, VROverride vr) const;
+   // Settings bound at the player creation (render device and resolution, audio devices, loaded plugins), compared by CanSwitchTableInPlace.
+   // Not the current table's settings: a device setting saved during a session (e.g. MSAA from the frontend) would otherwise never apply
+   struct CreationConfig
+   {
+      int stereo3D = 0;
+      int msaaSamples = 0;
+      bool compressTextures = false;
+      bool useNVidiaAPI = false;
+      float aaFactor = 1.f;
+      string soundDeviceBG, soundDevice, soundDeviceHaptic;
+      int sound3D = 0, sound3DBackglass = 0, sound3DHaptic = 0;
+      vector<std::pair<VPX::Properties::PropertyRegistry::PropId, bool>> pluginEnables; // Enable setting and state of each plugin at creation
+      static CreationConfig FromSettings(const Settings &settings);
+   };
+   CreationConfig m_creationConfig;
    bool TryRecordInPlaceRestart(PinTable *table, PlayMode playMode, VROverride vr);
    void SetupAncillaryOutputs(const PinTable *previousTable);
 

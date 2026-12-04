@@ -30,7 +30,7 @@ static bool ReadFile(const std::filesystem::path& path, std::vector<uint8_t>& da
 }
 
 bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, int height, int fps, int crf, const std::string& preset, const std::filesystem::path& output,
-   const std::function<void(int frame, int total)>& progress, std::string& error)
+   const std::function<bool(int frame, int total)>& progress, std::string& error)
 {
    const LibAV::LibAV& av = LibAV::LibAV::GetInstance();
    if (!av.isLoaded)
@@ -190,8 +190,11 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
       frame->pts = static_cast<int64_t>(frameIndex);
       ok = encodeFrame(frame);
       free(pixels);
-      if (progress)
-         progress(static_cast<int>(frameIndex + 1), static_cast<int>(qoiFrames.size()));
+      if (ok && progress && !progress(static_cast<int>(frameIndex + 1), static_cast<int>(qoiFrames.size())))
+      {
+         localError = "Video encode cancelled"s;
+         ok = false;
+      }
    }
 
    if (ok)

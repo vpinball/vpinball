@@ -262,6 +262,9 @@ public:
    uint32_t CaptureScreenshot(const vector<VPX::Window*>& wnd, const vector<RenderTarget*>& renderTargets, const vector<std::filesystem::path>& filename,
       const std::function<void(bool)>& callback, int frameDelay = 3);
    uint32_t GetLastIssuedScreenshotBatchId() const { return m_lastIssuedScreenshotBatchId.load(std::memory_order_acquire); }
+   // Drops the pending screenshot requests (without callback) and waits for the captured outputs being written and a callback being fired:
+   // afterwards, no screenshot file is written and no callback runs. For a requester's teardown (e.g. a cancelled media capture)
+   void AbortScreenshots();
 
    string m_GPU_name;
    string m_driver_name;
@@ -368,7 +371,11 @@ private:
    void OnScreenshotCaptured(const char* filePath, uint32_t width, uint32_t height, uint32_t pitch, bgfx::TextureFormat::Enum format, const void* data, uint32_t size, bool yflip);
    std::deque<RenderTargetReadbackResource> m_renderTargetReadbackResources; // deque keeps resource pointers stable while new outputs are added
    void ProcessScreenshotRequests(RenderTarget* vrRenderTarget = nullptr);
-   bool RequestRenderTargetScreenshot(size_t index);
+   enum class ReadbackRequest { Issued, Retry, Failed };
+   ReadbackRequest RequestRenderTargetScreenshot(size_t index);
+   void FailScreenshotOutput(size_t index); // m_screenshotMutex held
+   // Held by the render thread while it queues captured pixels or fires batch callbacks, and by AbortScreenshots (recursive: a callback may capture again)
+   std::recursive_mutex m_screenshotHandoffMutex;
    void ProcessRenderTargetScreenshots();
    void DestroyRenderTargetScreenshotTextures();
 #if defined(ENABLE_XR)

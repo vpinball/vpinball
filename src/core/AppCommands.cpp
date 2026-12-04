@@ -348,7 +348,6 @@ void FrontendCommand::Execute()
       bool lastSessionWasFrontend = false;
       while (sessionSwitch.table != nullptr)
       {
-         lastSessionWasFrontend = (sessionSwitch.playMode == Player::PlayMode::Frontend);
          PinTable* sessionTable = sessionSwitch.table;
          const Player::PlayMode sessionMode = sessionSwitch.playMode;
          const Player::VROverride sessionVR = sessionSwitch.vr;
@@ -380,10 +379,14 @@ void FrontendCommand::Execute()
                player->GameLoop();
             }
             player->TakeTableSwitch(sessionSwitch);
+            // The mode the player ended in, not the one it was created in (in-place switches): ending a play session goes back to the frontend
+            lastSessionWasFrontend = (player->m_playMode == Player::PlayMode::Frontend);
             if (sessionMode == Player::PlayMode::Frontend)
                captureReturnVR = player->IsVR() ? Player::VROverride::ForceOn : Player::VROverride::Auto;
             if (sessionMode == Player::PlayMode::CaptureAttract)
             {
+               // Closed without result nor failure: cancelled (Exit Game on the progress screen)
+               const bool cancelled = player->m_captureResults.empty() && !player->m_captureFailed;
                if (player->m_captureResults.empty())
                   player->m_captureFailed = true;
                if (captureSpec != nullptr && captureSpec->batchState != nullptr)
@@ -392,7 +395,9 @@ void FrontendCommand::Execute()
                   if (player->m_captureFailed)
                      captureSpec->batchState->failed++;
                }
-               if (player->m_captureFailed)
+               if (cancelled)
+                  captureFeedback = "Table media capture cancelled"s;
+               else if (player->m_captureFailed)
                {
                   captureFeedback = "Table media capture failed"s;
                   for (const Player::CaptureResult &result : player->m_captureResults)

@@ -101,7 +101,9 @@ public:
    ~Impl()
    {
       // A finalization in flight must complete before teardown: it writes the capture state
-      // and results this object owns (the session close then proceeds without its outputs)
+      // and results this object owns (the session close then proceeds without its outputs).
+      // Still running means the capture was cancelled: stop the encode at the next frame
+      m_cancelFinalize.store(true, std::memory_order_relaxed);
       if (m_finalizeThread.joinable())
          m_finalizeThread.join();
       std::error_code ec;
@@ -465,6 +467,8 @@ public:
 
       for (const CaptureOutput &output : m_outputs)
       {
+         if (m_cancelFinalize.load(std::memory_order_relaxed))
+            break; // Cancelled (see ~Impl): the remaining frames are removed by its cleanup
          Player::CaptureResult result;
          result.display = output.display.id;
          result.outputFile = output.finalFile;
@@ -521,7 +525,12 @@ public:
             const int outputFrameBase = encodeOutputIndex * framesPerOutput;
             const bool encoded = H264F4VEncoder::EncodeF4V(
                frames, result.width, result.height, m_spec.video.fps, m_spec.video.crf, m_spec.video.preset, temporaryVideo,
-               [this, outputFrameBase, encodeTotalFrames](int frame, int total) { EmitProgress("encode", outputFrameBase + frame, encodeTotalFrames); }, encodeError);
+               [this, outputFrameBase, encodeTotalFrames](int frame, int total)
+               {
+                  EmitProgress("encode", outputFrameBase + frame, encodeTotalFrames);
+                  return !m_cancelFinalize.load(std::memory_order_relaxed);
+               },
+               encodeError);
             encodeOutputIndex++;
             if (encoded)
             {
@@ -601,6 +610,7 @@ public:
    // on the main thread when it is done
    std::thread m_finalizeThread;
    std::atomic<bool> m_finalizeDone { false };
+   std::atomic<bool> m_cancelFinalize { false }; // Set by the teardown (see ~Impl)
    bool m_finalizeStarted = false;
    vector<Player::CaptureResult> m_finalizeResults;
    bool m_finalizeFailed = false;

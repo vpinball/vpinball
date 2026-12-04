@@ -58,10 +58,15 @@ public:
    Sampler(RenderDevice* rd, string name, SurfaceType type, GLuint glTexture, bool ownTexture);
    GLuint GetCoreTexture() const { return m_texture; }
    GLenum GetCoreTarget() const { return m_texTarget; }
+   // The wrapped texture was deleted by its owner (a released render target): stale references (shader state, recorded commands) bind no texture
+   void Invalidate() { assert(!m_ownTexture); m_texture = 0; }
 
 #elif defined(ENABLE_DX9)
    Sampler(RenderDevice* rd, string name, IDirect3DTexture9* dx9Texture, bool ownTexture);
    IDirect3DTexture9* GetCoreTexture() const { return m_texture; }
+   // The wrapped texture was released by its owner (a released render target): stale references (shader state, recorded commands, e.g. the
+   // render probes of the previous session after an in-place table switch) bind no texture, not the released one (crash in the effect framework)
+   void Invalidate() { assert(!m_ownTexture); m_texture = nullptr; }
 
 #endif
 
