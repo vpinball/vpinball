@@ -27,8 +27,11 @@ void TexturePreloader::SetupCompressionCache(RenderDevice &renderDevice, const s
 #ifdef ENABLE_BGFX
    if (!renderDevice.m_compressTextures || tableCacheDir.empty())
    {
-      if (renderDevice.m_compressTextures) // Only called for tables on disk: no cache folder means not writable
+      // Only called for tables on disk: no cache folder means not writable
+      if (renderDevice.m_compressTextures)
+      {
          PLOGW << "Texture compression is disabled as the table cache folder is not writable";
+      }
       renderDevice.m_texMan.SetCompressor(nullptr);
       return;
    }

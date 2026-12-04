@@ -1853,7 +1853,9 @@ ImFont *FrontendUI::GetThemeFont(const string &fontFile)
    if (FileExists(path))
       font = ImGui::GetIO().Fonts->AddFontFromFileTTF(key.c_str(), 20.f); // Sized dynamically at draw time (ImGui 1.93 font atlas)
    if (font == nullptr)
+   {
       PLOGE << "Frontend theme: failed to load font file '" << fontFile << "'";
+   }
    m_themeFonts[key] = font;
    return font;
 }
