@@ -3458,7 +3458,11 @@ void RenderDevice::UploadTextures(const vector<std::pair<ITexManCacheable*, bool
       while (m_framePending || !m_frameMutex.try_lock())
       {
          g_pplayer->ProcessOSMessages();
+#ifdef __EMSCRIPTEN__
+         emscripten_sleep(0);
+#else
          Sleep(0);
+#endif
       }
       {
          std::lock_guard lock(m_pendingTextureUploadsMutex);
@@ -3708,7 +3712,11 @@ void RenderDevice::SubmitRenderFrame()
       while (m_framePending || !m_frameMutex.try_lock())
       {
          g_pplayer->ProcessOSMessages();
+#ifdef __EMSCRIPTEN__
+         emscripten_sleep(0);
+#else
          Sleep(0);
+#endif
       }
       return;
    }
