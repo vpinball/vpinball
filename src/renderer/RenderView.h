@@ -178,6 +178,7 @@ public:
    RenderTarget* GetPostProcessRenderTarget2();
    RenderTarget* GetPostProcessRenderTarget3(); // Third post process buffer (SMAA): the previous back buffer when it has the post process size
    RenderTarget* GetPostProcessRenderTarget(RenderTarget* renderedRT);
+   const RenderTarget* GetAllocatedPostProcessRenderTarget1() const { return m_pPostProcessRenderTarget1; } // nullptr until post processing uses it (and after a resize)
 
    RenderTarget* GetReflectionBufferTexture();
 

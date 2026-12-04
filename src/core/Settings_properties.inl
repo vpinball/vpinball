@@ -151,7 +151,7 @@ PropFloat(Player, HDRGlobalExposure, "HDR Display Global Exposure"s, "Global exp
 PropEnum(Player, HDRHighlightMapping, "HDR Highlight Mapping"s,
    "How the brightest parts of the image are fitted into the brightness range of a HDR display ('Disable tonemapping on HDR display' must be enabled).\n"
    "- Legacy spline (default): custom curve.\n"
-   "- BT.2390 (experimental): keeps the normal brightness range mostly unchanged (1:1) and only compresses the brightest highlights smoothly. "
+   "- BT.2390 (experimental): keeps the normal brightness range mostly unchanged (1:1) and only compresses the brightest highlights smoothly "
    "(based on ITU-R BT.2390 EETF). Brighter highlights keep rising slowly instead of being "
    "clipped, as the display peak reported by the system may be wrong. The brightness of a color is its "
    "brightest component (saturated highlights being compressed more).\n"
