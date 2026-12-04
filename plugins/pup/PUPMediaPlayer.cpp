@@ -49,20 +49,6 @@ void PUPMediaPlayer::SetName(const string& name)
       });
 }
 
-void PUPMediaPlayer::SetBounds(const SDL_Rect& rect)
-{
-   m_commandQueue.enqueue(
-      [this, rect]()
-      {
-         {
-            std::lock_guard lock(m_mutex);
-            m_bounds = rect;
-         }
-         if (m_media)
-            mediaApi->SetVideoFrameSize(m_media, rect.w > 0 ? static_cast<unsigned int>(rect.w) : 0, rect.h > 0 ? static_cast<unsigned int>(rect.h) : 0);
-      });
-}
-
 void PUPMediaPlayer::SetMask(std::shared_ptr<SDL_Surface> mask)
 {
    m_commandQueue.enqueue([this, mask]()
@@ -123,12 +109,6 @@ void PUPMediaPlayer::Play(const std::filesystem::path& filename, float volume, d
          LOGD(std::format("Video stream: {}x{} file={}", info.videoWidth, info.videoHeight, PluginStrings::PathToUTF8(filename)));
       if (info.audioSampleRate > 0)
          LOGD(std::format("Audio stream: {} channels, {} Hz", info.audioChannels, info.audioSampleRate));
-
-      {
-         std::lock_guard lock(m_mutex);
-         if (m_bounds.w > 0 && m_bounds.h > 0)
-            mediaApi->SetVideoFrameSize(media, static_cast<unsigned int>(m_bounds.w), static_cast<unsigned int>(m_bounds.h));
-      }
 
       if (startPosition > 0.0 && mediaApi->Seek(media, startPosition) < 0)
          LOGE("Unable to resume at position: filename=" + PluginStrings::PathToUTF8(filename));

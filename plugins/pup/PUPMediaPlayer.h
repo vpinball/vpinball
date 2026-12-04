@@ -31,7 +31,6 @@ public:
 
    void SetName(const string& name);
    void SetOnEndCallback(const std::function<void()>& onEndCallback) { std::lock_guard lock(m_mutex); m_onEndCallback = onEndCallback; }
-   void SetBounds(const SDL_Rect& rect);
    void SetMask(std::shared_ptr<SDL_Surface> mask);
 
 private:
@@ -44,7 +43,6 @@ private:
    void HandleVideoFrame(MediaFrame frame, double framePts);
 
    string m_name;
-   SDL_Rect m_bounds = {};
 
    std::atomic<int> m_pendingPlay = 0;
    std::atomic<int> m_pendingStop = 0;
