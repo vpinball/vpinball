@@ -352,7 +352,9 @@ void CheckEnvironmentRoughness(const string& prefix, const bool hdr)
       center[i] = SphereLuminance(capture, capture.edgeCenter[i], capture.edgeRadius[i], 0.f, 0.4f).first;
    }
    MESSAGE(prefix, (hdr ? " HDR"s : " LDR"s), " Edge 1 / Edge 0 sphere rim: ", rim[0], " / ", rim[1], ", center: ", center[0], " / ", center[1]);
-   CHECK(rim[0] > rim[1] + 3.0); // The diffuse base dominates the rim: +7 (LDR) and +6 (HDR) with the Fresnel, +0 without
+   // The diffuse base dominates the rim: +3.2 (LDR) and +2.0 (HDR) on DX9 with the GGX/Smith Fresnel weight of the environment lighting
+   // (much weaker on rough surfaces than the former fixed 0.3 minimum, which gave +7 / +6), +0 without
+   CHECK(rim[0] > rim[1] + 1.0);
    CHECK(fabs(center[0] - center[1]) < 0.15 * max(center[0], center[1]) + 2.0);
 }
 }
