@@ -410,9 +410,10 @@ private:
    float m_rumbleBallBall = 1.f; // Strength of the rumble played when two balls collide, 0 disables it
    int m_nudgeRumbleCooldownMs = 0; // Physics milliseconds left before another nudge rumble may be played
 
+   static bool s_suppressAutoLayoutProposal;
+
 #ifdef _WIN32
    HHOOK m_hKeyboardHook = nullptr;
-   static bool s_suppressAutoLayoutProposal;
 
    static LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam);
    STICKYKEYS m_StartupStickyKeys = { };
