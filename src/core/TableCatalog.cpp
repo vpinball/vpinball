@@ -317,7 +317,7 @@ bool TableCatalog::IsAnimatedMediaFile(const std::filesystem::path& path) { retu
 void TableCatalog::ScanPaths(const vector<std::filesystem::path>& roots, const std::function<void(size_t)>& progress, vector<std::filesystem::path>* cacheFolders)
 {
    m_entries.clear();
-   m_mediaSets.clear();
+   m_mediaCandidates.clear();
    if (cacheFolders != nullptr)
       cacheFolders->clear();
    for (const std::filesystem::path& root : roots)
@@ -347,8 +347,9 @@ size_t TableCatalog::EnsureEntryDetails(const size_t index, const bool repositio
    const string previousSortTitle = entry.sortTitle;
    if (entry.hasInfoFile)
       ReadInfoFile(entry);
-   const MediaSet& medias = GetMediaSet(entry.mediaFolder);
-   entry.medias = medias;
+   const MediaCandidateList& candidates = GetMediaCandidates(entry.mediaFolder);
+   const bool isFolderPack = entry.isPack && entry.mediaFolder == entry.tablePath / "medias"s;
+   entry.medias = SelectMediaSet(candidates, entry.tablePath, isFolderPack);
    entry.detailsLoaded = true;
    entry.sortTitle = lowerCase(entry.title);
 
@@ -389,10 +390,10 @@ void TableCatalog::InvalidateMediaFolder(const std::filesystem::path& folder)
       return other.lexically_normal() == folder.lexically_normal();
 #endif
    };
-   for (auto it = m_mediaSets.begin(); it != m_mediaSets.end();)
+   for (auto it = m_mediaCandidates.begin(); it != m_mediaCandidates.end();)
    {
       if (isSameFolder(it->first))
-         it = m_mediaSets.erase(it);
+         it = m_mediaCandidates.erase(it);
       else
          ++it;
    }
@@ -597,7 +598,7 @@ void TableCatalog::UpsertEntries(const vector<Entry>& entries)
 
       Entry& existing = m_entries[position->second];
       if (!CanReuseDetails(existing, scanned))
-         m_mediaSets.erase(scanned.mediaFolder);
+         m_mediaCandidates.erase(scanned.mediaFolder);
       Entry merged = MergeScannedEntry(existing, scanned);
       if (existing.sortTitle == merged.sortTitle)
          existing = std::move(merged); // Same ordering key: no reordering work needed
@@ -632,7 +633,7 @@ void TableCatalog::ReconcileEntries(const vector<Entry>& scannedEntries)
       {
          const Entry& cached = m_entries[it->second];
          if (!CanReuseDetails(cached, scanned))
-            m_mediaSets.erase(scanned.mediaFolder);
+            m_mediaCandidates.erase(scanned.mediaFolder);
          reconciled.push_back(MergeScannedEntry(cached, scanned));
       }
       else
@@ -713,7 +714,7 @@ bool TableCatalog::IsVideoFile(const std::filesystem::path& path)
 }
 
 
-TableCatalog::MediaSet TableCatalog::BuildMediaSet(const vector<std::filesystem::path>& files)
+TableCatalog::MediaCandidateList TableCatalog::BuildMediaCandidates(const vector<std::filesystem::path>& files)
 {
    // Scan deterministically so the type capitalization and the selected candidate do not
    // depend on filesystem enumeration order
@@ -726,8 +727,7 @@ TableCatalog::MediaSet TableCatalog::BuildMediaSet(const vector<std::filesystem:
          return aName != bName ? aName < bName : a < b;
       });
 
-   MediaSet medias;
-   ankerl::unordered_dense::map<string, size_t> slots;
+   MediaCandidateList candidates;
    for (const std::filesystem::path& path : sortedFiles)
    {
       const bool audio = IsAudioFile(path);
@@ -743,18 +743,53 @@ TableCatalog::MediaSet TableCatalog::BuildMediaSet(const vector<std::filesystem:
       if (typeName.empty() || IsAudioMediaType(typeName) != audio)
          continue;
 
-      // Animated medias (videos, animated images) are favored over stills: the
-      // animation check opens the file, so it only runs when several candidates
-      // compete for a same media type
-      const string key = lowerCase(typeName);
-      const auto slot = slots.find(key);
+      const string stem = PathToUTF8(path.stem());
+      const string mediaName = trim_string(stem.substr(close + 1));
+      candidates.push_back({ typeName, lowerCase(typeName), lowerCase(mediaName), path, false });
+   }
+
+   // Animated medias (videos, animated images) are favored over stills at the same name match
+   // level. The animation check opens image files, so it only runs when candidates compete.
+   ankerl::unordered_dense::map<string, size_t> typeCounts;
+   for (const MediaCandidate& candidate : candidates)
+      typeCounts[candidate.typeKey]++;
+   for (MediaCandidate& candidate : candidates)
+      if (typeCounts[candidate.typeKey] > 1)
+         candidate.animated = IsAnimatedMediaFile(candidate.file);
+   return candidates;
+}
+
+TableCatalog::MediaSet TableCatalog::SelectMediaSet(const MediaCandidateList& candidates, const std::filesystem::path& tablePath, const bool isFolderPack)
+{
+   const string tableName = lowerCase(PathToUTF8(isFolderPack ? tablePath.filename() : tablePath.stem()));
+   const string folderName = lowerCase(PathToUTF8((isFolderPack ? tablePath : tablePath.parent_path()).filename()));
+
+   MediaSet medias;
+   vector<int> matchRanks;
+   vector<bool> animated;
+   ankerl::unordered_dense::map<string, size_t> slots;
+   for (const MediaCandidate& candidate : candidates)
+   {
+      int matchRank = 0;
+      if (!candidate.nameKey.empty() && candidate.nameKey == tableName)
+         matchRank = 2;
+      else if (!candidate.nameKey.empty() && candidate.nameKey == folderName)
+         matchRank = 1;
+
+      const auto slot = slots.find(candidate.typeKey);
       if (slot == slots.end())
       {
-         slots.emplace(key, medias.size());
-         medias.push_back({ typeName, path });
+         slots.emplace(candidate.typeKey, medias.size());
+         medias.push_back({ candidate.type, candidate.file });
+         matchRanks.push_back(matchRank);
+         animated.push_back(candidate.animated);
       }
-      else if (IsAnimatedMediaFile(path) && !IsAnimatedMediaFile(medias[slot->second].file))
-         medias[slot->second].file = path;
+      else if (matchRank > matchRanks[slot->second] || (matchRank == matchRanks[slot->second] && candidate.animated && !animated[slot->second]))
+      {
+         medias[slot->second].file = candidate.file;
+         matchRanks[slot->second] = matchRank;
+         animated[slot->second] = candidate.animated;
+      }
    }
    std::ranges::sort(medias,
       [](const Media& a, const Media& b)
@@ -766,14 +801,14 @@ TableCatalog::MediaSet TableCatalog::BuildMediaSet(const vector<std::filesystem:
    return medias;
 }
 
-const TableCatalog::MediaSet& TableCatalog::GetMediaSet(const std::filesystem::path& folder)
+const TableCatalog::MediaCandidateList& TableCatalog::GetMediaCandidates(const std::filesystem::path& folder)
 {
-   static const MediaSet empty;
+   static const MediaCandidateList empty;
    if (folder.empty())
       return empty;
-   const auto [it, inserted] = m_mediaSets.try_emplace(folder);
+   const auto [it, inserted] = m_mediaCandidates.try_emplace(folder);
    if (inserted)
-      it->second = BuildMediaSet(ListRegularFiles(folder));
+      it->second = BuildMediaCandidates(ListRegularFiles(folder));
    return it->second;
 }
 
@@ -781,7 +816,7 @@ const TableCatalog::MediaSet& TableCatalog::GetMediaSet(const std::filesystem::p
 // Binary scan cache. This is intentionally a private, versioned format: it is not user data,
 // only a fast snapshot of the last scan, and may be invalidated freely when the layout changes.
 static constexpr char kCatalogCacheMagic[8] = { 'V', 'P', 'X', 'T', 'C', 'A', 'T', '1' };
-static constexpr uint32_t kCatalogCacheVersion = 4;
+static constexpr uint32_t kCatalogCacheVersion = 5;
 
 static vector<string> CatalogCacheRootKeys(const vector<std::filesystem::path>& roots)
 {
@@ -1071,7 +1106,7 @@ bool TableCatalog::LoadCacheFile(const std::filesystem::path& path, const vector
    if (!reader.AtEnd())
       return false;
    m_entries = std::move(entries);
-   m_mediaSets.clear();
+   m_mediaCandidates.clear();
    SortEntries();
    return true;
 }

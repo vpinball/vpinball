@@ -213,14 +213,25 @@ public:
    static bool IsAnimatedMediaFile(const std::filesystem::path& path);
 
 private:
+   struct MediaCandidate
+   {
+      string type;
+      string typeKey;
+      string nameKey;
+      std::filesystem::path file;
+      bool animated = false;
+   };
+   using MediaCandidateList = vector<MediaCandidate>;
+
    static void ScanFolder(const std::filesystem::path& folder, vector<Entry>& entries, const std::function<void(size_t)>& progress, vector<std::filesystem::path>* cacheFolders);
    static Entry BuildEntry(const std::filesystem::path& tablePath, bool isPack, const FolderFileIndex& folderFiles, const std::filesystem::path& sharedMediaFolder);
-   static MediaSet BuildMediaSet(const vector<std::filesystem::path>& files);
-   const MediaSet& GetMediaSet(const std::filesystem::path& folder);
+   static MediaCandidateList BuildMediaCandidates(const vector<std::filesystem::path>& files);
+   static MediaSet SelectMediaSet(const MediaCandidateList& candidates, const std::filesystem::path& tablePath, bool isFolderPack);
+   const MediaCandidateList& GetMediaCandidates(const std::filesystem::path& folder);
    void SortEntries();
    void RebuildPositions();
 
    vector<Entry> m_entries;
    std::unordered_map<std::filesystem::path, size_t> m_positions;
-   std::unordered_map<std::filesystem::path, MediaSet> m_mediaSets;
+   std::unordered_map<std::filesystem::path, MediaCandidateList> m_mediaCandidates;
 };
