@@ -20,8 +20,8 @@ public:
 
    PSC_IMPLEMENT_REFCOUNT()
 
-   void LoadSetup() { /* Unimplemented */ }
-   void Init() { m_pFlexDMD->SetRun(true); }
+   void LoadSetup();
+   void Init();
    void Uninit() { m_pFlexDMD->SetRun(false); }
    static int GetMajorVersion() { return 1; }
    static int GetMinorVersion() { return 9999; }

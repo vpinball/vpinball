@@ -375,7 +375,6 @@ bool DynamicTypeLibrary::COMToScriptVariant(const VARIANT* cv, const ScriptTypeN
       #define CHANGE_TYPE(type) \
          if (VariantChangeType(&v, cv, 0, type) != S_OK) { \
             PLOGE << "Failed to convert from COM variant type " << V_VT(cv); \
-            assert(false); \
             return false; \
          }
       VARIANT v;
@@ -940,7 +939,10 @@ HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef* classDef, void* nativeO
             bool argsMatch = true;
             for (unsigned int j = 0; j < pDispParams->cArgs; j++)
             {
-               if ((V_VT(&pDispParams->rgvarg[pDispParams->cArgs - 1 - j]) & ~VT_BYREF) == VT_BSTR)
+               const VARIANT* arg = &pDispParams->rgvarg[pDispParams->cArgs - 1 - j];
+               while ((V_VT(arg) == (VT_BYREF | VT_VARIANT)) && (V_VARIANTREF(arg) != nullptr))
+                  arg = V_VARIANTREF(arg);
+               if ((V_VT(arg) & ~VT_BYREF) == VT_BSTR)
                {
                   if (memberDef.callArgType[j].id != TYPEID_STRING)
                   {
@@ -1010,7 +1012,7 @@ HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef* classDef, void* nativeO
    {
       if (!COMToScriptVariant(&pDispParams->rgvarg[pDispParams->cArgs - 1 - i], memberDef.callArgType[i], args[i]))
       {
-         PLOGE << "Failed to convert a parameter in call to " << classDef->name.name << '.' << memberDef.name.name;
+         PLOGE << "Failed to convert parameter " << (i + 1) << " in call to " << classDef->name.name << '.' << memberDef.name.name;
          for (unsigned int j = 0; j < i; j++)
             ReleaseScriptVariant(memberDef.callArgType[j], args[j]);
          if (puArgErr != nullptr)
