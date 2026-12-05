@@ -449,6 +449,8 @@ public:
    STDMETHOD(GetPredefinedValue)(DISPID dispID, DWORD dwCookie, VARIANT *pVarOut, IEditable *piedit);
 #pragma endregion
 
+   // Save does not clean up invalid part references (RemoveInvalidReferences): it must not mutate the table, as the
+   // live editor saves on a worker thread while the render thread keeps reading it. Callers clean up beforehand.
    HRESULT Save(VPXFileFeedback &feedback);
    HRESULT SaveToStorage(InMemStructuredStorage *pstg, VPXFileFeedback &feedback);
    // Saves the table as a VPZ pack: a folder when path is a directory (or has no extension),

@@ -656,6 +656,7 @@ void ConvertTableCommand::Execute()
    // pack (an existing folder selects folder pack mode), a ".vpx" path the VPX format
    table->m_filename = m_targetFilename;
    table->m_title = TitleFromFilename(m_targetFilename);
+   table->RemoveInvalidReferences();
    const HRESULT saveResult = table->Save(feedback);
    table->Release();
    if (FAILED(saveResult))
