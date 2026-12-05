@@ -159,7 +159,7 @@ void LayeredINIPropertyStore::Save()
 {
    if (m_parent)
       m_parent->get().Save();
-   if (!m_modified)
+   if (!m_saveEnabled || !m_modified)
       return;
 
    // Update INI map

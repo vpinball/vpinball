@@ -28,6 +28,7 @@ public:
    void Save();
    bool IsModified() const { return m_store.IsModified(); }
    void SetModified(const bool modified) { m_store.SetModified(modified); } // Allow to set the modified flag, for example to force a save
+   void SetSaveEnabled(const bool enabled) { m_store.SetSaveEnabled(enabled); }
 
    static VPX::Properties::PropertyRegistry &GetRegistry();
    float GetFloat(VPX::Properties::PropertyRegistry::PropId propId) const { return m_store.GetFloat(propId); }

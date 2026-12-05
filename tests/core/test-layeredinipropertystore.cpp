@@ -390,6 +390,51 @@ TEST_CASE("LayeredINIPropertyStore")
       CHECK(childIni["TestGroup"s]["CtxInt"s] == "5");
    }
 
+   SUBCASE("disabled save preserves the store file while parent save still cascades")
+   {
+      PropertyRegistry registry;
+      const auto ids = RegisterTestProps(registry);
+      const std::filesystem::path parentPath = GetTestTmpDir() / "layered-disabled-parent.ini";
+      const std::filesystem::path childPath = GetTestTmpDir() / "layered-disabled-child.ini";
+      const std::filesystem::path unsavedPath = GetTestTmpDir() / "layered-disabled-unsaved.ini";
+      std::error_code ec;
+      std::filesystem::remove(parentPath, ec);
+      std::filesystem::remove(childPath, ec);
+      std::filesystem::remove(unsavedPath, ec);
+
+      {
+         LayeredINIPropertyStore initial(registry);
+         initial.SetIniPath(childPath);
+         initial.Set(ids.intProp, 5);
+         initial.Save();
+      }
+      REQUIRE(FileExists(childPath));
+
+      LayeredINIPropertyStore parent(registry);
+      parent.SetIniPath(parentPath);
+      parent.Set(ids.stringProp, "parent"s);
+      LayeredINIPropertyStore child(parent);
+      child.SetIniPath(childPath);
+      REQUIRE(child.Load());
+      child.SetSaveEnabled(false);
+      child.Set(ids.intProp, 9);
+      child.Set(ids.floatProp, 4.5f);
+      child.Save();
+
+      CHECK(FileExists(parentPath));
+      mINI::INIStructure childIni;
+      REQUIRE(mINI::INIFile(childPath).read(childIni));
+      CHECK(childIni["TestGroup"s]["IntProp"s] == "5");
+      CHECK(childIni["TestGroup"s]["FloatProp"s] != "4.5");
+
+      LayeredINIPropertyStore unsaved(parent);
+      unsaved.SetIniPath(unsavedPath);
+      unsaved.SetSaveEnabled(false);
+      unsaved.Set(ids.intProp, 9);
+      unsaved.Save();
+      CHECK_FALSE(FileExists(unsavedPath));
+   }
+
    SUBCASE("root store persists all groups when no exclusion is defined")
    {
       PropertyRegistry registry;
