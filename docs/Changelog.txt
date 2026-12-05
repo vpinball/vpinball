@@ -164,6 +164,7 @@ FEATURES:
 - Additional experimental/WIP HDR options (off by default, applied when the player is restarted unless noted):
   . 'HDR Output Format' can prefer scRGB (16 bit floating point, linear) output with HDR10 as fallback; or HDR10 with scRGB as fallback; instead of HDR10 only (=default)
     (scRGB is the native format of the Windows desktop compositor and of macOS EDR, and some drivers may offer it without HDR10)
+    (it comes at slightly lower performance, but with higher fidelity and better look of the liveUI)
   . 'Color Managed SDR Output' (macOS only) tags SDR output explicitly as sRGB, so that macOS adapts its colors to wide gamut displays
   . 'HDR Highlight Mapping' (changeable live) can use a curve based on ITU-R BT.2390; or a custom spline (=default).
     both try to be as linear as possible, and leave the clipping to the display, as the reported HDR display nit peak may be wrong
