@@ -133,6 +133,11 @@ public:
    // DragPoints
    Vertex2D GetCenter() const final { return m_d.m_vCenter; }
    float GetCurrentHeight() const { return m_desktopBackdrop ? 0.0f : m_initSurfaceHeight + m_d.m_height; }
+   float GetLightRadius() const
+   {
+      // Bulbs: the glass of the bulb mesh (radius 0.44 at scale 1); other lights (inserts,...) define no size: a small one
+      return m_d.m_BulbLight ? 0.45f * m_d.m_meshRadius : 10.f;
+   }
 
 protected:
    Renderer *m_renderer = nullptr;
