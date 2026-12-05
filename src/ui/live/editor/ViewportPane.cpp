@@ -2194,7 +2194,6 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
    const Matrix3D YAxis = Matrix3D::MatrixScale(1.f, -1.f, 1.f);
    if (m_viewType == ViewMode::PreviewCam)
    {
-      camOut->InvalidateLayout();
       m_camView = RH2LH * camOut->GetMVP().GetView(0) * YAxis;
       m_camProj = YAxis * camOut->GetMVP().GetProj(0);
    }
