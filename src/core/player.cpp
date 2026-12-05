@@ -961,6 +961,15 @@ void Player::SetupAncillaryOutputs(const PinTable *const previousTable)
    }
 }
 
+bool Player::ShouldOpenEditorAfterTransition(const bool editorWasOpened, const bool targetIsLiveCopy, const PlayMode *const playModeOverride, const StackedTable *const restore)
+{
+   if (restore != nullptr)
+      return restore->editorWasOpened;
+   if (playModeOverride != nullptr && (*playModeOverride == PlayMode::LiveEdit || *playModeOverride == PlayMode::FullEdit))
+      return true;
+   return editorWasOpened && !targetIsLiveCopy;
+}
+
 void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTable, const StackedTable *const restore, const PlayMode *const playModeOverride)
 {
    assert(newTable != nullptr);
@@ -1072,9 +1081,9 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
 #endif
    m_loadingUI.EndStartupLoadingScreen(*this);
 
-   // Restore the editor UI if it was opened in the restored/previous session, except on a play tested
-   // live copy which runs without the editor (it may still be opened manually in inspect mode)
-   if (restore ? restore->editorWasOpened : (editorWasOpened && newTable->m_liveBaseTable == nullptr))
+   // Open the editor when the transition enters an edit session, or restore it when it was opened in the
+   // restored/previous session, except on a play tested live copy which runs without the editor
+   if (ShouldOpenEditorAfterTransition(editorWasOpened, newTable->m_liveBaseTable != nullptr, playModeOverride, restore))
       m_liveUI->OpenEditorUI();
 
    // Starting a new table session may have let ancillary windows (B2S, DMD, score view,...) take the

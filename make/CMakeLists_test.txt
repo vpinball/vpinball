@@ -22,6 +22,7 @@ set(VPX_TEST_SOURCES
    tests/core/test-filelocator.cpp
    tests/core/test-layeredinipropertystore.cpp
    tests/core/test-pinundo.cpp
+   tests/core/test-player.cpp
    tests/core/test-propertydef.cpp
    tests/core/test-propertyregistry.cpp
    tests/core/test-settings.cpp

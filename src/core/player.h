@@ -195,6 +195,8 @@ public:
    // when the newer sessions end). To be called before GameLoop.
    void AdoptSuspendedSessions(vector<StackedTable> &&stack) { m_tableStack = std::move(stack); }
 
+   static bool ShouldOpenEditorAfterTransition(bool editorWasOpened, bool targetIsLiveCopy, const PlayMode *playModeOverride, const StackedTable *restore);
+
 private:
    vector<StackedTable> m_tableStack;
    PinTable *m_pendingTable = nullptr; // Table requested through SetTable (a reference is owned until applied)

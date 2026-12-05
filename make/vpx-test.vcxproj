@@ -58,6 +58,7 @@
     <ClCompile Include="../../tests/core/test-filelocator.cpp" />
     <ClCompile Include="../../tests/core/test-layeredinipropertystore.cpp" />
     <ClCompile Include="../../tests/core/test-pinundo.cpp" />
+    <ClCompile Include="../../tests/core/test-player.cpp" />
     <ClCompile Include="../../tests/core/test-propertydef.cpp" />
     <ClCompile Include="../../tests/core/test-propertyregistry.cpp" />
     <ClCompile Include="../../tests/core/test-settings.cpp" />
