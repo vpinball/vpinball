@@ -256,10 +256,26 @@ void EditorUI::PlayTest()
          vp->GetView()->SetRenderScene(false); // The leaf is hidden while a playtest table is stacked
 }
 
+bool EditorUI::IsVRHeadsetAvailable()
+{
+   // HMD availability is probed in the background by the monitor (creating the OpenXR instance
+   // starts the runtime inline and may block for seconds, e.g. SteamVR's vrserver). The probe
+   // instance is kept alive so a headset connected while the editor is open is detected without
+   // restarting the runtime, and torn down while a real VR session owns the instance slot.
+   if (m_vrMonitorLease == nullptr)
+      m_vrMonitorLease = VPX::XR::HMDMonitor::Get().AcquireLease();
+   return VPX::XR::HMDMonitor::Get().GetAvailability() == VPX::XR::HMDMonitor::Availability::Available;
+}
+
 void EditorUI::PlayTestVR()
 {
    if (IsInspectMode() || m_table->IsLocked() || m_fileOp != nullptr)
       return;
+   if (!IsVRHeadsetAvailable())
+   {
+      m_liveUI.PushNotification("No VR headset detected"s, 8000);
+      return;
+   }
    // The editor visibility overrides must not leak into the duplicated table used for the play session
    RestorePartsVisibility();
    PinTable *const liveTable = m_table->CopyForPlay();
