@@ -320,6 +320,7 @@ private:
 public:
    Ball *CreateBall(const float x, const float y, const float z, const float vx, const float vy, const float vz, const float radius, const float mass);
    void DestroyBall(Ball *pBall);
+   void RemoveBallFromSession(Ball *pBall);
 
    PhysicsEngine *&m_physics = m_gameSession.m_physics;
 

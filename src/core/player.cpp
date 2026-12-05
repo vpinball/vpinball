@@ -1395,15 +1395,24 @@ void Player::DestroyBall(Ball *pBall)
    assert(pBall);
    if (!pBall) return;
 
-   RemoveFromVectorSingle(m_vball, pBall);
+   RemoveBallFromSession(pBall);
    m_vballDelete.push_back(pBall);
    pBall->PhysicRelease(m_physics, false);
+}
 
+void Player::RemoveBallFromSession(Ball *pBall)
+{
+   assert(pBall);
+   if (!pBall)
+      return;
+
+   RemoveFromVectorSingle(m_vball, pBall);
    if (m_pactiveball == pBall)
       m_pactiveball = m_vball.empty() ? nullptr : m_vball.front();
    if (m_pactiveballDebug == pBall)
       m_pactiveballDebug = m_vball.empty() ? nullptr : m_vball.front();
-   m_liveUI->m_ballControl.ClearDraggedBall(pBall);
+   if (m_liveUI)
+      m_liveUI->m_ballControl.ClearDraggedBall(pBall);
 }
 
 void Player::SetCabinetAutoFitMode(int mode)
@@ -2173,7 +2182,8 @@ void Player::FinishFrame()
       m_timers.TimerRelease(pBall);
       if (m_scriptInterpreter)
          m_scriptInterpreter->RemoveItem(pBall);
-      m_ptable->RemovePart(pBall);
+      if (FindIndexOf(m_ptable->GetParts(), static_cast<IEditable *>(pBall)) != -1)
+         m_ptable->RemovePart(pBall);
    }
    m_vballDelete.clear();
 
