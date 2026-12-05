@@ -682,11 +682,11 @@ enum option_names
 #endif
    OPTION_MINIMIZED,
    OPTION_EXTMINIMIZED,
+   OPTION_EDIT,
+   OPTION_LIVE_EDIT,
 #ifdef VPX_ENABLE_WIN32_EDITOR
    OPTION_WIN_EDIT,
 #endif
-   OPTION_EDIT,
-   OPTION_LIVE_EDIT,
    OPTION_PLAY,
    OPTION_POVEDIT,
    OPTION_POV,
@@ -729,12 +729,11 @@ static const CommandLineOption options[] = {
 #endif
    { OPTION_MINIMIZED, "Minimized"s, "[Deprecated] With Play: disable the debugger"s },
    { OPTION_EXTMINIMIZED, "ExtMinimized"s, "[Deprecated, no effect: silently ignored]"s },
+   { OPTION_EDIT, "Edit"s, "[opt filename]  Start the table editor (the Win32 editor on Windows editor builds, the live editor elsewhere), optionally loading the given file"s },
+   { OPTION_LIVE_EDIT, "LiveEdit"s, "[opt filename]  Start in live editor mode. if a filename is provided, loads it as the table to edit"s },
 #ifdef VPX_ENABLE_WIN32_EDITOR
    { OPTION_WIN_EDIT, "WinEdit"s, "[opt filename]  Start the Win32 editor, optionally loading the given file"s },
 #endif
-   { OPTION_EDIT, "Edit"s, "[opt filename]  Start the table editor (the Win32 editor on Windows editor builds, the live editor elsewhere), optionally loading the given file"s },
-   { OPTION_LIVE_EDIT, "LiveEdit"s,
-      "[opt filename]  Start in live editor mode. if a filename is provided, loads it as the table to edit. WARNING Unstable feature only provided for early testing"s },
    { OPTION_PLAY, "Play"s, "[filename]  Load and play file"s },
    { OPTION_POVEDIT, "PovEdit"s, "[filename]  Load and run file in live editing mode, then export new pov on exit"s },
    { OPTION_POV, "Pov"s, "[filename]  Load, export pov and close"s },
