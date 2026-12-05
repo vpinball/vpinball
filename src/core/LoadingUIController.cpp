@@ -80,7 +80,6 @@ void LoadingUIController::PumpTextureLoadFrame(Player& host, TextureLoadStats& s
          if (!host.m_liveUI->m_inGameUI.IsOpened())
             host.m_liveUI->m_inGameUI.Open("progress/preparing"s);
          host.m_playfieldWnd->Show();
-         host.m_playfieldWnd->RaiseAndFocus();
       }
 #endif
       Sleep(0);
@@ -114,7 +113,6 @@ void LoadingUIController::BeginStartupLoadingScreen(Player& host)
    if (host.m_playMode != Player::PlayMode::CaptureAttract && !host.m_liveUI->m_inGameUI.IsOpened())
       host.m_liveUI->m_inGameUI.Open("progress/preparing"s);
    host.m_playfieldWnd->Show();
-   host.m_playfieldWnd->RaiseAndFocus();
    UpdateStartupLoadingScreen(host, m_startupLoadingPhase);
 #endif
 }
