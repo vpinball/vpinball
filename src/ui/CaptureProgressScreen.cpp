@@ -81,6 +81,13 @@ void CaptureProgressScreen::SetPreview(const CaptureSpec::DisplayId display, con
    m_previews[index].target = target;
 }
 
+void CaptureProgressScreen::ClearPreview(const CaptureSpec::DisplayId display)
+{
+   const size_t index = GetPreviewIndex(display);
+   if (index < m_previews.size())
+      m_previews[index] = Preview();
+}
+
 void CaptureProgressScreen::RenderPreviews(ImDrawList* const drawList, const ImVec2& areaMin, const ImVec2& areaMax)
 {
    static constexpr CaptureSpec::DisplayId layout[] = {

@@ -479,6 +479,7 @@ public:
       int height = 0;
       int frameRate = 0;
       bool framesEncoded = false;
+      bool skipped = false;
       string error;
    };
    vector<CaptureResult> m_captureResults;

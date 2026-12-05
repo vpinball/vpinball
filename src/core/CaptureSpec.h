@@ -68,6 +68,7 @@ public:
    Mode mode = Mode::Video;
    bool hide = false;
    bool progressEvents = false;
+   bool skipEmptyAncillaryDisplays = false;
    int startupWaitSeconds = 30;
    string playfieldViewMode;
    std::filesystem::path workDir;

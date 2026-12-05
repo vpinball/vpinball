@@ -57,6 +57,7 @@ CaptureSpec CaptureSpec::CreateLegacy(const std::filesystem::path& table, int fr
    spec.mode = Mode::Video;
    spec.hide = false;
    spec.progressEvents = false;
+   spec.skipEmptyAncillaryDisplays = false;
    spec.startupWaitSeconds = 30;
    spec.video.fps = fps;
    spec.video.maxFrames = frames;
@@ -102,6 +103,7 @@ CaptureSpec CaptureSpec::Load(const std::filesystem::path& filename)
 
    spec.hide = GetBool(doc, "hide", false);
    spec.progressEvents = GetBool(doc, "progressEvents", false);
+   spec.skipEmptyAncillaryDisplays = GetBool(doc, "skipEmptyAncillaryDisplays", false);
    spec.startupWaitSeconds = GetInt(doc, "startupWaitSeconds", 30);
    spec.playfieldViewMode = GetString(doc, "playfieldViewMode");
    spec.workDir = ResolvePath(baseDir, GetPath(doc, "workDir"));
@@ -154,6 +156,7 @@ void CaptureSpec::Save(const std::filesystem::path& filename) const
    doc["mode"] = mode == Mode::Still ? "still"s : "video"s;
    doc["hide"] = hide;
    doc["progressEvents"] = progressEvents;
+   doc["skipEmptyAncillaryDisplays"] = skipEmptyAncillaryDisplays;
    doc["startupWaitSeconds"] = startupWaitSeconds;
    if (!playfieldViewMode.empty())
       doc["playfieldViewMode"] = playfieldViewMode;
