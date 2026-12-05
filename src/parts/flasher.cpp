@@ -1180,7 +1180,10 @@ void Flasher::Render(const unsigned int renderMask)
 
          // Check if this flasher is used as a lightmap and should be convoluted with the light shadows
          if (m_lightmap != nullptr && m_lightmap->m_d.m_shadows == ShadowMode::RAYTRACED_BALL_SHADOWS)
+         {
             m_renderer->m_renderDevice->m_flasherShader->SetVector(ShaderUniform::lightCenter_doShadow, m_lightmap->m_d.m_vCenter.x, m_lightmap->m_d.m_vCenter.y, m_lightmap->GetCurrentHeight(), 1.0f);
+            m_renderer->m_renderDevice->m_flasherShader->SetFloat(ShaderUniform::lightRadius, m_lightmap->GetLightRadius());
+         }
 
          m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
          if (m_d.m_addBlend != FlasherData::AB_NONE)

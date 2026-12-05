@@ -685,6 +685,7 @@ void Light::Render(const unsigned int renderMask)
 
       Shader *const shader = m_d.m_BulbLight ? m_renderer->m_renderDevice->m_lightShader : m_renderer->m_renderDevice->m_basicShader;
       shader->SetLightData(center_range);
+      shader->SetFloat(ShaderUniform::lightRadius, GetLightRadius());
       shader->SetLightColor2FalloffPower(lightColor2_falloff_power);
       lightColor_intensity.w = m_currentIntensity;
       if (m_renderer->IsRenderPass(Renderer::LIGHT_BUFFER))
