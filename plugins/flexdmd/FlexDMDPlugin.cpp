@@ -406,6 +406,7 @@ MSGPI_EXPORT void MSGPIAPI FlexDMDPluginLoad(const uint32_t sessionId, const Msg
    {
       FlexDMD* pFlex = (FlexDMD*)FlexDMD_FlexDMD_SCD->CreateObject();
       UltraDMD* pUDMD = new UltraDMD(pFlex);
+      pUDMD->SetLoadSetupOnInit(true); // Like the UltraDMD COM object, follow the user's UltraDMD registry setup
       pFlex->Release();
       return static_cast<void*>(pUDMD);
    };

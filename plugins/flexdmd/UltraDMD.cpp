@@ -174,6 +174,17 @@ namespace
    {
       string key = name;
       std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      // HTML colors, #RRGGBB or #RGB, as also accepted by .Net ColorTranslator.FromHtml used by UltraDMD
+      if (!key.empty() && key[0] == '#' && (key.size() == 7 || key.size() == 4)
+         && std::all_of(key.begin() + 1, key.end(), [](unsigned char c) { return std::isxdigit(c) != 0; }))
+      {
+         const unsigned int v = static_cast<unsigned int>(std::stoul(key.substr(1), nullptr, 16));
+         if (key.size() == 7)
+            color = RGB((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
+         else
+            color = RGB(((v >> 8) & 0xF) * 17, ((v >> 4) & 0xF) * 17, (v & 0xF) * 17);
+         return true;
+      }
       for (const UltraDMDNamedColor& namedColor : ultraDMDColors)
       {
          if (key == namedColor.name)
@@ -276,7 +287,8 @@ void UltraDMD::LoadSetup()
 
 void UltraDMD::Init()
 {
-   LoadSetup();
+   if (m_loadSetupOnInit)
+      LoadSetup();
    m_pFlexDMD->SetRun(true);
 }
 

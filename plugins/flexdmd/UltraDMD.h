@@ -22,6 +22,9 @@ public:
 
    void LoadSetup();
    void Init();
+   // Init applies the UltraDMD registry setup (LoadSetup) only for a replacement of the UltraDMD COM object, not for one created
+   // by FlexDMD.NewUltraDMD, whose table already set its FlexDMD render mode and color
+   void SetLoadSetupOnInit(bool loadSetup) { m_loadSetupOnInit = loadSetup; }
    void Uninit() { m_pFlexDMD->SetRun(false); }
    static int GetMajorVersion() { return 1; }
    static int GetMinorVersion() { return 9999; }
@@ -79,6 +82,7 @@ private:
    vector<FontDef*> m_singleLineFonts;
    //bool m_visible = true;
    int m_stretchMode = 0;
+   bool m_loadSetupOnInit = false;
    int m_nextId = 1;
    ankerl::unordered_dense::map<int, BaseDef*> m_preloads;
 };
