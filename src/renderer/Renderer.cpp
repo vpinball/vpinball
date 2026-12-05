@@ -1996,7 +1996,7 @@ void Renderer::ClearEmbeddedAncillaryWindow(VPXWindowId window, const VPX::Rende
    // instead of showing an empty black area, except while a display is being adjusted
    // in the in game UI where all regions must be visible so the user can align them
    const bool adjustingDisplays = std::ranges::any_of(s_displaySettingsPages, [](const string& page) { return g_pplayer->m_liveUI->m_inGameUI.IsOpened(page); });
-   if (!m_ancillaryWndRendered[window] && !adjustingDisplays)
+   if (!m_ancillaryWndRendered[window].load(std::memory_order_relaxed) && !adjustingDisplays)
       return;
 
    bool isOutputLinear;
@@ -2297,7 +2297,7 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
       if (rendered)
          break;
    }
-   m_ancillaryWndRendered[window] = rendered;
+   m_ancillaryWndRendered[window].store(rendered, std::memory_order_relaxed);
 
    // Area used by the content, turned like it onto the output (to fit the output to it)
    if (vec4 bounds = m_ancillaryRenderSetup.contentBounds; rendered && bounds.z > bounds.x && bounds.w > bounds.y)

@@ -1158,9 +1158,11 @@ void ScriptPanel::RenderPane(const AreaRect &rect, const int leafId)
          const float acceptWidth = ImGui::CalcTextSize("Accept the text change").x + 2.f * ImGui::GetStyle().FramePadding.x;
          ImGui::SameLine();
          ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - acceptWidth);
+         ImGui::BeginDisabled(readOnly); // Would write the script of a locked table, the play test copy, or under the external editor sync
          if (ImGui::SmallButton("Accept the text change##LossyScript"))
             AcceptLossyScriptText(table);
-         if (ImGui::IsItemHovered())
+         ImGui::EndDisabled();
+         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("Write the code editor's version of the text to the script, dropping what it can not keep, and enable editing");
       }
       RenderErrorLog();

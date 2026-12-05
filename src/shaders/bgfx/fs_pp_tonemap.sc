@@ -769,7 +769,8 @@ void main()
          const float c1 =  3424. / 4096.;
          const float c2 = (2413. / 4096.) * 32.;
          const float c3 = (2392. / 4096.) * 32.;
-         const vec3 cp = pow(col, vec3_splat(m1));
+         // Negative components (out of the BT.2020 gamut, or from the color grade) would give NaN in pow, which the float postprocess buffers keep and FXAA/SMAA/CAS spread
+         const vec3 cp = pow(max(col, vec3_splat(0.0)), vec3_splat(m1));
          col = pow((c1 + c2 * cp) / (1.0 + c3 * cp), vec3_splat(m2));
 
          gl_FragColor = vec4(col, 1.0);
