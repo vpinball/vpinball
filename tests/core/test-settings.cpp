@@ -4,6 +4,7 @@
 #include "../vpx-test.h"
 
 #include "core/Settings.h"
+#include "renderer/Window.h"
 
 #include "doctest.h"
 
@@ -135,6 +136,26 @@ TEST_CASE("Settings")
       Settings settings;
       settings.SetIniPath(GetTestTmpDir() / "no-such-settings-file.ini");
       CHECK_FALSE(settings.Load(false));
+   }
+
+   SUBCASE("capture table settings do not write a table ini")
+   {
+      const std::filesystem::path iniPath = GetTestTmpDir() / "capture-table-settings.ini";
+      std::error_code ec;
+      std::filesystem::remove(iniPath, ec);
+
+      Settings parent;
+      Settings tableSettings(&parent);
+      tableSettings.SetIniPath(iniPath);
+      tableSettings.SetSaveEnabled(false);
+      tableSettings.SetWindow_Width(VPXWindowId::VPXWINDOW_Playfield, 3840, true);
+      tableSettings.SetWindow_Height(VPXWindowId::VPXWINDOW_Playfield, 2160, true);
+      tableSettings.SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_CAPTURE, true);
+      tableSettings.SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
+      tableSettings.SetPlayer_MaxFramerate(0.f, true);
+      tableSettings.Save();
+
+      CHECK_FALSE(FileExists(iniPath));
    }
 
    SUBCASE("load copies values from another settings store")

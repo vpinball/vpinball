@@ -130,6 +130,8 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    assert(g_pplayer == nullptr);
    g_pplayer = this;
    g_settingsService.SetTableOverride(&m_ptable->GetSettings());
+   if (m_playMode == PlayMode::CaptureAttract)
+      m_ptable->GetSettings().SetSaveEnabled(false);
    m_ptable->AddRef();
 
    constexpr float progressStartupLength = 5.f;

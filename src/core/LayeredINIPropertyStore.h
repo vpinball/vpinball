@@ -41,6 +41,7 @@ public:
    void Save();
    bool IsModified() const { return m_modified; }
    void SetModified(bool modified) { m_modified = modified; }
+   void SetSaveEnabled(bool enabled) { m_saveEnabled = enabled; }
    void GenerateTemplate(const std::filesystem::path& path) const;
 
    void Reset(PropertyRegistry::PropId propId) override;
@@ -87,6 +88,7 @@ private:
 
    // Serialized data
    vector<string> m_saveExcludedGroups;
+   bool m_saveEnabled = true;
    std::filesystem::path m_path;
    mINI::INIStructure m_ini;
    bool LoadFromINI(PropertyRegistry::PropId id);
