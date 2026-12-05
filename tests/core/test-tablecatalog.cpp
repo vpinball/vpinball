@@ -232,6 +232,35 @@ TEST_CASE("TableCatalog")
       CHECK(PathToUTF8(entry->GetMedia("CUSTOMDISPLAY").filename()) == "(CustomDisplay) custom.png"s);
    }
 
+   SUBCASE("table and folder name matches are preferred for shared media folders")
+   {
+      const std::filesystem::path shared = root / "Shared"sv;
+      writeFile(shared / "Table One.vpx"s);
+      writeFile(shared / "Table Two.vpx"s);
+      writeFile(shared / "medias"sv / "(Playfield) Shared.mp4"s);
+      writeFile(shared / "medias"sv / "(Playfield) table two.png"s);
+      writeFile(shared / "medias"sv / "(Playfield) Zzz.mp4"s);
+      writeFile(shared / "medias"sv / "(Wheel) Shared.png"s);
+      writeFile(shared / "medias"sv / "(Wheel) Zzz.mp4"s);
+
+      TableCatalog matchCatalog;
+      matchCatalog.Scan({ shared });
+      const TableCatalog::Entry* tableOne = nullptr;
+      const TableCatalog::Entry* tableTwo = nullptr;
+      for (const TableCatalog::Entry& entry : matchCatalog.GetEntries())
+      {
+         if (PathToUTF8(entry.tablePath.stem()) == "Table One"s)
+            tableOne = &entry;
+         else if (PathToUTF8(entry.tablePath.stem()) == "Table Two"s)
+            tableTwo = &entry;
+      }
+      REQUIRE(tableOne != nullptr);
+      REQUIRE(tableTwo != nullptr);
+      CHECK(PathToUTF8(tableTwo->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) table two.png"s);
+      CHECK(PathToUTF8(tableOne->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) Shared.mp4"s);
+      CHECK(PathToUTF8(tableOne->GetMedia(TableCatalog::MediaType::Wheel).filename()) == "(Wheel) Shared.png"s);
+   }
+
    SUBCASE("animated images are detected by their content")
    {
       CHECK(TableCatalog::IsAnimatedImageFile(folderA / "medias"sv / "(Wheel) animated.png"s));
