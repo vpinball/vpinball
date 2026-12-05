@@ -450,7 +450,8 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    if (!m_captureOptions.hideWindows)
    {
       m_playfieldWnd->Show();
-      m_playfieldWnd->RaiseAndFocus();
+      if (m_playMode == PlayMode::Play)
+         m_playfieldWnd->RaiseAndFocus();
    }
 
    m_physics->StartPhysics();
@@ -458,7 +459,8 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    PLOGI << "Startup done"; // For profiling
 
 #ifdef _MSC_VER
-   LockForegroundWindow(true);
+   if (m_playMode == PlayMode::Play)
+      LockForegroundWindow(true);
    // Broadcast a message to notify front-ends that it is time to reveal the playfield.
    ::PostMessage(HWND_BROADCAST, RegisterWindowMessage(_T("VPTableStart")), NULL, NULL);
 #endif
@@ -1088,7 +1090,8 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
 
    // Starting a new table session may have let ancillary windows (B2S, DMD, score view,...) take the
    // input focus, which would prevent the game from playing: restore focus on the playfield window
-   m_playfieldWnd->RaiseAndFocus();
+   if (m_playMode == PlayMode::Play)
+      m_playfieldWnd->RaiseAndFocus();
 
    m_physics->StartPhysics();
    SetPlayState(true);
@@ -2197,7 +2200,9 @@ void Player::FinishFrame()
       m_liveUI->m_debuggerUI.Open();
    }
 
-   #if defined(_MSC_VER) && !defined(__STANDALONE__)
+   if (m_playMode == PlayMode::Play)
+   {
+#if defined(_MSC_VER) && !defined(__STANDALONE__)
       // Legacy hacky Win32 focus management: keep VPX focused & overlayed by the ancillary COM created window
       // This is very hacky and does not seem to always work (we are requesting focus but also ask these window to stay on top of us as an overlay)
       // This also means that user interaction with these ancillary windows is disabled during the first seconds after starting a table which is nothing but intuitive
@@ -2237,7 +2242,8 @@ void Player::FinishFrame()
             }
          }
       }
-   #endif
+#endif
+   }
 }
 
 void Player::OnAuxRendererChanged(const unsigned int msgId, void* userData, void* msgData)

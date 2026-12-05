@@ -1867,7 +1867,8 @@ RenderDevice::RenderDevice(
 #endif
       desktopWnd->SetBackBuffer(backbuffer);
       desktopWnd->Show();
-      desktopWnd->RaiseAndFocus();
+      if (g_pplayer->m_playMode == Player::PlayMode::Play)
+         desktopWnd->RaiseAndFocus();
       m_outputWnd.push_back(desktopWnd);
       swapchainWnd = desktopWnd;
    }
