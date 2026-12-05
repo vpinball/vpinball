@@ -2684,16 +2684,15 @@ void EditorUI::DeleteParts(const vector<IEditable *> &parts)
 {
    if (m_table->IsLocked() || IsInspectMode())
       return;
-   // Balls are runtime objects and parts without a part group are live objects: they can not be deleted
-   // (and stay selected). Root part groups are group-less by definition but they can be deleted.
+   // Parts without a part group are live objects: they can not be deleted (and stay selected).
+   // Root part groups are group-less by definition but they can be deleted.
    vector<IEditable *> partsToDelete;
    int locked = 0;
    for (IEditable *const edit : parts)
    {
       if (edit->IsUILocked())
          ++locked;
-      else if (edit->GetItemType() != eItemBall && (edit->GetPartGroup() != nullptr || edit->GetItemType() == eItemPartGroup)
-         && std::ranges::find(partsToDelete, edit) == partsToDelete.end())
+      else if ((edit->GetPartGroup() != nullptr || edit->GetItemType() == eItemPartGroup) && std::ranges::find(partsToDelete, edit) == partsToDelete.end())
          partsToDelete.push_back(edit);
    }
    NotifyLockedParts(locked);
@@ -2702,12 +2701,11 @@ void EditorUI::DeleteParts(const vector<IEditable *> &parts)
    //   they can no longer be listed, selected nor deleted (keep at least one root group?)
    // - the group content expansion below ignores the UI lock: the locked parts of an unlocked group are deleted silently
    //   (refuse a group with a locked descendant?)
-   // - balls are skipped by the expansion and keep pointing to the deleted group, only kept alive by the undo record
    // Delete group content, nested groups included (partsToDelete grows while iterating)
    for (size_t i = 0; i < partsToDelete.size(); i++)
       if (partsToDelete[i]->GetItemType() == eItemPartGroup)
          for (IEditable *const edit : m_table->GetParts())
-            if (edit->GetPartGroup() == partsToDelete[i] && edit->GetItemType() != eItemBall && std::ranges::find(partsToDelete, edit) == partsToDelete.end())
+            if (edit->GetPartGroup() == partsToDelete[i] && std::ranges::find(partsToDelete, edit) == partsToDelete.end())
                partsToDelete.push_back(edit);
    if (partsToDelete.empty())
       return;
@@ -2725,6 +2723,8 @@ void EditorUI::DeleteParts(const vector<IEditable *> &parts)
       }
       // Release the player side resources (restored by PinUndo::Undo), the render ones at the end of the frame as the render thread may still use them.
       // The release runs on the render thread: an undelete that happens before it must not touch the render state (see PinUndo::Undo)
+      if (edit->GetItemType() == eItemBall)
+         m_player->RemoveBallFromSession(static_cast<Ball *>(edit));
       if (edit->GetIHitable())
          m_player->m_physics->Remove(edit);
       if (edit->m_phittimer)
