@@ -357,6 +357,12 @@ public:
    bool m_ballAntiStretch = false;
    bool IsBallLightingDisabled() const;
    void DisableBallLighting(bool disableLightingForBalls);
+   // Ball glow: an emissive tint of the ball and an additive halo around it (see Ball::Render)
+   bool m_ballGlow = false;
+   int m_ballGlowColor = 0; // Index in the colors of the Player.BallGlowColor setting
+   float m_ballGlowStrength = 1.f;
+   float m_ballGlowSize = 1.05f; // Halo radius, relative to the ball radius
+   vec4 GetBallGlow() const; // rgb: linear color scaled by the strength (0 when disabled), w: halo size
 
    // Post processing
    void SetScreenOffset(const float x, const float y) { m_activeView->SetScreenOffset(x, y); } // set render offset in screen coordinates, e.g., for the nudge shake

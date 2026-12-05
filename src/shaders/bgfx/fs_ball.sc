@@ -59,6 +59,7 @@ uniform vec4 u_basic_shade_mode;
 uniform vec4  invTableRes_reflection;
 uniform vec4  w_h_disableLighting; 
 #define disableLighting (w_h_disableLighting.z != 0.)
+uniform vec4  ballGlow; // rgb: linear glow color scaled by its strength (0 when disabled), w: halo size (see fs_ball_glow.sc)
 
 // Ball lights: as DoPointLight, except for the glossy highlight:
 // - lights are spheres (radius in lightEmission[i].w, 0 for the table lights): seen from the shaded point, a sphere covers a disc of
@@ -243,7 +244,7 @@ void main()
 
     BRANCH if (disableLighting)
     {
-       gl_FragColor = vec4(ballImageColor,cBase_Alpha.a * coverage);
+       gl_FragColor = vec4(ballImageColor + 0.5 * ballGlow.rgb, cBase_Alpha.a * coverage);
        return;
     }
 
@@ -314,5 +315,7 @@ void main()
     #else
        gl_FragColor.rgb = ballLightLoop(hit_view, N, V, diffuse, glossy, specular, 1.0, false, playfield_normal, probeValid ? invTableRes_reflection.z : 0.0);
     #endif
+    // Ball glow: an emissive tint of the ball itself (the halo around it is a separate draw, see fs_ball_glow.sc)
+    gl_FragColor.rgb += 0.5 * ballGlow.rgb;
     gl_FragColor.a = cBase_Alpha.a * coverage;
 }
