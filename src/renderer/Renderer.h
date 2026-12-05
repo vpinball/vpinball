@@ -194,6 +194,7 @@ public:
    int GetAncillaryContentRotation(VPXWindowId window, const VPX::RenderOutput& output) const;
    // Playfield view rotation in the window hosting embedded outputs, to the nearest quarter turn, in clockwise degrees
    int GetEmbeddedOutputRotation() const;
+   bool IsAncillaryWindowRendered(VPXWindowId window) const { return m_ancillaryWndRendered[window]; }
    // Area drawn by the window's renderer on the last frame, normalized to the output (left, top, right, bottom), empty (right <= left) if none
    const vec4& GetAncillaryContentBounds(VPXWindowId window) const { return m_ancillaryContentBounds[window]; }
    void ResetAncillaryContentBounds(VPXWindowId window) { m_ancillaryContentBounds[window] = vec4(0.f, 0.f, 0.f, 0.f); }

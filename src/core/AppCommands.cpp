@@ -565,6 +565,8 @@ void CaptureAttractCommand::Execute()
          event["outputs"] = nlohmann::ordered_json::array();
          for (const Player::CaptureResult& result : player->m_captureResults)
          {
+            if (result.skipped)
+               continue;
             nlohmann::ordered_json output;
             output["display"] = CaptureSpec::GetDisplayId(result.display);
             std::filesystem::path path = result.outputFile;

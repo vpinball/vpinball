@@ -22,6 +22,7 @@ TEST_CASE("CaptureSpec")
       CHECK(spec.video.fps == 30);
       CHECK_FALSE(spec.video.trimToLoop);
       CHECK(spec.video.output == CaptureSpec::VideoOutput::QoiSequence);
+      CHECK_FALSE(spec.skipEmptyAncillaryDisplays);
       REQUIRE(spec.displays.size() == 2);
       CHECK(spec.displays[0].id == CaptureSpec::DisplayId::Playfield);
       CHECK(spec.displays[1].id == CaptureSpec::DisplayId::Backglass);
@@ -40,6 +41,7 @@ TEST_CASE("CaptureSpec")
       spec.mode = CaptureSpec::Mode::Video;
       spec.hide = true;
       spec.progressEvents = true;
+      spec.skipEmptyAncillaryDisplays = true;
       spec.startupWaitSeconds = 7;
       spec.playfieldViewMode = "cabinet"s;
       spec.workDir = dir / "work";
@@ -69,6 +71,7 @@ TEST_CASE("CaptureSpec")
       CHECK(loaded.mode == CaptureSpec::Mode::Video);
       CHECK(loaded.hide);
       CHECK(loaded.progressEvents);
+      CHECK(loaded.skipEmptyAncillaryDisplays);
       CHECK(loaded.startupWaitSeconds == 7);
       CHECK(loaded.playfieldViewMode == "cabinet"s);
       CHECK(loaded.workDir == spec.workDir);
@@ -107,6 +110,7 @@ TEST_CASE("CaptureSpec")
       output.close();
 
       const CaptureSpec loaded = CaptureSpec::Load(filename);
+      CHECK_FALSE(loaded.skipEmptyAncillaryDisplays);
       CHECK(loaded.table == dir / "tables" / "test.vpx");
       REQUIRE(loaded.displays.size() == 1);
       CHECK(loaded.displays[0].file == dir / "media" / "playfield.webp");

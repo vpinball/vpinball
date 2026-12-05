@@ -23,6 +23,7 @@ public:
 
    void SetProgress(const string& phase, float progress);
    void SetPreview(CaptureSpec::DisplayId display, int width, int height, RenderTarget* target);
+   void ClearPreview(CaptureSpec::DisplayId display);
    void Render();
 
 private:

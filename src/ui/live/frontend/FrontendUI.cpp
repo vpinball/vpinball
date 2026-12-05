@@ -717,6 +717,7 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error, c
    spec->table = entry.tablePath;
    spec->hide = true;
    spec->progressEvents = false;
+   spec->skipEmptyAncillaryDisplays = true;
    spec->startupWaitSeconds = settings.GetFrontend_CaptureStartupWait();
    spec->mode = settings.GetFrontend_CaptureMode() == 1 ? CaptureSpec::Mode::Still : CaptureSpec::Mode::Video;
    switch (settings.GetFrontend_CapturePlayfieldViewMode())

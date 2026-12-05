@@ -131,6 +131,9 @@ public:
    {
       std::lock_guard lock(m_captureMutex);
 
+      if (m_player->m_captureFrameActive.load(std::memory_order_acquire))
+         TrackAncillaryRendering();
+
       if (!m_initializationError.empty())
       {
          PLOGE << m_initializationError;
@@ -155,6 +158,10 @@ public:
          if (!m_finalizeStarted)
          {
             m_finalizeStarted = true;
+            if (m_player->m_captureProgressScreen != nullptr)
+               for (const CaptureOutput &output : m_outputs)
+                  if (IsEmptyAncillaryOutput(output))
+                     m_player->m_captureProgressScreen->ClearPreview(output.display.id);
             m_finalizeThread = std::thread(
                [this]()
                {
@@ -228,11 +235,19 @@ public:
    }
 
 
+   void TrackAncillaryRendering()
+   {
+      for (int window = VPXWindowId::VPXWINDOW_Backglass; window <= VPXWindowId::VPXWINDOW_Topper; window++)
+         m_ancillaryRendered[window] = m_ancillaryRendered[window] || m_player->m_renderer->IsAncillaryWindowRendered(static_cast<VPXWindowId>(window));
+   }
+
    void PrepareFrame()
    {
       if (m_captureComplete || !m_startupInitialized || m_player->m_physics->GetCurrentTime() < m_captureStartupEndPhysicsTime + 1000000)
          return;
+
       m_player->m_captureFrameActive.store(true, std::memory_order_release);
+      TrackAncillaryRendering();
 
 #ifdef ENABLE_BGFX
       if (m_waitingScreenshotBatchId != 0 && m_player->m_renderer->m_renderDevice->GetLastIssuedScreenshotBatchId() >= m_waitingScreenshotBatchId)
@@ -289,6 +304,11 @@ public:
       int GetWidth() const { return window != nullptr ? window->GetPixelWidth() : renderTarget->GetWidth(); }
       int GetHeight() const { return window != nullptr ? window->GetPixelHeight() : renderTarget->GetHeight(); }
    };
+
+   bool IsEmptyAncillaryOutput(const CaptureOutput &output) const
+   {
+      return m_spec.skipEmptyAncillaryDisplays && output.display.id != CaptureSpec::DisplayId::Playfield && !m_ancillaryRendered[CaptureSpec::GetWindowId(output.display.id)];
+   }
 
    static std::filesystem::path GetTemporaryCaptureFile(const std::filesystem::path &target)
    {
@@ -414,17 +434,26 @@ public:
          {
             Player::CaptureResult result;
             result.display = output.display.id;
-            result.outputFile = output.finalFile;
             result.width = output.GetWidth();
             result.height = output.GetHeight();
-            string installError;
-            if (!InstallCaptureFile(output.captureFile, output.finalFile, installError))
+            if (IsEmptyAncillaryOutput(output))
             {
-               result.error = installError;
-               m_finalizeFailed = true;
-               PLOGE << installError;
+               result.skipped = true;
                std::error_code ec;
                std::filesystem::remove(output.captureFile, ec);
+            }
+            else
+            {
+               result.outputFile = output.finalFile;
+               string installError;
+               if (!InstallCaptureFile(output.captureFile, output.finalFile, installError))
+               {
+                  result.error = installError;
+                  m_finalizeFailed = true;
+                  PLOGE << installError;
+                  std::error_code ec;
+                  std::filesystem::remove(output.captureFile, ec);
+               }
             }
             m_finalizeResults.push_back(result);
          }
@@ -459,7 +488,7 @@ public:
       // the loop trimming being output independent), so the bar does not restart per output
       int encodeOutputCount = 0;
       for (const CaptureOutput &output : m_outputs)
-         if (m_spec.video.output == CaptureSpec::VideoOutput::F4v)
+         if (m_spec.video.output == CaptureSpec::VideoOutput::F4v && !IsEmptyAncillaryOutput(output))
             encodeOutputCount++;
       const int framesPerOutput = useDetectedLoop ? m_bestLoopEnd - m_bestLoopStart : m_player->m_nFrameToCapture;
       const int encodeTotalFrames = framesPerOutput * encodeOutputCount;
@@ -471,10 +500,21 @@ public:
             break; // Cancelled (see ~Impl): the remaining frames are removed by its cleanup
          Player::CaptureResult result;
          result.display = output.display.id;
-         result.outputFile = output.finalFile;
          result.width = output.GetWidth();
          result.height = output.GetHeight();
          result.frameRate = m_spec.video.fps;
+         if (IsEmptyAncillaryOutput(output))
+         {
+            result.skipped = true;
+            for (int i = 1; i <= m_player->m_nFrameToCapture; i++)
+            {
+               std::error_code ec;
+               std::filesystem::remove(GetFilename(output, i, true), ec);
+            }
+            m_finalizeResults.push_back(result);
+            continue;
+         }
+         result.outputFile = output.finalFile;
          result.framesEncoded = m_spec.video.output == CaptureSpec::VideoOutput::F4v;
          bool framesReady = true;
          const auto renameFile = [this, &framesReady](const std::filesystem::path &from, const std::filesystem::path &to)
@@ -597,6 +637,7 @@ public:
 
    std::mutex m_captureMutex;
    vector<CaptureOutput> m_outputs;
+   bool m_ancillaryRendered[VPXWindowId::VPXWINDOW_Topper + 1] = {};
    string m_initializationError;
    std::atomic_int m_captureFrameNumber { 1 }; // Next frame to issue
    int m_captureCompletionFrame = 1; // Next frame to process in capture order
