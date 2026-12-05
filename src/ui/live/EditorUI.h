@@ -27,6 +27,7 @@
 #include "math/matrix.h"
 #include "parts/PartGroup.h"
 #include "renderer/Renderer.h"
+#include "renderer/XRHMDMonitor.h"
 #include "unordered_dense.h"
 #include "ui/VPXFileFeedback.h"
 
@@ -103,6 +104,8 @@ public:
    // Same as PlayTest but in a VR session: the player is restarted as VR can not be toggled on a running
    // render device (edition is suspended and restored through the session restart)
    void PlayTestVR();
+   // Whether an OpenXR runtime and VR headset are available for a VR play test (probed in the background by the HMD monitor)
+   bool IsVRHeadsetAvailable();
 
    bool IsPreview() const
    {
@@ -133,6 +136,11 @@ private:
    PinTable *m_table; // The table displayed by the player
    InputManager *m_pininput;
    std::unique_ptr<Renderer>& m_renderer;
+
+   // XR: the OpenXR headset probe runs on the HMD monitor's worker thread (instance creation may
+   // block for seconds while the runtime starts); the lease keeps it probing while this editor
+   // session is open, the published availability gating the VR play test action
+   std::unique_ptr<VPX::XR::HMDMonitor::Lease> m_vrMonitorLease;
 
    // Sub components (UI panels & modals)
    EditorChrome m_chrome;

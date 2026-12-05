@@ -119,7 +119,7 @@ void EditorChrome::RenderMenuBar()
          if (ImGui::MenuItem(ICON_LC_PLAY " Play", "F5", false, !editor.m_table->IsLocked()))
             editor.PlayTest();
 #ifdef ENABLE_XR
-         if (ImGui::MenuItem(ICON_LC_RECTANGLE_GOGGLES " Play in VR", "Shift+F5", false, !editor.m_table->IsLocked()))
+         if (ImGui::MenuItem(ICON_LC_RECTANGLE_GOGGLES " Play in VR", "Shift+F5", false, !editor.m_table->IsLocked() && editor.IsVRHeadsetAvailable()))
             editor.PlayTestVR();
 #endif
          ImGui::Separator();
@@ -465,8 +465,10 @@ void EditorChrome::RenderMenuBar()
             ImGui::SetTooltip("Play test (F5)");
 #ifdef ENABLE_XR
          ImGui::SameLine();
+         ImGui::BeginDisabled(!editor.IsVRHeadsetAvailable());
          if (BarIconButtonInk(ICON_LC_RECTANGLE_GOGGLES, "##PlayTestVR"))
             editor.PlayTestVR();
+         ImGui::EndDisabled();
          if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Play test in VR (Shift+F5)");
 #endif
