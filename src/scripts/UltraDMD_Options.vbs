@@ -1,11 +1,11 @@
 '*******************************************************************************************************************
 
 
-'***UltraDMD_Options.vbs version 1.0***'
+'***UltraDMD_Options.vbs version 1.1***'
 '
 'by ninuzzu
 '
-'This script will load UltraDMD and bring a GUI to change some options on the fly.
+'This script loads UltraDMD and exposes its settings as VPX table options.
 'Use it for all your UDMD based original tables!
 '
 '--------
@@ -56,22 +56,20 @@
 '....
 'End Sub
 '
-'When you are ingame, you can open the options menu anytime with
+'When you are ingame, the options are available from VPX's in-game UI in the
 '
-'ShowDMDOptions cGameName
+'"Table Options" page. ShowDMDOptions is kept for compatibility with existing tables
 '
-'Let's say you want to open it using the F6 key, you'll write (in the keydown sub):
-'
-'If keycode = 64 Then ShowDMDOptions cGameName
+'and only points the user to this page (it does not open a custom dialog anymore).
 '
 '--------
 'INFO
 '--------
-'There are 4 options you can change in the GUI:
+'There are 4 groups of options you can change in the table options UI:
 '1)The 1st option sets the DMD to render scenes in Full Color, valid only with ultradmd 1.4 and above
 '2)The 2nd changes the DMD text color
-'3)The 3rd changes the DMD size
-'4)The 4th changes the DMD position
+'3)The 3rd group optionally overrides the DMD size
+'4)The 4th group optionally overrides the DMD position
 
 
 
@@ -79,7 +77,11 @@
 Option Explicit
 
 Dim UltraDMD,TableShowOptions,UDMDOptions,DMDOldColor,DMDOldFullColor
-Dim optOpenAtStart,optUseFullColor,optDMDColorChange,optDMDColorType,optUDMDWidth,optUDMDHeight,optDMDPosX,optDMDPosY
+Dim optOpenAtStart,optUseFullColor,optDMDColorChange,optDMDColorType,optDMDSizeChange,optDMDPosChange,optUDMDWidth,optUDMDHeight,optDMDPosX,optDMDPosY
+Dim UltraDMDTableOptName,udmdOptionsNotifId
+Dim UDMDRegSaved,DMDOldColorExists,DMDOldFullColorExists,DMDOldWidthExists,DMDOldHeightExists,DMDOldXExists,DMDOldYExists,DMDOldHideVDMDExists
+Dim DMDOldWidth,DMDOldHeight,DMDOldX,DMDOldY,DMDOldHideVDMD
+Dim udmdOptionHandlerInstalled,udmdExistingVpmOptionEvent
 
 Const UltraDMD_VideoMode_Stretch=0, UltraDMD_VideoMode_Top = 1, UltraDMD_VideoMode_Middle = 2, UltraDMD_VideoMode_Bottom = 3
 Const UltraDMD_Animation_FadeIn = 0, UltraDMD_Animation_FadeOut = 1, UltraDMD_Animation_ZoomIn = 2, UltraDMD_Animation_ZoomOut = 3
@@ -88,19 +90,9 @@ UltraDMD_Animation_ScrollOffUp = 8,UltraDMD_Animation_ScrollOffDown = 9,UltraDMD
 
 'Function to initialize dmd options and load UltraDMD
 Function InitUltraDMD(ProjectFolderName,TableOptName)
-	UDMDoptions = LoadValue(TableOptName,"DMD Options")					'load saved dmd options
-	If UDMDoptions = "" Then											'if no existing options
-		UDMDoptions = 1*2^0 + 0*2^1 + 1*2^2								'set dmd options to default options
-		GetDMDOptions(TableOptName)										'get DMD Options
-		TableShowOptions = createInput("ULTRADMD Options",TableOptName)	'show the options menu
-	Else
-		GetDMDOptions(TableOptName)
-		If optOpenAtStart=1 Then											'if Enable Next Start was selected
-			UDMDoptions = UDMDoptions - 1									'clear setting to avoid future executions
-			GetDMDOptions(TableOptName)										'get DMD Options
-			TableShowOptions = createInput("ULTRADMD Options",TableOptName)	'show the options menu
-		End If
-	End If
+	UltraDMDTableOptName = TableOptName
+	InstallUltraDMDOptionHandler
+	GetDMDOptions TableOptName
 	LoadUltraDMD ProjectFolderName,TableOptName
 End Function
 
@@ -117,7 +109,7 @@ Function LoadUltraDMD(ProjectFolderName,TableOptName)
 		MsgBox "Full Color not supported. Please upgrade to UltraDMD v1.4" & VbCrLf & "Exiting so changes will take effect..."
 		Dim WshShell:Set WshShell = CreateObject("WScript.Shell")
 		WshShell.RegWrite "HKCU\Software\UltraDMD\fullcolor","False","REG_SZ"
-		SaveValue TableOptName, "DMD Options", 1
+		SaveValue TableOptName, "DMD Options", 0
 		QuitPlayer:Exit Function
 	End If
 	UltraDMD.Init
@@ -132,377 +124,250 @@ Function LoadUltraDMD(ProjectFolderName,TableOptName)
 	UltraDMD.SetVideoStretchMode UltraDMD_VideoMode_Middle
 End Function
 
- 'Function to reset the DMD color settings and close UltraDMD on table exit
+'Function to reset the DMD settings and close UltraDMD on table exit
 Function ExitUltraDMD
 	On Error Resume Next
-	If UltraDMD.IsRendering Then UltraDMD.CancelRendering
-	If Err.Number<>0 Then UltraDMD = Null:Exit Function
-	Dim WshShell:Set WshShell = CreateObject("WScript.Shell")
-	WshShell.RegWrite "HKCU\Software\UltraDMD\color",DMDOldColor,"REG_SZ"
-	WshShell.RegWrite "HKCU\Software\UltraDMD\fullcolor",DMDOldFullColor,"REG_SZ"
+	If IsObject(UltraDMD) Then
+		If UltraDMD.IsRendering Then UltraDMD.CancelRendering
+	End If
+	If UDMDRegSaved Then
+		Dim WshShell:Set WshShell = CreateObject("WScript.Shell")
+		RestoreUDMDRegValue WshShell, "color", DMDOldColor, DMDOldColorExists, "REG_SZ"
+		RestoreUDMDRegValue WshShell, "fullcolor", DMDOldFullColor, DMDOldFullColorExists, "REG_SZ"
+		RestoreUDMDRegValue WshShell, "w", DMDOldWidth, DMDOldWidthExists, "REG_DWORD"
+		RestoreUDMDRegValue WshShell, "h", DMDOldHeight, DMDOldHeightExists, "REG_DWORD"
+		RestoreUDMDRegValue WshShell, "x", DMDOldX, DMDOldXExists, "REG_DWORD"
+		RestoreUDMDRegValue WshShell, "y", DMDOldY, DMDOldYExists, "REG_DWORD"
+		RestoreUDMDRegValue WshShell, "hideVDMD", DMDOldHideVDMD, DMDOldHideVDMDExists, "REG_SZ"
+	End If
 	UltraDMD = Null
 End Function
 
-'Function to show the dmd options menu on screen
+'Compatibility entry point used by existing tables (usually bound to F6). The custom
+'mshta dialog was replaced by the standard table options page of the in-game UI.
 Function ShowDMDOptions(TableOptName)
-	GetDMDOptions(TableOptName):TableShowOptions = createInput("ULTRADMD Options",TableOptName)
+	GetDMDOptions TableOptName
+	TableShowOptions = True
+	On Error Resume Next
+	udmdOptionsNotifId = PushNotification("UltraDMD options are available in the in-game UI (Table Options)", 6000, udmdOptionsNotifId)
+	If Err.Number <> 0 Then Err.Clear
+	On Error Goto 0
 End Function
 
- 'Function to get the DMD options from both registry and \User\VPReg.stg
+'Read the legacy values as defaults, register the table options through the IDL API,
+'then apply their current values to UltraDMD's registry based setup.
 Function GetDMDOptions(TableOptName)
-	Dim WshShell:Set WshShell = CreateObject("WScript.Shell")
+	UltraDMDTableOptName = TableOptName
+	SaveUDMDRegistryState
+	LoadLegacyDMDOptions TableOptName
+
+	Dim colors,colorDefaultIndex,colorIndex,v
+	colors = UltraDMDColorNames()
+	If optDMDColorChange=1 Then colorDefaultIndex = UltraDMDColorIndex(optDMDColorType) Else colorDefaultIndex = 0
+
 	On Error Resume Next
-	WshShell.RegRead ("HKCU\Software\UltraDMD\")
-	If Err.number <> 0 Then
-		On Error Goto 0
-		'Resetting to defaults
-		WshShell.RegWrite "HKCU\Software\UltraDMD\fullcolor","False","REG_SZ"
-		WshShell.RegWrite "HKCU\Software\UltraDMD\color","OrangeRed","REG_SZ"
-		WshShell.RegWrite "HKCU\Software\UltraDMD\hideVDMD","False","REG_SZ"
+	v = ActiveTable.Option("UltraDMD Full Color", 0, 1, 1, optUseFullColor, 0, Array("Off", "On"))
+	If Err.Number = 0 Then optUseFullColor = CLng(v) Else Err.Clear
+	v = ActiveTable.Option("UltraDMD Text Color", 0, UBound(colors), 1, colorDefaultIndex, 0, colors)
+	If Err.Number = 0 Then
+		colorIndex = CLng(v)
+	Else
+		colorIndex = colorDefaultIndex
+		Err.Clear
 	End If
-	Dim tmp:tmp=UDMDoptions
+	v = ActiveTable.Option("UltraDMD Custom Size", 0, 1, 1, optDMDSizeChange, 0, Array("Off", "On"))
+	If Err.Number = 0 Then optDMDSizeChange = CLng(v) Else Err.Clear
+	v = ActiveTable.Option("UltraDMD Width", 1, 4096, 1, optUDMDWidth, 0)
+	If Err.Number = 0 Then optUDMDWidth = CLng(v) Else Err.Clear
+	v = ActiveTable.Option("UltraDMD Height", 1, 2048, 1, optUDMDHeight, 0)
+	If Err.Number = 0 Then optUDMDHeight = CLng(v) Else Err.Clear
+	v = ActiveTable.Option("UltraDMD Custom Position", 0, 1, 1, optDMDPosChange, 0, Array("Off", "On"))
+	If Err.Number = 0 Then optDMDPosChange = CLng(v) Else Err.Clear
+	v = ActiveTable.Option("UltraDMD X Position", -4096, 8192, 1, optDMDPosX, 0)
+	If Err.Number = 0 Then optDMDPosX = CLng(v) Else Err.Clear
+	v = ActiveTable.Option("UltraDMD Y Position", -4096, 8192, 1, optDMDPosY, 0)
+	If Err.Number = 0 Then optDMDPosY = CLng(v) Else Err.Clear
+	On Error Goto 0
+
+	If colorIndex < 0 Then colorIndex = 0
+	If colorIndex > UBound(colors) Then colorIndex = 0
+	If colorIndex = 0 Then
+		optDMDColorChange = 0
+		optDMDColorType = cDefaultDMDColor
+	Else
+		optDMDColorChange = 1
+		optDMDColorType = colors(colorIndex)
+	End If
+
+	ApplyUDMDRegistryOptions
+	optOpenAtStart = 0
+	UDMDoptions = optDMDColorChange*2^1 + optUseFullColor*2^2
+End Function
+
+'Apply changes made in the table options page. core.vbs forwards vpmOptionEvent
+'to this handler when it is present; the fallback installed below covers tables
+'which do not load core.vbs.
+Sub UltraDMDOptionEvent(ByVal eventId)
+	If UltraDMDTableOptName = "" Then Exit Sub
+	If eventId = 0 Or eventId = 1 Or eventId = 3 Then GetDMDOptions UltraDMDTableOptName
+End Sub
+
+'Load the pre-table-options values once, to use them as defaults for the new options.
+Sub LoadLegacyDMDOptions(TableOptName)
+	Dim WshShell:Set WshShell = CreateObject("WScript.Shell")
+	Dim tmp,value
+
+	UDMDoptions = LoadValue(TableOptName,"DMD Options")
+	If IsEmpty(UDMDoptions) Or UDMDoptions = "" Or Not IsNumeric(UDMDoptions) Then UDMDoptions = 4
+	tmp = CLng(UDMDoptions) And 6 ' bit 0 was the legacy "show menu on next start" flag
 	optUseFullColor=Int(tmp/2^2)
 	tmp=tmp mod 2^2
 	optDMDColorChange=Int(tmp/2)
-	tmp=tmp mod 2
-	optOpenAtStart=Int(tmp)
-	tmp=tmp mod 1
-	On Error Resume Next
-	'temporary save the previous color and full color settings
-	DMDOldColor=WshShell.RegRead ("HKCU\Software\UltraDMD\color")
-	DMDOldFullColor=WshShell.RegRead ("HKCU\Software\UltraDMD\fullcolor")
-	If DMDOldFullColor="" Then DMDOldFullColor = "False"
-	On Error Resume Next
-	optUDMDWidth = WshShell.RegRead ("HKCU\Software\UltraDMD\w")
-	optUDMDHeight = WshShell.RegRead ("HKCU\Software\UltraDMD\h")
-	optDMDPosX = WshShell.RegRead ("HKCU\Software\UltraDMD\x")
-	optDMDPosY = WshShell.RegRead ("HKCU\Software\UltraDMD\y")
-	'if user changed the color, remember the value
-	If optDMDColorChange=0 Then optDMDColorType=cDefaultDMDColor Else optDMDColorType = LoadValue (TableOptName, "DMD Color") End If
-	If optUDMDWidth = "" Then optUDMDWidth = 512
-	If optUDMDHeight = "" Then optUDMDHeight = 128
-	If optDMDPosX = "" Then optDMDPosX = 20
-	If optDMDPosY = "" Then optDMDPosY = 20
-	If optUseFullColor=0 Then
-		WshShell.RegWrite "HKCU\Software\UltraDMD\fullcolor","False","REG_SZ"
+	If optDMDColorChange=1 Then
+		value = LoadValue(TableOptName, "DMD Color")
+		If IsEmpty(value) Or value = "" Then value = cDefaultDMDColor
+		optDMDColorType = value
 	Else
+		optDMDColorType = cDefaultDMDColor
+	End If
+
+	Dim widthExists,heightExists,xExists,yExists
+	value = ReadUDMDRegValue(WshShell, "w", widthExists)
+	If widthExists Then optUDMDWidth = value Else optUDMDWidth = 512
+	value = ReadUDMDRegValue(WshShell, "h", heightExists)
+	If heightExists Then optUDMDHeight = value Else optUDMDHeight = 128
+	value = ReadUDMDRegValue(WshShell, "x", xExists)
+	If xExists Then optDMDPosX = value Else optDMDPosX = 20
+	value = ReadUDMDRegValue(WshShell, "y", yExists)
+	If yExists Then optDMDPosY = value Else optDMDPosY = 20
+	If widthExists Or heightExists Then optDMDSizeChange = 1 Else optDMDSizeChange = 0
+	If xExists Or yExists Then optDMDPosChange = 1 Else optDMDPosChange = 0
+End Sub
+
+'Write the current table option values to the registry keys consumed by the legacy
+'UltraDMD COM object. The original values are restored by ExitUltraDMD.
+Sub ApplyUDMDRegistryOptions
+	Dim WshShell:Set WshShell = CreateObject("WScript.Shell")
+	If optUseFullColor=1 Then
 		WshShell.RegWrite "HKCU\Software\UltraDMD\fullcolor","True","REG_SZ"
+	Else
+		WshShell.RegWrite "HKCU\Software\UltraDMD\fullcolor","False","REG_SZ"
 	End If
 	WshShell.RegWrite "HKCU\Software\UltraDMD\color",optDMDColorType,"REG_SZ"
-	WshShell.Terminate
-End Function
-
-'Function to create a window in HTML
-Function createInput(title,TableOptName)
-Dim sHTMLCode, status, optWindow
-	'Set the HTML code for the window
-	sHTMLCode = _
-	"<html>" &_
-	"<head>" &_
-	"<style>" &_
-	".button{" &_
-	"position:absolute;" &_
-	"color: black; border: 2px solid #000000;" &_
-	"left:200px;top:350px; height:40px; width=60px; font-size=18; cursor:pointer}" &_
-	"</style>" &_
-	"</head>" &_
-	"<script language='VbScript'>" &_
-	"sub UpdateOpt:If resizeDMD.Checked Then DMDWPos.disabled=false:DMDHPos.disabled=false Else DMDWPos.disabled=true:DMDHPos.disabled=true End If:" &_
-	"If colorDMDSet.Checked Then dmdtxtcol.disabled=false Else dmdtxtcol.disabled=true End If:" &_
-	"If posDMD.Checked Then DMDXPos.disabled=false:DMDYPos.disabled=false Else DMDXPos.disabled=true:DMDYPos.disabled=true End If:end sub" &_
-	"</script>" &_
-	"<table>" &_
-	"<TD><font size='2'>Use Full Color DMD (only for UDMD v1.4 and above)</font><input type='checkbox' name='colorDMD'></TD>" &_
-	"</table>" &_
-	"</br>" &_
-	"<table>" &_
-	"<TD><font size='2'>Change DMD Text Color</font><input type='checkbox' name='colorDMDSet' Onclick='UpdateOpt'></TD>" &_
-	"<TD>" &_
-	"<font size='2'>Color:  </font>" &_
-	"<SELECT NAME='dmdtxtcol' disabled>" &_
-	"<OPTION value='AliceBlue'>AliceBlue" &_
-	"<OPTION value='AntiqueWhite'>AntiqueWhite" &_
-	"<OPTION value='Aqua'>Aqua" &_
-	"<OPTION value='Aquamarine'>Aquamarine" &_
-	"<OPTION value='Azure'>Azure" &_
-	"<OPTION value='Beige'>Beige" &_
-	"<OPTION value='Bisque'>Bisque" &_
-	"<OPTION value='BlanchedAlmond'>BlanchedAlmond" &_
-	"<OPTION value='Blue'>Blue" &_
-	"<OPTION value='BlueViolet'>BlueViolet" &_
-	"<OPTION value='Brown'>Brown" &_
-	"<OPTION value='BurlyWood'>BurlyWood" &_
-	"<OPTION value='CadetBlue'>CadetBlue" &_
-	"<OPTION value='Chartreuse'>Chartreuse" &_
-	"<OPTION value='Chocolate'>Chocolate" &_
-	"<OPTION value='Coral'>Coral" &_
-	"<OPTION value='CornflowerBlue'>CornflowerBlue" &_
-	"<OPTION value='Cornsilk'>Cornsilk" &_
-	"<OPTION value='Crimson'>Crimson" &_
-	"<OPTION value='Cyan'>Cyan" &_
-	"<OPTION value='DarkBlue'>DarkBlue" &_
-	"<OPTION value='DarkCyan'>DarkCyan" &_
-	"<OPTION value='DarkGoldenrod'>DarkGoldenrod" &_
-	"<OPTION value='DarkGray'>DarkGray" &_
-	"<OPTION value='DarkGreen'>DarkGreen" &_
-	"<OPTION value='DarkKhaki'>DarkKhaki" &_
-	"<OPTION value='DarkMagenta'>DarkMagenta" &_
-	"<OPTION value='DarkOliveGreen'>DarkOliveGreen" &_
-	"<OPTION value='DarkOrange'>DarkOrange" &_
-	"<OPTION value='DarkOrchid'>DarkOrchid" &_
-	"<OPTION value='DarkRed'>DarkRed" &_
-	"<OPTION value='DarkSalmon'>DarkSalmon" &_
-	"<OPTION value='DarkSeaGreen'>DarkSeaGreen" &_
-	"<OPTION value='DarkSlateBlue'>DarkSlateBlue" &_
-	"<OPTION value='DarkSlateGray'>DarkSlateGray" &_
-	"<OPTION value='DarkTurquoise'>DarkTurquoise" &_
-	"<OPTION value='DarkViolet'>DarkViolet" &_
-	"<OPTION value='DeepPink'>DeepPink" &_
-	"<OPTION value='DeepSkyBlue'>DeepSkyBlue" &_
-	"<OPTION value='DimGray'>DimGray" &_
-	"<OPTION value='DodgerBlue'>DodgerBlue" &_
-	"<OPTION value='Firebrick'>Firebrick" &_
-	"<OPTION value='FloralWhite'>FloralWhite" &_
-	"<OPTION value='ForestGreen'>ForestGreen" &_
-	"<OPTION value='Fuchsia'>Fuchsia" &_
-	"<OPTION value='Gainsboro'>Gainsboro" &_
-	"<OPTION value='GhostWhite'>GhostWhite" &_
-	"<OPTION value='Gold'>Gold" &_
-	"<OPTION value='Goldenrod'>Goldenrod" &_
-	"<OPTION value='Gray'>Gray" &_
-	"<OPTION value='Green'>Green" &_
-	"<OPTION value='GreenYellow'>GreenYellow" &_
-	"<OPTION value='Honeydew'>Honeydew" &_
-	"<OPTION value='HotPink'>HotPink" &_
-	"<OPTION value='IndianRed'>IndianRed" &_
-	"<OPTION value='Indigo'>Indigo" &_
-	"<OPTION value='Ivory'>Ivory" &_
-	"<OPTION value='Khaki'>Khaki" &_
-	"<OPTION value='Lavender'>Lavender" &_
-	"<OPTION value='LavenderBlush'>LavenderBlush" &_
-	"<OPTION value='LawnGreen'>LawnGreen" &_
-	"<OPTION value='LemonChiffon'>LemonChiffon" &_
-	"<OPTION value='LightBlue'>LightBlue" &_
-	"<OPTION value='LightCoral'>LightCoral" &_
-	"<OPTION value='LightCyan'>LightCyan" &_
-	"<OPTION value='LightGoldenrodYellow'>LightGoldenrodYellow" &_
-	"<OPTION value='LightGray'>LightGray" &_
-	"<OPTION value='LightGreen'>LightGreen" &_
-	"<OPTION value='LightPink'>LightPink" &_
-	"<OPTION value='LightSalmon'>LightSalmon" &_
-	"<OPTION value='LightSeaGreen'>LightSeaGreen" &_
-	"<OPTION value='LightSkyBlue'>LightSkyBlue" &_
-	"<OPTION value='LightSlateGray'>LightSlateGray" &_
-	"<OPTION value='LightSteelBlue'>LightSteelBlue" &_
-	"<OPTION value='LightYellow'>LightYellow" &_
-	"<OPTION value='Lime'>Lime" &_
-	"<OPTION value='LimeGreen'>LimeGreen" &_
-	"<OPTION value='Linen'>Linen" &_
-	"<OPTION value='Magenta'>Magenta" &_
-	"<OPTION value='Maroon'>Maroon" &_
-	"<OPTION value='MediumAquamarine'>MediumAquamarine" &_
-	"<OPTION value='MediumBlue'>MediumBlue" &_
-	"<OPTION value='MediumOrchid'>MediumOrchid" &_
-	"<OPTION value='MediumPurple'>MediumPurple" &_
-	"<OPTION value='MediumSeaGreen'>MediumSeaGreen" &_
-	"<OPTION value='MediumSlateBlue'>MediumSlateBlue" &_
-	"<OPTION value='MediumSpringGreen'>MediumSpringGreen" &_
-	"<OPTION value='MediumTurquoise'>MediumTurquoise" &_
-	"<OPTION value='MediumVioletRed'>MediumVioletRed" &_
-	"<OPTION value='MidnightBlue'>MidnightBlue" &_
-	"<OPTION value='MintCream'>MintCream" &_
-	"<OPTION value='MistyRose'>MistyRose" &_
-	"<OPTION value='Moccasin'>Moccasin" &_
-	"<OPTION value='NavajoWhite'>NavajoWhite" &_
-	"<OPTION value='Navy'>Navy" &_
-	"<OPTION value='OldLace'>OldLace" &_
-	"<OPTION value='Olive'>Olive" &_
-	"<OPTION value='OliveDrab'>OliveDrab" &_
-	"<OPTION value='Orange'>Orange" &_
-	"<OPTION value='OrangeRed'>OrangeRed" &_
-	"<OPTION value='Orchid'>Orchid" &_
-	"<OPTION value='PaleGoldenrod'>PaleGoldenrod" &_
-	"<OPTION value='PaleGreen'>PaleGreen" &_
-	"<OPTION value='PaleTurquoise'>PaleTurquoise" &_
-	"<OPTION value='PaleVioletRed'>PaleVioletRed" &_
-	"<OPTION value='PapayaWhip'>PapayaWhip" &_
-	"<OPTION value='PeachPuff'>PeachPuff" &_
-	"<OPTION value='Peru'>Peru" &_
-	"<OPTION value='Pink'>Pink" &_
-	"<OPTION value='Plum'>Plum" &_
-	"<OPTION value='PowderBlue'>PowderBlue" &_
-	"<OPTION value='Purple'>Purple" &_
-	"<OPTION value='Red'>Red" &_
-	"<OPTION value='RosyBrown'>RosyBrown" &_
-	"<OPTION value='RoyalBlue'>RoyalBlue" &_
-	"<OPTION value='SaddleBrown'>SaddleBrown" &_
-	"<OPTION value='Salmon'>Salmon" &_
-	"<OPTION value='SandyBrown'>SandyBrown" &_
-	"<OPTION value='SeaGreen'>SeaGreen" &_
-	"<OPTION value='SeaShell'>SeaShell" &_
-	"<OPTION value='Sienna'>Sienna" &_
-	"<OPTION value='Silver'>Silver" &_
-	"<OPTION value='SkyBlue'>SkyBlue" &_
-	"<OPTION value='SlateBlue'>SlateBlue" &_
-	"<OPTION value='SlateGray'>SlateGray" &_
-	"<OPTION value='Snow'>Snow" &_
-	"<OPTION value='SpringGreen'>SpringGreen" &_
-	"<OPTION value='SteelBlue'>SteelBlue" &_
-	"<OPTION value='Tan'>Tan" &_
-	"<OPTION value='Teal'>Teal" &_
-	"<OPTION value='Thistle'>Thistle" &_
-	"<OPTION value='Tomato'>Tomato" &_
-	"<OPTION value='Transparent'>Transparent" &_
-	"<OPTION value='Turquoise'>Turquoise" &_
-	"<OPTION value='Violet'>Violet" &_
-	"<OPTION value='Wheat'>Wheat" &_
-	"<OPTION value='White'>White" &_
-	"<OPTION value='WhiteSmoke'>WhiteSmoke" &_
-	"<OPTION value='Yellow'>Yellow" &_
-	"<OPTION value='YellowGreen'>YellowGreen" &_
-	"</SELECT>" &_
-	"</table>" &_
-	"</br>" &_
-	"<table>" &_
-	"<TD><font size='2'>Auto Resize DMD</font><input type='checkbox' name='resizeDMD' Onclick='UpdateOpt'></TD>" &_
-	"<TD><font size='2'>DMD Width</font><input type='text' name='DMDWPos' size='10' disabled></TD>" &_
-	"</tr>" &_
-	"<TD></TD>" &_
-	"<TD><font size='2'>DMD Height</font><input type='text' name='DMDHPos' size='10' disabled></TD>" &_
-	"</table>" &_
-	"</br>" &_
-	"<table>" &_
-	"<tr>" &_
-	"<TD><font size='2'>Auto Position DMD</font><input type='checkbox' name='posDMD' Onclick='UpdateOpt'></TD>" &_
-	"<TD><font size='2'>DMD X Position</font><input type='text' name='DMDXPos' size='10' disabled></TD>" &_
-	"</tr>" &_
-	"<TD></TD>" &_
-	"<TD><font size='2'>DMD Y Position</font><input type='text' name='DMDYPos' size='10' disabled></TD>" &_
-	"</table>" &_
-	"</br>" &_
-	"</br>" &_
-	"<TD><font size='2'>Enable this menu on next start</font><input type='checkbox' name='enabledonstart'></TD>" &_
-	"<td><input id=1 class='button' type='button' name='btnSubmit' value='OK' onClick='status=1'></td>" &_
-	"</html>"
-
-	'Create the window we need
-	Set optWindow = HTABox("lightgrey", 500, 450, 700, 250,TableOptName)
-	'No host able to run the options window (standalone): skip the menu and keep the current options
-	If optWindow Is Nothing Then Exit Function
-with optWindow
-	'Set window title
-	.document.title = title
-	'Fill the objects we need
-	.document.write sHTMLCode
-'	.msg.innerHTML = sHTMLCode
-	.enabledonstart.Checked=optOpenAtStart
-		.colorDMD.Checked=optUseFullColor
-		.colorDMDSet.Checked=optDMDColorChange
-		If .colorDMDSet.Checked Then .dmdtxtcol.disabled=false Else .dmdtxtcol.disabled=true End If
-		.dmdtxtcol.Value=optDMDColorType
-		.DMDWPos.Value=optUDMDWidth
-		.DMDHPos.Value=optUDMDHeight
-		.DMDXPos.Value=optDMDPosX
-		.DMDYPos.Value=optDMDPosY
-	'Put focus on the OK button
-		.btnSubmit.focus
-		'set the status to 0 (then we will check it in a loop)
-		.status=0
-
-		'Check the status of the window
-	Do
+	If optDMDSizeChange=1 Then
+		WshShell.RegWrite "HKCU\Software\UltraDMD\w",optUDMDWidth,"REG_DWORD"
+		WshShell.RegWrite "HKCU\Software\UltraDMD\h",optUDMDHeight,"REG_DWORD"
+	Else
+		DeleteUDMDRegValue WshShell, "w"
+		DeleteUDMDRegValue WshShell, "h"
+	End If
+	If optDMDPosChange=1 Then
+		WshShell.RegWrite "HKCU\Software\UltraDMD\x",optDMDPosX,"REG_DWORD"
+		WshShell.RegWrite "HKCU\Software\UltraDMD\y",optDMDPosY,"REG_DWORD"
+	Else
+		DeleteUDMDRegValue WshShell, "x"
+		DeleteUDMDRegValue WshShell, "y"
+	End If
+	If IsObject(UltraDMD) Then
 		On Error Resume Next
-		status = .status
-		'If the window is closed with the [X] button, there will be an error of access to it
-		If Err.number <> 0 Then
-			On Error Goto 0
-			'In this case we leave the cycle
-			Exit Do
-		Else
-			if status = 1 Then Exit Do
-		End if
-	Loop
-
-	'If the status is "1", then we write the filled values
-	If status = 1 Then
-		Dim WshShell
-		Set WshShell = CreateObject("WScript.Shell")
-		If .enabledonstart.Checked Then optOpenAtStart=1 Else optOpenAtStart=0
-		If .colorDMD.Checked Then optUseFullColor=1 Else optUseFullColor=0
-		If optUseFullColor=1 then
-			WshShell.RegWrite "HKCU\Software\UltraDMD\fullcolor", "True" ,"REG_SZ"
-		Else
-			WshShell.RegWrite "HKCU\Software\UltraDMD\fullcolor", "False" ,"REG_SZ"
-		End If
-		If .colorDMDSet.Checked Then
-			SaveValue TableOptName, "DMD Color", .dmdtxtcol.Value
-			WshShell.RegWrite "HKCU\Software\UltraDMD\color",.dmdtxtcol.Value,"REG_SZ"
-		Else
-			WshShell.RegWrite "HKCU\Software\UltraDMD\color",cDefaultDMDColor,"REG_SZ"
-		End If
-		If StrComp(cDefaultDMDColor,WshShell.RegRead("HKCU\Software\UltraDMD\color"),1)=0 Then optDMDColorChange=0 Else optDMDColorChange=1 End If
-		If .resizeDMD.Checked Then
-			WshShell.RegWrite "HKCU\Software\UltraDMD\w",.DMDWPos.Value,"REG_DWORD"
-			WshShell.RegWrite "HKCU\Software\UltraDMD\h",.DMDHPos.Value,"REG_DWORD"
-		End If
-		If .posDMD.Checked Then
-			WshShell.RegWrite "HKCU\Software\UltraDMD\x",.DMDXPos.Value,"REG_DWORD"
-			WshShell.RegWrite "HKCU\Software\UltraDMD\y",.DMDYPos.Value,"REG_DWORD"
-		End If
-		UDMDoptions = optOpenAtStart*2^0 + optDMDColorChange*2^1 + optUseFullColor*2^2
-		'msgbox "Enabled on Start: " & optOpenAtStart & VbCrLf &_
-		'	  "Use Full color: " & optUseFullColor & VbCrLf &_
-		'	  "Change DMD color: " & optDMDColorChange
-		SaveValue TableOptName, "DMD Options", UDMDoptions
-		WshShell.Terminate
+		UltraDMD.LoadSetup
+		If Err.Number <> 0 Then Err.Clear
+		On Error Goto 0
 	End If
-	.close
-	End With
+End Sub
+
+Sub DeleteUDMDRegValue(WshShell, valueName)
+	On Error Resume Next
+	WshShell.RegDelete "HKCU\Software\UltraDMD\" & valueName
+	If Err.Number <> 0 Then Err.Clear
+	On Error Goto 0
+End Sub
+
+'Capture the user's global UltraDMD registry state before overriding it for this table.
+Sub SaveUDMDRegistryState
+	If UDMDRegSaved Then Exit Sub
+	Dim WshShell:Set WshShell = CreateObject("WScript.Shell")
+	UDMDRegSaved = True
+	DMDOldColor = ReadUDMDRegValue(WshShell, "color", DMDOldColorExists)
+	DMDOldFullColor = ReadUDMDRegValue(WshShell, "fullcolor", DMDOldFullColorExists)
+	DMDOldWidth = ReadUDMDRegValue(WshShell, "w", DMDOldWidthExists)
+	DMDOldHeight = ReadUDMDRegValue(WshShell, "h", DMDOldHeightExists)
+	DMDOldX = ReadUDMDRegValue(WshShell, "x", DMDOldXExists)
+	DMDOldY = ReadUDMDRegValue(WshShell, "y", DMDOldYExists)
+	DMDOldHideVDMD = ReadUDMDRegValue(WshShell, "hideVDMD", DMDOldHideVDMDExists)
+	' Keep the initialization performed by the legacy script when UltraDMD was never configured.
+	If Not DMDOldHideVDMDExists Then WshShell.RegWrite "HKCU\Software\UltraDMD\hideVDMD","False","REG_SZ"
+End Sub
+
+Function ReadUDMDRegValue(WshShell, valueName, ByRef exists)
+	On Error Resume Next
+	Dim value
+	value = WshShell.RegRead("HKCU\Software\UltraDMD\" & valueName)
+	If Err.Number = 0 Then
+		exists = True
+	Else
+		exists = False
+		value = ""
+	End If
+	Err.Clear
+	On Error Goto 0
+	ReadUDMDRegValue = value
 End Function
 
-'Function to create an HTA application
-Function HTABox(sBgColor, w, h, x, y, TableOptName)
-Dim IE, HTA, nRnd, sCmd, objShell,objExec
-
-  randomize : nRnd = Int(1000000 * rnd)
-  sCmd = "mshta.exe ""javascript:{new " _
-	   & "ActiveXObject(""InternetExplorer.Application"")" _
-	   & ".PutProperty('" & nRnd & "',window);" _
-	   & "window.resizeTo(" & w & "," & h & ");" _
-	   & "window.moveTo(" & x & "," & y & ")}"""
-
-  On Error Resume Next
-  Set objShell = CreateObject("WScript.Shell")
-  Set objExec = objShell.Exec (sCmd)
-  If Err.Number <> 0 Then
-    Err.Clear
-    On Error Goto 0
-    Set HTABox = Nothing
-    Exit Function
-  End If
-  On Error Goto 0
-
-  do until objShell.AppActivate("javascript:{new "): On Error Resume Next:loop
-
-  For Each IE In CreateObject("Shell.Application").windows
-	If IsObject(IE.GetProperty(nRnd)) Then
-	  set HTABox = IE.GetProperty(nRnd)
-	  IE.Quit
-	  HTABox.document.title = "HTABox"
-
-	  HTABox.document.write _
-			 "<HTA:Application contextMenu=no border=thin minimizebutton=no maximizebutton=no >" _
-			 & "<body scroll='no' style='background-color:" _
-			 & sBgColor & ";font:normal 10pt Arial;" _
-			 & "border-Style:outset;border-Width:3px'>" _
-			 & "<center><span id=msg>&nbsp;</span></center></body>"
-	  Exit Function
+Sub RestoreUDMDRegValue(WshShell, valueName, value, exists, valueType)
+	On Error Resume Next
+	If exists Then
+		WshShell.RegWrite "HKCU\Software\UltraDMD\" & valueName, value, valueType
+	Else
+		WshShell.RegDelete "HKCU\Software\UltraDMD\" & valueName
 	End If
-  Next
+	If Err.Number <> 0 Then Err.Clear
+	On Error Goto 0
+End Sub
 
-' In case of error
-objExec.Terminate
-SaveValue TableOptName, "DMD Options", 4
-  MsgBox "There was an error with DMD Options window ! Options are set to defaults."
-Set HTABox = Nothing
+'vpmOptionEvent is the shared notification entry point called by VPX for core scripts.
+'When core.vbs is loaded, its vpmOptionEvent implementation forwards the notification to
+'UltraDMDOptionEvent. Some UltraDMD tables do not load core.vbs, so install a minimal
+'fallback when no vpmOptionEvent handler exists yet. If core.vbs is loaded afterward,
+'its implementation replaces this fallback and performs the same forwarding.
+Sub InstallUltraDMDOptionHandler
+	If udmdOptionHandlerInstalled Then Exit Sub
+	udmdOptionHandlerInstalled = True
+	On Error Resume Next
+	Err.Clear
+	Set udmdExistingVpmOptionEvent = GetRef("vpmOptionEvent")
+	If Err.Number <> 0 Then
+		Err.Clear
+		ExecuteGlobal "Sub vpmOptionEvent(eventId)" & vbCrLf & _
+			"UltraDMDOptionEvent eventId" & vbCrLf & _
+			"End Sub"
+		If Err.Number <> 0 Then Err.Clear
+	End If
+	On Error Goto 0
+End Sub
+
+Function UltraDMDColorIndex(color)
+	Dim colors,ii
+	colors = UltraDMDColorNames()
+	For ii = 1 To UBound(colors)
+		If StrComp(colors(ii),CStr(color),1)=0 Then UltraDMDColorIndex = ii:Exit Function
+	Next
+	UltraDMDColorIndex = 0
+End Function
+
+Function UltraDMDColorNames()
+	Dim colorNames
+	colorNames = "Table Default|AliceBlue|AntiqueWhite|Aqua|Aquamarine|Azure|Beige|Bisque|BlanchedAlmond|Blue|BlueViolet|Brown"
+	colorNames = colorNames & "|BurlyWood|CadetBlue|Chartreuse|Chocolate|Coral|CornflowerBlue|Cornsilk|Crimson|Cyan|DarkBlue|DarkCyan|DarkGoldenrod"
+	colorNames = colorNames & "|DarkGray|DarkGreen|DarkKhaki|DarkMagenta|DarkOliveGreen|DarkOrange|DarkOrchid|DarkRed|DarkSalmon|DarkSeaGreen|DarkSlateBlue|DarkSlateGray"
+	colorNames = colorNames & "|DarkTurquoise|DarkViolet|DeepPink|DeepSkyBlue|DimGray|DodgerBlue|Firebrick|FloralWhite|ForestGreen|Fuchsia|Gainsboro|GhostWhite"
+	colorNames = colorNames & "|Gold|Goldenrod|Gray|Green|GreenYellow|Honeydew|HotPink|IndianRed|Indigo|Ivory|Khaki|Lavender"
+	colorNames = colorNames & "|LavenderBlush|LawnGreen|LemonChiffon|LightBlue|LightCoral|LightCyan|LightGoldenrodYellow|LightGray|LightGreen|LightPink|LightSalmon|LightSeaGreen"
+	colorNames = colorNames & "|LightSkyBlue|LightSlateGray|LightSteelBlue|LightYellow|Lime|LimeGreen|Linen|Magenta|Maroon|MediumAquamarine|MediumBlue|MediumOrchid"
+	colorNames = colorNames & "|MediumPurple|MediumSeaGreen|MediumSlateBlue|MediumSpringGreen|MediumTurquoise|MediumVioletRed|MidnightBlue|MintCream|MistyRose|Moccasin|NavajoWhite|Navy"
+	colorNames = colorNames & "|OldLace|Olive|OliveDrab|Orange|OrangeRed|Orchid|PaleGoldenrod|PaleGreen|PaleTurquoise|PaleVioletRed|PapayaWhip|PeachPuff"
+	colorNames = colorNames & "|Peru|Pink|Plum|PowderBlue|Purple|Red|RosyBrown|RoyalBlue|SaddleBrown|Salmon|SandyBrown|SeaGreen"
+	colorNames = colorNames & "|SeaShell|Sienna|Silver|SkyBlue|SlateBlue|SlateGray|Snow|SpringGreen|SteelBlue|Tan|Teal|Thistle"
+	colorNames = colorNames & "|Tomato|Transparent|Turquoise|Violet|Wheat|White|WhiteSmoke|Yellow|YellowGreen"
+	UltraDMDColorNames = Split(colorNames,"|")
 End Function

@@ -2118,6 +2118,12 @@ Sub vpmOptionEvent(ByVal eventId)
 		' Apply a change of the VPinMAME table options, if any
 		vpmOptApply
 	End If
+	' Forward option notifications to UltraDMD when its shared script is in use.
+	Dim udmdHandler
+	On Error Resume Next
+	Set udmdHandler = GetRef("UltraDMDOptionEvent")
+	On Error Goto 0
+	If IsObject(udmdHandler) Then udmdHandler eventId
 End Sub
 
 '--------------------
