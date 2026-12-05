@@ -65,6 +65,9 @@
     <ClCompile Include="../../tests/core/test-pinundo.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/core/test-player.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/core/test-propertydef.cpp">
       <Filter>core</Filter>
     </ClCompile>
