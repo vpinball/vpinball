@@ -387,7 +387,7 @@ public:
 
    ToneMapper m_toneMapper = TM_AGX;
    bool m_HDRforceDisableToneMapper = true;
-   int m_HDRHighlightMapping = 0; // Player.HDRHighlightMapping, used when m_HDRforceDisableToneMapper: 0 = legacy spline, 1/2 = BT.2390 based mapping on max(R,G,B)/luminance
+   int m_HDRHighlightMapping = 0; // Player.HDRHighlightMapping, used when m_HDRforceDisableToneMapper: 0 = legacy spline, 1/2 = BT.2390 based mapping per R'G'B' component/hue preserving on max(R,G,B)
    float m_exposure = 1.f;
 
    CGpuProfiler m_gpu_profiler;

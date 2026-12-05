@@ -41,8 +41,14 @@ uniform vec4 w_h_height;
 #define SMAASample(tex, coord) texture2D(tex, coord)
 #define SMAASamplePoint(tex, coord) texture2D(tex, coord)
 #define SMAASampleOffset(tex, coord, offset) texture2DLodOffset(tex, coord, 0.0, offset)
+// Branch hints of the reference HLSL path (early outs on non-edge pixels), using bgfx's BRANCH: [branch] on HLSL style targets
+// (DirectX, SPIR-V, Metal, WGSL), empty on GLSL/ESSL. No derivative based sampling happens inside the branched blocks
+#define SMAA_BRANCH BRANCH
+#if BGFX_SHADER_LANGUAGE_GLSL || BGFX_SHADER_LANGUAGE_ESSL
 #define SMAA_FLATTEN
-#define SMAA_BRANCH
+#else
+#define SMAA_FLATTEN [flatten]
+#endif
 
 // bgfx shaderc does not make varyings visible inside functions on non-GLSL targets
 // (HLSL dialect), so the eye index is threaded through the library as an explicit

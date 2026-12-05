@@ -8,7 +8,7 @@ uniform float4 agx_params;
 
 // HDR->HDR spline based remapping // only BGFX
 uniform float4 spline1;
-uniform float2 spline2;
+uniform float4 spline2;
 
 #else // HLSL
 
@@ -19,7 +19,7 @@ const float4 agx_params;
 
 // HDR->HDR spline based remapping // only BGFX
 const float4 spline1;
-const float2 spline2;
+const float4 spline2;
 
 #endif
 

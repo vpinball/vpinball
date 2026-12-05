@@ -66,7 +66,7 @@ void main()
 		const float b = dot(rayDirection, ball_pos);
 		const float c = dot(ball_pos,     ball_pos) - ball_r2 * 1.15; // 1.15 is a magic number to avoid acne at the border of the ball (wrongly considering there is no intersection when the pixel is partially occluded by the ball)
 		const float det = b * b - c;
-		if (det < 0.0) {
+		BRANCH if (det < 0.0) {
 			// No intersection with current ball pos: background of the ball is available in current render
 			noIntersectColor = color;
 		} else {
@@ -101,7 +101,7 @@ void main()
 		const float det = b * b - c;
 		//const float weight = shutter_function(mix_pos);
 		//weight_sum += weight;
-		if (det < 0.0) {
+		BRANCH if (det < 0.0) { // Samples missing the ball skip the projections and the 2 fetches below
 			// No intersection: use the selected background render
 			color += noIntersectColor; // * weight;
 		} else {

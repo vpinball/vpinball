@@ -35,8 +35,8 @@ uniform vec4 agx_params;
 // HDR->HDR highlight mapping (WCG technique), selected by Player.HDRHighlightMapping
 uniform vec4 spline1;
 uniform vec4 spline2;
-#define isBT2390Mapping             (spline2.z >= 1.) // 0 = legacy spline, 1 = BT.2390 based mapping on max(R,G,B), 2 = BT.2390 based mapping on luminance
-#define isBT2390Luminance           (spline2.z == 2.)
+#define isBT2390Mapping             (spline2.z >= 1.) // 0 = legacy spline, 1 = BT.2390 based mapping per R'G'B' component, 2 = BT.2390 based mapping on max(R,G,B), hue preserving
+#define isBT2390HuePreserving       (spline2.z == 2.)
 // Legacy spline (videolan based), parameters from PrecompSplineTonemap
 #define spline_src_pivot            (spline1.x)
 #define spline_dst_pivot            (spline1.y)
@@ -50,6 +50,31 @@ uniform vec4 spline2;
 #define eetf_srcMaxPQ               (spline1.z) // Assumed scene maximum, PQ encoded
 #define eetf_endSlope               (spline1.w) // Shoulder slope at the assumed scene maximum, continued above it (PQ normalized domain)
 #define eetf_peakNits               (spline2.w) // Reported display peak in nits
+
+// Based on the ITU-R BT.2390 EETF: 1:1 up to its knee, then a Hermite shoulder reaching the reported display peak at the assumed scene
+// maximum. Deliberate deviation from BT.2390: the shoulder ends with a non-zero slope (instead of flattening) and continues with it above
+// the assumed scene maximum, instead of clipping. The reported peak may be wrong (EDID values, brightness limiting), so VPX does not clip,
+// the display does (like the legacy spline): highlights still use the range of a display brighter than reported.
+// v and the result are relative to the reported display peak (1.0 is eetf_peakNits). Values up to the knee (and negative ones) are returned unchanged
+float BT2390Map(const float v)
+{
+   const float e1 = PQEncode(v * eetf_peakNits * (1. / 10000.)) / eetf_srcMaxPQ;
+   if (e1 <= eetf_knee)
+      return v;
+   float e2;
+   if (e1 > 1.)
+      e2 = eetf_maxL + (e1 - 1.) * eetf_endSlope; // Above the assumed scene maximum: continue with the shoulder end slope (BT.2390 clips)
+   else
+   {
+      const float t = (e1 - eetf_knee) / (1. - eetf_knee);
+      const float t2 = t * t;
+      const float t3 = t2 * t;
+      // BT.2390 Hermite shoulder, with an end tangent of eetf_endSlope (0 in BT.2390)
+      e2 = (2. * t3 - 3. * t2 + 1.) * eetf_knee + (t3 - 2. * t2 + t) * (1. - eetf_knee) + (-2. * t3 + 3. * t2) * eetf_maxL
+         + (t3 - t2) * (1. - eetf_knee) * eetf_endSlope;
+   }
+   return PQDecode(e2 * eetf_srcMaxPQ) * (10000. / eetf_peakNits);
+}
 
 // Define which tonemapper outputs are in linear sRGB and which are in gamma compressed sRGB
 #if defined(FILMIC) || defined(AGX)
@@ -613,31 +638,23 @@ void main()
 
          BRANCH if (isBT2390Mapping)
          {
-            // Based on the ITU-R BT.2390 EETF: 1:1 up to its knee, then a Hermite shoulder reaching the reported display peak at the assumed
-            // scene maximum. Deliberate deviation from BT.2390: the shoulder ends with a non-zero slope (instead of flattening) and continues
-            // with it above the assumed scene maximum, instead of clipping. The reported peak may be wrong (EDID values, brightness limiting),
-            // so VPX does not clip, the display does (like the legacy spline): highlights still use the range of a display brighter than reported.
-            // Applied to a brightness measure, scaling all components by the same ratio (keeps the hue):
-            // - max(R,G,B): compresses saturated highlights more (darker), keeps all components within the reported peak up to the scene maximum
-            // - Rec.709 luminance: compresses saturated highlights less, a component may exceed the reported peak (clipped by the display)
             // result is relative to the reported display peak here (1.0 is eetf_peakNits)
-            const float brightness = isBT2390Luminance ? dot(result, vec3(0.2126, 0.7152, 0.0722)) : max(result.r, max(result.g, result.b));
-            if (brightness >= FLT_MIN_VALUE && eetf_knee < 1.) // Without shoulder (display peak above the assumed scene maximum), values are left unchanged
+            if (eetf_knee < 1.) // Without shoulder (display peak above the assumed scene maximum), values are left unchanged
             {
-               const float e1 = PQEncode(brightness * eetf_peakNits * (1. / 10000.)) / eetf_srcMaxPQ;
-               float e2 = e1;
-               if (e1 > 1.)
-                  e2 = eetf_maxL + (e1 - 1.) * eetf_endSlope; // Above the assumed scene maximum: continue with the shoulder end slope (BT.2390 clips)
-               else if (e1 > eetf_knee)
+               BRANCH if (isBT2390HuePreserving)
                {
-                  const float t = (e1 - eetf_knee) / (1. - eetf_knee);
-                  const float t2 = t * t;
-                  const float t3 = t2 * t;
-                  // BT.2390 Hermite shoulder, with an end tangent of eetf_endSlope (0 in BT.2390)
-                  e2 = (2. * t3 - 3. * t2 + 1.) * eetf_knee + (t3 - 2. * t2 + t) * (1. - eetf_knee) + (-2. * t3 + 3. * t2) * eetf_maxL
-                     + (t3 - t2) * (1. - eetf_knee) * eetf_endSlope;
+                  // Applied to max(R,G,B), scaling all components by the same ratio: keeps the hue and the saturation, so bright colored lights
+                  // stay fully saturated instead of going toward white (much more colorful than the legacy spline or SDR tonemapping)
+                  const float brightness = max(result.r, max(result.g, result.b));
+                  if (brightness >= FLT_MIN_VALUE)
+                     result *= BT2390Map(brightness) / brightness;
                }
-               result *= PQDecode(e2 * eetf_srcMaxPQ) * (10000. / eetf_peakNits) / brightness;
+               else
+               {
+                  // Applied to each PQ encoded R'G'B' component: bright saturated highlights desaturate toward white as their brightest
+                  // component is compressed more than the others, like the display clipping of the legacy spline (and like SDR tonemapping)
+                  result = vec3(BT2390Map(result.r), BT2390Map(result.g), BT2390Map(result.b));
+               }
             }
          }
          else

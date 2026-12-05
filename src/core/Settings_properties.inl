@@ -153,12 +153,12 @@ PropEnum(Player, HDRHighlightMapping, "HDR Highlight Mapping"s,
    "- Legacy spline (default): custom curve.\n"
    "- BT.2390 (experimental): keeps the normal brightness range mostly unchanged (1:1) and only compresses the brightest highlights smoothly "
    "(based on ITU-R BT.2390 EETF). Brighter highlights keep rising slowly instead of being "
-   "clipped, as the display peak reported by the system may be wrong. The brightness of a color is its "
-   "brightest component (saturated highlights being compressed more).\n"
-   "- BT.2390, luminance based (experimental): same curve, using the luminance as brightness, which compresses saturated highlights less, but lets "
-   "them exceed the display range sooner in one component.\n"
+   "clipped, as the display peak reported by the system may be wrong. Applied to each color component, so very bright colored "
+   "lights go toward white.\n"
+   "- BT.2390, hue preserving (experimental): same curve, applied to the brightest color component and scaling the others by the same ratio, "
+   "which keeps very bright colored lights fully saturated (much more colorful).\n"
    "Applied immediately, to compare them."s,
-   int, 0, "Legacy spline (default)"s, "BT.2390 (experimental)"s, "BT.2390, luminance based (experimental)"s);
+   int, 0, "Legacy spline (default)"s, "BT.2390 (experimental)"s, "BT.2390, hue preserving (experimental)"s);
 
 // Color output settings (read once when the render device is created, see RenderDevice::m_hdrOutputMode)
 // TODO Revisit: experimental, so the defaults keep the previous behavior. Once tested on enough setups, candidates for new defaults:
