@@ -397,19 +397,9 @@ void ScriptPanel::LoadScript(const string &script, const bool keepUndo)
    m_teEdited = false;
 }
 
-// Writes the widget text back to the table script after any change of the widget's document (typing, autocomplete,
-// find/replace, menu actions, undo/redo); reloads (LoadScript) are already in sync
-void ScriptPanel::SyncScript(PinTable *const table)
+// Writes a widget text (line feeds only) to the table script, restoring CR LF line ends when the script had them
+void ScriptPanel::StoreScriptText(PinTable *const table, string text)
 {
-   if (!m_teEdited)
-      return;
-   m_teEdited = false;
-   if (m_teLossy) // Read-only, but some widget API edits do not check it
-      return;
-   string text = m_te.GetText();
-   if (text == m_teSynced)
-      return;
-   m_teSynced = text;
    if (m_teCrlf)
    {
       string crlf;
@@ -430,6 +420,33 @@ void ScriptPanel::SyncScript(PinTable *const table)
    m_modelDirtyAt = ImGui::GetTime();
    m_status.clear();
    ClearErrors(); // diagnostics point at stale positions after an edit
+}
+
+// Writes the widget text back to the table script after any change of the widget's document (typing, autocomplete,
+// find/replace, menu actions, undo/redo); reloads (LoadScript) are already in sync
+void ScriptPanel::SyncScript(PinTable *const table)
+{
+   if (!m_teEdited)
+      return;
+   m_teEdited = false;
+   if (m_teLossy) // Read-only, but some widget API edits do not check it
+      return;
+   string text = m_te.GetText();
+   if (text == m_teSynced)
+      return;
+   m_teSynced = text;
+   StoreScriptText(table, std::move(text));
+}
+
+// The user accepts the lossy round trip: the widget's normalized text replaces the table script, dropping
+// the text the widget can not hold (invalid UTF-8), and edition is force-enabled
+void ScriptPanel::AcceptLossyScriptText(PinTable *const table)
+{
+   if (!m_teLossy)
+      return;
+   m_teLossy = false;
+   m_teSynced = m_te.GetText();
+   StoreScriptText(table, m_teSynced);
 }
 
 // Runtime error during a play test: mark it in the editor and log it
@@ -1136,7 +1153,16 @@ void ScriptPanel::RenderPane(const AreaRect &rect, const int leafId)
          m_modelDirtyAt = ImGui::GetTime();
       }
       if (m_teLossy)
+      {
          ImGui::TextDisabled("The script has text the code editor can not keep unchanged: it is read-only here");
+         const float acceptWidth = ImGui::CalcTextSize("Accept the text change").x + 2.f * ImGui::GetStyle().FramePadding.x;
+         ImGui::SameLine();
+         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - acceptWidth);
+         if (ImGui::SmallButton("Accept the text change##LossyScript"))
+            AcceptLossyScriptText(table);
+         if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Write the code editor's version of the text to the script, dropping what it can not keep, and enable editing");
+      }
       RenderErrorLog();
 
       const Settings &settings = g_settingsService.GetAppSettings();

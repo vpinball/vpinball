@@ -65,6 +65,8 @@ private:
    int m_teFocusFrame = -1; // ImGui frame in which the code editor last had the keyboard focus
    void LoadScript(const string &script, bool keepUndo);
    void SyncScript(PinTable *table);
+   void StoreScriptText(PinTable *table, string text);
+   void AcceptLossyScriptText(PinTable *table); // User accepted the lossy round trip: the widget text replaces the script, edition enabled
 
    float m_fontZoom = 1.0f; // Ctrl+wheel zoom factor applied to the editor's mono font
    bool m_gotoLinePopup = false; // Open the go-to-line input on the next render
