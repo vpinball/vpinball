@@ -557,6 +557,9 @@ void EditorUI::StartFileOp(std::unique_ptr<AsyncFileOp> op)
          RestorePartsVisibility(); // Save the authored visibility, not the editor display state
       AsyncFileOp *const fileOp = op.get();
       PinTable *const table = op->saveTable != nullptr ? op->saveTable : m_table;
+      // Invalid reference cleanup mutates the table (part fields and the material/texture lookup maps): it must run
+      // here, on the UI thread, as the save worker thread runs while the render thread keeps reading the table
+      table->RemoveInvalidReferences();
       op->worker = std::thread(
          [fileOp, table]()
          {

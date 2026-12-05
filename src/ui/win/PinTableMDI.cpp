@@ -49,6 +49,7 @@ bool PinTableMDI::CanClose() const
       {
          m_vpxEditor->SetActionCur(LocalString(IDS_SAVING).m_szbuffer);
          m_vpxEditor->SetCursorCur(IDC_WAIT);
+         m_tableWnd->m_table->RemoveInvalidReferences();
          const bool failed = m_tableWnd->m_table->Save(feedback) != S_OK;
          m_vpxEditor->SetActionCur(string());
          m_vpxEditor->SetCursorCur(IDC_ARROW);

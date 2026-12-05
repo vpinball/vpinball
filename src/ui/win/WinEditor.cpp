@@ -2213,6 +2213,7 @@ void WinEditor::SaveTable(const bool saveAs)
    Win32ProgressBar feedback(GetApp()->GetInstanceHandle(), m_hwndStatusBar);
    SetActionCur(LocalString(IDS_SAVING).m_szbuffer);
    SetCursorCur(IDC_WAIT);
+   ptCur->RemoveInvalidReferences();
    hr = ptCur->Save(feedback);
    SetActionCur(string());
    SetCursorCur(IDC_ARROW);

@@ -758,7 +758,6 @@ HRESULT PinTable::Save(VPXFileFeedback &feedback)
    // VPZ packs (zip archive or folder) are saved through the JSON serializer instead of the VPX writer
    if (JSONSerializer::IsPack(m_filename))
    {
-      RemoveInvalidReferences();
       hr = SaveToJSON(m_filename, feedback);
       if (FAILED(hr))
       {
@@ -784,8 +783,6 @@ HRESULT PinTable::Save(VPXFileFeedback &feedback)
       vpxPath.replace_extension(".vpx");
    else if (extension != ".vpx")
       vpxPath += ".vpx";
-
-   RemoveInvalidReferences();
 
    InMemStructuredStorage storage;
    hr = SaveToStorage(&storage, feedback);
