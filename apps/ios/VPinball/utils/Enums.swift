@@ -177,9 +177,9 @@ enum Credit {
     var authors: String? {
         switch self {
         case .vpinball:
-            return "toxieainc, vbousquet, fuzzelhjb, jsm174, francisdb, c-f-h, bcd, cupidsf, gitfool, djrobx, brandrew2, mjrgh, koadic76, Le-Syl21, superhac, shagendo, CraftedCart, horseyhorsey, Nicals, kara2010, snail_gary, cwick, Matthias Buecher, baxelrod-bdai, claytgreene, YellowLabrador, dcbenji, JockeJarre, markmon, mkalkbrenner, SPD13, BRoadifer, freezy, nkissebe, ScaryG, WildCoder, andremichi, Chickenzilla, dekay, hughfitzgerald, jayadelson, latsao, ntleverenz, omigeot, Pyrrvs, RandyDavis2000, RockfordRoe, WizardsHat, Wylted1, Billiam, CapitaineSheridan, colas-sebastien, cschmidtpxc, droscoe, dynajoe, evilwraith, garybrowndev, hamidzr, Herschel, jermatic1, joni999, kaicherry, KutsuyaYuki, LeHaine, manofwar32, mcragun, nicolaspr56, poiuyterry, qinghao1, ravarcade, surtarso, teamsuperpanda, Yuki"
+            return "toxieainc, vbousquet, fuzzelhjb, jsm174, francisdb, c-f-h, bcd, cupidsf, gitfool, djrobx, brandrew2, mjrgh, koadic76, Le-Syl21, superhac, shagendo, CraftedCart, Nicals, dcbenji, horseyhorsey, kara2010, snail_gary, cwick, SPD13, evilwraith, Matthias Buecher, baxelrod-bdai, claytgreene, YellowLabrador, JockeJarre, markmon, mkalkbrenner, BRoadifer, dekay, freezy, hughfitzgerald, nkissebe, ScaryG, WildCoder, andremichi, Chickenzilla, jayadelson, latsao, ntleverenz, omigeot, Pyrrvs, RandyDavis2000, RockfordRoe, WizardsHat, Wylted1, Billiam, CapitaineSheridan, colas-sebastien, cschmidtpxc, droscoe, dynajoe, garybrowndev, hamidzr, Herschel, jermatic1, joni999, kaicherry, KutsuyaYuki, LeHaine, manofwar32, mcragun, NginxL, nicolaspr56, poiuyterry, qinghao1, ravarcade, surtarso, teamsuperpanda, Yuki"
         case .pinmame:
-            return "toxieainc, volkenborn, Steve Ellenoff, bcd, Tom Haukap, wpcmame, Matthias Buecher, vbousquet, gerwout, jsm174, mkalkbrenner, Le-Syl21, droscoe, djrobx, tomlogic, Thomas Behrens, bontango, mjrgh, Oliver Kaegi, whaslbeck, syllebra, JockeJarre, evilwraith, gitfool, BRoadifer, francisdb, gstellenberg, Randall Perlow, freezy, jayadelson, Netsplits, bhitney, gnulnulf, Disservin, Mark Sunnucks, mattwalsh, qinghao1, Samasaur1, coryaltheide, diego-link-eggy, Herschel, joni999, kara2010, noflip95, Pavel Sereda, uid68989"
+            return "toxieainc, volkenborn, Steve Ellenoff, bcd, Tom Haukap, wpcmame, Matthias Buecher, vbousquet, gerwout, jsm174, mkalkbrenner, Le-Syl21, droscoe, djrobx, tomlogic, Thomas Behrens, bontango, mjrgh, Oliver Kaegi, whaslbeck, syllebra, JockeJarre, evilwraith, gitfool, BRoadifer, francisdb, gstellenberg, Randall Perlow, freezy, jayadelson, Netsplits, bhitney, gnulnulf, Disservin, Mark Sunnucks, mattwalsh, qinghao1, Samasaur1, coryaltheide, diego-link-eggy, Herschel, joni999, kara2010, noflip95, Pavel Sereda, SPD13, uid68989"
         case .libaltsound:
             return "jsm174, toxieainc, Le-Syl21, freezy, francisdb, gitfool"
         case .libdmdutil:
@@ -187,13 +187,13 @@ enum Credit {
         case .libzedmd:
             return "mkalkbrenner, jsm174, zesinger, PastorL69, bartdesign, Cpasjuste"
         case .libserum:
-            return "zesinger, mkalkbrenner, pinballpower, jsm174, toxieainc, vbousquet"
+            return "mkalkbrenner, zesinger, pinballpower, jsm174, PastorL69, vbousquet, toxieainc"
         case .libdof:
-            return "jsm174, dynajoe, philipellisis, christiancoleman, dejaloomer, dekay, kbvandergriffjr, patsoffice, superhac"
+            return "jsm174, freezy, dynajoe, philipellisis, superhac, christiancoleman, dejaloomer, dekay, kbvandergriffjr, patsoffice"
         case .libvni:
             return "jsm174, mkalkbrenner, djrobx"
         case .libwinevbs:
-            return "jsm174, toxieainc, francisdb, gitfool"
+            return "jsm174, toxieainc, francisdb, vitlav, gitfool"
         case .artwork:
             return "smillard316 (Table placeholder), adam.co (App icon enhancements), twostraws (Shimmer metal shader)"
         default:
