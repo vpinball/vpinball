@@ -533,6 +533,11 @@ uint8_t* MediaPlayer::AcquirePixels(unsigned int width, unsigned int height)
    return static_cast<uint8_t*>(m_libAV._av_malloc(width * height * 4 + MEDIA_PLAYER_SWS_DST_PADDING));
 }
 
+// Materialize converts the decoded FFmpeg frame (usually planar YUV, optionally with alpha)
+// into tightly packed RGBA pixels, scaling to the session target size when one is set. The
+// decoded AVFrame is released and the RGBA buffer is owned by the frame until ReleaseFrame.
+// This CPU conversion is expensive and must stay out of the render/frame-recording path.
+// Future direction: keep frames GPU-resident or upload the YUV planes and convert/scale in a shader.
 bool MediaPlayer::Materialize(DecodedFrame* mediaFrame)
 {
    // Materialization may be requested from the plugin decoding thread (GetFramePixels)
