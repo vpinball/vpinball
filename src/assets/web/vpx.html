@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Visual Pinball File Manager</title>
+  <link rel="icon" href="/assets/vpinball.webp">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body ondragover="event.preventDefault()">
@@ -21,7 +22,24 @@
           <div class="current-table-label">Current Table:</div>
           <div id="current-table" class="current-table"></div>
         </div>
-        <div id="header-actions" class="header-actions">
+        <div id="header-actions" class="header-actions" style="display: none;">
+          <button class="btn btn-primary" onclick="sendCommand('fps')">
+            <span class="btn-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>
+              </svg>
+            </span>
+            Toggle FPS
+          </button>
+          <button class="btn btn-danger" onclick="sendCommand('shutdown')">
+            <span class="btn-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                <line x1="12" y1="2" x2="12" y2="12"></line>
+              </svg>
+            </span>
+            Exit Table
+          </button>
         </div>
       </div>
     </header>
@@ -37,10 +55,10 @@
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </span>
-            <input type="text" id="search-input" placeholder="Search files..." onkeyup="filterFiles()">
+            <input type="text" id="search-input" placeholder="Search files...">
           </div>
           <div class="actions-dropdown">
-            <span class="menu-icon" id="main-actions-button" onclick="toggleMainActionsDropdown()">
+            <span class="menu-icon" onclick="toggleDropdown('main-actions-dropdown')">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="1"></circle>
                 <circle cx="12" cy="5" r="1"></circle>
@@ -48,7 +66,7 @@
               </svg>
             </span>
             <div class="actions-dropdown-content" id="main-actions-dropdown">
-              <a href="#" onclick="event.preventDefault(); newFolder(); hideMainActionsDropdown(); return false;">
+              <a href="#" onclick="return menuAction(newFolder)">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
@@ -58,7 +76,7 @@
                 </span>
                 New Folder
               </a>
-              <a href="#" onclick="event.preventDefault(); uploadFile(); hideMainActionsDropdown(); return false;">
+              <a href="#" onclick="return menuAction(uploadFile)">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -68,7 +86,7 @@
                 </span>
                 Upload File
               </a>
-              <a href="#" onclick="event.preventDefault(); refreshTables(); hideMainActionsDropdown(); return false;">
+              <a href="#" onclick="return menuAction(refreshTables)">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M1 4v6h6"></path>
@@ -77,7 +95,7 @@
                 </span>
                 Refresh Tables
               </a>
-              <a href="#" id="log-stream-menu-item" onclick="event.preventDefault(); toggleLogViewer(); hideMainActionsDropdown(); return false;">
+              <a href="#" onclick="return menuAction(toggleLogViewer)">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="3" y1="6" x2="21" y2="6"></line>
@@ -101,17 +119,17 @@
       <div id="file-list-container" class="file-list-container">
         <div class="file-list-header">
           <div class="file-name">
-            <a href="#" onclick="toggleSort('name')">Name <span id="name-sort-indicator" class="sort-indicator">
+            <a href="#" onclick="return toggleSort('name')">Name <span id="name-sort-indicator" class="sort-indicator">
               <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 12 15 18 9"></polyline>
               </svg>
             </span></a>
           </div>
           <div class="file-date">
-            <a href="#" onclick="toggleSort('date')">Modified <span id="date-sort-indicator" class="sort-indicator"></span></a>
+            <a href="#" onclick="return toggleSort('date')">Modified <span id="date-sort-indicator" class="sort-indicator"></span></a>
           </div>
           <div class="file-size">
-            <a href="#" onclick="toggleSort('size')">Size <span id="size-sort-indicator" class="sort-indicator"></span></a>
+            <a href="#" onclick="return toggleSort('size')">Size <span id="size-sort-indicator" class="sort-indicator"></span></a>
           </div>
           <div class="file-actions">
           </div>
@@ -125,7 +143,7 @@
         <div id="editor-breadcrumb" class="breadcrumb"></div>
         <div class="path-actions">
           <div class="actions-dropdown">
-            <span class="menu-icon" id="editor-actions-button" onclick="toggleEditorActionsDropdown()">
+            <span class="menu-icon" onclick="toggleDropdown('editor-actions-dropdown')">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="1"></circle>
                 <circle cx="12" cy="5" r="1"></circle>
@@ -133,7 +151,7 @@
               </svg>
             </span>
             <div class="actions-dropdown-content" id="editor-actions-dropdown">
-              <a href="#" id="editor-download-action" onclick="event.preventDefault(); downloadCurrentFile(); hideEditorActionsDropdown(); return false;">
+              <a href="#" id="editor-download-action" onclick="return menuAction(downloadCurrentFile)">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -143,7 +161,7 @@
                 </span>
                 Download
               </a>
-              <a href="#" id="editor-revert-action" onclick="event.preventDefault(); revertChanges(); hideEditorActionsDropdown(); return false;" class="disabled" style="opacity: 0.5; pointer-events: none;">
+              <a href="#" id="editor-revert-action" onclick="return menuAction(revertChanges)" class="disabled">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="1 4 1 10 7 10"></polyline>
@@ -152,7 +170,7 @@
                 </span>
                 Revert
               </a>
-              <a href="#" id="editor-save-action" onclick="event.preventDefault(); saveCurrentFile(); hideEditorActionsDropdown(); return false;" class="disabled" style="opacity: 0.5; pointer-events: none;">
+              <a href="#" id="editor-save-action" onclick="return menuAction(saveCurrentFile)" class="disabled">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
@@ -177,7 +195,7 @@
         <div id="image-breadcrumb" class="breadcrumb"></div>
         <div class="path-actions">
           <div class="actions-dropdown">
-            <span class="menu-icon" id="image-actions-button" onclick="toggleImageActionsDropdown()">
+            <span class="menu-icon" onclick="toggleDropdown('image-actions-dropdown')">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="1"></circle>
                 <circle cx="12" cy="5" r="1"></circle>
@@ -185,7 +203,7 @@
               </svg>
             </span>
             <div class="actions-dropdown-content" id="image-actions-dropdown">
-              <a href="#" id="image-download-action" onclick="event.preventDefault(); downloadCurrentImage(); hideImageActionsDropdown(); return false;">
+              <a href="#" onclick="return menuAction(downloadCurrentFile)">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -209,7 +227,7 @@
         <div id="video-breadcrumb" class="breadcrumb"></div>
         <div class="path-actions">
           <div class="actions-dropdown">
-            <span class="menu-icon" id="video-actions-button" onclick="toggleVideoActionsDropdown()">
+            <span class="menu-icon" onclick="toggleDropdown('video-actions-dropdown')">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="1"></circle>
                 <circle cx="12" cy="5" r="1"></circle>
@@ -217,7 +235,7 @@
               </svg>
             </span>
             <div class="actions-dropdown-content" id="video-actions-dropdown">
-              <a href="#" id="video-download-action" onclick="event.preventDefault(); downloadCurrentVideo(); hideVideoActionsDropdown(); return false;">
+              <a href="#" onclick="return menuAction(downloadCurrentFile)">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -241,7 +259,7 @@
         <div id="audio-breadcrumb" class="breadcrumb"></div>
         <div class="path-actions">
           <div class="actions-dropdown">
-            <span class="menu-icon" id="audio-actions-button" onclick="toggleAudioActionsDropdown()">
+            <span class="menu-icon" onclick="toggleDropdown('audio-actions-dropdown')">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="1"></circle>
                 <circle cx="12" cy="5" r="1"></circle>
@@ -249,7 +267,7 @@
               </svg>
             </span>
             <div class="actions-dropdown-content" id="audio-actions-dropdown">
-              <a href="#" id="audio-download-action" onclick="event.preventDefault(); downloadCurrentAudio(); hideAudioActionsDropdown(); return false;">
+              <a href="#" onclick="return menuAction(downloadCurrentFile)">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -278,7 +296,7 @@
               <input type="checkbox" id="auto-scroll" checked> Auto-scroll
             </label>
             <div class="actions-dropdown">
-              <span class="menu-icon" id="log-actions-button" onclick="toggleLogActionsDropdown()">
+              <span class="menu-icon" onclick="toggleDropdown('log-actions-dropdown')">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="1"></circle>
                   <circle cx="12" cy="5" r="1"></circle>
@@ -286,7 +304,7 @@
                 </svg>
               </span>
               <div class="actions-dropdown-content" id="log-actions-dropdown">
-                <a href="#" onclick="event.preventDefault(); clearLogs(); hideLogActionsDropdown(); return false;">
+                <a href="#" onclick="return menuAction(clearLogs)">
                   <span class="dropdown-icon">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="3 6 5 6 21 6"></polyline>
@@ -295,7 +313,7 @@
                   </span>
                   Clear
                 </a>
-                <a href="#" onclick="event.preventDefault(); downloadLogs(); hideLogActionsDropdown(); return false;">
+                <a href="#" onclick="return menuAction(downloadLogs)">
                   <span class="dropdown-icon">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
