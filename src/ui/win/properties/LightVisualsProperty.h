@@ -38,6 +38,7 @@ private:
     EditBox     m_fadeSpeedDownEdit;
     EditBox     m_depthBiasEdit;
     EditBox     m_haloHeightEdit;
+    EditBox m_lightRadiusEdit;
     EditBox     m_scaleMeshEdit;
     EditBox     m_modulateEdit;
     EditBox     m_transmitEdit;

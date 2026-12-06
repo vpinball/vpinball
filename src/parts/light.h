@@ -64,6 +64,8 @@ public:
    bool m_staticBulbMesh;
    float m_meshRadius;
 
+   float m_lightRadius; // Radius of the light emitting surface in VP units, used for shadow penumbra and ball reflections
+
    ShadowMode m_shadows = ShadowMode::NONE;
    Fader m_fader = Fader::FADER_LINEAR;
 };
@@ -133,11 +135,7 @@ public:
    // DragPoints
    Vertex2D GetCenter() const final { return m_d.m_vCenter; }
    float GetCurrentHeight() const { return m_desktopBackdrop ? 0.0f : m_initSurfaceHeight + m_d.m_height; }
-   float GetLightRadius() const
-   {
-      // Bulbs: the glass of the bulb mesh (radius 0.44 at scale 1); other lights (inserts,...) define no size: a small one
-      return m_d.m_BulbLight ? 0.45f * m_d.m_meshRadius : 10.f;
-   }
+   float GetLightRadius() const { return m_d.m_lightRadius; }
 
 protected:
    Renderer *m_renderer = nullptr;

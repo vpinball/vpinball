@@ -17,6 +17,7 @@ LightVisualsProperty::LightVisualsProperty(const vector<IWinUIPart *> *pvsel) : 
     m_fadeSpeedDownEdit.SetDialog(this);
     m_depthBiasEdit.SetDialog(this);
     m_haloHeightEdit.SetDialog(this);
+    m_lightRadiusEdit.SetDialog(this);
     m_scaleMeshEdit.SetDialog(this);
     m_modulateEdit.SetDialog(this);
     m_transmitEdit.SetDialog(this);
@@ -137,6 +138,8 @@ void LightVisualsProperty::UpdateVisuals(const int dispid/*=-1*/)
             PropertyDialog::SetCheckboxState(m_hRelectOnBalls, light->m_d.m_showReflectionOnBall);
         if (dispid == IDC_SHADOWS || dispid == -1)
             PropertyDialog::SetCheckboxState(m_hRaytracedBallShadows, light->m_d.m_shadows == ShadowMode::RAYTRACED_BALL_SHADOWS);
+        if (dispid == IDC_LIGHT_RADIUS || dispid == -1)
+           PropertyDialog::SetFloatTextbox(m_lightRadiusEdit, light->m_d.m_lightRadius);
 
         if (dispid == IDC_POS_X || dispid == -1)
             PropertyDialog::SetFloatTextbox(m_posXEdit, light->m_d.m_vCenter.x);
@@ -255,6 +258,7 @@ void LightVisualsProperty::UpdateProperties(const int dispid)
             case IDC_SHADOWS:
                 CHECK_UPDATE_ITEM(light->m_d.m_shadows, PropertyDialog::GetCheckboxState(m_hRaytracedBallShadows) ? ShadowMode::RAYTRACED_BALL_SHADOWS : ShadowMode::NONE, light);
                 break;
+            case IDC_LIGHT_RADIUS: CHECK_UPDATE_ITEM(light->m_d.m_lightRadius, PropertyDialog::GetFloatTextbox(m_lightRadiusEdit), light); break;
 
             case IDC_POS_X:
                 CHECK_UPDATE_ITEM(light->m_d.m_vCenter.x, PropertyDialog::GetFloatTextbox(m_posXEdit), light);
@@ -419,6 +423,9 @@ BOOL LightVisualsProperty::OnInitDialog()
     m_resizer.AddChild(m_hRelectOnBalls, CResizer::topleft, RD_STRETCH_WIDTH);
     m_hRaytracedBallShadows = GetDlgItem(IDC_SHADOWS);
     m_resizer.AddChild(m_hRaytracedBallShadows, CResizer::topleft, RD_STRETCH_WIDTH);
+    m_resizer.AddChild(GetDlgItem(IDC_STATIC30), CResizer::topleft, 0);
+    m_lightRadiusEdit.AttachItem(IDC_LIGHT_RADIUS);
+    m_resizer.AddChild(m_lightRadiusEdit, CResizer::topleft, RD_STRETCH_WIDTH);
 
     m_resizer.AddChild(GetDlgItem(IDC_STATIC22), CResizer::topleft, RD_STRETCH_WIDTH); // Bulb group box
     m_hShowMeshCheck = GetDlgItem(IDC_SHOW_BULB_MESH);

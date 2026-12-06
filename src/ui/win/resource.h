@@ -471,6 +471,7 @@
 #define IDC_EDGE_FACTOR_UI              454
 #define IDC_REFLECT_ON_BALLS            455
 #define IDC_SHADOWS                     456
+#define IDC_LIGHT_RADIUS 457
 #define IDC_VISIBLE_CHECK               458
 #define IDC_BG_NIGHT_DAY                459
 #define IDC_USE_TABLE_SETTINGS          459

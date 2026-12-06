@@ -299,6 +299,7 @@ static const ankerl::unordered_dense::map<int, FieldMap>& GetFieldMaps()
          { FID(IMMO), "image_mode" },
          { FID(LIDB), "depth_bias" },
          { FID(LINK), "state_src_link" },
+         { FID(LTRA), "light_radius" },
          { FID(RADI), "radius" },
          { FID(SHAP), "shape" },
          { FID(SHBM), "show_bulb_mesh" },
