@@ -4,10 +4,12 @@
 #include "../vpx-test.h"
 
 #include "core/AppCommands.h"
+#include "core/editablereg.h"
 #include "core/VPApp.h"
 #include "math/Mesh.h"
 #include "math/MeshUtils.h"
 #include "parts/flipper.h"
+#include "parts/light.h"
 #include "parts/Material.h"
 #include "parts/PartGroup.h"
 #include "parts/pintable.h"
@@ -1651,4 +1653,130 @@ TEST_CASE("Bundled table templates load")
       CHECK(SUCCEEDED(table->LoadGameFromFilename(filePath, feedback)));
       table->Release();
    }
+}
+
+
+TEST_CASE("Light emitter radius serialization")
+{
+   std::error_code ec;
+
+   CComObject<PinTable> *table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef();
+   TestFileFeedback feedback;
+   REQUIRE(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+
+   // A bulb light with an authored emitter radius distinct from any default
+   Light *const light = static_cast<Light *>(EditableRegistry::CreateAndInit(eItemLight, table, 100.f, 100.f));
+   REQUIRE(light != nullptr);
+   if (IScriptable *const scriptable = light->GetIScriptable(); scriptable)
+      scriptable->m_name = "test_light";
+   table->AddPart(light);
+   light->m_d.m_BulbLight = true;
+   light->m_d.m_meshRadius = 20.f;
+   light->m_d.m_lightRadius = 12.5f;
+
+   const auto findLight = [](const PinTable *reloaded) -> Light *
+   {
+      for (IEditable *const part : reloaded->GetParts())
+         if (part->GetItemType() == eItemLight && part->GetName() == "test_light"s)
+            return static_cast<Light *>(part);
+      return nullptr;
+   };
+
+   SUBCASE("BIFF round-trip preserves the authored light radius")
+   {
+      const std::filesystem::path out = GetTmpDir() / "light-radius.vpx";
+      std::filesystem::remove(out, ec);
+      table->m_filename = out;
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->Save(saveFeedback)));
+
+      CComObject<PinTable> *reloaded;
+      CComObject<PinTable>::CreateInstance(&reloaded);
+      reloaded->AddRef();
+      TestFileFeedback loadFeedback;
+      REQUIRE(SUCCEEDED(reloaded->LoadGameFromFilename(out, loadFeedback)));
+      const Light *const reloadedLight = findLight(reloaded);
+      REQUIRE(reloadedLight != nullptr);
+      CHECK(reloadedLight->m_d.m_lightRadius == 12.5f);
+      reloaded->Release();
+   }
+
+   SUBCASE("VPZ round-trip preserves the authored light radius")
+   {
+      const std::filesystem::path packPath = GetTmpDir() / "light-radius.vpz";
+      std::filesystem::remove_all(packPath, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+
+      const std::filesystem::path partPath = packPath / "parts" / "test_light.json";
+      REQUIRE(std::filesystem::exists(partPath));
+      nlohmann::ordered_json partDoc = nlohmann::ordered_json::parse(std::ifstream(partPath));
+      CHECK(partDoc["light_radius"].get<float>() == 12.5f);
+
+      CComObject<PinTable> *reloaded;
+      CComObject<PinTable>::CreateInstance(&reloaded);
+      reloaded->AddRef();
+      TestFileFeedback loadFeedback;
+      REQUIRE(SUCCEEDED(reloaded->LoadGameFromFilename(packPath, loadFeedback)));
+      const Light *const reloadedLight = findLight(reloaded);
+      REQUIRE(reloadedLight != nullptr);
+      CHECK(reloadedLight->m_d.m_lightRadius == 12.5f);
+      reloaded->Release();
+      std::filesystem::remove_all(packPath, ec);
+   }
+
+   SUBCASE("missing light radius migrates to the legacy defaults")
+   {
+      const std::filesystem::path packPath = GetTmpDir() / "light-radius-legacy.vpz";
+      std::filesystem::remove_all(packPath, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+
+      // Strip the field, emulating a pack written before the authored radius existed
+      const std::filesystem::path partPath = packPath / "parts" / "test_light.json";
+      REQUIRE(std::filesystem::exists(partPath));
+      nlohmann::ordered_json partDoc = nlohmann::ordered_json::parse(std::ifstream(partPath));
+      REQUIRE(partDoc.contains("light_radius"));
+      partDoc.erase("light_radius");
+      {
+         std::ofstream out(partPath);
+         out << partDoc.dump(2);
+      }
+
+      // Bulb lights derive their radius from the bulb mesh scale (0.45 x 20 = 9)
+      CComObject<PinTable> *reloaded;
+      CComObject<PinTable>::CreateInstance(&reloaded);
+      reloaded->AddRef();
+      TestFileFeedback loadFeedback;
+      REQUIRE(SUCCEEDED(reloaded->LoadGameFromFilename(packPath, loadFeedback)));
+      const Light *const reloadedLight = findLight(reloaded);
+      REQUIRE(reloadedLight != nullptr);
+      CHECK(reloadedLight->m_d.m_BulbLight);
+      CHECK(reloadedLight->m_d.m_lightRadius == 9.f);
+      reloaded->Release();
+
+      // Other lights (inserts,...) fall back to a fixed small emitter
+      partDoc["bulb_light"] = false;
+      {
+         std::ofstream out(partPath);
+         out << partDoc.dump(2);
+      }
+      CComObject<PinTable> *reloaded2;
+      CComObject<PinTable>::CreateInstance(&reloaded2);
+      reloaded2->AddRef();
+      TestFileFeedback loadFeedback2;
+      REQUIRE(SUCCEEDED(reloaded2->LoadGameFromFilename(packPath, loadFeedback2)));
+      const Light *const reloadedLight2 = findLight(reloaded2);
+      REQUIRE(reloadedLight2 != nullptr);
+      CHECK(!reloadedLight2->m_d.m_BulbLight);
+      CHECK(reloadedLight2->m_d.m_lightRadius == 10.f);
+      reloaded2->Release();
+      std::filesystem::remove_all(packPath, ec);
+   }
+
+   table->Release();
 }

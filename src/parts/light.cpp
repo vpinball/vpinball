@@ -97,6 +97,8 @@ void Light::SetDefaults(const bool fromMouseClick)
    LinkProp(m_d.m_reflectionEnabled, ReflectionEnabled);
    LinkProp(m_timerEnabled, TimerEnabled);
    LinkProp(m_timerInterval, TimerInterval);
+   // Bulbs: the glass of the bulb mesh (radius 0.44 at scale 1); other lights (inserts,...) define no size: a small one
+   m_d.m_lightRadius = m_d.m_BulbLight ? 0.45f * m_d.m_meshRadius : 10.f;
    m_duration = 0;
    m_finalLightState = 0.f;
    m_d.m_shape = ShapeCustom;
@@ -772,6 +774,7 @@ void Light::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteFloat(FID(BMSC), m_d.m_meshRadius);
    writer.WriteFloat(FID(BMVA), m_d.m_modulate_vs_add);
    writer.WriteFloat(FID(BHHI), m_d.m_bulbHaloHeight);
+   writer.WriteFloat(FID(LTRA), m_d.m_lightRadius);
    writer.WriteInt(FID(SHDW), m_d.m_shadows);
    writer.WriteInt(FID(FADE), m_d.m_fader);
    writer.WriteBool(FID(VSBL), m_d.m_visible);
@@ -804,8 +807,9 @@ void Light::Load(IObjectReader& reader)
    m_inPlayState = clampLightState(m_d.m_state);
 
    bool roundLight = false;
+   bool hasLightRadius = false;
    reader.AsObject(
-      [this, &roundLight](int tag, IObjectReader& reader)
+      [this, &roundLight, &hasLightRadius](int tag, IObjectReader &reader)
       {
          switch (tag)
          {
@@ -854,6 +858,10 @@ void Light::Load(IObjectReader& reader)
          case FID(BMSC): m_d.m_meshRadius = reader.AsFloat(); break;
          case FID(BMVA): m_d.m_modulate_vs_add = reader.AsFloat(); break;
          case FID(BHHI): m_d.m_bulbHaloHeight = reader.AsFloat(); break;
+         case FID(LTRA):
+            m_d.m_lightRadius = reader.AsFloat();
+            hasLightRadius = true;
+            break;
          case FID(SHDW): m_d.m_shadows = static_cast<ShadowMode>(reader.AsInt()); break;
          case FID(FADE): m_d.m_fader = static_cast<Fader>(reader.AsInt()); break;
          case FID(VSBL): m_d.m_visible = reader.AsBool(); break;
@@ -862,6 +870,9 @@ void Light::Load(IObjectReader& reader)
          }
          return true;
       });
+   // Tables predating the authored light radius: derive it from the (now loaded) bulb mesh scale, matching the previously hardcoded behavior
+   if (!hasLightRadius)
+      m_d.m_lightRadius = m_d.m_BulbLight ? 0.45f * m_d.m_meshRadius : 10.f;
    // workaround for the old round light object after loading m_roundLight is true if an pre-VPX table was loaded init the round light to the new custom one
    if (roundLight)
       InitShape();

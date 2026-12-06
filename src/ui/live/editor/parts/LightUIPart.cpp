@@ -284,6 +284,11 @@ void LightUIPart::UpdatePropertyPane(PropertyPane& props)
          m_part, "Raytraced Ball Shadows"s, //
          [](const Light* light) { return light->m_d.m_shadows == ShadowMode::RAYTRACED_BALL_SHADOWS; }, //
          [](Light* light, bool v) { light->m_d.m_shadows = v ? ShadowMode::RAYTRACED_BALL_SHADOWS : ShadowMode::NONE; }, "Cast a real-time shadow of the ball from this light");
+      props.InputFloat<Light>(
+         m_part, "Light Radius"s, //
+         [](const Light* light) { return light->m_d.m_lightRadius; }, //
+         [](Light* light, float v) { light->m_d.m_lightRadius = v; }, PropertyPane::Unit::VPLength, 1,
+         "Radius of the light emitting surface, defining the size of the light spot on the balls and the softness of raytraced ball shadows");
       props.EndSection();
    }
 
