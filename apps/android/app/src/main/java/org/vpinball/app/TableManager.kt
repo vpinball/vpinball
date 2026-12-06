@@ -20,6 +20,7 @@ import org.vpinball.app.jni.VPinballSettingsSection.STANDALONE
 import org.vpinball.app.jni.VPinballStatus
 import org.vpinball.app.jni.VPinballZipCallback
 import org.vpinball.app.ui.screens.landing.LandingScreenViewModel
+import org.vpinball.app.util.cacheRelativePath
 
 class TableManager(private val context: Context) {
     private val _tables = MutableStateFlow<List<Table>>(emptyList())
@@ -201,6 +202,11 @@ class TableManager(private val context: Context) {
         val iniRelativePath = table.path.substringBeforeLast('.') + ".ini"
         val iniFullPath = buildPath(iniRelativePath)
         return fileOps.delete(iniFullPath)
+    }
+
+    fun resetTableCache(table: Table): Boolean {
+        loadPaths()
+        return fileOps.deleteDirectory(buildPath(table.cacheRelativePath()))
     }
 
     private fun loadPaths() {

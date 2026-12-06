@@ -38,6 +38,7 @@ fun TableGridItem(
     onShare: (table: Table) -> Unit,
     onResetImage: (table: Table) -> Unit,
     onResetSettings: (table: Table) -> Unit,
+    onResetCache: (table: Table) -> Unit,
     onDelete: (table: Table) -> Unit,
     modifier: Modifier = Modifier,
     inRecentlyPlayed: Boolean = false,
@@ -94,6 +95,7 @@ fun TableGridItem(
             onShare = { onShare(table) },
             onResetImage = { onResetImage(table) },
             onResetSettings = { onResetSettings(table) },
+            onResetCache = { onResetCache(table) },
             onDelete = { onDelete(table) },
             offsetProvider = { Offset(touchOffset.x, touchOffset.y - anchorHeight) },
         )

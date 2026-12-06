@@ -214,6 +214,14 @@ private struct MainAlerts: ViewModifier {
             } message: { table in
                 Text("The saved settings for \"\(table.name)\" will be removed.")
             }
+            .alert("Reset Cache?", isPresented: $mainViewModel.showResetCache, presenting: mainViewModel.selectedTable) { _ in
+                Button("Reset", role: .destructive) {
+                    mainViewModel.handleResetTableCache()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { table in
+                Text("The cache for \"\(table.name)\" will be removed.")
+            }
             .alert("Reset Image?", isPresented: $mainViewModel.showResetImage, presenting: mainViewModel.selectedTable) { _ in
                 Button("Reset", role: .destructive) {
                     mainViewModel.handleTableImageReset()

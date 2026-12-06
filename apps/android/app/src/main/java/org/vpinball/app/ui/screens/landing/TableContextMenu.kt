@@ -19,6 +19,7 @@ import org.vpinball.app.ui.screens.common.AppMenuDivider
 import org.vpinball.app.ui.screens.common.AppMenuGroupGap
 import org.vpinball.app.ui.screens.common.AppMenuHeader
 import org.vpinball.app.ui.screens.common.AppMenuItem
+import org.vpinball.app.util.hasCache
 import org.vpinball.app.util.hasIniFile
 import org.vpinball.app.util.hasScriptFile
 
@@ -34,6 +35,7 @@ fun TableContextMenu(
     onShare: () -> Unit,
     onResetImage: () -> Unit,
     onResetSettings: () -> Unit,
+    onResetCache: () -> Unit,
     onDelete: () -> Unit,
     offsetProvider: () -> Offset,
 ) {
@@ -42,6 +44,7 @@ fun TableContextMenu(
 
     var scriptExists by remember { mutableStateOf(false) }
     var iniExists by remember { mutableStateOf(false) }
+    var cacheExists by remember { mutableStateOf(false) }
 
     fun choose(action: () -> Unit) {
         expanded.value = false
@@ -54,6 +57,7 @@ fun TableContextMenu(
                 withContext(Dispatchers.IO) {
                     scriptExists = table.hasScriptFile()
                     iniExists = table.hasIniFile()
+                    cacheExists = table.hasCache()
                 }
             }
         }
@@ -86,6 +90,8 @@ fun TableContextMenu(
         AppMenuGroupGap()
 
         AppMenuItem(label = "Reset Image", iconRes = R.drawable.img_sf_photo, enabled = table.image.isNotEmpty()) { choose(onResetImage) }
+        AppMenuDivider()
+        AppMenuItem(label = "Reset Cache", iconRes = R.drawable.img_sf_internaldrive, enabled = cacheExists) { choose(onResetCache) }
         AppMenuDivider()
         AppMenuItem(label = "Reset Settings", iconRes = R.drawable.img_sf_slider_horizontal_3, enabled = iniExists) { choose(onResetSettings) }
 

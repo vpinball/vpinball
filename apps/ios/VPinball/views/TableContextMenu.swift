@@ -12,6 +12,10 @@ struct TableContextMenu: View {
         table.hasIniFile()
     }
 
+    private var hasCache: Bool {
+        table.hasCache()
+    }
+
     var body: some View {
         Section(table.name) {
             Button(action: { handleAction(.toggleFavorite, delay: 0) }) {
@@ -52,6 +56,11 @@ struct TableContextMenu: View {
                 Label("Reset Image", systemImage: "photo")
             }
             .disabled(table.image.isEmpty)
+
+            Button(action: { handleAction(.resetCache) }) {
+                Label("Reset Cache", systemImage: "internaldrive")
+            }
+            .disabled(!hasCache)
 
             Button(action: { handleAction(.resetSettings) }) {
                 Label("Reset Settings", systemImage: "slider.horizontal.3")

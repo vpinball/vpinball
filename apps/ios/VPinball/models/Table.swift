@@ -94,6 +94,12 @@ struct Table: Codable, Identifiable, Hashable {
         iniURL.path
     }
 
+    var cacheURL: URL {
+        fullURL.deletingLastPathComponent()
+            .appendingPathComponent("cache")
+            .appendingPathComponent(stem)
+    }
+
     private var imageCacheKey: String {
         "\(uuid)_\(modifiedAt)"
     }
@@ -205,6 +211,10 @@ struct Table: Codable, Identifiable, Hashable {
 
     func hasIniFile() -> Bool {
         return FileManager.default.fileExists(atPath: iniPath)
+    }
+
+    func hasCache() -> Bool {
+        return FileManager.default.fileExists(atPath: cacheURL.path)
     }
 }
 
