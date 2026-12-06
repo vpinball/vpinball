@@ -207,7 +207,9 @@ The page also lets you download, rename, move and delete files, create folders, 
 
 Tables you have played recently and tables you have marked as favorites get their own rows at the top of the list. The **...** button changes the size of the grid and the sort order, and the search button finds a table by name.
 
-Press and hold a table for its menu. From there you can add it to your favorites, rename it, give it a picture, share it as a `.vpxz` file, reset its settings or delete it.
+Press and hold a table for its menu. From there you can add it to your favorites, rename it, give it a picture, view its script, share it as a `.vpxz` file, reset its picture, cache or settings, or delete it.
+
+**Reset Cache** removes the files the app prepared for the table the first time it ran, such as compressed textures. They are rebuilt the next time you start the table, which then takes a little longer. Try it if a table looks wrong after it was updated.
 
 <p align="center">
 <img src="img/mobile/table-menu.webp" width="220">

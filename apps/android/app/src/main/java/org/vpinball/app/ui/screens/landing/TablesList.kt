@@ -54,6 +54,7 @@ import org.vpinball.app.TableGridSize
 import org.vpinball.app.VPinballManager
 import org.vpinball.app.jni.VPinballLogLevel
 import org.vpinball.app.ui.screens.common.AlertButton
+import org.vpinball.app.util.resetCache
 import org.vpinball.app.util.resetImage
 import org.vpinball.app.util.resetIni
 import org.vpinball.app.util.resizeWithAspectFit
@@ -153,6 +154,7 @@ fun TablesList(
                     onShare = { onShare(table) },
                     onResetImage = { confirmAction = TableConfirmAction.ResetImage(table) },
                     onResetSettings = { confirmAction = TableConfirmAction.ResetSettings(table) },
+                    onResetCache = { confirmAction = TableConfirmAction.ResetCache(table) },
                     onDelete = { confirmAction = TableConfirmAction.Delete(table) },
                 )
             }
@@ -201,6 +203,7 @@ fun TablesList(
                             onShare = onShare,
                             onResetImage = { table -> confirmAction = TableConfirmAction.ResetImage(table) },
                             onResetSettings = { table -> confirmAction = TableConfirmAction.ResetSettings(table) },
+                            onResetCache = { table -> confirmAction = TableConfirmAction.ResetCache(table) },
                             onDelete = { table -> confirmAction = TableConfirmAction.Delete(table) },
                         )
                     }
@@ -228,6 +231,7 @@ fun TablesList(
                             onShare = onShare,
                             onResetImage = { table -> confirmAction = TableConfirmAction.ResetImage(table) },
                             onResetSettings = { table -> confirmAction = TableConfirmAction.ResetSettings(table) },
+                            onResetCache = { table -> confirmAction = TableConfirmAction.ResetCache(table) },
                             onDelete = { table -> confirmAction = TableConfirmAction.Delete(table) },
                         )
                     }
@@ -286,6 +290,7 @@ fun TablesList(
                     when (action) {
                         is TableConfirmAction.ResetImage -> coroutineScope.launch { withContext(Dispatchers.IO) { action.table.resetImage() } }
                         is TableConfirmAction.ResetSettings -> action.table.resetIni()
+                        is TableConfirmAction.ResetCache -> coroutineScope.launch { withContext(Dispatchers.IO) { action.table.resetCache() } }
                         is TableConfirmAction.Delete -> onDelete(action.table)
                     }
                 }
@@ -300,6 +305,8 @@ sealed class TableConfirmAction(val table: Table) {
 
     class ResetSettings(table: Table) : TableConfirmAction(table)
 
+    class ResetCache(table: Table) : TableConfirmAction(table)
+
     class Delete(table: Table) : TableConfirmAction(table)
 
     val title: String
@@ -307,6 +314,7 @@ sealed class TableConfirmAction(val table: Table) {
             when (this) {
                 is ResetImage -> "Reset Image?"
                 is ResetSettings -> "Reset Settings?"
+                is ResetCache -> "Reset Cache?"
                 is Delete -> "Delete Table?"
             }
 
@@ -315,6 +323,7 @@ sealed class TableConfirmAction(val table: Table) {
             when (this) {
                 is ResetImage -> "The image for \"${table.name}\" will be removed."
                 is ResetSettings -> "The saved settings for \"${table.name}\" will be removed."
+                is ResetCache -> "The cache for \"${table.name}\" will be removed."
                 is Delete -> "\"${table.name}\" and its files will be permanently deleted."
             }
 
@@ -356,6 +365,7 @@ private fun MarqueeRow(
     onShare: (table: Table) -> Unit,
     onResetImage: (table: Table) -> Unit,
     onResetSettings: (table: Table) -> Unit,
+    onResetCache: (table: Table) -> Unit,
     onDelete: (table: Table) -> Unit,
     count: Int? = null,
     inRecentlyPlayed: Boolean = false,
@@ -391,6 +401,7 @@ private fun MarqueeRow(
                     onShare = onShare,
                     onResetImage = onResetImage,
                     onResetSettings = onResetSettings,
+                    onResetCache = onResetCache,
                     onDelete = onDelete,
                     modifier = Modifier.width(cardWidth),
                 )

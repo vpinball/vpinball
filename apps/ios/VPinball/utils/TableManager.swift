@@ -386,6 +386,10 @@ class TableManager {
         return deleted
     }
 
+    func resetTableCache(table: Table) -> Bool {
+        return TableFileOperations.deleteDirectory(table.cacheURL)
+    }
+
     private func loadTablesPath() {
         tablesURL = URL(fileURLWithPath: VPinballManager.shared.getPath(.tables))
         tablesJSONURL = URL(fileURLWithPath: VPinballManager.shared.getPath(.preferences))

@@ -30,6 +30,23 @@ fun Table.resetIni() {
     LandingScreenViewModel.triggerUpdateTable(this)
 }
 
+fun Table.resetCache() {
+    TableManager.getInstance().resetTableCache(this)
+}
+
+fun Table.cacheRelativePath(): String {
+    val tableFile = File(path)
+    return listOfNotNull(tableFile.parent, "cache", tableFile.nameWithoutExtension).joinToString("/")
+}
+
+fun Table.hasCache(): Boolean {
+    return if (SAFFileSystem.isUsingSAF()) {
+        SAFFileSystem.exists(cacheRelativePath())
+    } else {
+        File(VPinballManager.getPath(VPinballPath.TABLES), cacheRelativePath()).exists()
+    }
+}
+
 fun Table.cachedImage(maxPixels: Int = 0): ImageBitmap? {
     if (image.isEmpty()) return null
     return tableImageCache.get("${uuid}_${modifiedAt}_$maxPixels")

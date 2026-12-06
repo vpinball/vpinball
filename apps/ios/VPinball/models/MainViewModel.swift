@@ -16,6 +16,7 @@ class MainViewModel: ObservableObject {
         case share
         case resetImage
         case resetSettings
+        case resetCache
         case delete
     }
 
@@ -46,6 +47,7 @@ class MainViewModel: ObservableObject {
     @Published var showTableImagePhotoPicker = false
     @Published var showResetImage = false
     @Published var showResetSettings = false
+    @Published var showResetCache = false
     @Published var showDelete = false
 
     @Published var showScript = false
@@ -111,6 +113,8 @@ class MainViewModel: ObservableObject {
             showResetImage = true
         case .resetSettings:
             showResetSettings = true
+        case .resetCache:
+            showResetCache = true
         case .delete:
             showDelete = true
         case .stopped:
@@ -259,6 +263,12 @@ class MainViewModel: ObservableObject {
     func handleResetTable() {
         if let selectedTable = selectedTable {
             _ = TableManager.shared.resetTableIni(table: selectedTable)
+        }
+    }
+
+    func handleResetTableCache() {
+        if let selectedTable = selectedTable {
+            _ = TableManager.shared.resetTableCache(table: selectedTable)
         }
     }
 
