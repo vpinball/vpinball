@@ -343,11 +343,18 @@ float4 psBall( const in voutQuad IN, uniform bool equirectangularMap, uniform bo
     const float3 playfield_hit_world = mul(float4(playfield_hit, 1.0), matWorldViewInverse);
     const float4 proj = mul(float4(playfield_hit_world, 1.0), matPrevViewProj);
     const float2 uvp = float2(0.5, 0.5) + float2(proj.x, -proj.y) * (0.5 / proj.w);
-    const float3 playfieldColor = 0.25 * (
-          tex2D(tex_ball_playfield, uvp + float2(w_h_disableLighting.x, 0.)).rgb
-        + tex2D(tex_ball_playfield, uvp - float2(w_h_disableLighting.x, 0.)).rgb
-        + tex2D(tex_ball_playfield, uvp + float2(0., w_h_disableLighting.y)).rgb
-        + tex2D(tex_ball_playfield, uvp - float2(0., w_h_disableLighting.y)).rgb
+    const float2 probeDx = ddx(uvp) * 0.5;
+    const float2 probeDy = ddy(uvp) * 0.5;
+    const float3 playfieldColor = 0.0625 * (
+          tex2D(tex_ball_playfield, uvp - probeDx - probeDy).rgb
+        + tex2D(tex_ball_playfield, uvp + probeDx - probeDy).rgb
+        + tex2D(tex_ball_playfield, uvp - probeDx + probeDy).rgb
+        + tex2D(tex_ball_playfield, uvp + probeDx + probeDy).rgb
+        + 2.0 * tex2D(tex_ball_playfield, uvp - probeDy).rgb
+        + 2.0 * tex2D(tex_ball_playfield, uvp + probeDx).rgb
+        + 2.0 * tex2D(tex_ball_playfield, uvp + probeDy).rgb
+        + 2.0 * tex2D(tex_ball_playfield, uvp - probeDx).rgb
+        + 4.0 * tex2D(tex_ball_playfield, uvp).rgb
     ); // a bit of supersampling, not strictly needed, but a bit better and not that costly
 
     // we don't clamp sampling outside the playfield (costly and no real visual impact)
