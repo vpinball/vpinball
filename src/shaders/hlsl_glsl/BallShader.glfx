@@ -285,6 +285,43 @@ float3 ballLightLoop(const float3 pos, const float3 N, const float3 V, float3 di
 }
 
 
+float3 BallReflectionDerivative(const float3 rayOriginObjDer, const float3 rayDirObjDer, const float3 rayOriginViewDer, const float3 rayDirViewDer,
+    const float3 rayDirObj, const float3 rayOriginView, const float3 rayDirView, const float3 hitView,
+    const float3 nObj, const float3 nViewUnnormalized, const float3 N, const float3 V, const float tHit, const mat4 ballViewToObjMat)
+{
+    const float hitDen0 = dot(nObj, rayDirObj);
+    const float hitDen = min(hitDen0, -1e-6);
+    const float tDer = -dot(nObj, rayOriginObjDer + tHit * rayDirObjDer) / hitDen;
+    const float3 hitObjDer = rayOriginObjDer + tDer * rayDirObj + tHit * rayDirObjDer;
+    const float3 nUnnormalizedDer = (float4(hitObjDer, 0.0) * ballViewToObjMat).xyz;
+    const float invLenN = inversesqrt(dot(nViewUnnormalized, nViewUnnormalized));
+    const float3 nDer = (nUnnormalizedDer - N * dot(nUnnormalizedDer, N)) * invLenN;
+    const float3 hitViewDer = rayOriginViewDer + tDer * rayDirView + tHit * rayDirViewDer;
+    const float3 vDirDer = -hitViewDer;
+    const float invLenV = inversesqrt(dot(hitView, hitView));
+    const float3 vDer = (vDirDer - V * dot(vDirDer, V)) * invLenV;
+    const float vDotN = dot(V, N);
+    const float vDotNDer = dot(vDer, N) + dot(V, nDer);
+    return vDer - 2.0 * (vDotNDer * N + vDotN * nDer);
+}
+
+float2 EquirectangularUvDerivative(const float3 ray, const float3 rayDer)
+{
+    const float invLen2 = 1.0 / max(dot(ray.xy, ray.xy), 1e-6);
+    const float lonDer = (ray.x * rayDer.y - ray.y * rayDer.x) * invLen2;
+    const float z = clamp(ray.z, -1.0, 1.0);
+    const float latDer = -rayDer.z * inversesqrt(max(1.0 - z * z, 1e-6));
+    return float2(lonDer * (0.5 / PI), latDer * (1.0 / PI));
+}
+
+float2 SphericalUvDerivative(const float3 ray, const float3 rayDer)
+{
+    const float z1 = max(1.0 - ray.z, 1e-6);
+    const float m = 0.3535533905932737622 * inversesqrt(z1);
+    const float mDer = 0.5 * m * rayDer.z / z1;
+    return float2(-(mDer * ray.x + m * rayDer.x), -(mDer * ray.y + m * rayDer.y));
+}
+
 ////psBall
 
 // camera ray in view space and in unit sphere space (same ray parameter)
@@ -310,6 +347,14 @@ void main()
     const float discr = 1.0 - dot(h, h);
     // Analytic silhouette antialiasing: fade out the coverage over ~1 pixel around the outline (discr is 0 there)
     const float coverage = saturate(discr / max(fwidth(discr), 1e-7) + 0.5);
+    const float3 rayOriginObjDx = dFdx(rayOriginObj);
+    const float3 rayOriginObjDy = dFdy(rayOriginObj);
+    const float3 rayDirObjDx = dFdx(rayDirObj);
+    const float3 rayDirObjDy = dFdy(rayDirObj);
+    const float3 rayOriginViewDx = dFdx(rayOriginView);
+    const float3 rayOriginViewDy = dFdy(rayOriginView);
+    const float3 rayDirViewDx = dFdx(rayDirView);
+    const float3 rayDirViewDy = dFdy(rayDirView);
     // Evaluated before the discards (for a ray missing the sphere, at its closest point): the decal gradients need every
     // pixel of each 2x2 quad
     const float t_dir = -b - (discr > 0.0 ? sqrt(discr) : 0.0); // along the normalized direction
@@ -343,28 +388,36 @@ void main()
     gl_FragDepth = 0.5 + 0.5 * (hit_clip.z / hit_clip.w);
 
     // Normals transform by the transpose of the inverse transform (normalized as it is not orthonormal with anti stretch)
-    const float3 N = normalize((float4(n_obj, 0.) * ballViewToObj[int(eye)]).xyz);
+    const float3 nViewUnnormalized = (float4(n_obj, 0.) * ballViewToObj[int(eye)]).xyz;
+    const float3 N = normalize(nViewUnnormalized);
     const float3 V = normalize(/*camera=0,0,0,1*/-hit_view);
     const float3 R = reflect(V, N);
+    const float3 reflectionDx = BallReflectionDerivative(rayOriginObjDx, rayDirObjDx, rayOriginViewDx, rayDirViewDx,
+        d_o, rayOriginView, rayDirView, hit_view, n_obj, nViewUnnormalized, N, V, t_hit, ballViewToObj[int(eye)]);
+    const float3 reflectionDy = BallReflectionDerivative(rayOriginObjDy, rayDirObjDy, rayOriginViewDy, rayDirViewDy,
+        d_o, rayOriginView, rayDirView, hit_view, n_obj, nViewUnnormalized, N, V, t_hit, ballViewToObj[int(eye)]);
 
     float3 ballImageColor;
-    const float edge = dot(V, R);
-    // edge falloff to reduce aliasing on edges (picks smaller mipmap -> more blur)
-    const float lod = (edge > 0.6) ? edge*(6.0*1.0/0.4)-(6.0*0.6/0.4) : 0.0;
     BRANCH if (%PARAM0%) // equirectangularMap
     { // Equirectangular Map Reflections
       // trafo back to world for lookup into world space envmap
       // matView is always an orthonormal matrix, so no need to normalize after transform
       const float3 rv = /*normalize*/((float4(-R,0.0) * matView[int(eye)]).xyz);
+      const float3 rvDx = (float4(-reflectionDx, 0.0) * matView[int(eye)]).xyz;
+      const float3 rvDy = (float4(-reflectionDy, 0.0) * matView[int(eye)]).xyz;
       const float2 uv = ray_to_equirectangular_uv(rv);
-      ballImageColor = textureLod(tex_ball_color, uv, lod).rgb;
+      const float2 envDx = EquirectangularUvDerivative(rv, rvDx);
+      const float2 envDy = EquirectangularUvDerivative(rv, rvDy);
+      ballImageColor = textureGrad(tex_ball_color, uv, envDx, envDy).rgb;
     }
     else
     { // Spherical Map Reflections
       // calculate the intermediate value for the final texture coords. found here http://www.ozone3d.net/tutorials/glsl_texturing_p04.php
       const float m = (1.0 - R.z > 0.) ? 0.3535533905932737622 * rsqrt(1.0 - R.z) : 0.; // 0.353...=0.5/sqrt(2)
       const float2 uv = float2(0.5 - m * R.x, 0.5 - m * R.y);
-      ballImageColor = textureLod(tex_ball_color, uv, lod).rgb;
+      const float2 envDx = SphericalUvDerivative(R, reflectionDx);
+      const float2 envDy = SphericalUvDerivative(R, reflectionDy);
+      ballImageColor = textureGrad(tex_ball_color, uv, envDx, envDy).rgb;
     }
 
     const float4 decalColorT = textureGrad(tex_ball_decal, decalUV, decalDx, decalDy);
