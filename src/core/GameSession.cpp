@@ -561,6 +561,13 @@ void GameSession::CompleteSession(Player &host)
 
 void GameSession::ShutdownTableSession(Player& host)
 {
+   // Dump the session's worst frames (when enabled) before the profiler is reset by the next session's
+   // InitFPS: without this, sessions ending through an in-place table transition would lose the capture,
+   // as the player teardown is the only other dump site and the player may survive many table transitions
+   host.m_logicProfiler.LogWorstFrame();
+   if (&host.m_logicProfiler != host.m_renderProfiler)
+      host.m_renderProfiler->LogWorstFrame();
+
    // Update the play statistics of the frontend info file along the table (see docs/FileLayout.md)
    if (m_trackTableSessionStats)
    {
