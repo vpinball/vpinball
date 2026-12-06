@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.0"
 browser = "1.10.0"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 coreKtx = "1.19.1"
 lifecycleRuntimeKtx = "2.11.0"
 activityCompose = "1.13.0"
