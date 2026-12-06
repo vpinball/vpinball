@@ -677,8 +677,19 @@ void PUPMediaPlayer::HandleVideoFrame(MediaFrame mediaFrame, double framePts)
    }
    else
    {
-      // Keep the lazy frame handle: pixels will be materialized on the render thread,
-      // directly into the texture by UpdateTextureFromFrame
+      // Temporary, somewhat hacky fix to limit the performance drop from the shared media service:
+      // force CPU materialization here, on the decoder thread, instead of letting UpdateTextureFromFrame
+      // trigger it later in the render/frame-recording path. The render call still goes through
+      // UpdateTextureFromFrame, but then only reuses the pixels materialized here. The proper fix is
+      // to keep video conversion and upload asynchronous or perform them directly on the GPU.
+      const uint8_t* pixels = nullptr;
+      unsigned int width = 0;
+      unsigned int height = 0;
+      if (mediaApi->GetFramePixels(m_media, mediaFrame, &pixels, &width, &height) != 0)
+      {
+         mediaApi->ReleaseFrame(m_media, mediaFrame);
+         return;
+      }
       selectedFrame.frame = mediaFrame;
    }
 
