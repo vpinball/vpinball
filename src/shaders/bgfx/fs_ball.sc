@@ -275,11 +275,18 @@ void main()
     #else
         const vec2 uvp = vec2(0.5, 0.5) + vec2(proj.x, -proj.y) * (0.5 / proj.w);
     #endif
-    const vec3 playfieldColor = 0.25 * (
-          texStereo(tex_ball_playfield, uvp + vec2(w_h_disableLighting.x, 0.)).rgb
-        + texStereo(tex_ball_playfield, uvp - vec2(w_h_disableLighting.x, 0.)).rgb
-        + texStereo(tex_ball_playfield, uvp + vec2(0., w_h_disableLighting.y)).rgb
-        + texStereo(tex_ball_playfield, uvp - vec2(0., w_h_disableLighting.y)).rgb
+    const vec2 probeDx = dFdx(uvp) * 0.5;
+    const vec2 probeDy = dFdy(uvp) * 0.5;
+    const vec3 playfieldColor = 0.0625 * (
+          texStereo(tex_ball_playfield, uvp - probeDx - probeDy).rgb
+        + texStereo(tex_ball_playfield, uvp + probeDx - probeDy).rgb
+        + texStereo(tex_ball_playfield, uvp - probeDx + probeDy).rgb
+        + texStereo(tex_ball_playfield, uvp + probeDx + probeDy).rgb
+        + 2.0 * texStereo(tex_ball_playfield, uvp - probeDy).rgb
+        + 2.0 * texStereo(tex_ball_playfield, uvp + probeDx).rgb
+        + 2.0 * texStereo(tex_ball_playfield, uvp + probeDy).rgb
+        + 2.0 * texStereo(tex_ball_playfield, uvp - probeDx).rgb
+        + 4.0 * texStereo(tex_ball_playfield, uvp).rgb
     ); // a bit of supersampling, not strictly needed, but a bit better and not that costly
 
     // we don't clamp sampling outside the playfield (costly and no real visual impact)
