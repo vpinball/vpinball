@@ -128,14 +128,13 @@ fun LandingScreen(
     val launcher =
         rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let {
-                FileUtils.filenameFromUri(context, uri)?.let { filename ->
-                    if (FileUtils.hasValidExtension(filename, arrayOf(".vpx", ".vpz", ".zip", ".vpxz"))) {
-                        importFilename = filename
-                        importUri = uri
-                        showConfirmDialog = true
-                    } else {
-                        viewModel.setError("Unable to import table.")
-                    }
+                val filename = FileUtils.filenameFromUri(context, uri)
+                if (filename != null && FileUtils.hasValidExtension(filename, arrayOf(".vpx", ".vpz", ".zip", ".vpxz"))) {
+                    importFilename = filename
+                    importUri = uri
+                    showConfirmDialog = true
+                } else {
+                    viewModel.setError("Unable to import table.")
                 }
             }
         }
@@ -144,14 +143,13 @@ fun LandingScreen(
     LaunchedEffect(openUri) {
         val uri = openUri ?: return@LaunchedEffect
         viewModel.clearImportUri()
-        FileUtils.filenameFromUri(context, uri)?.let { filename ->
-            if (FileUtils.hasValidExtension(filename, arrayOf(".vpx", ".vpz", ".zip", ".vpxz"))) {
-                importFilename = filename
-                importUri = uri
-                showConfirmDialog = true
-            } else {
-                viewModel.setError("Unable to import table.")
-            }
+        val filename = FileUtils.filenameFromUri(context, uri)
+        if (filename != null && FileUtils.hasValidExtension(filename, arrayOf(".vpx", ".vpz", ".zip", ".vpxz"))) {
+            importFilename = filename
+            importUri = uri
+            showConfirmDialog = true
+        } else {
+            viewModel.setError("Unable to import table.")
         }
     }
 
