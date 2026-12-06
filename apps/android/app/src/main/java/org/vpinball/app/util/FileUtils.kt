@@ -73,20 +73,25 @@ object FileUtils {
     }
 
     fun filenameFromUri(context: Context, uri: Uri): String? {
-        return when (uri.scheme) {
-            "content" -> {
-                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
-                    } else null
+        return try {
+            when (uri.scheme) {
+                "content" -> {
+                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+                        } else null
+                    }
                 }
-            }
 
-            "file" -> {
-                File(uri.path ?: "").name
-            }
+                "file" -> {
+                    File(uri.path ?: "").name
+                }
 
-            else -> null
+                else -> null
+            }
+        } catch (e: Exception) {
+            VPinballManager.log(VPinballLogLevel.ERROR, "Failed to get filename from URI: ${e.message}")
+            null
         }
     }
 
