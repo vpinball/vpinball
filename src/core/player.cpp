@@ -45,6 +45,9 @@
 #include "unordered_dense.h"
 #include "utils/denormals.h"
 #include "utils/ushock_output.h"
+#if defined(CRASH_HANDLER) || defined(VPX_STANDALONE_CRASH_HANDLER)
+#include "utils/CrashHandler.h"
+#endif
 
 #ifdef _MSC_VER
 // Used to log which program steals the focus from VPX
@@ -234,6 +237,12 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
          PLOGI << "Plugin " << plugin->m_id << " was found but is disabled (" << plugin->m_library << ')';
       }
    }
+
+   // Plugins can replace the process-wide exception filter while initializing (libserum does).
+   // Restore VPX's handler after loading them, so their filters do not suppress crash reporting.
+#if defined(CRASH_HANDLER) || defined(VPX_STANDALONE_CRASH_HANDLER)
+   rde::CrashHandler::Init();
+#endif
 
    m_logicProfiler.NewFrame(0);
    m_renderProfiler = new FrameProfiler();
