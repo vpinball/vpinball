@@ -186,7 +186,7 @@ void WebServer::Start()
       return;
    }
 
-   // mg_log_set(MG_LL_DEBUG);
+   mg_log_set(MG_LL_ERROR);
 
    const auto addrPropId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::StringPropertyDef>("Standalone"s, "WebServerAddr"s, ""s, ""s, false, "0.0.0.0"s));
    const auto portPropId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::IntPropertyDef>("Standalone"s, "WebServerPort"s, ""s, ""s, false, INT_MIN, INT_MAX, 2112));
