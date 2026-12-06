@@ -26,6 +26,7 @@ bool LoadingUIController::TryPushFrame(Player& host)
       host.m_renderer->RenderUIScene();
       host.SubmitFrame();
       host.m_frameMutexHeld = false;
+      m_pushedFrames++;
       return true;
    }
 #endif
