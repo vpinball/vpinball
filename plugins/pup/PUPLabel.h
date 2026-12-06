@@ -278,7 +278,7 @@ private:
    float EffectiveSize() const;
    float YScale(const SDL_Rect& rect) const;
    int EffectiveShadowType() const;
-   SDL_FPoint GetShadowOffsetPixels(float fontHeight) const;
+   SDL_FPoint GetShadowOffsetPixels(float canvasHeight) const;
 
    class Animation {
    public:
