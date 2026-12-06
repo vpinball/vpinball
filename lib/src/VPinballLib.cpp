@@ -221,7 +221,7 @@ bool VPinballLib::PollAppEvent(SDL_Event& event)
    if (m_inAppIterate)
       return false;
 
-   if (!m_playerReadySent && g_pplayer && g_pplayer->m_isLoading) {
+   if (!m_playerReadySent && g_pplayer && g_pplayer->m_isLoading && g_pplayer->m_loadingUI.m_pushedFrames >= 3) {
       m_playerReadySent = true;
       SendEvent(VPINBALL_EVENT_PLAYER_READY, nullptr);
    }
