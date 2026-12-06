@@ -61,8 +61,9 @@ public:
    };
 
    void Reset()
-   { 
-      m_logWorstFrame = false;
+   {
+      // Note that worst frame logging is not disabled: it is a user diagnostics toggle which must survive
+      // the per-session resets (InitFPS is called on each table session start, including in-place transitions)
       m_frameIndex = -1;
       m_processInputCount = 0;
       m_processInputTimeStamp = 0;
@@ -77,7 +78,11 @@ public:
          m_profileTotalData[i] = 0;
       }
       m_scriptEventData.clear();
-      // Clear worst frames
+      ClearWorstFrames();
+   }
+
+   void ClearWorstFrames()
+   {
       m_leastWorstFrameLength = 0;
       for (unsigned int i = 0; i < N_WORST; i++)
       {
@@ -92,7 +97,6 @@ public:
    {
       if (!m_logWorstFrame)
          return;
-      m_logWorstFrame = false;
       static const string labels[] = { 
          "Misc:          "s, 
          "Script:        "s, 
@@ -132,6 +136,9 @@ public:
                }
             }
       }
+      // Reported frames are dropped: logging stays enabled across sessions (the toggle survives Reset),
+      // so without this, frames dumped at a session end would be dumped again at the player teardown
+      ClearWorstFrames();
    }
 
    void NewFrame(uint32_t gametime)
