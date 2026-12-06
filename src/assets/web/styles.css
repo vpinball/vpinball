@@ -6,16 +6,12 @@
   --danger-color: #ef4444;
   --danger-hover: #dc2626;
   --success-color: #10b981;
-  --success-hover: #059669;
-  --secondary-color: #6b7280;
-  --secondary-hover: #4b5563;
   --background-color: #f9fafb;
   --card-background: #ffffff;
   --border-color: #e5e7eb;
   --text-primary: #111827;
   --text-secondary: #4b5563;
   --text-tertiary: #9ca3af;
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   --shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
@@ -345,7 +341,8 @@ body {
 
 .actions-dropdown-content a.disabled {
   color: var(--text-tertiary);
-  cursor: not-allowed;
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 .actions-dropdown-content a.disabled:hover {
