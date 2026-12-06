@@ -440,9 +440,9 @@ float PUPLabel::EffectiveSize() const
    return m_size * (96.f / 72.f) / m_pFont->GetWinScale();
 }
 
-SDL_FPoint PUPLabel::GetShadowOffsetPixels(float fontHeight) const
+SDL_FPoint PUPLabel::GetShadowOffsetPixels(float canvasHeight) const
 {
-   return { m_xOffsetIsPercent ? fontHeight * m_xoffset / 100.f : m_xoffset, m_yOffsetIsPercent ? fontHeight * m_yoffset / 100.f : m_yoffset };
+   return { m_xOffsetIsPercent ? std::round(canvasHeight * m_xoffset / 100.f) : m_xoffset, m_yOffsetIsPercent ? std::round(canvasHeight * m_yoffset / 100.f) : m_yoffset };
 }
 
 void PUPLabel::SetSpecial(const string& szSpecial)
@@ -642,6 +642,7 @@ void PUPLabel::SetSpecial(const string& szSpecial)
    case 2:
    {
       std::lock_guard lock(m_mutex);
+      const float sizeAtEntry = EffectiveSize();
       static constexpr std::string_view keyOrder[] = { "size", "fonth", "xpos", "ypos", "width", "height", "autow", "autoh", "zoom", "xoffset", "yoffset", "anistart", "anigif",
          "animate", "fname", "color", "xalign", "yalign", "pagenum", "quality", "rotate", "alpha", "xoffpix", "yoffpix", "qual", "bold", "italic", "underline", "normal",
          "shadowcolor", "shadowtype", "shadowstate", "outline", "shadowq", "gradcolor", "gradstate", "grayscale", "filter", "dodefault", "maxlen", "transcolor", "gifstart", "gifend",
@@ -846,8 +847,8 @@ void PUPLabel::SetSpecial(const string& szSpecial)
          }
          else if (key == "xoffset")
          {
-            // See pDMDLabelSetShadow / pDMDLabelSetBorder - shadow displacement as % of font height
-            const float newXOffset = static_cast<float>(value.as<double>());
+            // See pDMDLabelSetShadow / pDMDLabelSetBorder - shadow displacement as % of the text height
+            const float newXOffset = static_cast<float>(value.as<double>()) * sizeAtEntry / 100.f;
             m_xOffsetIsPercent = true;
             if (m_xoffset != newXOffset)
             {
@@ -857,7 +858,7 @@ void PUPLabel::SetSpecial(const string& szSpecial)
          }
          else if (key == "yoffset")
          {
-            const float newYOffset = static_cast<float>(value.as<double>());
+            const float newYOffset = static_cast<float>(value.as<double>()) * sizeAtEntry / 100.f;
             m_yOffsetIsPercent = true;
             if (m_yoffset != newYOffset)
             {
@@ -1206,8 +1207,7 @@ void PUPLabel::Render(VPXRenderContext2D* const ctx, const SDL_Rect& rect, int p
             params.color = fontColor;
             params.shadowType = EffectiveShadowType();
             params.shadowColor = m_shadowColor;
-            const float fontHeight = (params.size / 100.0f) * static_cast<float>(rect.h);
-            params.shadowOffset = GetShadowOffsetPixels(fontHeight);
+            params.shadowOffset = GetShadowOffsetPixels(yScale * static_cast<float>(rect.h));
             params.bold = m_bold;
             params.italic = m_italic;
             params.underline = m_underline;
@@ -1446,12 +1446,6 @@ void PUPLabel::Render(VPXRenderContext2D* const ctx, const SDL_Rect& rect, int p
    if (m_type == PUP_LABEL_TYPE_TEXT)
       dest.y += activeState.m_baselineOffset * textScale;
 
-   if (EffectiveShadowType() == 2)
-   {
-      const float fontHeight = (EffectiveSize() * yScale / 100.0f) * static_cast<float>(rect.h) / textScale;
-      const SDL_FPoint shadowOffset = GetShadowOffsetPixels(fontHeight);
-      dest.x += static_cast<float>(static_cast<int>(shadowOffset.x)) * -2.f * textScale;
-   }
    dest.x += activeState.m_stampOriginX * textScale;
    dest.y += activeState.m_stampOriginY * textScale;
 
@@ -1602,6 +1596,45 @@ PUPLabel::RenderState PUPLabel::UpdateImageTexture(PUP_LABEL_TYPE type, const st
    return rs;
 }
 
+static SDL_Surface* RenderTextLines(TTF_Font* font, const string& text, SDL_Color color, PUP_LABEL_XALIGN align, float lineStep)
+{
+   vector<SDL_Surface*> lines;
+   int width = 0;
+   size_t start = 0;
+   while (start <= text.size())
+   {
+      size_t end = text.find('\n', start);
+      if (end == string::npos)
+         end = text.size();
+      SDL_Surface* const line = end > start ? TTF_RenderText_Blended(font, text.c_str() + start, end - start, color) : nullptr;
+      if (line)
+         width = std::max(width, line->w);
+      lines.push_back(line);
+      start = end + 1;
+   }
+   if (lines.size() == 1)
+      return lines[0];
+
+   const int step = static_cast<int>(std::lround(lineStep));
+   const int rowHeight = TTF_GetFontHeight(font) + 2 * TTF_GetFontOutline(font);
+   SDL_Surface* const merged = width > 0 ? SDL_CreateSurface(width, step * (static_cast<int>(lines.size()) - 1) + rowHeight, SDL_PIXELFORMAT_ARGB8888) : nullptr;
+   for (size_t i = 0; i < lines.size(); i++)
+   {
+      SDL_Surface* const line = lines[i];
+      if (!line)
+         continue;
+      if (merged)
+      {
+         const int x = align == PUP_LABEL_XALIGN_CENTER ? (width - line->w) / 2 : align == PUP_LABEL_XALIGN_RIGHT ? width - line->w : 0;
+         SDL_Rect dst = { x, static_cast<int>(i) * step, line->w, line->h };
+         SDL_SetSurfaceBlendMode(line, SDL_BLENDMODE_NONE);
+         SDL_BlitSurface(line, nullptr, merged, &dst);
+      }
+      SDL_DestroySurface(line);
+   }
+   return merged;
+}
+
 PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& params)
 {
    SetThreadName("PUPLabel.Upd." + params.labelName);
@@ -1646,10 +1679,7 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
    TTF_SetFontOutline(pTTFFont, 0);
    TTF_SetFontStyle(pTTFFont, style);
    TTF_SetFontHinting(pTTFFont, TTF_HINTING_NORMAL);
-   TTF_SetFontWrapAlignment(pTTFFont,
-      params.xAlign == PUP_LABEL_XALIGN_CENTER     ? TTF_HORIZONTAL_ALIGN_CENTER
-         : params.xAlign == PUP_LABEL_XALIGN_RIGHT ? TTF_HORIZONTAL_ALIGN_RIGHT
-                                                   : TTF_HORIZONTAL_ALIGN_LEFT);
+   TTF_SetFontKerning(pTTFFont, false);
 
    string text = szCaption;
 
@@ -1682,7 +1712,7 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
    float adjustedHeight = fontHeight;
 
    SDL_Color textColor = { GetRValue(color), GetGValue(color), GetBValue(color), 255 };
-   SDL_Surface* pTextSurface = TTF_RenderText_Blended_Wrapped(pTTFFont, text.c_str(), text.length(), textColor, 0);
+   SDL_Surface* pTextSurface = RenderTextLines(pTTFFont, text, textColor, params.xAlign, adjustedHeight);
    if (!pTextSurface)
    {
       LOGE("Unable to render text: label=" + params.labelName + ", error=" + SDL_GetError());
@@ -1698,7 +1728,7 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
       adjustedHeight -= 2.f;
       pFont->Apply(adjustedHeight);
       SDL_DestroySurface(pTextSurface);
-      pTextSurface = TTF_RenderText_Blended_Wrapped(pTTFFont, text.c_str(), text.length(), textColor, 0);
+      pTextSurface = RenderTextLines(pTTFFont, text, textColor, params.xAlign, adjustedHeight);
    }
 
    rs.m_logicalHeight = adjustedHeight * static_cast<float>(lineCount);
@@ -1755,7 +1785,7 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
       const int outline = SDL_max(1, SDL_max(absxoff, absyoff) - 2);
       const SDL_Color shadowColor = { GetRValue(shadowcolor), GetGValue(shadowcolor), GetBValue(shadowcolor), 255 };
       TTF_SetFontOutline(pTTFFont, outline);
-      SDL_Surface* pOutlineSurface = TTF_RenderText_Blended_Wrapped(pTTFFont, text.c_str(), text.length(), shadowColor, 0);
+      SDL_Surface* pOutlineSurface = RenderTextLines(pTTFFont, text, shadowColor, params.xAlign, adjustedHeight);
       TTF_SetFontOutline(pTTFFont, 0);
 
       if (!pOutlineSurface)
@@ -1832,7 +1862,7 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
          return rs;
       }
       const SDL_Color shadowColor = { GetRValue(shadowcolor), GetGValue(shadowcolor), GetBValue(shadowcolor), 255 };
-      if (SDL_Surface* pShadowSurface = TTF_RenderText_Blended_Wrapped(pTTFFont, text.c_str(), text.length(), shadowColor, 0); pShadowSurface)
+      if (SDL_Surface* pShadowSurface = RenderTextLines(pTTFFont, text, shadowColor, params.xAlign, adjustedHeight); pShadowSurface)
       {
          for (const SDL_Point& p : stamps)
          {
@@ -1860,7 +1890,7 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
       {
          // See pDMDLabelSetShadow - drop shadow: render shadow text at offset, foreground at origin
          const SDL_Color shadowColor = { GetRValue(shadowcolor), GetGValue(shadowcolor), GetBValue(shadowcolor), 255 };
-         SDL_Surface* pShadowSurface = TTF_RenderText_Blended_Wrapped(pTTFFont, text.c_str(), text.length(), shadowColor, 0);
+         SDL_Surface* pShadowSurface = RenderTextLines(pTTFFont, text, shadowColor, params.xAlign, adjustedHeight);
          if (pShadowSurface)
          {
             SDL_Rect shadowRect = { (xoffset < 0) ? 0 : xoffset, (yoffset < 0) ? 0 : yoffset, pShadowSurface->w, pShadowSurface->h };
