@@ -511,6 +511,34 @@ void GraphicSettingsPage::BuildPage()
       [this]() { return m_player->m_renderer->IsBallLightingDisabled(); }, //
       [this](bool v) { m_player->m_renderer->DisableBallLighting(v); }));
 
+   // Read when balls are drawn, so these apply on the next frame
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propPlayer_BallGlow, //
+      [this]() { return m_player->m_renderer->m_ballGlow; }, //
+      [this](bool v)
+      {
+         m_player->m_renderer->m_ballGlow = v;
+         RequestRebuild();
+      }));
+
+   if (m_player->m_renderer->m_ballGlow)
+   {
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propPlayer_BallGlowColor, //
+         [this]() { return m_player->m_renderer->m_ballGlowColor; }, //
+         [this](int, int v) { m_player->m_renderer->m_ballGlowColor = v; }));
+
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propPlayer_BallGlowStrength, 100.f, "%3.0f %%"s, //
+         [this]() { return m_player->m_renderer->m_ballGlowStrength; }, //
+         [this](float, float v) { m_player->m_renderer->m_ballGlowStrength = v; }));
+
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propPlayer_BallGlowSize, 100.f, "%3.0f %%"s, //
+         [this]() { return m_player->m_renderer->m_ballGlowSize; }, //
+         [this](float, float v) { m_player->m_renderer->m_ballGlowSize = v; }));
+   }
+
    // Applied when a table is loaded (PinTable::ApplyLoadedVersionFixups), so saved for the next start
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_LegacyTableBallShadows, //

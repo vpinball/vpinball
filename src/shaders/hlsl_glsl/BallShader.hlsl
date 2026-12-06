@@ -64,6 +64,7 @@ const float4   clip_plane;     // clip plane in table coordinate system, tested 
 const float4   invTableRes_reflection;
 const float4   w_h_disableLighting;
 #define disableLighting (w_h_disableLighting.z != 0.)
+const float4   ballGlow; // rgb: linear glow color scaled by its strength (0 when disabled), w: halo radius relative to the ball radius
 
 //------------------------------------
 
@@ -321,7 +322,7 @@ float4 psBall( const in voutQuad IN, uniform bool equirectangularMap, uniform bo
        ballImageColor = ScreenHDR(ballImageColor, decalColor);
 
     BRANCH if (disableLighting)
-       return float4(ballImageColor,cBase_Alpha.a * coverage);
+       return float4(ballImageColor + 0.5 * ballGlow.rgb, cBase_Alpha.a * coverage);
 
     if (!decalMode)
        ballImageColor *= fenvEmissionScale_TexWidth.x;
@@ -384,6 +385,8 @@ float4 psBall( const in voutQuad IN, uniform bool equirectangularMap, uniform bo
 
     float4 color;
     color.rgb = ballLightLoop(hit_view, N, V, diffuse, glossy, specular, 1.0, false, playfield_normal, probeValid ? invTableRes_reflection.z : 0.0);
+    // Ball glow: an emissive tint of the ball itself (the halo around it is a separate draw, see psBallGlow)
+    color.rgb += 0.5 * ballGlow.rgb;
     color.a = cBase_Alpha.a * coverage;
     return color;
 }
@@ -398,10 +401,44 @@ float4 psBallTrail( in voutTrail IN ) : COLOR
 {
    // the texture used is the ball HDR IBL so it can lead to very high value => keep it SDR
    const float3 ballImageColor = saturate(tex2D(tex_ball_color, IN.tex0_alpha.xy).rgb);
+   float4 color;
    if (disableLighting)
-      return float4(ballImageColor, IN.tex0_alpha.z);
+      color = float4(ballImageColor, IN.tex0_alpha.z);
    else
-      return float4((cBase_Alpha.rgb*(0.075*0.25) + ballImageColor)*fenvEmissionScale_TexWidth.x, IN.tex0_alpha.z); //!! just add the ballcolor in, this is a whacky trail anyhow
+      color = float4((cBase_Alpha.rgb*(0.075*0.25) + ballImageColor)*fenvEmissionScale_TexWidth.x, IN.tex0_alpha.z); //!! just add the ballcolor in, this is a whacky trail anyhow
+   color.rgb += 0.5 * ballGlow.rgb; // The ball glow tints the trail like the ball
+   return color;
+}
+
+// Ball glow halo: an additive glow around the ball, to help following it (see Ball::Render and the Player.BallGlow settings).
+// Drawn after the ball on a second impostor quad, which covers the ball scaled by the halo size, with the rays of the ball
+// (same vertex shader and unit sphere space): full strength over the ball, fading to nothing at the halo radius.
+float4 psBallGlow( const in voutQuad IN, out float depth : DEPTH ) : COLOR
+{
+    // Same raycast as the ball (see psBall), against the sphere of the halo radius
+    const float3 o_o = IN.rayOriginObj;
+    const float3 d_o = IN.rayDirObj;
+    const float invLenD = rsqrt(dot(d_o, d_o));
+    const float3 dir = d_o * invLenD;
+    const float b = dot(o_o, dir);
+    const float3 h = o_o - b * dir; // ray point closest to the center
+    const float dist2 = dot(h, h); // squared distance of the ray to the center, in ball radii
+    const float discr = ballGlow.w * ballGlow.w - dist2;
+    if (discr <= 0.0)
+        discard;
+    const float t_dir = -b - sqrt(max(discr, 0.0));
+    const float t_hit = t_dir * invLenD; // ray parameter, shared with view space
+    if (t_hit <= 0.0) // Before the ray origin, that is in front of the near plane: clipped like the rest of the frame
+        discard;
+    clip(dot(clip_plane, float4(mul_w1(o_o + t_dir * dir, orientation), 1.0)));
+
+    // Depth of the halo sphere, so that parts above the ball hide its glow
+    const float4 hit_clip = mul(float4(IN.rayOriginView + t_hit * IN.rayDirView, 1.0), matProj);
+    depth = hit_clip.z / hit_clip.w;
+
+    // Full strength over the ball (distance below 1), quadratic falloff to the halo radius
+    const float falloff = saturate((ballGlow.w - sqrt(dist2)) / max(ballGlow.w - 1.0, 0.001));
+    return float4(ballGlow.rgb * (falloff * falloff), 1.0);
 }
 
 //------------------------------------
@@ -413,3 +450,4 @@ technique RenderBall_SphericalMap {	pass p0	{ vertexshader = compile vs_3_0 vsBa
 technique RenderBall_SphericalMap_DecalMode { pass p0 { vertexshader = compile vs_3_0 vsBallQuad(); pixelshader = compile ps_3_0 psBall(false, true); }}
 technique RenderBall_Debug { pass p0 { vertexshader = compile vs_3_0 vsBall(); pixelshader = compile ps_3_0 psBallDebug(); }}
 technique RenderBallTrail {	pass p0	{ vertexshader = compile vs_3_0 vsBallTrail(); pixelshader  = compile ps_3_0 psBallTrail();	}}
+technique RenderBallGlow { pass p0 { vertexshader = compile vs_3_0 vsBallQuad(); pixelshader = compile ps_3_0 psBallGlow(); }}
