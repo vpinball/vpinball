@@ -272,15 +272,18 @@ struct SettingsView: View {
             MailComposeViewControllerView(result: self.$result)
                 .ignoresSafeArea()
         }
-        .confirmationDialog("",
-                            isPresented: $showReset,
-                            titleVisibility: .hidden)
+        .alert("Reset All Settings?",
+               isPresented: $showReset)
         {
-            Button("Reset All Settings",
+            Button("Reset",
                    role: .destructive)
             {
                 handleResetAllSettings()
             }
+            Button("Cancel",
+                   role: .cancel) {}
+        } message: {
+            Text("All settings will be reset to their defaults.")
         }
         .onChange(of: settingsModel.appearance) {
             settingsModel.handleAppearance()
