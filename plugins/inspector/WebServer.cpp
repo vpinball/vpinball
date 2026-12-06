@@ -46,6 +46,7 @@ void WebServer::Start(int port, const std::string& assetPath)
 
    printf("[Inspector] Starting web server at %s\n", bindUrl.c_str());
 
+   mg_log_set(MG_LL_ERROR);
    mg_mgr_init(&m_mgr);
 
    if (mg_http_listen(&m_mgr, bindUrl.c_str(), &WebServer::EventHandler, this))
