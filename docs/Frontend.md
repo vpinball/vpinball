@@ -319,8 +319,7 @@ of its padded rectangle; backgrounds are plain rectangles without rounding or bo
 
 Media files accept the still image formats plus animated medias (videos like `.mp4`, animated
 images like `.apng`), which play on a loop like the table medias. When several aspect ratio
-variants exist, the frontend picks the closest one that is at least as wide as the display (the
-closest bigger match); if none fits, the widest available variant is used.
+variants exist, the frontend picks the nearest one, preferring the wider variant on ties.
 
 Themes are discovered as subfolders of:
 
