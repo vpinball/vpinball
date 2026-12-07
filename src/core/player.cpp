@@ -22,6 +22,7 @@
 #include "media/H264F4VEncoder.h"
 #include "parts/ball.h"
 #include "parts/flasher.h"
+#include "parts/kicker.h"
 #include "parts/light.h"
 #include "parts/primitive.h"
 #include "parts/Sound.h"
@@ -1422,6 +1423,10 @@ void Player::RemoveBallFromSession(Ball *pBall)
       m_pactiveballDebug = m_vball.empty() ? nullptr : m_vball.front();
    if (m_liveUI)
       m_liveUI->m_ballControl.ClearDraggedBall(pBall);
+   // A later Kick or LastCapturedBall would use the ball out of the session, then freed (deferred delete, or with the editor undo record)
+   for (IEditable *const part : m_ptable->GetParts())
+      if (part->GetItemType() == eItemKicker)
+         static_cast<Kicker *>(part)->ForgetBall(&pBall->m_hitBall);
 }
 
 void Player::SetCabinetAutoFitMode(int mode)

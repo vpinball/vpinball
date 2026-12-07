@@ -614,6 +614,16 @@ STDMETHODIMP Kicker::CreateBall(IBall **pResult)
 }
 
 
+void Kicker::ForgetBall(const HitBall *ball)
+{
+   if (m_phitkickercircle == nullptr)
+      return;
+   if (m_phitkickercircle->m_pHitBall == ball)
+      m_phitkickercircle->m_pHitBall = nullptr;
+   if (m_phitkickercircle->m_lastCapturedBall == ball)
+      m_phitkickercircle->m_lastCapturedBall = nullptr;
+}
+
 STDMETHODIMP Kicker::DestroyBall(int *pVal)
 {
    int cnt = 0;

@@ -92,6 +92,9 @@ public:
 
    vector<Vertex3Ds> m_hitMesh;
 
+   // Drops the held and last captured references to a ball leaving the session (destroyed, or deleted in the editor)
+   void ForgetBall(const HitBall *ball);
+
 private:
    void GenerateMesh(Vertex3D_NoTex2 *const buf) const;
 
