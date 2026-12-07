@@ -92,8 +92,9 @@ float BT2390Map(const float v)
 // Color and the result are linear Rec.709, relative to the reported display peak (1.0 is the display peak). For HDR10 output, the per
 // component BT.2390 mapping is only flagged (mapOnPQOutput), to be applied to the PQ encoded output components.
 // UHD-Guidelines spec: "Note that some displays ignore some or all static metadata (i.e., ST 2086, MaxFALL, and MaxCLL); however, HDR10
-// distribution systems must deliver the static metadata, when present." -> thus, do own mapping (also as BGFX sets the static metadata
-// (state: 11/2024) just to the displays capacities)
+// distribution systems must deliver the static metadata, when present." -> thus, do own mapping. BGFX (state: 12/2026) sets the static
+// metadata only under DX11/DX12, from the display capabilities (not the content), none under Vulkan/Metal. Also, Microsoft's SetHDRMetaData
+// docs discourage relying on it: Windows does not guarantee that it reaches the display, apps should tone-map to the range the display reports.
 vec3 HDRHighlightMapping(vec3 color, out bool mapOnPQOutput)
 {
    mapOnPQOutput = false;
