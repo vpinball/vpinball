@@ -254,7 +254,7 @@ The element types are:
     hidden again on a stop trigger; animated medias restart playing from their beginning when
     a start trigger fires and freeze while hidden. The default is `show` / `none`
 - `text`: markdown text drawn in its rectangle, with `{placeholder}` substitution of table
-  informations: `{title}`, `{manufacturer}`, `{year}`, `{authors}`, `{playcount}`, `{runtime}`,
+  informations: `{title}`, `{manufacturer}`, `{year}`, `{description}`, `{authors}`, `{playcount}`, `{runtime}`,
   `{last-played}`, `{rating}` and `{table-filename}`. Strings holding blanks or `#` are double
   quoted, `\n` encoding line breaks. Its fields are:
   - `rect` (required) and `markdown` (required)
