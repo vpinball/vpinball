@@ -250,6 +250,24 @@ TEST_CASE("Audio player")
       player.StopSound(&sound);
    }
 
+   SUBCASE("release all sounds")
+   {
+      AudioPlayer player(""s, ""s, SNDCFG_SND3D2CH, SNDCFG_BG2CH, ""s, SNDCFG_SND3D2CH);
+      VPX::Sound sound("TestSound", "test.wav", MakeSineWav(0.5f));
+
+      player.PlaySound(&sound, 0.f, 0.f, 0, 0.f, 0.f, -1, false, true);
+      bool started = false;
+      for (int i = 0; i < 200 && !started; ++i)
+      {
+         SDL_Delay(10);
+         started = player.IsSoundPlaying(&sound);
+      }
+      REQUIRE(started);
+
+      player.ReleaseAllSounds();
+      CHECK(!player.IsSoundPlaying(&sound));
+   }
+
    SUBCASE("haptic output requires a configured device")
    {
       // No device configured: the haptic output is disabled (no default device fallback)

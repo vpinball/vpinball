@@ -763,6 +763,8 @@ void AudioPlayer::ReleaseSound(const Sound* sound)
    m_soundPlayers.erase(const_cast<Sound*>(sound)); // Player destructors stop the sound and wait for the audio thread
 }
 
+void AudioPlayer::ReleaseAllSounds() { m_soundPlayers.clear(); }
+
 bool AudioPlayer::IsSoundPlaying(const Sound* sound) const
 {
    const auto it = m_soundPlayers.find(const_cast<Sound*>(sound));
