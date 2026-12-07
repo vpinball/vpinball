@@ -150,15 +150,15 @@ PropFloat(Player, HDRGlobalExposure, "HDR Display Global Exposure"s, "Global exp
 // TODO Revisit the defaults here and/or remove completely: once compared on enough displays, consider BT.2390 as the default (keeps the normal brightness range mostly 1:1, unlike the older custom spline)
 PropEnum(Player, HDRHighlightMapping, "HDR Highlight Mapping"s,
    "How the brightest parts of the image are fitted into the brightness range of a HDR display ('Disable tonemapping on HDR display' must be enabled).\n"
-   "- Legacy spline (default): custom curve.\n"
-   "- BT.2390 (experimental): keeps the normal brightness range mostly unchanged (1:1) and only compresses the brightest highlights smoothly "
-   "(based on ITU-R BT.2390 EETF). Brighter highlights keep rising slowly instead of being "
-   "clipped, as the display peak reported by the system may be wrong. Applied to each color component, so very bright colored "
-   "lights go toward white.\n"
-   "- BT.2390, hue preserving (experimental): same curve, applied to the brightest color component and scaling the others by the same ratio, "
-   "which keeps very bright colored lights fully saturated (much more colorful).\n"
-   "Applied immediately, to compare them."s,
-   int, 0, "Legacy spline (default)"s, "BT.2390 (experimental)"s, "BT.2390, hue preserving (experimental)"s);
+   "- Custom spline (default): smooth s-curve, but approaches linear with the display peak capability (towards 1000 nits+).\n"
+   "- BT.2390 (experimental): keeps normal brightness range mostly unchanged (1:1). Only compresses the brightest highlights smoothly "
+   "(ITU-R BT.2390 EETF). Brighter highlights keep rising slowly instead of being "
+   "clipped (as display peak reported by the system may be wrong), applied to each color component (very bright colored "
+   "lights go toward white).\n"
+   "- BT.2390, hue preserving (experimental): same curve, applied to the brightest color component and scaling the others accordingly "
+   "(keeps very bright colored lights fully saturated, so more colorful).\n"
+   "Applied immediately for comparisons."s,
+   int, 0, "Custom spline (default)"s, "BT.2390 (experimental)"s, "BT.2390, hue preserving (experimental)"s);
 
 // Color output settings (read once when the render device is created, see RenderDevice::m_hdrOutputMode)
 // TODO Revisit: experimental, so the defaults keep the previous behavior. Once tested on enough setups, candidates for new defaults:
