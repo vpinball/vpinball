@@ -2167,7 +2167,7 @@ void PrecompSplineTonemap(const float displayMaxLum, float out[6])
 // The scene maximum is assumed to be 1000 nits like for PrecompSplineTonemap, or the display peak if higher (no shoulder then).
 // Deliberate deviation from BT.2390: the shoulder end slope is the average shoulder slope instead of 0, and is continued above the assumed
 // scene maximum instead of clipping, leaving the clipping to the display as the reported peak may be wrong (checked monotonic numerically)
-void PrecompBT2390Tonemap(const float displayMaxLum, float out[4])
+void PrecompBT2390Tonemap(const float displayMaxLum, float out[5])
 {
    const float srcMaxPQ = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, max(1000.f, displayMaxLum));
    const float maxL = min(pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, displayMaxLum) / srcMaxPQ, 1.f);
@@ -2176,6 +2176,7 @@ void PrecompBT2390Tonemap(const float displayMaxLum, float out[4])
    out[1] = maxL;
    out[2] = srcMaxPQ;
    out[3] = knee < 1.f ? (maxL - knee) / (1.f - knee) : 1.f; // Shoulder end slope (BT.2390: 0)
+   out[4] = pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, knee * srcMaxPQ) / displayMaxLum; // Knee start, linear, relative to the display peak (shader early out)
 }
 
 // Precompute the allenwp tonemapping curve parameters for AgX on the CPU,
@@ -2394,6 +2395,8 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
                      / maxDisplayLuminance, // Apply SDR whitepoint (1.0 -> white point in nits), then scale down by maximum luminance (in nits) of display to get a relative value before before tonemapping, equal to 1/GetHDRHeadRoom()
                   maxDisplayLuminance / 10000.f, // Apply back maximum luminance in nits of display after tonemapping, scaled down to PQ limits (1.0 is 10000 nits)
                   1.f);
+               // Note: only used by the WCG technique (fb_wcgtonemap), which this path does not use. If it ever does, the highlight mapping needs
+               // the same setup as RenderView::SetupTonemapping (Player.HDRHighlightMapping, PrecompBT2390Tonemap, spline2.z as mode selector)
                float spline_params[6];
                PrecompSplineTonemap(maxDisplayLuminance, spline_params);
                rd->m_FBShader->SetVector(ShaderUniform::spline1, spline_params[0], spline_params[1], spline_params[2], spline_params[3]);

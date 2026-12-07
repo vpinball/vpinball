@@ -35,9 +35,9 @@ uniform vec4 agx_params;
 // HDR->HDR highlight mapping (WCG technique), selected by Player.HDRHighlightMapping
 uniform vec4 spline1;
 uniform vec4 spline2;
-#define isBT2390Mapping             (spline2.z >= 1.) // 0 = legacy spline, 1 = BT.2390 based mapping per R'G'B' component, 2 = BT.2390 based mapping on max(R,G,B), hue preserving
+#define isBT2390Mapping             (spline2.z >= 1.) // 0 = custom spline, 1 = BT.2390 based mapping per R'G'B' component, 2 = BT.2390 based mapping on max(R,G,B), hue preserving
 #define isBT2390HuePreserving       (spline2.z == 2.)
-// Legacy spline (videolan based), parameters from PrecompSplineTonemap
+// Custom spline (videolan based), parameters from PrecompSplineTonemap
 #define spline_src_pivot            (spline1.x)
 #define spline_dst_pivot            (spline1.y)
 #define spline_slope                (spline1.z)
@@ -49,18 +49,19 @@ uniform vec4 spline2;
 #define eetf_maxL                   (spline1.y) // Reported display peak, PQ normalized to the assumed scene maximum
 #define eetf_srcMaxPQ               (spline1.z) // Assumed scene maximum, PQ encoded
 #define eetf_endSlope               (spline1.w) // Shoulder slope at the assumed scene maximum, continued above it (PQ normalized domain)
+#define eetf_kneeLinear             (spline2.x) // Knee start, linear, relative to the reported display peak (to optimize pixels/less pow calls,etc)
 #define eetf_peakNits               (spline2.w) // Reported display peak in nits
 
 // Based on the ITU-R BT.2390 EETF: 1:1 up to its knee, then a Hermite shoulder reaching the reported display peak at the assumed scene
 // maximum. Deliberate deviation from BT.2390: the shoulder ends with a non-zero slope (instead of flattening) and continues with it above
 // the assumed scene maximum, instead of clipping. The reported peak may be wrong (EDID values, brightness limiting), so VPX does not clip,
-// the display does (like the legacy spline): highlights still use the range of a display brighter than reported.
-// v and the result are relative to the reported display peak (1.0 is eetf_peakNits). Values up to the knee (and negative ones) are returned unchanged
-float BT2390Map(const float v)
+// the display does (like the custom spline): highlights still use the range of a display brighter than reported.
+// pq and the result are absolute PQ values (1.0 is 10000 nits). Values up to the knee are returned unchanged
+float BT2390MapPQ(const float pq)
 {
-   const float e1 = PQEncode(v * eetf_peakNits * (1. / 10000.)) / eetf_srcMaxPQ;
+   const float e1 = pq / eetf_srcMaxPQ;
    if (e1 <= eetf_knee)
-      return v;
+      return pq;
    float e2;
    if (e1 > 1.)
       e2 = eetf_maxL + (e1 - 1.) * eetf_endSlope; // Above the assumed scene maximum: continue with the shoulder end slope (BT.2390 clips)
@@ -73,8 +74,79 @@ float BT2390Map(const float v)
       e2 = (2. * t3 - 3. * t2 + 1.) * eetf_knee + (t3 - 2. * t2 + t) * (1. - eetf_knee) + (-2. * t3 + 3. * t2) * eetf_maxL
          + (t3 - t2) * (1. - eetf_knee) * eetf_endSlope;
    }
-   return PQDecode(e2 * eetf_srcMaxPQ) * (10000. / eetf_peakNits);
+   return e2 * eetf_srcMaxPQ;
 }
+
+// Same mapping for linear values relative to the reported display peak (1.0 is eetf_peakNits). Values up to the knee (and negative
+// ones), so most pixels, are returned unchanged without the PQ conversions
+float BT2390Map(const float v)
+{
+   if (v <= eetf_kneeLinear)
+      return v;
+   return PQDecode(BT2390MapPQ(PQEncode(v * eetf_peakNits * (1. / 10000.)))) * (10000. / eetf_peakNits);
+}
+
+#ifdef WCG
+// Highlight mapping of the WCG technique (HDR output with tonemapping disabled), selected by Player.HDRHighlightMapping. It adapts the image
+// to the display, so it is applied after the color grade (like an EETF), keeping the grade independent of the display.
+// Color and the result are linear Rec.709, relative to the reported display peak (1.0 is the display peak). For HDR10 output, the per
+// component BT.2390 mapping is only flagged (mapOnPQOutput), to be applied to the PQ encoded output components.
+// UHD-Guidelines spec: "Note that some displays ignore some or all static metadata (i.e., ST 2086, MaxFALL, and MaxCLL); however, HDR10
+// distribution systems must deliver the static metadata, when present." -> thus, do own mapping (also as BGFX sets the static metadata
+// (state: 11/2024) just to the displays capacities)
+vec3 HDRHighlightMapping(vec3 color, out bool mapOnPQOutput)
+{
+   mapOnPQOutput = false;
+   BRANCH if (isBT2390Mapping)
+   {
+      if (eetf_knee < 1.) // Without shoulder (display peak above the assumed scene maximum), values are left unchanged
+      {
+         BRANCH if (isBT2390HuePreserving)
+         {
+            // Applied to max(R,G,B), scaling all components by the same ratio: keeps the hue and the saturation, so bright colored lights
+            // stay fully saturated instead of going toward white (much more colorful than the custom spline or SDR tonemapping)
+            const float brightness = max(color.r, max(color.g, color.b));
+            if (brightness >= FLT_MIN_VALUE)
+               color *= BT2390Map(brightness) / brightness;
+         }
+         else
+         {
+            // Applied to each PQ encoded R'G'B' component: the brightest component is compressed most, so bright saturated highlights
+            // desaturate toward white, like the display clipping of the custom spline (and SDR tonemapping). For HDR10, deferred to the
+            // BT.2020 output components (as in BT.2390), which are PQ encoded anyway: no PQ conversions needed
+            BRANCH if (isScRGB)
+               color = vec3(BT2390Map(color.r), BT2390Map(color.g), BT2390Map(color.b));
+            else
+               mapOnPQOutput = true;
+         }
+      }
+   }
+   else
+   {
+      // Custom spline. Note: the spline parameters are in nits, while the luminance below is relative to the SDR white (1.0)
+
+      // bring back into original range (so NOT scaled to display range)
+      color /= sceneLum_x_invDisplayMaxLum;
+
+      const float y_old = dot(color,vec3(0.2126,0.7152,0.0722)); // Rec.709 luminance (the values are linear sRGB)
+      if(y_old >= FLT_MIN_VALUE)
+      {
+         float y = y_old;
+
+         // simple spline based curve from videolan, which ends up almost linear in practice with the parameters we use, up to being fully linear on ~1000+ nits displays
+         y -= spline_src_pivot;
+         y = y > 0. ? ((spline_qa * y + spline_qb) * y + spline_slope) * y : (spline_pa * y + spline_slope) * y;
+         y += spline_dst_pivot;
+
+         color *= y/y_old; //!! very minimalistic simplistic "brightness" scale
+      }
+
+      // do not scale by headroom twice, so divide by it (see col *= displayMaxLum;)
+      color *= sceneLum_x_invDisplayMaxLum;
+   }
+   return color;
+}
+#endif
 
 // Define which tonemapper outputs are in linear sRGB and which are in gamma compressed sRGB
 #if defined(FILMIC) || defined(AGX)
@@ -565,6 +637,10 @@ void main()
    if (isHDR2020) // scale by 1/hdr_headroom (so everything that is within the displays range is now mapped to 0..1)
       result *= sceneLum_x_invDisplayMaxLum; // scale by scene luminance to get nits, then divide by display max luminance (in nits) to get a display-matching 0..1 range before tonemapping
 
+   #ifdef WCG
+   bool doHighlightMapping = false; // Only for the tonemapped pixels, not the background/DMD ones (see below)
+   #endif
+
    const float depth0 = texStereoNoLod(tex_depth, v_texcoord0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
    {
@@ -631,55 +707,7 @@ void main()
             #endif
          }*/
       #elif defined(WCG) // linear sRGB -> linear sRGB
-         // UHD-Guidelines spec:
-         // "Note that some displays ignore some or all static metadata (i.e., ST 2086, MaxFALL, and
-         //  MaxCLL); however, HDR10 distribution systems must deliver the static metadata, when present."
-         // -> thus, do own tonemapping (also as BGFX sets the static metadata (state: 11/2024) just to the displays capacities)
-
-         BRANCH if (isBT2390Mapping)
-         {
-            // result is relative to the reported display peak here (1.0 is eetf_peakNits)
-            if (eetf_knee < 1.) // Without shoulder (display peak above the assumed scene maximum), values are left unchanged
-            {
-               BRANCH if (isBT2390HuePreserving)
-               {
-                  // Applied to max(R,G,B), scaling all components by the same ratio: keeps the hue and the saturation, so bright colored lights
-                  // stay fully saturated instead of going toward white (much more colorful than the legacy spline or SDR tonemapping)
-                  const float brightness = max(result.r, max(result.g, result.b));
-                  if (brightness >= FLT_MIN_VALUE)
-                     result *= BT2390Map(brightness) / brightness;
-               }
-               else
-               {
-                  // Applied to each PQ encoded R'G'B' component: bright saturated highlights desaturate toward white as their brightest
-                  // component is compressed more than the others, like the display clipping of the legacy spline (and like SDR tonemapping)
-                  result = vec3(BT2390Map(result.r), BT2390Map(result.g), BT2390Map(result.b));
-               }
-            }
-         }
-         else
-         {
-            // Legacy spline. Note: the spline parameters are in nits, while the luminance below is relative to the SDR white (1.0)
-
-            // bring back into original range (so NOT scaled to display range)
-            result /= sceneLum_x_invDisplayMaxLum;
-
-            const float y_old = dot(result,vec3(0.2126,0.7152,0.0722)); // Rec.709 luminance (the values are linear sRGB)
-            if(y_old >= FLT_MIN_VALUE)
-            {
-               float y = y_old;
-
-               // simple spline based curve from videolan, which ends up almost linear in practice with the parameters we use, up to being fully linear on ~1000+ nits displays
-               y -= spline_src_pivot;
-               y = y > 0. ? ((spline_qa * y + spline_qb) * y + spline_slope) * y : (spline_pa * y + spline_slope) * y;
-               y += spline_dst_pivot;
-
-               result *= y/y_old; //!! very minimalistic simplistic "brightness" scale
-            }
-
-            // do not scale by headroom twice, so divide by it (see col *= displayMaxLum;)
-            result *= sceneLum_x_invDisplayMaxLum;
-         }
+         doHighlightMapping = true; // Applied after the color grade (see HDRHighlightMapping)
       #endif
    }
    #ifdef TM_OUT_GAMMA
@@ -716,24 +744,25 @@ void main()
    else
    {
       vec3 col = result;
-      BRANCH if (do_color_grade)
-      {
-         #ifdef TM_OUT_LINEAR
-         col = FBGamma(col);
-         #endif
-         
-         // Perform color grading by using the tonemapped value rescaled to initial luminance range
-         const vec3 satCol = clamp(col / sceneLum_x_invDisplayMaxLum, vec3_splat(0.0001), vec3_splat(1.0)); // 0 would lead to NaNs after division
-         col *= FBColorGrade(satCol) / satCol;
-
-         #ifdef TM_OUT_LINEAR
-         col = InvGamma(col);
-         #endif
-      }
 
       #ifdef TM_OUT_GAMMA
       // sRGB to linear sRGB
       col = InvGamma(col);
+      #endif
+
+      BRANCH if (do_color_grade)
+      {
+         // Same color grade as the SDR output (LUT on gamma encoded SDR values), on the value rescaled to the SDR white in linear (gamma
+         // encoding does not commute with scaling) and clamped to it, applied as a linear ratio: up to the SDR white, the result matches
+         // the SDR output, brighter values get the correction of the SDR white
+         const vec3 sdrCol = clamp(col / sceneLum_x_invDisplayMaxLum, vec3_splat(0.0001), vec3_splat(1.0)); // 0 would lead to NaNs after division
+         col *= InvGamma(FBColorGrade(FBGamma(sdrCol))) / sdrCol;
+      }
+
+      #ifdef WCG
+      bool mapOnPQOutput = false;
+      BRANCH if (doHighlightMapping)
+         col = HDRHighlightMapping(col, mapOnPQOutput);
       #endif
 
       // After tonemapping, color should still be in the range 0..1 where 1 stands for display's maximum luminance, otherwise force it to be
@@ -751,27 +780,14 @@ void main()
       }
       else
       {
-         // Linear sRGB to REC2020
-         const mat3 LINEAR_SRGB_TO_LINEAR_REC2020 = mtxFromRows3
-         (
-            vec3(0.6274, 0.0691, 0.0164),
-            vec3(0.3293, 0.9195, 0.0880),
-            vec3(0.0433, 0.0113, 0.8956)
-         );
-         col = mul(col, LINEAR_SRGB_TO_LINEAR_REC2020);
+         // Linear sRGB (1.0 is 10000 nits here) to HDR10/BT.2100 (BT.2020 primaries, PQ encoded)
+         col = LinearSRGBToPQBT2020(col);
 
-         // Apply REC20 PQ
-         // HDR10 ( 497,  497,  497) encodes exactly D65 white at 80 nits luminance
-         // HDR10 (1023, 1023, 1023) encodes exactly D65 white at 10000 nits luminance
-         // Linear -> ST2084
-         const float m1 = (2610. / 4096.) / 4.;
-         const float m2 = (2523. / 4096.) * 128.;
-         const float c1 =  3424. / 4096.;
-         const float c2 = (2413. / 4096.) * 32.;
-         const float c3 = (2392. / 4096.) * 32.;
-         // Negative components (out of the BT.2020 gamut, or from the color grade) would give NaN in pow, which the float postprocess buffers keep and FXAA/SMAA/CAS spread
-         const vec3 cp = pow(max(col, vec3_splat(0.0)), vec3_splat(m1));
-         col = pow((c1 + c2 * cp) / (1.0 + c3 * cp), vec3_splat(m2));
+         #ifdef WCG
+         // Deferred per component BT.2390 mapping (see HDRHighlightMapping), on the BT.2020 PQ components
+         BRANCH if (mapOnPQOutput)
+            col = vec3(BT2390MapPQ(col.r), BT2390MapPQ(col.g), BT2390MapPQ(col.b));
+         #endif
 
          gl_FragColor = vec4(col, 1.0);
       }

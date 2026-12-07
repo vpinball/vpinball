@@ -549,5 +549,5 @@ public:
 
 // Tonemapping parameter helpers shared by the scene tonemapper (RenderView) and the ancillary window HDR output path (Renderer)
 void PrecompSplineTonemap(const float displayMaxLum, float out[6]);
-void PrecompBT2390Tonemap(const float displayMaxLum, float out[4]);
+void PrecompBT2390Tonemap(const float displayMaxLum, float out[5]);
 void PrecompAgXTonemap(float out[4]);

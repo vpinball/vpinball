@@ -286,7 +286,7 @@ vec3 InvGamma(const vec3 color) //!! use hardware support? D3DSAMP_SRGBTEXTURE
 
 // Linear sRGB, normalized so that 1.0 is 10000 nits, to the HDR10/BT.2100 encoding that a PQ
 // (SMPTE ST.2084) backbuffer expects: HDR10 (497,497,497) is D65 white at 80 nits, (1023,1023,1023)
-// is D65 white at 10000. fs_pp_tonemap.sc open codes the same steps for the scene, keep both in sync!
+// is D65 white at 10000. Used for the scene output (fs_pp_tonemap.sc), the UI and the ancillary window conversions
 vec3 LinearSRGBToPQBT2020(const vec3 color)
 {
     const mat3 LINEAR_SRGB_TO_LINEAR_REC2020 = mtxFromRows3
@@ -301,7 +301,8 @@ vec3 LinearSRGBToPQBT2020(const vec3 color)
     const float c1 =  3424. / 4096.;
     const float c2 = (2413. / 4096.) * 32.;
     const float c3 = (2392. / 4096.) * 32.;
-    const vec3 cp = pow(rec2020, vec3_splat(m1));
+    // Negative components (out of the BT.2020 gamut, from the color grade or from rounding) would give NaN in pow, which the float postprocess buffers keep and FXAA/SMAA/CAS spread
+    const vec3 cp = pow(max(rec2020, vec3_splat(0.0)), vec3_splat(m1));
     return pow((c1 + c2 * cp) / (1.0 + c3 * cp), vec3_splat(m2));
 }
 

@@ -1396,10 +1396,10 @@ void RenderView::SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonema
       // Highlight mapping of the WCG technique (see fs_pp_tonemap.sc), live selectable for comparison
       if (r->m_HDRHighlightMapping == 1 || r->m_HDRHighlightMapping == 2)
       {
-         float eetf_params[4];
+         float eetf_params[5];
          PrecompBT2390Tonemap(maxDisplayLuminance, eetf_params);
          rd->m_FBShader->SetVector(ShaderUniform::spline1, eetf_params[0], eetf_params[1], eetf_params[2], eetf_params[3]);
-         rd->m_FBShader->SetVector(ShaderUniform::spline2, 0.f, 0.f, static_cast<float>(r->m_HDRHighlightMapping), maxDisplayLuminance);
+         rd->m_FBShader->SetVector(ShaderUniform::spline2, eetf_params[4], 0.f, static_cast<float>(r->m_HDRHighlightMapping), maxDisplayLuminance);
       }
       else
       {
