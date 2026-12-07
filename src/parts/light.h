@@ -135,7 +135,13 @@ public:
    // DragPoints
    Vertex2D GetCenter() const final { return m_d.m_vCenter; }
    float GetCurrentHeight() const { return m_desktopBackdrop ? 0.0f : m_initSurfaceHeight + m_d.m_height; }
-   float GetLightRadius() const { return m_d.m_lightRadius; }
+   // For the shaders: a point light (0) would give equal smoothstep edges in the ball shadows
+   float GetLightRadius() const { return max(m_d.m_lightRadius, 0.01f); }
+   // Default of new lights and of tables predating the authored light radius
+   // TODO expose the light radius to scripts (LightRadius COM property)
+   static float GetDefaultLightRadius(const bool bulb, const float meshRadius) { return bulb ? 0.45f * meshRadius : 10.f; }
+   // The light radius follows the bulb settings while it is their default (not authored)
+   void SetBulb(const bool bulb, const float meshRadius);
 
 protected:
    Renderer *m_renderer = nullptr;
