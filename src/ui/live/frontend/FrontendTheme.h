@@ -97,11 +97,21 @@ public:
    // The table wheel: unframed media cells sliding along a band. The band is a sequence of
    // (x, y1, y2) control points relative to the element's rectangle (bottom-left origin, y up):
    // for a cell at horizontal position x, y1/y2 are the lower/upper bounds its height is scaled
-   // to fit, linearly interpolated between the control points
+   // to fit, linearly interpolated between the control points. A vertical wheel slides its cells
+   // top to bottom instead: the control points are (y, x1, x2) with a top-left origin, x1/x2
+   // being the left/right bounds the cell width is scaled to fit. With a rotation, a vertical
+   // wheel lays its cells out like the spokes of a wheel: each cell is turned by 'rotation'
+   // degrees per step away from the selection around a hub located at the horizontal position
+   // 'pivot' (relative to the rectangle) and at the height of the band center
    struct WheelElement
    {
       Rect rect;
       vector<std::array<float, 3>> band;
+      bool vertical = false;
+      int cells = 7;
+      float unselectedAlpha = 1.f;
+      float rotation = 0.f;
+      float pivot = 0.f;
    };
 
    // The table list: a vertical scrolling list of the filtered table titles, the selection
@@ -161,9 +171,9 @@ public:
    // inside a window: window pixel = canvas coordinate * scale + offset
    static void ComputeFit(float canvasW, float canvasH, int wndW, int wndH, float &scale, float &offsetX, float &offsetY);
 
-   // Evaluates a wheel band at a horizontal position: interpolates the lower/upper bounds between
-   // the control points (clamped to the end points outside their range). x, y1 and y2 are relative
-   // to the wheel element rectangle, bottom-left origin
+   // Evaluates a wheel band at a position along its sliding axis: interpolates the two bounds
+   // between the control points (clamped to the end points outside their range), relative to the
+   // wheel element rectangle
    static std::pair<float, float> EvalWheelBand(const WheelElement &wheel, float x);
 };
 

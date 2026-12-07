@@ -656,6 +656,41 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
          else
             *style = parsedStyle;
       }
+      else if (current.type == Element::Type::Wheel && key == "orientation"s)
+      {
+         if (value == "vertical"s)
+            current.wheel.vertical = true;
+         else if (value == "horizontal"s)
+            current.wheel.vertical = false;
+         else
+            fail("orientation must be 'horizontal' or 'vertical'");
+      }
+      else if (current.type == Element::Type::Wheel && key == "cells"s)
+      {
+         float cells;
+         if (TryParseFloat(value, cells) && cells >= 1.f && cells <= 31.f)
+            current.wheel.cells = static_cast<int>(cells);
+         else
+            fail("cells must be a number between 1 and 31");
+      }
+      else if (current.type == Element::Type::Wheel && key == "unselected-alpha"s)
+      {
+         float alpha;
+         if (TryParseFloat(value, alpha) && alpha >= 0.f && alpha <= 1.f)
+            current.wheel.unselectedAlpha = alpha;
+         else
+            fail("unselected-alpha must be a number between 0 and 1");
+      }
+      else if (current.type == Element::Type::Wheel && key == "rotation"s)
+      {
+         if (!TryParseFloat(value, current.wheel.rotation))
+            fail("rotation must be an angle in degrees per cell");
+      }
+      else if (current.type == Element::Type::Wheel && key == "pivot"s)
+      {
+         if (!TryParseFloat(value, current.wheel.pivot))
+            fail("pivot must be a horizontal position relative to the element rectangle");
+      }
       else if (current.type == Element::Type::Wheel && key == "band"s)
       {
          if (value.empty())
