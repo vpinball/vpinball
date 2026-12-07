@@ -608,8 +608,7 @@ void GameSession::ShutdownTableSession(Player& host)
       host.SaveUsedTextures();
 
    // Stop all sounds started during the session (on the default device, mirrored audio is stopped with the master)
-   for (VPX::Sound *sound : host.m_ptable->m_vsound)
-      host.m_audioPlayer->StopSound(sound);
+   host.m_audioPlayer->ReleaseAllSounds();
    host.m_audioPlayer->PauseMusic();
    host.m_pauseMusicRefCount = 0;
    if (host.m_audioLaneMixer)
