@@ -66,18 +66,14 @@ float4 ps_main_noLight(const in VS_OUTPUT_2D IN)
    : COLOR
 {
    float4 pixel1,pixel2;
+   // Both textures sampled before the alpha tests: after a per pixel return, implicit mip levels are undefined for the remaining quad pixels
    BRANCH if (amount_blend_modulate_vs_add_flasherMode.z < 2.) // Mode 0 & 1
-   {
       pixel1 = tex2D(tex_flasher_A, IN.tex0);
-      if (pixel1.a <= alphaTestValueAB_filterMode_addBlend.x)
-         return float4(0.0, 0.0, 0.0, 0.0);
-   }
    BRANCH if (amount_blend_modulate_vs_add_flasherMode.z == 1.)
-   {
       pixel2 = tex2D(tex_flasher_B, IN.tex0);
-      if (pixel2.a <= alphaTestValueAB_filterMode_addBlend.y)
-         return float4(0.0, 0.0, 0.0, 0.0);
-   }
+   if ((amount_blend_modulate_vs_add_flasherMode.z < 2. && pixel1.a <= alphaTestValueAB_filterMode_addBlend.x)
+      || (amount_blend_modulate_vs_add_flasherMode.z == 1. && pixel2.a <= alphaTestValueAB_filterMode_addBlend.y))
+      return float4(0.0, 0.0, 0.0, 0.0);
 
    float4 result = staticColor_Alpha; // Mode 2 wires this through
 

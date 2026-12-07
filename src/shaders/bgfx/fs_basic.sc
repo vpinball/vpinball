@@ -185,6 +185,10 @@ vec3 compute_refraction(const vec3 pos, const vec3 screenCoord, const vec3 N, co
    EARLY_DEPTH_STENCIL
    #endif
    void main() {
+      // TODO Implicit mip level samples and derivatives after a discard (clip plane here, alpha test below): fine on D3D11/12 (discard
+      // only flags the pixel), formally undefined on Vulkan (OpKill), GL and Metal for the remaining quad pixels (most drivers keep the
+      // discarded ones running). Same in fs_classic_light, fs_decal, fs_display, fs_dmd, fs_flasher, fs_imgui, fs_unshaded, fs_ball_trail.
+      // Fix: clip plane discard at the end of the shaders, or explicit gradients
       #ifdef CLIP
       if (v_clipDistance < 0.0)
          discard;

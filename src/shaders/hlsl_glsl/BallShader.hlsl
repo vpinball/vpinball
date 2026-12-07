@@ -315,23 +315,42 @@ float4 psBall( const in voutQuad IN, uniform bool equirectangularMap, uniform bo
     const float2 decalDx = float2(dLonX * 0.1339, ddx(decalUV.y));
     const float2 decalDy = float2(dLonY * 0.1339, ddy(decalUV.y));
 
+    const float3 hit_view = IN.rayOriginView + t_hit * IN.rayDirView;
+    // Normals transform by the transpose of the inverse transform (normalized as it is not orthonormal with anti stretch)
+    const float3 nViewUnnormalized = mul(ballViewToObj, float4(n_obj, 0.0)).xyz;
+    const float3 N = normalize(nViewUnnormalized);
+    const float3 V = normalize(/*camera=0,0,0,1*/-hit_view);
+    const float3 R = reflect(V, N);
+    // Probe UV and its gradients before the discards too, like the decal UV
+    // No need to use a dedicated 'normal' matrix and normalize here since the matWorldView matrix is normal (world is identity and view is always orthonormal)
+    //const float3 playfield_normal = normalize(mul(matWorldViewInverse, float3(0.,0.,1.)).xyz); //!! normalize necessary? // actually: mul(float4(0.,0.,1.,0.), matWorldViewInverseTranspose), but optimized to save one matrix
+    //const float3 playfield_normal = mul(float4(0.0, 0.0, 1.0, 0.0), matWorldView).xyz;
+    const float3 playfield_normal = float3(matWorldView._31, matWorldView._32, matWorldView._33);
+    const float NdotR = dot(playfield_normal, R);
+
+    const float3 playfield_p0 = mul_w1(float3(/*playfield_pos=*/0.,0.,0.), matWorldView);
+    const float t = dot(playfield_normal, hit_view - playfield_p0) / NdotR;
+    const float3 playfield_hit = hit_view - t * R;
+
+    // New implementation: use previous frame as a reflection probe instead of computing a simplified render (this is faster and more accurate, support playfield mesh, lighting,... but there can be artefacts, with self reflection,...)
+    // Move the hit point back to world space, then reproject it with the view-projection the previous frame was rendered with
+    const float3 playfield_hit_world = mul(float4(playfield_hit, 1.0), matWorldViewInverse);
+    const float4 proj = mul(float4(playfield_hit_world, 1.0), matPrevViewProj);
+    const float2 uvp = float2(0.5, 0.5) + float2(proj.x, -proj.y) * (0.5 / proj.w);
+    const float2 probeDx = ddx(uvp) * 0.5;
+    const float2 probeDy = ddy(uvp) * 0.5;
+
     if (coverage <= 0.0)
         discard;
     if (t_hit <= 0.0) // Before the ray origin, that is in front of the near plane: clipped like the rest of the frame
         discard;
     // Test the clip plane at the analytic surface point (not at the impostor quad depth)
     clip(dot(clip_plane, float4(mul_w1(n_obj, orientation), 1.0)));
-    const float3 hit_view = IN.rayOriginView + t_hit * IN.rayDirView;
 
     // Exact per pixel depth of the analytic hit
     const float4 hit_clip = mul(float4(hit_view, 1.0), matProj);
     depth = hit_clip.z / hit_clip.w;
 
-    // Normals transform by the transpose of the inverse transform (normalized as it is not orthonormal with anti stretch)
-    const float3 nViewUnnormalized = mul(ballViewToObj, float4(n_obj, 0.0)).xyz;
-    const float3 N = normalize(nViewUnnormalized);
-    const float3 V = normalize(/*camera=0,0,0,1*/-hit_view);
-    const float3 R = reflect(V, N);
     const float3 reflectionDx = BallReflectionDerivative(rayOriginObjDx, rayDirObjDx, rayOriginViewDx, rayDirViewDx,
         d_o, IN.rayOriginView, IN.rayDirView, hit_view, n_obj, nViewUnnormalized, N, V, t_hit);
     const float3 reflectionDy = BallReflectionDerivative(rayOriginObjDy, rayDirObjDy, rayOriginViewDy, rayDirViewDy,
@@ -381,33 +400,17 @@ float4 psBall( const in voutQuad IN, uniform bool equirectangularMap, uniform bo
     else
        ballImageColor *= 0.5*fenvEmissionScale_TexWidth.x; //!! 0.5=magic
 
-    // No need to use a dedicated 'normal' matrix and normalize here since the matWorldView matrix is normal (world is identity and view is always orthonormal)
-    //const float3 playfield_normal = normalize(mul(matWorldViewInverse, float3(0.,0.,1.)).xyz); //!! normalize necessary? // actually: mul(float4(0.,0.,1.,0.), matWorldViewInverseTranspose), but optimized to save one matrix
-    //const float3 playfield_normal = mul(float4(0.0, 0.0, 1.0, 0.0), matWorldView).xyz;
-    const float3 playfield_normal = float3(matWorldView._31, matWorldView._32, matWorldView._33);
-    const float NdotR = dot(playfield_normal, R);
-
-    const float3 playfield_p0 = mul_w1(float3(/*playfield_pos=*/0.,0.,0.), matWorldView);
-    const float t = dot(playfield_normal, hit_view - playfield_p0) / NdotR;
-    const float3 playfield_hit = hit_view - t * R;
-
-    // New implementation: use previous frame as a reflection probe instead of computing a simplified render (this is faster and more accurate, support playfield mesh, lighting,... but there can be artefacts, with self reflection,...)
-    // Move the hit point back to world space, then reproject it with the view-projection the previous frame was rendered with
-    const float3 playfield_hit_world = mul(float4(playfield_hit, 1.0), matWorldViewInverse);
-    const float4 proj = mul(float4(playfield_hit_world, 1.0), matPrevViewProj);
-    const float2 uvp = float2(0.5, 0.5) + float2(proj.x, -proj.y) * (0.5 / proj.w);
-    const float2 probeDx = ddx(uvp) * 0.5;
-    const float2 probeDy = ddy(uvp) * 0.5;
+    // Level 0 fetches (the previous frame render has no mips)
     const float3 playfieldColor = 0.0625 * (
-          tex2D(tex_ball_playfield, uvp - probeDx - probeDy).rgb
-        + tex2D(tex_ball_playfield, uvp + probeDx - probeDy).rgb
-        + tex2D(tex_ball_playfield, uvp - probeDx + probeDy).rgb
-        + tex2D(tex_ball_playfield, uvp + probeDx + probeDy).rgb
-        + 2.0 * tex2D(tex_ball_playfield, uvp - probeDy).rgb
-        + 2.0 * tex2D(tex_ball_playfield, uvp + probeDx).rgb
-        + 2.0 * tex2D(tex_ball_playfield, uvp + probeDy).rgb
-        + 2.0 * tex2D(tex_ball_playfield, uvp - probeDx).rgb
-        + 4.0 * tex2D(tex_ball_playfield, uvp).rgb
+          tex2Dlod(tex_ball_playfield, float4(uvp - probeDx - probeDy, 0., 0.)).rgb
+        + tex2Dlod(tex_ball_playfield, float4(uvp + probeDx - probeDy, 0., 0.)).rgb
+        + tex2Dlod(tex_ball_playfield, float4(uvp - probeDx + probeDy, 0., 0.)).rgb
+        + tex2Dlod(tex_ball_playfield, float4(uvp + probeDx + probeDy, 0., 0.)).rgb
+        + 2.0 * tex2Dlod(tex_ball_playfield, float4(uvp - probeDy, 0., 0.)).rgb
+        + 2.0 * tex2Dlod(tex_ball_playfield, float4(uvp + probeDx, 0., 0.)).rgb
+        + 2.0 * tex2Dlod(tex_ball_playfield, float4(uvp + probeDy, 0., 0.)).rgb
+        + 2.0 * tex2Dlod(tex_ball_playfield, float4(uvp - probeDx, 0., 0.)).rgb
+        + 4.0 * tex2Dlod(tex_ball_playfield, float4(uvp, 0., 0.)).rgb
     ); // a bit of supersampling, not strictly needed, but a bit better and not that costly
 
     // we don't clamp sampling outside the playfield (costly and no real visual impact)
@@ -416,11 +419,11 @@ float4 psBall( const in voutQuad IN, uniform bool equirectangularMap, uniform bo
     // outside of previous render => no probe (we could use sampling techniques to optimize a bit)
     // t < 0.0 may happen in some situation where ball intersects the playfield and the reflected point is inside the ball (like in kicker)
     const bool probeValid = !(uvp.x < 0. || uvp.x > 1. || uvp.y < 0. || uvp.y > 1.) && !(t <= 0.);
-    BRANCH if (probeValid)
-    {
-        // NdotR allows to fade between playfield (down) and environment (up)
-        ballImageColor = lerp(ballImageColor, playfieldColor, smoothstep(0.0, 0.15, NdotR) * invTableRes_reflection.z);
-    }
+
+    // Uses select, not a branch due to fxc (DX9, BGFX D3D11) moving the probe taps and their derivatives into a branch, where they are undefined:
+    // NdotR allows to fade between playfield (down) and environment (up)
+    const float3 probedColor = lerp(ballImageColor, playfieldColor, smoothstep(0.0, 0.15, NdotR) * invTableRes_reflection.z);
+    ballImageColor = probeValid ? probedColor : ballImageColor;
 
     // We can face infinite reflections (ball->playfield->ball->playfield->...) which would overflow, or very bright dots that would cause lighting artefacts, so we saturate to an arbitrary value
     ballImageColor = min(ballImageColor, float3(15., 15., 15.));

@@ -36,23 +36,15 @@ EARLY_DEPTH_STENCIL void main()
 
    vec4 pixel1,pixel2;
 
+   // Both textures sampled before the alpha tests: after a per pixel return, implicit mip levels are undefined for the remaining quad pixels
    BRANCH if (flasherMode < 2.) // Mode 0 & 1
-   {
       pixel1 = texture2D(tex_flasher_A, v_texcoord0);
-      if (pixel1.a <= alphaTestValueAB_filterMode_addBlend.x)
-      {
-         gl_FragColor = vec4_splat(0.0);
-         return;
-      }
-   }
    BRANCH if (flasherMode == 1.)
-   {
       pixel2 = texture2D(tex_flasher_B, v_texcoord0);
-      if (pixel2.a <= alphaTestValueAB_filterMode_addBlend.y)
-      {
-         gl_FragColor = vec4_splat(0.0);
-         return;
-      }
+   if ((flasherMode < 2. && pixel1.a <= alphaTestValueAB_filterMode_addBlend.x) || (flasherMode == 1. && pixel2.a <= alphaTestValueAB_filterMode_addBlend.y))
+   {
+      gl_FragColor = vec4_splat(0.0);
+      return;
    }
 
    vec4 result = staticColor_Alpha; // Mode 2 wires this through

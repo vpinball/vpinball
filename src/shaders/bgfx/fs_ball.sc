@@ -231,6 +231,38 @@ void main()
     const vec2 decalDx = vec2(dLonX * 0.1339, dFdx(decalUV.y));
     const vec2 decalDy = vec2(dLonY * 0.1339, dFdy(decalUV.y));
 
+    const vec3 hit_view = v_rayOriginView + t_hit * v_rayDirView;
+    // Normals transform by the transpose of the inverse transform (normalized as it is not orthonormal with anti stretch)
+    const vec3 nViewUnnormalized = mul(vec4(n_obj, 0.0), mBallViewToObj).xyz;
+    const vec3 N = normalize(nViewUnnormalized);
+    const vec3 V = normalize(/*camera=0,0,0,1*/-hit_view);
+    const vec3 R = reflect(V, N);
+    // Probe UV and its gradients before the discards too, like the decal UV
+    // No need to normalize here since the matWorldView matrix is normal (world is identity and view is always orthonormal)
+    // No need to use a dedicated 'normal' matrix since the matWorldView is orthonormal (world is identity and view is always orthonormal)
+    //const vec3 playfield_normal = normalize(mul(vec4(0.,0.,1.,0.), mWorldViewInverse).xyz); //!! normalize necessary? // actually: mul(vec4(0.,0.,1.,0.), mWorldViewInverseTranspose), but optimized to save one matrix
+    const vec3 playfield_normal = mul(mWorldView, vec4(0.,0.,1.,0.)).xyz;
+    //const vec3 playfield_normal = mWorldView[2].xyz;
+    const float NdotR = dot(playfield_normal, R);
+
+    const vec3 playfield_p0 = mul(mWorldView, vec4(/*playfield_pos=*/0.,0.,0.,1.0)).xyz;
+    //const vec3 playfield_p0 = mWorldView[3].xyz;
+    const float t = dot(playfield_normal, hit_view - playfield_p0) / NdotR;
+    const vec3 playfield_hit = hit_view - t * R;
+
+    // New implementation: use previous frame as a reflection probe instead of computing a simplified render (this is faster and more accurate, support playfield mesh, lighting,... but there can be artefacts, with self reflection,...)
+    // Move the hit point back to world space, then reproject it with the view-projection the previous frame was rendered with
+    const vec4 playfield_hit_world = mul(mWorldViewInverse, vec4(playfield_hit, 1.0));
+    const vec4 proj = mul(mPrevViewProj, playfield_hit_world);
+    #if TEX_V_IS_UP
+        // OpenGL and OpenGL ES have reversed render targets
+        const vec2 uvp = vec2(0.5, 0.5) + proj.xy               * (0.5 / proj.w);
+    #else
+        const vec2 uvp = vec2(0.5, 0.5) + vec2(proj.x, -proj.y) * (0.5 / proj.w);
+    #endif
+    const vec2 probeDx = dFdx(uvp) * 0.5;
+    const vec2 probeDy = dFdy(uvp) * 0.5;
+
     if (coverage <= 0.0)
         discard;
     if (t_hit <= 0.0) // Before the ray origin, that is in front of the near plane: clipped like the rest of the frame
@@ -240,7 +272,6 @@ void main()
     if (dot(clip_plane, vec4(mul(orientation, vec4(n_obj, 1.0)).xyz, 1.0)) < 0.0)
        discard;
     #endif
-    const vec3 hit_view = v_rayOriginView + t_hit * v_rayDirView;
 
     // Exact per pixel depth of the analytic hit
     const vec4 hit_clip = mul(mProj, vec4(hit_view, 1.0));
@@ -250,11 +281,6 @@ void main()
         gl_FragDepth = hit_clip.z / hit_clip.w;
     #endif
 
-    // Normals transform by the transpose of the inverse transform (normalized as it is not orthonormal with anti stretch)
-    const vec3 nViewUnnormalized = mul(vec4(n_obj, 0.0), mBallViewToObj).xyz;
-    const vec3 N = normalize(nViewUnnormalized);
-    const vec3 V = normalize(/*camera=0,0,0,1*/-hit_view);
-    const vec3 R = reflect(V, N);
     const vec3 reflectionDx = BallReflectionDerivative(rayOriginObjDx, rayDirObjDx, rayOriginViewDx, rayDirViewDx,
         d_o, v_rayOriginView, v_rayDirView, hit_view, n_obj, nViewUnnormalized, N, V, t_hit, mBallViewToObj);
     const vec3 reflectionDy = BallReflectionDerivative(rayOriginObjDy, rayDirObjDy, rayOriginViewDy, rayDirViewDy,
@@ -306,40 +332,17 @@ void main()
         ballImageColor *= 0.5*fenvEmissionScale_TexWidth.x; //!! 0.5=magic
     #endif
 
-    // No need to normalize here since the matWorldView matrix is normal (world is identity and view is always orthonormal)
-    // No need to use a dedicated 'normal' matrix since the matWorldView is orthonormal (world is identity and view is always orthonormal)
-    //const vec3 playfield_normal = normalize(mul(vec4(0.,0.,1.,0.), mWorldViewInverse).xyz); //!! normalize necessary? // actually: mul(vec4(0.,0.,1.,0.), mWorldViewInverseTranspose), but optimized to save one matrix
-    const vec3 playfield_normal = mul(mWorldView, vec4(0.,0.,1.,0.)).xyz;
-    //const vec3 playfield_normal = mWorldView[2].xyz;
-    const float NdotR = dot(playfield_normal, R);
-
-    const vec3 playfield_p0 = mul(mWorldView, vec4(/*playfield_pos=*/0.,0.,0.,1.0)).xyz;
-    //const vec3 playfield_p0 = mWorldView[3].xyz;
-    const float t = dot(playfield_normal, hit_view - playfield_p0) / NdotR;
-    const vec3 playfield_hit = hit_view - t * R;
-
-    // New implementation: use previous frame as a reflection probe instead of computing a simplified render (this is faster and more accurate, support playfield mesh, lighting,... but there can be artefacts, with self reflection,...)
-    // Move the hit point back to world space, then reproject it with the view-projection the previous frame was rendered with
-    const vec4 playfield_hit_world = mul(mWorldViewInverse, vec4(playfield_hit, 1.0));
-    const vec4 proj = mul(mPrevViewProj, playfield_hit_world);
-    #if TEX_V_IS_UP
-        // OpenGL and OpenGL ES have reversed render targets
-        const vec2 uvp = vec2(0.5, 0.5) + proj.xy               * (0.5 / proj.w);
-    #else
-        const vec2 uvp = vec2(0.5, 0.5) + vec2(proj.x, -proj.y) * (0.5 / proj.w);
-    #endif
-    const vec2 probeDx = dFdx(uvp) * 0.5;
-    const vec2 probeDy = dFdy(uvp) * 0.5;
+    // Level 0 fetches (the previous frame render has no mips)
     const vec3 playfieldColor = 0.0625 * (
-          texStereo(tex_ball_playfield, uvp - probeDx - probeDy).rgb
-        + texStereo(tex_ball_playfield, uvp + probeDx - probeDy).rgb
-        + texStereo(tex_ball_playfield, uvp - probeDx + probeDy).rgb
-        + texStereo(tex_ball_playfield, uvp + probeDx + probeDy).rgb
-        + 2.0 * texStereo(tex_ball_playfield, uvp - probeDy).rgb
-        + 2.0 * texStereo(tex_ball_playfield, uvp + probeDx).rgb
-        + 2.0 * texStereo(tex_ball_playfield, uvp + probeDy).rgb
-        + 2.0 * texStereo(tex_ball_playfield, uvp - probeDx).rgb
-        + 4.0 * texStereo(tex_ball_playfield, uvp).rgb
+          texStereoNoLod(tex_ball_playfield, uvp - probeDx - probeDy).rgb
+        + texStereoNoLod(tex_ball_playfield, uvp + probeDx - probeDy).rgb
+        + texStereoNoLod(tex_ball_playfield, uvp - probeDx + probeDy).rgb
+        + texStereoNoLod(tex_ball_playfield, uvp + probeDx + probeDy).rgb
+        + 2.0 * texStereoNoLod(tex_ball_playfield, uvp - probeDy).rgb
+        + 2.0 * texStereoNoLod(tex_ball_playfield, uvp + probeDx).rgb
+        + 2.0 * texStereoNoLod(tex_ball_playfield, uvp + probeDy).rgb
+        + 2.0 * texStereoNoLod(tex_ball_playfield, uvp - probeDx).rgb
+        + 4.0 * texStereoNoLod(tex_ball_playfield, uvp).rgb
     ); // a bit of supersampling, not strictly needed, but a bit better and not that costly
 
     // we don't clamp sampling outside the playfield (costly and no real visual impact)
@@ -348,11 +351,11 @@ void main()
     // outside of previous render => no probe (we could use sampling techniques to optimize a bit)
     // t < 0.0 may happen in some situation where ball intersects the playfield and the reflected point is inside the ball (like in kicker)
     const bool probeValid = !(uvp.x < 0. || uvp.x > 1. || uvp.y < 0. || uvp.y > 1.) && !(t <= 0.);
-    BRANCH if (probeValid)
-    {
-        // NdotR allows to fade between playfield (down) and environment (up)
-        ballImageColor = mix(ballImageColor, playfieldColor, smoothstep(0.0, 0.15, NdotR) * invTableRes_reflection.z);
-    }
+
+    // Uses select, not a branch due to fxc (DX9, BGFX D3D11) moving the probe taps and their derivatives into a branch, where they are undefined:
+    // NdotR allows to fade between playfield (down) and environment (up)
+    const vec3 probedColor = mix(ballImageColor, playfieldColor, smoothstep(0.0, 0.15, NdotR) * invTableRes_reflection.z);
+    ballImageColor = probeValid ? probedColor : ballImageColor;
 
     // We can face infinite reflections (ball->playfield->ball->playfield->...) which would overflow, or very bright dots that would cause lighting artefacts, so we saturate to an arbitrary value
     ballImageColor = min(ballImageColor, vec3(15., 15., 15.));
