@@ -1,0 +1,56 @@
+# Base frontend theme, designed for a 9:16 canvas (portrait cabinet displays), rendered as a draw
+# sequence: elements are drawn in order on a normalized canvas (fractions, top left origin), later
+# elements on top. Rects are [x, y, width, height] of the canvas.
+#
+# The cabinet style layout: the playfield media fills the display, with the table metadata, a
+# horizontal wheel and the table filename over it. The base overlay animation is horizontally
+# cropped around its center, keeping the curved guide readable on the narrow canvas.
+elements:
+  # The selected table playfield media as the fullscreen background, rotated to stand in the
+  # portrait canvas when needed
+  - type: media
+    rect: [0.0, 0.0, 1.0, 1.0]
+    source: table-type:Playfield
+    rotation: auto
+    start-trigger: show
+    stop-trigger: none
+
+  # The decorative theme animation behind the wheel. Its rectangle matches the media aspect
+  # exactly and extends past the sides: the display center crops the ultrawide animation
+  # without letterboxing it into a thin strip
+  - type: media
+    rect: [-0.5, 0.734, 2.0, 0.147166]
+    source: theme-file:overlay-21x9.webm
+    start-trigger: show
+    stop-trigger: none
+
+  # The table title at the top, with its manufacturer and year below
+  - type: text
+    rect: [0.05, 0.02, 0.9, 0.11]
+    font: 0.014
+    color: [0.667, 0.667, 0.745, 0.902]
+    padding: [0.006, 0.004, 0.006, 0.004]
+    h1: { file: builtin:bold, scale: 1.65, color: [1, 1, 1, 1], separator: true }
+    markdown: "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}"
+
+  # The table wheel sliding along the curved band at the bottom: three large cells, the centered
+  # one raised and scaled up. Control points are [x, y1, y2] in rect relative coordinates with a
+  # bottom left origin, y1/y2 the lower/upper edges of the band at x
+  - type: wheel
+    rect: [-0.5, 0.70, 2.0, 0.20]
+    cells: 7
+    band:
+      - [0.0, 0.004, 0.661]
+      - [0.33, 0.004, 0.661]
+      - [0.42, 0.149, 1.0]
+      - [0.58, 0.149, 1.0]
+      - [0.66, 0.004, 0.661]
+      - [1.0, 0.004, 0.661]
+
+  # The table filename, discreetly written above the bottom input hint bar
+  - type: text
+    rect: [0.05, 0.94, 0.9, 0.032]
+    font: 0.016
+    color: [0.45, 0.45, 0.48, 0.902]
+    padding: [0.006, 0.0, 0.006, 0.0]
+    markdown: "{table-filename}"

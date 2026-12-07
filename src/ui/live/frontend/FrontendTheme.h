@@ -162,7 +162,7 @@ public:
    static std::filesystem::path SelectLayoutFile(const std::filesystem::path &folder, float targetAR, float &aspect);
 
    // Selects the variant of a 'stem' media (e.g. "underlay", "overlay") best fitting a target
-   // aspect ratio: the smallest variant ratio >= target, else the largest variant; unsuffixed
+   // aspect ratio: the nearest variant ratio, preferring the wider one on ties; unsuffixed
    // files are only used when no aspect ratio variant exists. When 'animated' is set, video and
    // animated image files are eligible alongside still images. Returns an empty path when absent.
    static std::filesystem::path SelectVariant(const std::filesystem::path &folder, const string &stem, float targetAR, bool animated = false);

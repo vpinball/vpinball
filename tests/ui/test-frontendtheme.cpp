@@ -24,8 +24,10 @@ TEST_CASE("FrontendTheme::SelectVariant")
    touch(theme / "overlay-16x9.webp"s);
    touch(theme / "overlay-21x9.mkv"s);
    touch(theme / "wheel-empty.webp"s);
+   touch(theme / "tie-1x1.webp"s);
+   touch(theme / "tie-3x1.webp"s);
 
-   // Smallest variant ratio >= target is preferred, else the largest ratio;
+   // The nearest variant ratio is preferred, preferring the wider one on ties;
    // unsuffixed files only apply when no ratio variant exists
    CHECK(FrontendTheme::SelectVariant(theme, "underlay"s, 16.f / 9.f).filename() == "underlay.webp"s);
    CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 16.f / 9.f).filename() == "overlay-16x9.webp"s);
@@ -33,7 +35,9 @@ TEST_CASE("FrontendTheme::SelectVariant")
    CHECK(FrontendTheme::SelectVariant(theme, "missing"s, 1.f).empty());
    // Videos are ignored by default but participate in the aspect ratio selection when allowed
    CHECK(FrontendTheme::SelectVariant(theme, "underlay"s, 16.f / 9.f, true).filename() == "underlay-16x9.mp4"s);
-   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.f, true).filename() == "overlay-21x9.mkv"s);
+   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.f, true).filename() == "overlay-16x9.webp"s);
+   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.1f, true).filename() == "overlay-21x9.mkv"s);
+   CHECK(FrontendTheme::SelectVariant(theme, "tie"s, 2.f).filename() == "tie-3x1.webp"s); // Tie: prefer the wider variant
 }
 
 TEST_CASE("FrontendTheme::SelectLayoutFile")
@@ -55,9 +59,10 @@ TEST_CASE("FrontendTheme::SelectLayoutFile")
    CHECK(aspect == doctest::Approx(21.f / 9.f));
    CHECK(FrontendTheme::SelectLayoutFile(theme, 0.5f, aspect).filename() == "layout-9x16.yaml"s);
    CHECK(aspect == doctest::Approx(9.f / 16.f));
-   // Between the two variants: the smallest ratio at least as wide as the display
-   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.f, aspect).filename() == "layout-21x9.yaml"s);
-   // The unsuffixed file only applies when no ratio variant fits better... it never does here
+   // Between the two variants: the nearest ratio, even when narrower than the display
+   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.f, aspect).filename() == "layout-9x16.yaml"s);
+   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.5f, aspect).filename() == "layout-21x9.yaml"s);
+   // The unsuffixed file only applies when no ratio variant exists... it never does here
    CHECK(FrontendTheme::SelectLayoutFile(theme, 4.f, aspect).filename() == "layout-21x9.yaml"s);
 }
 

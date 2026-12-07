@@ -34,9 +34,10 @@ elements:
     h1: { file: builtin:bold, scale: 1.65, color: [1, 1, 1, 1], separator: true }
     markdown: "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}\n{#authors}by {authors}\n{/authors}{#playcount}Played {playcount} times{#runtime} - total {runtime}{/runtime}\n{/playcount}{#last-played}Last played: {last-played}{/last-played}"
 
-  # The decorative theme animation, over the medias and under the wheel
+  # The decorative theme animation, over the medias and under the wheel. The video is cropped
+  # to its non-empty strip; this rectangle maps the strip back to its original position
   - type: media
-    rect: [0.0, 0.0, 1.0, 1.0]
+    rect: [0.0, 0.689922, 1.0, 0.203488]
     source: theme-file:overlay-21x9.webm
     start-trigger: show
     stop-trigger: none
@@ -47,8 +48,9 @@ elements:
   - type: wheel
     rect: [0.0, 0.642, 1.0, 0.283]
     band:
-      - [0.0, 0.004, 0.661]
-      - [0.35, 0.004, 0.661]
-      - [0.5, 0.149, 1.0]
-      - [0.65, 0.004, 0.661]
-      - [1.0, 0.004, 0.661]
+      - [0.00, 0.004, 0.661]
+      - [0.33, 0.004, 0.661]
+      - [0.42, 0.149, 1.0]
+      - [0.58, 0.149, 1.0]
+      - [0.66, 0.004, 0.661]
+      - [1.00, 0.004, 0.661]

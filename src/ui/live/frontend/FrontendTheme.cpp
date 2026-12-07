@@ -46,12 +46,12 @@ namespace
       return variants;
    }
 
-   // Picks the variant best fitting a target aspect ratio: the smallest variant ratio >= target,
-   // else the largest variant; unsuffixed files only when no ratio variant exists
+   // Picks the variant best fitting a target aspect ratio: the nearest ratio, preferring the wider
+   // one on ties; unsuffixed files only when no ratio variant exists
    std::filesystem::path SelectBestVariant(const vector<std::pair<std::filesystem::path, float>> &variants, const float targetAR, float *aspect)
    {
       std::filesystem::path best, fallback;
-      float bestAR = 0.f, fallbackAR = -1.f;
+      float bestAR = 0.f, bestDistance = 0.f;
       for (const auto &[path, ar] : variants)
       {
          if (ar < 0.f)
@@ -60,13 +60,13 @@ namespace
                fallback = path;
             continue;
          }
-         if (ar >= targetAR && (best.empty() || ar < bestAR))
+         const float distance = fabsf(ar - targetAR);
+         if (best.empty() || distance < bestDistance || (distance == bestDistance && ar > bestAR))
          {
             best = path;
             bestAR = ar;
+            bestDistance = distance;
          }
-         if (ar > fallbackAR || fallback.extension().empty()) // Track the largest ratio as a fallback
-            fallbackAR = ar, fallback = path;
       }
       const std::filesystem::path selected = best.empty() ? fallback : best;
       if (aspect != nullptr)
