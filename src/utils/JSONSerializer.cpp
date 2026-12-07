@@ -943,13 +943,45 @@ int JSONSerializer::GetPartTypeFromName(const string& name)
 namespace
 {
 
+std::filesystem::path NormalizePackFolderPath(const std::filesystem::path& path)
+{
+   std::filesystem::path normalized = path.lexically_normal();
+   while (normalized.filename().empty())
+   {
+      const std::filesystem::path parent = normalized.parent_path();
+      if (parent == normalized)
+         break;
+      normalized = parent;
+   }
+   return normalized;
+}
+
+std::filesystem::path FindTempPackPath(const std::filesystem::path& basePath)
+{
+   for (int index = 0;; index++)
+   {
+      std::filesystem::path filename = basePath.filename();
+      filename += index == 0 ? ".tmp"s : ".tmp"s + std::to_string(index);
+      const std::filesystem::path candidate = basePath.parent_path() / filename;
+      std::error_code ec;
+      if (!std::filesystem::exists(candidate, ec) && !ec)
+         return candidate;
+   }
+}
+
 class FilesystemSerializer final : public JSONSerializer::Serializer
 {
 public:
+   // A full save is written to a temporary sibling folder which replaces the target only once complete,
+   // so a failed save keeps the existing pack and no stale file is left behind
    FilesystemSerializer(const std::filesystem::path& basePath, const bool replacePack)
       : m_basePath(basePath)
       , m_replacePack(replacePack)
+      , m_writePath(replacePack ? FindTempPackPath(basePath) : basePath)
    {
+      if (m_replacePack)
+         return;
+
       // Stale files are only removed from an existing pack, never from an unrelated folder the pack is saved into
       std::ifstream manifest(basePath / "manifest.json", std::ios::binary);
       std::stringstream content;
@@ -957,6 +989,16 @@ public:
       {
          const nlohmann::json doc = nlohmann::json::parse(content.str(), nullptr, false);
          m_isExistingPack = doc.is_object() && doc.value("file_format", ""s) == "vpinball-pack"s;
+      }
+   }
+
+   // Not finalized (failed or aborted full save): discards the partial folder
+   ~FilesystemSerializer() override
+   {
+      if (m_replacePack)
+      {
+         std::error_code ec;
+         std::filesystem::remove_all(m_writePath, ec);
       }
    }
 
@@ -978,19 +1020,34 @@ public:
          Fail(path);
    }
 
-   // Removes the files of the pack folders this save did not write (deleted or renamed items), which the loader would
-   // load back. When merging, only removes those sharing their stem with a written file (an image now saved with
-   // another extension would otherwise be paired with the new sidecar).
+   // A full save replaces the target folder once the temporary one is complete. When merging, removes the files of
+   // the pack folders sharing their stem with a written file (an image now saved with another extension would
+   // otherwise be paired with the new sidecar).
    bool Finalize() override
    {
-      if (m_hasError || !m_isExistingPack)
+      if (m_hasError)
+         return false;
+      if (m_replacePack)
+      {
+         std::error_code ec;
+         std::filesystem::remove_all(m_basePath, ec);
+         if (!ec)
+            std::filesystem::rename(m_writePath, m_basePath, ec);
+         if (ec)
+         {
+            PLOGE << "Failed to replace pack folder " << PathToUTF8(m_basePath) << " (" << ec.message() << ')';
+            m_hasError = true;
+         }
          return !m_hasError;
+      }
+      if (!m_isExistingPack)
+         return true;
       for (const char* const folder : { "parts", "collections", "materials", "renderprobes", "images", "sounds", "fonts", "meshes" })
       {
          std::error_code ec;
          vector<std::filesystem::path> staleFiles;
          for (auto it = std::filesystem::recursive_directory_iterator(m_basePath / folder, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
-            if (it->is_regular_file(ec) && !IsWritten(it->path()) && (m_replacePack || SharesStemWithWritten(it->path())))
+            if (it->is_regular_file(ec) && !IsWritten(it->path()) && SharesStemWithWritten(it->path()))
                staleFiles.push_back(it->path());
          for (const std::filesystem::path& file : staleFiles)
             if (!std::filesystem::remove(file, ec))
@@ -1006,7 +1063,7 @@ public:
 private:
    std::ofstream Create(const std::filesystem::path& path)
    {
-      const std::filesystem::path fullPath = m_basePath / path;
+      const std::filesystem::path fullPath = m_writePath / path;
       std::error_code ec;
       std::filesystem::create_directories(fullPath.parent_path(), ec);
       m_written.push_back(fullPath.lexically_normal());
@@ -1015,7 +1072,7 @@ private:
 
    void Fail(const std::filesystem::path& path)
    {
-      PLOGE << "Failed to write pack file: " << PathToUTF8(m_basePath / path);
+      PLOGE << "Failed to write pack file: " << PathToUTF8(m_writePath / path);
       m_hasError = true;
    }
 
@@ -1045,6 +1102,7 @@ private:
 
    const std::filesystem::path m_basePath;
    const bool m_replacePack;
+   const std::filesystem::path m_writePath;
    vector<std::filesystem::path> m_written;
    bool m_isExistingPack = false;
    bool m_hasError = false;
@@ -1237,7 +1295,7 @@ std::unique_ptr<JSONSerializer::Serializer> JSONSerializer::CreateWriter(const s
 {
    std::error_code ec;
    if (std::filesystem::is_directory(path, ec) || (!std::filesystem::exists(path, ec) && !path.has_extension()))
-      return std::make_unique<FilesystemSerializer>(path, replacePack);
+      return std::make_unique<FilesystemSerializer>(NormalizePackFolderPath(path), replacePack);
    return std::make_unique<ZipSerializer>(path);
 }
 
