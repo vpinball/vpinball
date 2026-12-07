@@ -507,14 +507,23 @@ inline void PropertyPane::InputFloat2(
    ConvertUnit(unit, displayUnit, displayValue.x, nDecimalAdjust);
    ConvertUnit(unit, displayUnit, displayValue.y, nDecimalAdjust);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
+   const Vertex2D prevDisplayValue = displayValue;
    if (ImGui::InputFloat2(("##" + label).c_str(), &displayValue.x, format.c_str(), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_CharsNoBlank))
    {
       value = displayValue;
       ConvertUnit(displayUnit, unit, value.x, nDecimalAdjust);
       ConvertUnit(displayUnit, unit, value.y, nDecimalAdjust);
       setter(sync.display, value);
+      // Co-edited parts only get the edited component, keeping their own other ones
       for (const CoTarget<T>& target : targets)
-         setter(target.display, value);
+      {
+         Vertex2D targetValue = getter(target.display);
+         if (displayValue.x != prevDisplayValue.x)
+            targetValue.x = value.x;
+         if (displayValue.y != prevDisplayValue.y)
+            targetValue.y = value.y;
+         setter(target.display, targetValue);
+      }
       m_modified = m_modifyFieldId;
    }
    ImGui::PopItemFlag();
@@ -544,6 +553,7 @@ inline void PropertyPane::InputFloat3(
    ConvertUnit(unit, displayUnit, displayValue.y, nDecimalAdjust);
    ConvertUnit(unit, displayUnit, displayValue.z, nDecimalAdjust);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
+   const vec3 prevDisplayValue = displayValue;
    if (ImGui::InputFloat3(("##" + label).c_str(), &displayValue.x, format.c_str(), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_CharsNoBlank))
    {
       value = displayValue;
@@ -551,8 +561,18 @@ inline void PropertyPane::InputFloat3(
       ConvertUnit(displayUnit, unit, value.y, nDecimalAdjust);
       ConvertUnit(displayUnit, unit, value.z, nDecimalAdjust);
       setter(sync.display, value);
+      // Co-edited parts only get the edited component, keeping their own other ones
       for (const CoTarget<T>& target : targets)
-         setter(target.display, value);
+      {
+         vec3 targetValue = getter(target.display);
+         if (displayValue.x != prevDisplayValue.x)
+            targetValue.x = value.x;
+         if (displayValue.y != prevDisplayValue.y)
+            targetValue.y = value.y;
+         if (displayValue.z != prevDisplayValue.z)
+            targetValue.z = value.z;
+         setter(target.display, targetValue);
+      }
       m_modified = m_modifyFieldId;
    }
    ImGui::PopItemFlag();
