@@ -334,9 +334,31 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
    // restart), while the SDR white point and HDR headroom are kept up to date (see UpdateHDRProperties)
    props = SDL_GetWindowProperties(m_nwnd);
    m_wcgDisplay = SDL_GetBooleanProperty(props, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false);
-   m_reportedHDREnabled = m_wcgDisplay;
    m_sdrWhitePoint = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f);
    m_hdrHeadRoom = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0f);
+   // Wayland: SDL takes the HDR state of a window from the compositor's preferred image description for its surface, which sway and KWin
+   // only report as HDR once the window is shown, so after the swapchain format and colorspace were selected. The HDR state of the display
+   // is known since SDL init, so use it instead. SDL does not expose the display headroom: until the window values arrive
+   // (SDL_EVENT_WINDOW_HDR_STATE_CHANGED, see UpdateHDRProperties), use the ones SDL then reports (PQ reference levels: 203 nits white, 10000 nits peak).
+   // Note: SDL does not update this display state if the HDR mode is switched after SDL init.
+   // TODO SDL (3.4.22) derives the Wayland headroom from the nominal range of the transfer function (PQ: 10000 / 203 = 49.26), ignoring the
+   //      display peak sent by the compositor (target_luminance of wp_image_description_info_v1): the tonemapping then targets 10000 nits,
+   //      leaving the highlight compression (or clipping) to the display. Needs a fix within SDL
+   if (!m_wcgDisplay && SDL_GetCurrentVideoDriver() == "wayland"sv)
+   {
+      if (const SDL_DisplayID display = SDL_GetDisplayForWindow(m_nwnd);
+         display != 0 && SDL_GetBooleanProperty(SDL_GetDisplayProperties(display), SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN, false))
+      {
+         m_wcgDisplay = true;
+         if (m_hdrHeadRoom <= 1.f)
+         {
+            m_sdrWhitePoint = (float)(203. / 80.);
+            m_hdrHeadRoom = (float)(10000. / 203.);
+         }
+         PLOGI << "Window #" << static_cast<int>(m_windowId) << ": HDR state not yet reported for the window by the Wayland compositor, using the one of its display (HDR on)";
+      }
+   }
+   m_reportedHDREnabled = m_wcgDisplay;
 
    if (auto icon = BaseTexture::CreateFromFile(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "vpinball.webp")); icon)
    {
