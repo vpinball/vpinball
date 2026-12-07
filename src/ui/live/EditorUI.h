@@ -20,6 +20,7 @@
 #include "editor/RendererInspectionModal.h"
 #include "editor/ScriptPanel.h"
 #include "editor/ViewportPane.h"
+#include "editor/VPZFolderWatcher.h"
 #include "editor/ops/CircleWallOp.h"
 #include "editor/ops/CurveEditOp.h"
 #include "editor/ops/LayerSpaceChangeOp.h"
@@ -77,6 +78,7 @@ class EditorUI final
    friend class ScriptPane;
    friend class BlueprintPane;
    friend class ViewportPane;
+   friend class VPZFolderWatcher;
    friend class ViewportSidebar;
    friend class SetOriginOp;
    friend class CurveEditOp;
@@ -149,6 +151,7 @@ private:
    RendererInspectionModal m_inspectionModal;
    PartLibraryPanel m_partLibrary;
    ScriptPanel m_scriptPanel;
+   VPZFolderWatcher m_packWatcher;
 
    Selection m_selection;
 

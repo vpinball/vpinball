@@ -1019,6 +1019,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/TextBoxUIPart.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/TimerUIPart.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/TriggerUIPart.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/VPZFolderWatcher.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/ViewportPane.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/ViewportSidebar.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendDesktopRenderer.cpp" />
@@ -2045,6 +2046,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/TextBoxUIPart.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/TimerUIPart.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/TriggerUIPart.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/VPZFolderWatcher.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/ViewportPane.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/ViewportSidebar.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendDesktopRenderer.h" />
