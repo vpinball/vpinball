@@ -40,6 +40,7 @@ public:
    const string& GetName() const { return m_name; }
    void SetName(const string& name) { m_name = name; }
    const std::filesystem::path& GetImportPath() const { return m_path; }
+   void SetImportPath(const std::filesystem::path& path) { m_path = path; }
    size_t GetFileSize() const { return m_data.size(); }
    const uint8_t* GetFileRaw() const { return m_data.data(); }
    void SetFromFileData(const std::filesystem::path& filename, vector<uint8_t> filedata);

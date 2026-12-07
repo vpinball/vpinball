@@ -59,8 +59,18 @@ public:
    // Load/Save
    void Save(IObjectWriter& writer, bool saveForUndo);
    void Load(IObjectReader& reader);
+   void CopySerializedStateFrom(const RenderProbe& probe)
+   {
+      m_type = probe.m_type;
+      m_name = probe.m_name;
+      m_roughness = probe.m_roughness;
+      m_reflection_plane = probe.m_reflection_plane;
+      m_reflection_mode = probe.m_reflection_mode;
+      m_disableLightReflection = probe.m_disableLightReflection;
+   }
 
    // Rendering
+   bool IsRenderSetup() const { return m_renderer != nullptr; }
    void RenderSetup(class Renderer* renderer);
    void MarkDirty(RenderView* view); // Mark this probe as dirty for the given view, should be called when starting a new frame
    void MarkDirty(); // Mark this probe as dirty for all views

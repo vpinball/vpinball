@@ -77,6 +77,7 @@ EditorUI::EditorUI(LiveUI &liveUI)
    , m_inspectionModal(*this)
    , m_partLibrary(*this)
    , m_scriptPanel(*this)
+   , m_packWatcher(*this)
    , m_undo(m_player->m_ptable)
 {
    m_table = m_player->m_ptable;
@@ -752,6 +753,9 @@ void EditorUI::RenderUI()
 {
    const ImGuiIO &io = ImGui::GetIO();
    ImGuizmo::BeginFrame();
+
+   // Hot-apply external edits of the folder pack being edited (suspended while a save is in progress)
+   m_packWatcher.Update();
 
    // The selection may not mix parts of the desktop backdrop with parts of the 3D scene: it keeps
    // the domain of its first part (selection entry points already filter, this is the last resort)
