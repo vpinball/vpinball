@@ -146,6 +146,10 @@ typedef struct AncillaryRendererDef
    const char* name;          // Human readable name of the renderer
    const char* description;   // Human readable description of the renderer
    void* context;             // Custom context to be passed when requesting rendering
+   // Render the content of the window into the provided context, returning nonzero when content was rendered.
+   // The frame is cleared before rendering, so a renderer having content must draw it on every frame. When no
+   // renderer renders content anymore, one cleared frame is presented: a window without content is black, it
+   // does not retain its last rendered frame.
    int(MSGPIAPI* Render)(VPXRenderContext2D* renderCtx, void* context);
 } AncillaryRendererDef;
 

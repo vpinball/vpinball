@@ -2311,6 +2311,9 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
       rd->Clear(outputRT->HasDepth() ? clearType::TARGET | clearType::ZBUFFER : clearType::TARGET, 0x00000000);
 
    bool rendered = false;
+   // Whether the currently presented frame holds rendered content: when it does and nothing renders anymore,
+   // one cleared frame must still be presented, or the last content would stay as a stale image (see below)
+   const bool wasRendered = m_ancillaryWndRendered[window].load(std::memory_order_relaxed);
    // A quarter turn swaps what the renderers should lay out for, the projection then rotates it onto the output
    const int rotation = GetAncillaryContentRotation(window, output);
    const bool swapAxes = (rotation % 180) != 0;
@@ -2352,14 +2355,22 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
 
    if (output.GetMode() == VPX::RenderOutput::OM_WINDOW)
    {
-      // Drop the pass when nothing is rendered (avoids a useless clear), but clear once after adjusting to remove the highlight frame
-      if (!rendered && !isAdjusted && !wasAdjusted)
+      VPX::Window* const wnd = output.GetWindow();
+      // Drop the pass when nothing is rendered (avoids a useless clear), except:
+      // - on the first frame without content after content was rendered: the clear must be presented once,
+      //   or the swapchain would keep its last presented frame as a stale image (this also covers session
+      //   switches, the rendered state carrying over in-place transitions). Only when the window is showing:
+      //   presenting to a hidden window is useless, it can not hold a visible stale image (hidden windows
+      //   with content are only produced by VR desktop mode switches, which do not render here), and the
+      //   kept frame must not trigger showing the window (see below) when no content is rendered
+      // - once after adjusting, to remove the highlight frame
+      const bool mustClear = wasRendered && wnd != nullptr && wnd->IsVisible();
+      if (!rendered && !isAdjusted && !wasAdjusted && !mustClear)
       {
          m_renderDevice->GetCurrentPass()->ClearCommands();
       }
       else
       {
-         VPX::Window* const wnd = output.GetWindow();
          // Only show ancillary outputs once the playfield window itself is visible: an ancillary window shown
          // (thereby activated) before the playfield's own show & raise can be demoted by the window manager
          // (minimized or left behind it), a state that would otherwise never be repaired (issue #4202).
