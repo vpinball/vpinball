@@ -4,7 +4,8 @@
 1. [Inputs](#inputs)
 2. [VR/XR Setup](#vrxr-setup)
 3. [Ball motion trail/blur](#ball-motion-trailblur)
-4. [Physics profile](#physics-profile)
+4. [Light radius](#light-radius)
+5. [Physics profile](#physics-profile)
 
 VPX 10.9.0 tries to be entirely backwards compatible and should not require any update to existing tables. Informations below describe new features and how to support them.
 
@@ -50,6 +51,10 @@ An example is provided in the default table which contains the setup and element
 ## Ball motion trail/blur
 
 VPX used to only provide fake/hacked ball motion trails. These are now deprecated in favor of a cleaner motion blur. There is nothing to do on the table authoring side as these parameters have moved to the general application settings.
+
+## Light radius
+
+Lights have a new 'Light Radius' property: the radius of the light emitting surface, which defines both the size of the light spot reflected on the balls and the softness of the raytraced ball shadows. Tables saved before it existed get the value the ball reflections used (0.45 x the bulb mesh size for bulbs, 10 VP units for other lights), so their reflections are unchanged. Their raytraced ball shadows used a fixed radius of 5 VP units instead: they now use the light radius too, so they change: softer for inserts (twice the previous radius) and for bulbs larger than about 11 units, sharper for smaller bulbs. Setting the radius of a light to 5 gives its previous shadows back, with a different reflected spot size.
 
 
 

@@ -42,6 +42,28 @@ scaled by `Frontend.TableAudioVolume`. With `Frontend.TableAudio` enabled, the s
 is open and when a table is launched. With `Frontend.LaunchAudio` enabled, the `(AudioLaunch)` media
 plays once when a table is launched.
 
+## Media capture
+
+The frontend can capture the medias of a table by running it in attract mode:
+
+- 'Capture media' in the table menu or in the media manager captures the selected table
+- 'Capture all missing medias' in the 'Media capture' section of the frontend settings captures, for every
+  table of the catalog, the enabled displays that do not have a media of their type yet (any format). The
+  entry shows the number of captures and an estimated duration (startup wait and capture length, table
+  loading and encoding come on top)
+
+Each enabled display (playfield, backglass, score view, topper) gives a video (H.264, `.f4v`) or a still
+image (`.webp`), depending on `Frontend.CaptureMode`, written to the table's `medias` folder (created if
+needed) as `(Playfield) table.f4v`, `(Backglass) table.f4v`, `(ScoreView) table.f4v` and `(Topper) table.f4v`
+(`.webp` for stills), replacing an existing file of the same name. A display on which the table renders nothing (e.g. no
+backglass) is skipped.
+
+The table is loaded and runs its attract mode without sound, VR or stereo, with its outputs rendered in
+hidden windows (desktop) or offscreen (mobile and single screen platforms), while a progress screen is
+shown. Recording starts after `Frontend.CaptureStartupWait` seconds of simulated attract mode, and videos
+end after `Frontend.CaptureVideoLength` seconds, or earlier when a loop of the attract mode is detected.
+The 'Exit Game' action cancels the capture (and the rest of a batch). The frontend then shows the new medias.
+
 ## Settings
 
 | Setting | Description |
@@ -63,6 +85,16 @@ plays once when a table is launched.
 | Frontend.NavFilterValue | Value of the table filter: the tag, the manufacturer, or the decade start year (e.g. `1990`) depending on the filter type |
 | Frontend.NavSort | Sort key of the displayed tables: 0 = title (default), 1 = year, 2 = manufacturer, 3 = last played, 4 = play count |
 | Frontend.NavSortAscending | Sort tables in ascending order of the sort key (default enabled) |
+| Frontend.CaptureMode | Type of captured medias: 0 = video (default), 1 = still image |
+| Frontend.CaptureStartupWait | Seconds of attract mode simulated before the capture starts, 0 to 300 (default 30) |
+| Frontend.CaptureVideoLength | Maximum video length in seconds, 1 to 300 (default 30); attract loop detection may make it shorter |
+| Frontend.CaptureVideoFPS | Frames per second of captured videos, 1 to 120 (default 30) |
+| Frontend.CaptureVideoCRF | x264 constant rate factor, 0 to 51 (default 20): lower is higher quality and larger files |
+| Frontend.CaptureVideoPreset | x264 preset, from 0 = ultrafast to 8 = veryslow (default 5 = medium): slower presets compress better |
+| Frontend.CapturePlayfieldViewMode | Playfield view mode of the captures: 0 = table default, 1 = desktop, 2 = cabinet, 3 = full single screen |
+| Frontend.CapturePlayfieldEnabled | Capture the playfield (default enabled) |
+| Frontend.CaptureBackglassEnabled, Frontend.CaptureScoreViewEnabled, Frontend.CaptureTopperEnabled | Capture the backglass, the score view, the topper (default disabled) |
+| Frontend.Capture[Display]Width, Frontend.Capture[Display]Height | Capture size in pixels of each display (Playfield, Backglass, ScoreView, Topper), 0 = the current output size (default) |
 
 ## Navigation
 

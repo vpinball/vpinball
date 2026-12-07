@@ -48,6 +48,8 @@ New in 3.62 (Update by mfuegemann, JP, Mike Welsh, toxie)
   (Lamp/PDLed/MotorCallback, each raised and swallowed an error on every update) and reads the vpmMultiLights master and the
   flipper solenoid number once
 - Controller.vbs 1.3: LoadVPinMAME now reports when VPinMAME can't be loaded, the B2S.Server fallback no longer relies on an error in "Is Nothing" (also for the standalone VBScript engine)
+- UltraDMD_Options.vbs 1.1: the UltraDMD options (full color, text color, size and position overrides) are VPX table options now, set in the in-game UI ('Table Options' page);
+  ShowDMDOptions is kept for existing tables and only points to that page instead of opening its own dialog
 
 New in 3.61 (Update by vbousquet, wiesshund)
 - Setup PinMameTimer to be a controller sync timer (interval = -2)

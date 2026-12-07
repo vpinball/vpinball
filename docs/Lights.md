@@ -26,7 +26,7 @@ These shadows are computed using raytracing between the ball and the light sourc
 
 ![Light position](img/Lights-Position.webp)
 
-The softness of the shadow depends on the distance between ball and bulb, the radius of the ball, and the radius of the bulb (which is fixed to a value of 0.1 inches).
+The softness of the shadow depends on the distance between ball and bulb, the radius of the ball, and the radius of the light emitting surface, set per light with 'Light Radius' (also used for the size of the light spot reflected on the balls). It defaults to 0.45 x the bulb mesh size for bulbs and to 10 VP units for other lights, and follows these settings until it is changed.
 
 ## Reflections
 Light reflections on balls are directly rendered, if the corresponding checkbox is enabled in the editor.

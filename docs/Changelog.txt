@@ -22,7 +22,12 @@ FEATURES:
   . the table list can be filtered (favorites, tag, manufacturer, decade) and sorted (title, year, manufacturer, last played, play count)
   . jukebox (attract) mode: after an idle delay, the wheel cycles through random tables with media
   . medias can be stills, animated images (APNG) or videos (incl. Matroska/WebM videos with an alpha layer)
-  . themable layout: themes made of aspect ratio variant images (color keyed layout map plus optional under/overlay) are selected per display and managed from the settings; a 'base' theme is bundled
+  . themable layout: themes are YAML documents describing the layout as a draw sequence of different media (stills, animations or videos, from the theme or from a
+    table media type), markdown text with table placeholders ({title}, {manufacturer}, {year}, {playcount}, ...), the table wheel along a band, and a
+    scrolling table list; a 'base' theme is bundled
+  . media types are open-ended: every '(Type)' file name prefix found in a 'medias' folder defines a media slot; the score view uses a single '(ScoreView)' type
+  . table media capture for the frontend: videos (H.264 .f4v) or stills (.webp) of the playfield, backglass, score view and topper, written to the table's 'medias' folder,
+    for the selected table (table menu, media manager) or for all the missing medias of the catalog at once (settings)
 
 - add a startup wizard via the in-game UI, proposed on start until finished or dismissed ('Don't ask again'): display mode, physical displays, output layout, cabinet dimensions and table folders
   (an existing setup is offered as the starting point, outputs set up for a disconnected display are moved to a free one), it can be run again from the settings
@@ -54,7 +59,7 @@ FEATURES:
 
 - command line editor options have been reworked:
   . add -v command line option to just output the version and quit
-  . add -CaptureAttract command line option to automatically capture an attract video
+  . add -CaptureAttract command line option to automatically capture attract media: an image sequence (frames, framerate, table), or the stills/videos described by a JSON capture specification
   . add -Convert command line option to convert a table between the .vpx and .vpz pack file formats
   . the -Edit command is now available on all platforms, starting the Win32 editor on Windows editor builds and the live editor elsewhere, and its table filename is now optional (a file that fails to load is ignored)
   . add -WinEdit command line option to explicitly start the Win32 editor (Windows editor builds only)
@@ -82,6 +87,8 @@ FEATURES:
   glossy materials now also feature the missing edge term for the environment lighting; for both the environment and the point lights it
   follows the masking/shadowing of a rough surface (GGX/Smith): rough materials (e.g. rubbers) only get a faint rim, smooth ones a strong one;
   and the balls now reflect lights according to their bulb size and distance, picks the brightest nearby lights (lights that are off are ignored), and no longer doubles the inserts already reflected from the playfield
+- add a per light 'Light Radius' (radius of the light emitting surface), which sets both the size of the light spot reflected on the balls and the softness of
+  the raytraced ball shadows; these used a fixed radius before, so they slightly change on existing tables (see 'Upgrading Table 10.9.0.md')
 
 - balls can now be created and edited directly from the editor like all other parts, and not only from the script
 - the movement of the ball is now slightly extrapolated/predicted to (ideally) reduce the display/visual latency to 0
@@ -327,6 +334,9 @@ FIXES:
 - fix the DX9 texture filter/wrap settings being applied to the wrong sampler
 - DX9/OpenGL: fix GL normal maps lit from the wrong side, refraction on untextured parts, the sRGB decoding of DX9 color DMDs (as in 10.7),
   DX9 ball reflection edge wrapping, GL stereo right eye normals, GL stereo SMAA support
+
+- screen space refractions (e.g. clear ramps) now show all the parts behind them (as intended), previously this was dependent on the implicit order in the table,
+  while transparent parts in front of them (e.g. flasher glows) are drawn over them; desktop backdrop displays (DMD/display flashers, textboxes) are always drawn on top of the scene
 
 - fix wrong primitive animation when using the endless-loop function (removing the need for nFozzy's workaround via script)
 
