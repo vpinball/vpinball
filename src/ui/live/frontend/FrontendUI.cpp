@@ -1888,6 +1888,8 @@ string FrontendUI::SubstituteText(const string &markdown, const TableCatalog::En
             value = selected != nullptr ? selected->info.manufacturer : string();
          else if (key == "year"s)
             value = selected != nullptr && selected->info.year != 0 ? std::to_string(selected->info.year) : string();
+         else if (key == "description"s)
+            value = selected != nullptr ? selected->info.description : string();
          else if (key == "authors"s)
          {
             if (selected != nullptr)
