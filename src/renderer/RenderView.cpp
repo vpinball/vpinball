@@ -1068,7 +1068,7 @@ void RenderView::RenderDynamics()
    r->m_render_mask = IsUsingStaticPrepass() ? Renderer::DYNAMIC_ONLY : Renderer::DEFAULT;
    if (!isBackdropEdit)
       DrawBulbLightBuffer();
-   for (auto renderable : g_pplayer->m_ptable->GetParts())
+   for (auto renderable : r->GetPartsInRenderOrder())
    {
       if (isBackdropEdit && !renderable->m_desktopBackdrop)
          continue;

@@ -3289,7 +3289,7 @@ End Sub
 Sub NVOffset(version) ' version 2 for dB2S compatibility
 	' Relies on the classic VPinMAME registry configuration and nvram folder
 	If IsPluginPinMAME Then
-		Call PushNotification("Script Error: NVOffset is not supported with the PinMAME plugin.\nSimilar functionality can be achieved by putting the rom in pinmame/roms next to the table file.", 5000)
+		Call PushNotification("Script Error: NVOffset is not supported with the PinMAME plugin." & vbNewLine & "Similar functionality can be achieved by putting the rom in pinmame/roms next to the table file.", 5000)
 		Exit Sub
 	End If
 	Dim check,nvcheck,v,vv,nvpath,rom

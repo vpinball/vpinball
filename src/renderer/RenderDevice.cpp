@@ -3764,6 +3764,14 @@ void RenderDevice::SetRenderTarget(const string& name, RenderTarget* rt, const b
    }
 }
 
+bool RenderDevice::ResumePass(RenderPass* const pass)
+{
+   if (pass == nullptr || pass->m_rt->m_lastRenderPass != pass)
+      return false;
+   m_currentPass = pass;
+   return true;
+}
+
 void RenderDevice::AddRenderTargetDependency(RenderTarget* rt, const bool needDepth)
 {
    if (m_currentPass != nullptr && rt->m_lastRenderPass != nullptr)

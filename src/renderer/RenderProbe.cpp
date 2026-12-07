@@ -185,27 +185,30 @@ void RenderProbe::ApplyAreaOfInterest()
    // the additional desktop scene render when VR desktop display is not an eye mirror) which must not be
    // clipped with this render's view dependent bounds.
    ViewState& vs = State();
+   const vec4& bounds = vs.reflection_clip_bounds;
+   if (bounds.x == FLT_MAX)
+   {
+      // No part used the probe in this render: leave its passes unclipped
+      vs.probePasses.clear();
+      return;
+   }
+   // Each blur pass reads up to blurRadius pixels away (largest tap offset + bilinear footprint), across the area the next pass
+   // needs: enlarging every pass by this radius keeps the final blur valid over the whole area of interest
+   const float blurRadius = m_roughness > 0 ? 0.5f * (GetBlurKernelSize(m_roughness) + 1.f) : 0.f; // In pixels of the probe render targets
+   // Refractions are sampled at an unknown shift (thickness): the screen copy stays whole, so that samples beyond the blurred
+   // area (small arbitrary margin) still get the current, unblurred, scene
+   const float margin = m_type == SCREEN_SPACE_TRANSPARENCY ? 0.05f : 0.f;
    for (RenderPass* pass : vs.probePasses)
    {
-      if (m_type == SCREEN_SPACE_TRANSPARENCY)
-      {
-         // Since we don't know where the sampling will occur, we only apply AOI to the blur passes,
-         // with a small arbitrary margin to account for IOR shift
-         if (pass == vs.copyPass)
-            continue;
-         constexpr float margin = 0.05f;
-         pass->m_areaOfInterest.x = vs.reflection_clip_bounds.x - margin;
-         pass->m_areaOfInterest.y = vs.reflection_clip_bounds.y - margin;
-         pass->m_areaOfInterest.z = vs.reflection_clip_bounds.z + margin;
-         pass->m_areaOfInterest.w = vs.reflection_clip_bounds.w + margin;
-      }
-      else
-      {
-         // TODO we should enlarge the AOI to account for the blur kernel size
-         // We do not apply to pass with just a clear command to avoid sampling artefacts
-         if (!(pass->m_commands.size() == 1 && pass->m_commands[0]->IsFullClear(false)))
-            pass->m_areaOfInterest = vs.reflection_clip_bounds;
-      }
+      if (pass == vs.copyPass)
+         continue;
+      // Clip space spans 2 units, so a pixel is 2 / size
+      const float mx = margin + 2.f * blurRadius / static_cast<float>(pass->m_rt->GetWidth());
+      const float my = margin + 2.f * blurRadius / static_cast<float>(pass->m_rt->GetHeight());
+      const vec4 aoi(bounds.x - mx, bounds.y - my, bounds.z + mx, bounds.w + my);
+      // We do not apply to pass with just a clear command to avoid sampling artefacts
+      if (!(pass->m_commands.size() == 1 && pass->m_commands[0]->IsFullClear(false)))
+         pass->m_areaOfInterest = aoi;
    }
    // Consume the pass list so that a following scene render (e.g. VR desktop scene) only applies its own bounds to its own passes
    vs.probePasses.clear();
@@ -222,6 +225,23 @@ int RenderProbe::GetRoughnessDownscale(const int roughness) const
    return roughness < 7 ? 1 : 2;
 }
 
+float RenderProbe::GetBlurKernelSize(const int roughness) const
+{
+   assert(0 <= roughness && roughness <= 12);
+   // The kernel sizes were chosen by reverse engineering the blur shader. So there's a part of guess here.
+   // The blur shader seems to mix binomial & gaussian distributions, with a kernel size which does not directly match the pascal triangle size.
+   // Ideally this should be a gaussian distribution's sigma, scaled by the render height against a reference height.
+   if (m_type == SCREEN_SPACE_TRANSPARENCY)
+   {
+      // FIXME adjust the kernels to have as many as there are roughness levels
+      static constexpr float kernel[] = { 0.f, 7.f, 9.f, 11.f, 13.f, 15.f, 19.f, 23.f, 27.f, 39.f, 39.f, 39.f, 39.f };
+      return kernel[roughness];
+   }
+   // Reflections are downscaled by 2 from roughness 7 (see GetRoughnessDownscale)
+   static constexpr float kernel[] = { 0.f, 7.f, 9.f, 13.f, 15.f, 19.f, 23.f, 13.f, 15.f, 19.f, 23.f, 27.f, 39.f };
+   return kernel[roughness];
+}
+
 void RenderProbe::ApplyRoughness(RenderTarget* probe, const int roughness)
 {
    assert(0 <= roughness && roughness <= 12);
@@ -230,20 +250,7 @@ void RenderProbe::ApplyRoughness(RenderTarget* probe, const int roughness)
    {
       if (vs.blurRT == nullptr)
          vs.blurRT = probe->Duplicate(probe->m_name + ".Blur", true);
-      // The kernel sizes were chosen by reverse engineering the blur shader. So there's a part of guess here.
-      // The blur shader seems to mix binomial & gaussian distributions, with a kernel size which does not directly match the pascal triangle size.
-      // Ideally this should be a gaussian distribution's sigma, scaled by the render height against a reference height.
-      if (m_type == SCREEN_SPACE_TRANSPARENCY)
-      {
-         // FIXME adjust the kernels to have as many as there are roughness levels
-         static constexpr float kernel[] = { 0.f, 7.f, 9.f, 11.f, 13.f, 15.f, 19.f, 23.f, 27.f, 39.f, 39.f, 39.f, 39.f };
-         m_renderer->m_renderDevice->DrawGaussianBlur(probe, vs.blurRT, probe, kernel[roughness]);
-      }
-      else
-      {
-         static constexpr float kernel[] = { 0.f, 7.f, 9.f, 13.f, 15.f, 19.f, 23.f, 13.f, 15.f, 19.f, 23.f, 27.f, 39.f };
-         m_renderer->m_renderDevice->DrawGaussianBlur(probe, vs.blurRT, probe, kernel[roughness]);
-      }
+      m_renderer->m_renderDevice->DrawGaussianBlur(probe, vs.blurRT, probe, GetBlurKernelSize(roughness));
    }
 }
 
@@ -274,9 +281,14 @@ void RenderProbe::RenderScreenSpaceTransparency()
    ApplyRoughness(vs.dynamicRT, m_roughness);
    const vector<RenderPass*>& framePasses = m_renderer->m_renderDevice->GetRenderFramePasses();
    vs.probePasses.insert(vs.probePasses.end(), framePasses.begin() + firstPass, framePasses.end());
-   m_renderer->m_renderDevice->SetRenderTarget(renderedPass->m_name, renderedPass->m_rt, false);
-   m_renderer->m_renderDevice->GetCurrentPass()->AddPrecursor(renderedPass);
-   renderedPass->MarkInterrupted();
+   // Continue in the same pass: its commands are then all sorted together (opaques, transparents back to front, overlays last),
+   // and RenderFrame::Execute inserts the copy just before the first refracting command (render command dependency, see Primitive)
+   if (!m_renderer->m_renderDevice->ResumePass(renderedPass))
+   {
+      m_renderer->m_renderDevice->SetRenderTarget(renderedPass->m_name, renderedPass->m_rt, false);
+      m_renderer->m_renderDevice->GetCurrentPass()->AddPrecursor(renderedPass);
+      renderedPass->MarkInterrupted();
+   }
 }
 
 
@@ -512,8 +524,12 @@ RenderTarget* RenderProbe::RenderReflectionProbe(const unsigned int renderMask)
 
    const vector<RenderPass*>& framePasses = m_renderer->m_renderDevice->GetRenderFramePasses();
    vs.probePasses.insert(vs.probePasses.end(), framePasses.begin() + firstPass, framePasses.end());
-   m_renderer->m_renderDevice->SetRenderTarget(previousRT->m_name, previousRT->m_rt);
-   previousRT->MarkInterrupted();
+   // Continue in the same pass, so that its commands stay sorted together (see RenderScreenSpaceTransparency)
+   if (!m_renderer->m_renderDevice->ResumePass(previousRT))
+   {
+      m_renderer->m_renderDevice->SetRenderTarget(previousRT->m_name, previousRT->m_rt);
+      previousRT->MarkInterrupted();
+   }
    m_rendering = false;
 
    return vs.dynamicRT;

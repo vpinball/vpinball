@@ -128,6 +128,7 @@ public:
    }
    RenderTarget* GetCurrentRenderTarget() const { assert(m_currentPass != nullptr); return m_currentPass->m_rt; }
    void SetRenderTarget(const string& passName, RenderTarget* rt, const bool useRTContent = true, const bool forceNewPass = false);
+   bool ResumePass(RenderPass* pass); // Continue submitting to a pass after rendering to other targets, if its render target was not rendered meanwhile
    void AddRenderTargetDependency(RenderTarget* rt, const bool needDepth = false);
    void AddRenderTargetDependencyOnNextRenderCommand(RenderTarget* rt);
    void Clear(const DWORD flags, const DWORD colorARGB);

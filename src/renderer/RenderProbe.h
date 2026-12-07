@@ -75,6 +75,7 @@ public:
 
 private:
    int GetRoughnessDownscale(const int roughness) const;
+   float GetBlurKernelSize(const int roughness) const;
    void ApplyRoughness(RenderTarget* probe, const int roughness);
 
    void RenderScreenSpaceTransparency();

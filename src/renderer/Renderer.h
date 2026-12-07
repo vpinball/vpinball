@@ -222,6 +222,8 @@ public:
       ITexManCacheable* const glassTex, const vec4& glassArea, const vec3& glassAmbient, const bool unmirror = false);
    void DrawStatics();
    void DrawDynamics(bool onlyBalls);
+   // Table parts in submission order: desktop backdrop overlays last (see the implementation)
+   vector<IEditable*> GetPartsInRenderOrder() const;
    void DrawSprite(const float posx, const float posy, const float width, const float height, const COLORREF color, const std::shared_ptr<const Sampler>& tex, const float intensity,
       const bool backdrop = false);
    void DrawWireframe(IEditable* const renderable, const vec4& fillColor, const vec4& edgeColor, bool withDepthMask);

@@ -11,6 +11,7 @@
 #include "meshes/ballMesh.h"
 #include "parts/ball.h"
 #include "parts/Collection.h"
+#include "parts/flasher.h"
 #include "parts/light.h"
 #include "parts/pintable.h"
 #include "physics/cabinet/NudgeHandler.h"
@@ -1213,12 +1214,31 @@ void Renderer::SetupCRTRender(int profile, const bool isBackdrop, const vec3& co
    m_renderDevice->m_DMDShader->SetTechnique(useNuanceCrt ? ShaderTechnique::display_CRTnuance_world : ShaderTechnique::display_CRT_world);
 }
 
+vector<IEditable*> Renderer::GetPartsInRenderOrder() const
+{
+   // Desktop backdrop overlays (display flashers, textboxes) float over the scene like a separate window: they are drawn without
+   // depth test, so they are submitted last, as their sorting after the transparents (kOverlayDepthShift) only holds within a pass
+   vector<IEditable*> ordered;
+   vector<IEditable*> overlays;
+   for (IEditable* const part : g_pplayer->m_ptable->GetParts())
+   {
+      if (part->m_desktopBackdrop
+         && (part->GetItemType() == eItemTextbox
+            || (part->GetItemType() == eItemFlasher && static_cast<const Flasher*>(part)->m_d.m_renderMode != FlasherData::FLASHER)))
+         overlays.push_back(part);
+      else
+         ordered.push_back(part);
+   }
+   ordered.insert(ordered.end(), overlays.begin(), overlays.end());
+   return ordered;
+}
+
 void Renderer::DrawStatics()
 {
    const unsigned int mask = m_render_mask;
    const bool isNoBackdrop = m_activeView->HasNoBackdrop() || ((m_render_mask & Renderer::REFLECTION_PASS) != 0);
    m_render_mask |= Renderer::STATIC_ONLY;
-   for (auto renderable : g_pplayer->m_ptable->GetParts())
+   for (auto renderable : GetPartsInRenderOrder())
       RenderItem(renderable, isNoBackdrop);
    m_render_mask = mask;
 }
@@ -1233,7 +1253,7 @@ void Renderer::DrawDynamics(bool onlyBalls)
    {
       if (!isBackdropEdit)
          m_activeView->DrawBulbLightBuffer();
-      for (auto renderable : g_pplayer->m_ptable->GetParts())
+      for (auto renderable : GetPartsInRenderOrder())
       {
          if (isBackdropEdit && !renderable->m_desktopBackdrop)
             continue;
