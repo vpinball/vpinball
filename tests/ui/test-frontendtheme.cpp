@@ -247,6 +247,35 @@ TEST_CASE("FrontendTheme::ParseLayout inline band")
    CHECK(layout.elements[0].wheel.band[2][1] == doctest::Approx(0.1f));
 }
 
+TEST_CASE("FrontendTheme::ParseLayout vertical wheel")
+{
+   using VPX::Frontend::FrontendTheme;
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout("elements:\n"
+                                    "  - type: wheel\n"
+                                    "    rect: [0, 0, 0.3, 1]\n"
+                                    "    orientation: vertical\n"
+                                    "    cells: 9\n"
+                                    "    unselected-alpha: 0.5\n"
+                                    "    rotation: 7.5\n"
+                                    "    pivot: -1.5\n"
+                                    "    band: [[0, 0.2, 0.8], [0.5, 0, 1], [1, 0.2, 0.8]]\n"
+                                    "  - type: wheel\n"
+                                    "    rect: [0, 0.8, 1, 0.15]\n"
+                                    "    band: [[0, 0.1, 0.9], [1, 0.1, 0.9]]\n",
+      layout));
+   REQUIRE(layout.elements.size() == 2);
+   CHECK(layout.elements[0].wheel.vertical);
+   CHECK(layout.elements[0].wheel.cells == 9);
+   CHECK(layout.elements[0].wheel.unselectedAlpha == doctest::Approx(0.5f));
+   CHECK(layout.elements[0].wheel.rotation == doctest::Approx(7.5f));
+   CHECK(layout.elements[0].wheel.pivot == doctest::Approx(-1.5f));
+   CHECK_FALSE(layout.elements[1].wheel.vertical);
+   CHECK(layout.elements[1].wheel.rotation == doctest::Approx(0.f));
+   CHECK(layout.elements[1].wheel.cells == 7);
+   CHECK(layout.elements[1].wheel.unselectedAlpha == doctest::Approx(1.f));
+}
+
 TEST_CASE("FrontendTheme::ExpandTextTemplate")
 {
    using VPX::Frontend::FrontendTheme;

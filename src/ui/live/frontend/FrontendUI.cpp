@@ -2338,16 +2338,22 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
    }
 
    // The band control points define the wheel shape: x along the rect width, y1/y2 the lower/upper
-   // edges of the band in rect relative coordinates with a bottom left origin. Seven cells fit
-   // between the first and last control points
+   // edges of the band in rect relative coordinates with a bottom left origin (for a vertical wheel:
+   // y along the rect height, x1/x2 the left/right edges, top left origin). The cells fit between
+   // the first and last control points
    const float bandX0 = element.band.front()[0];
    const float bandX1 = element.band.back()[0];
    const float span = bandX1 - bandX0;
    if (span <= 0.f)
       return;
    const float bandCenter = (bandX0 + bandX1) * 0.5f;
-   const float unitsPerCell = span / 7.f;
-   const float pxPerCell = unitsPerCell * size.x;
+   const bool vertical = element.vertical;
+   const float unitsPerCell = span / static_cast<float>(element.cells);
+   const float pxPerCell = unitsPerCell * (vertical ? size.y : size.x);
+   float narrowestBand = FLT_MAX;
+   for (const auto &point : element.band)
+      if (point[2] > point[1])
+         narrowestBand = std::min(narrowestBand, point[2] - point[1]);
    const bool renderWheelImages = !m_jukeboxActive;
    const bool wheelInteractive = !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr && !IsJukeboxInputSuppressed();
 
@@ -2361,7 +2367,7 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
       ImGui::SetCursorScreenPos(ImVec2(0.f, 0.f));
       ImGui::InvisibleButton("##wheelDrag", io.DisplaySize);
       if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 4.f * uiScale))
-         ApplyWheelDrag(io.MouseDelta.x, pxPerCell);
+         ApplyWheelDrag(vertical ? io.MouseDelta.y : io.MouseDelta.x, pxPerCell);
 
       // The mouse wheel steps the selection one entry per notch, the position easing to it like
       // with keyboard navigation. Fractional trackpad deltas accumulate into steps
@@ -2382,9 +2388,14 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
       }
    }
 
-   const int kMin = -std::min(4, (count - 1) / 2), kMax = std::min(4, count / 2);
+   const int reach = element.cells / 2 + 1;
+   const int kMin = -std::min(reach, (count - 1) / 2), kMax = std::min(reach, count / 2);
    const auto [cy1, cy2] = FrontendTheme::EvalWheelBand(element, bandCenter);
-   const float wheelCellHeight = (cy2 - cy1) * size.y;
+   const float wheelCellHeight = (cy2 - cy1) * (vertical ? size.x : size.y);
+   const bool spoked = vertical && element.rotation != 0.f;
+   const float spokeStep = element.rotation * (static_cast<float>(M_PI) / 180.f);
+   const ImVec2 spokePivot(pos.x + element.pivot * size.x, pos.y + bandCenter * size.y);
+   const float spokeRadius = pos.x + (cy1 + cy2) * 0.5f * size.x - spokePivot.x;
    // 2x supersampled on standard density displays; on HiDPI the framebuffer scale is the binding factor
    const float wheelScale = std::max(2.f, std::max(io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y));
    const unsigned int wheelDecodeSize = std::max(64u, UiToOutputPixels(wheelCellHeight, wheelScale));
@@ -2403,16 +2414,36 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
          // Fractional slot offset on the circle: the eased position may sit just below 0 when the
          // selection wraps from the first to the last entry
          const float o = fmodf(static_cast<float>(m_selected + k) - m_wheelPos + count + count * 0.5f, static_cast<float>(count)) - count * 0.5f;
-         const float alpha = std::clamp(3.6f - fabsf(o), 0.f, 1.f); // fade out at the band edges
+         const float alpha = std::clamp(static_cast<float>(element.cells) * 0.5f + 0.1f - fabsf(o), 0.f, 1.f) // fade out at the band edges
+            * std::lerp(1.f, element.unselectedAlpha, std::min(1.f, fabsf(o)));
          if (alpha <= 0.f)
             continue;
          const float xNorm = bandCenter + o * unitsPerCell;
          const auto [y1, y2] = FrontendTheme::EvalWheelBand(element, xNorm);
          if (y2 <= y1)
             continue;
-         const float h = (y2 - y1) * size.y;
-         const float cy = pos.y + (1.f - (y1 + y2) * 0.5f) * size.y;
-         const float cx = pos.x + xNorm * size.x;
+         const float maxW = vertical ? (y2 - y1) * size.x : FLT_MAX;
+         const float angle = spoked ? o * spokeStep : 0.f;
+         const float h = vertical ? (spoked ? spokeRadius * fabsf(spokeStep) : pxPerCell) * (y2 - y1) / narrowestBand : (y2 - y1) * size.y;
+         const float cy = spoked ? spokePivot.y + spokeRadius * sinf(angle) : vertical ? pos.y + xNorm * size.y : pos.y + (1.f - (y1 + y2) * 0.5f) * size.y;
+         const float cx = spoked ? spokePivot.x + spokeRadius * cosf(angle) : vertical ? pos.x + (y1 + y2) * 0.5f * size.x : pos.x + xNorm * size.x;
+         const auto drawCell = [drawList, cx, cy, angle](const std::shared_ptr<Sampler> &texture, const ImVec2 &cellSize, const ImU32 color)
+         {
+            if (angle == 0.f)
+            {
+               const ImVec2 cellPos(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f);
+               drawList->AddImage(texture, cellPos, ImVec2(cellPos.x + cellSize.x, cellPos.y + cellSize.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), color);
+               return;
+            }
+            const float c = cosf(angle), sn = sinf(angle), hw = cellSize.x * 0.5f, hh = cellSize.y * 0.5f;
+            const auto corner = [cx, cy, c, sn](const float x, const float y) { return ImVec2(cx + x * c - y * sn, cy + x * sn + y * c); };
+            drawList->AddImageQuad(texture, corner(-hw, -hh), corner(hw, -hh), corner(hw, hh), corner(-hw, hh), ImVec2(0.f, 0.f), ImVec2(1.f, 0.f), ImVec2(1.f, 1.f), ImVec2(0.f, 1.f), color);
+         };
+         const auto fitCell = [h, maxW](const float aspect)
+         {
+            const float w = h * aspect;
+            return w > maxW ? ImVec2(maxW, maxW / aspect) : ImVec2(w, h);
+         };
 
          const TableCatalog::Entry &entry = *ViewEntry(index);
          const std::filesystem::path mediaPath
@@ -2421,14 +2452,12 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
          // The wheel art fades in once decoded; the shared wheel-empty placeholder carries the
          // table name for media-less entries and stands in until the art is fully faded in
          const float artAlpha = image != nullptr ? std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(mediaPath)) / 300.f, 0.f, 1.f) : 0.f;
-         ImVec2 cellSize(h, h);
+         ImVec2 cellSize = fitCell(1.f);
          const bool drawWheelEmpty = renderWheelImages && m_themeWheelEmpty != nullptr && (image == nullptr || artAlpha < 1.f);
          if (drawWheelEmpty)
          {
-            cellSize.x = h * static_cast<float>(m_themeWheelEmpty->GetWidth()) / static_cast<float>(m_themeWheelEmpty->GetHeight());
-            const ImVec2 cellPos(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f);
-            drawList->AddImage(m_themeWheelEmpty, cellPos, ImVec2(cellPos.x + cellSize.x, cellPos.y + cellSize.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
-               IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f)));
+            cellSize = fitCell(static_cast<float>(m_themeWheelEmpty->GetWidth()) / static_cast<float>(m_themeWheelEmpty->GetHeight()));
+            drawCell(m_themeWheelEmpty, cellSize, IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f)));
 
             // Table name in the cell, word wrapped once per entry then just rescaled:
             // measuring text at an arbitrary, constantly changing font size while the wheel slides
@@ -2486,17 +2515,15 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
          }
          if (image != nullptr)
          {
-            cellSize.x = h * static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight());
-            const ImVec2 cellPos(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f);
-            drawList->AddImage(image, cellPos, ImVec2(cellPos.x + cellSize.x, cellPos.y + cellSize.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
-               IM_COL32(255, 255, 255, static_cast<int>(alpha * artAlpha * 255.f)));
+            cellSize = fitCell(static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight()));
+            drawCell(image, cellSize, IM_COL32(255, 255, 255, static_cast<int>(alpha * artAlpha * 255.f)));
          }
 
          ImGui::SetCursorScreenPos(ImVec2(cx - cellSize.x * 0.5f, cy - cellSize.y * 0.5f));
          ImGui::PushID(k); // Id by slot: stable and unique even when the catalog wraps
          ImGui::InvisibleButton("##cell", cellSize);
          if (wheelInteractive && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 4.f * uiScale))
-            ApplyWheelDrag(io.MouseDelta.x, pxPerCell);
+            ApplyWheelDrag(vertical ? io.MouseDelta.y : io.MouseDelta.x, pxPerCell);
          if (wheelInteractive && ImGui::IsItemDeactivated())
          {
             const ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);

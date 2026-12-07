@@ -284,8 +284,22 @@ The element types are:
   of `[x, y1, y2]` control points relative to the element rectangle with a bottom left origin
   (y up): for a cell at horizontal position x, y1/y2 are the lower/upper edges its height is
   scaled to fit, linearly interpolated between the control points (which also define the cell
-  elevation, curved bands raising the centered cell). Seven cells span the band; the band is
+  elevation, curved bands raising the centered cell). Seven cells span the band by default; the band is
   written either inline (`band: [[0, 0.1, 0.9], ...]`) or as a block of `- [x, y1, y2]` lines.
+  Its optional fields are:
+  - `orientation`: `horizontal` (default) or `vertical`. A vertical wheel slides its cells from
+    top to bottom, and its control points are `[y, x1, x2]` with a top left origin: for a cell
+    at vertical position y, x1/x2 are the left/right edges its width is scaled to fit (which
+    also define its horizontal position). The cell height is bounded by the cell spacing,
+    scaled up where the band is wider than its narrowest control point
+  - `rotation` and `pivot` (vertical wheels): lay the cells out like the spokes of a wheel.
+    Each cell is turned by `rotation` degrees per step away from the selection, around a hub
+    located at the horizontal position `pivot` (relative to the element rectangle, negative
+    values placing it left of the rectangle) and at the height of the band center. The
+    selected cell stays level at the band center, the others follow the circle around the hub
+  - `cells`: the number of cells spanning the band, from 1 to 31 (default 7)
+  - `unselected-alpha`: opacity of the cells away from the selection, from 0 to 1 (default 1)
+
   When a table has no wheel media, the `wheel-empty-AR.<img|video>` placeholder (if any) is
   drawn instead with the table name overlaid
 - `list`: a vertical scrolling list of the table titles, the selection highlighted and kept
