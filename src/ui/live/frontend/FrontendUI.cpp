@@ -1668,6 +1668,13 @@ void FrontendUI::EndTableLoading()
    m_loadingPage.reset();
 }
 
+void FrontendUI::OnFrontendSessionEntered()
+{
+   NoteUserInteraction();
+   m_jukeboxActive = false;
+   m_jukeboxSelectionDirty = false;
+}
+
 void FrontendUI::Update()
 {
    if (m_player == nullptr)

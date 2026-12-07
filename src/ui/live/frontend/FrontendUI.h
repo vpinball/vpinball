@@ -87,6 +87,7 @@ public:
    // (ForceOn) or leave (ForceOff) XR. In XR, LiveUI is submitted to the HMD as a head locked quad
    // composition layer, so the whole frontend (wheel, media, overlays) shows inside the headset
    void RestartFrontendSession(Player::VROverride vr);
+   void OnFrontendSessionEntered();
    bool IsVRAvailable() const { return VPX::XR::HMDMonitor::Get().GetAvailability() == VPX::XR::HMDMonitor::Availability::Available || (m_player != nullptr && m_player->IsVR()); }
    // Jukebox wake input filtering, called by InputManager before action dispatch
    bool ConsumeJukeboxButtonInput(uint16_t deviceId, uint16_t buttonId, bool isPressed);

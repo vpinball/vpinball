@@ -1107,6 +1107,9 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
    m_physics->StartPhysics();
    SetPlayState(true);
 
+   if (m_playMode == PlayMode::Frontend)
+      m_liveUI->m_frontendUI.OnFrontendSessionEntered();
+
    // A frontend table launch keeps its loading screen up through the switch: drop it now that the new session runs
    m_liveUI->m_frontendUI.EndTableLoading();
 
