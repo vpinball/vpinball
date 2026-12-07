@@ -148,15 +148,16 @@ void FrontendMedia::DecodeVideo(VideoSession *const session)
    double clockBase = -1.; // Wall clock time at which pts 0 is presented, -1 until the first frame
    while (true)
    {
-      // Self-suspend when unused: when the frontend session is suspended without being ended (in-place table
-      // transitions), BeginFrame no longer runs and nothing else would ever pause decoding, so the videos would
-      // keep on decoding their loop forever, starving the game logic thread of CPU on low core count setups
-      if (SDL_GetTicksNS() - session->lastUsedNs.load() >= 500000000ull)
-         session->suspend = true;
       {
          std::unique_lock lock(session->mutex);
          if (session->quit)
             break;
+         // Self-suspend when unused: when the frontend session is suspended without being ended (in-place table
+         // transitions), BeginFrame no longer runs and nothing else would ever pause decoding, so the videos would
+         // keep on decoding their loop forever, starving the game logic thread of CPU on low core count setups
+         const uint64_t lastUsedNs = session->lastUsedNs.load();
+         if (SDL_GetTicksNS() - lastUsedNs >= 500000000ull)
+            session->suspend = true;
          if (session->suspend)
          {
             session->cv.wait(lock, [session] { return session->quit || !session->suspend; });

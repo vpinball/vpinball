@@ -6,6 +6,7 @@
 #include <climits>
 #endif
 #include <atomic>
+#include <mutex>
 #include <thread>
 #include <iomanip>
 
@@ -83,12 +84,8 @@ public:
 
    void ClearWorstFrames()
    {
-      m_leastWorstFrameLength = 0;
-      for (unsigned int i = 0; i < N_WORST; i++)
-      {
-         memset(m_profileWorstData[i], 0, sizeof(m_profileWorstData[0]));
-         m_worstScriptEventData[i].clear();
-      }
+      std::lock_guard lock(m_worstFrameMutex);
+      ClearWorstFramesLocked();
    }
 
    void EnableWorstFrameLogging(const bool enable) { m_logWorstFrame = enable; }
@@ -114,6 +111,7 @@ public:
          "Render Sleep:  "s,
       };
       static_assert(sizeof(labels) / sizeof(labels[0]) == PROFILE_RENDER_SLEEP + 1, "labels[] is out of sync with the ProfileSection enum");
+      std::lock_guard lock(m_worstFrameMutex);
       for (unsigned int i = 0; i < N_WORST; i++)
       {
          if (m_profileWorstData[i][PROFILE_FRAME] == 0)
@@ -138,7 +136,7 @@ public:
       }
       // Reported frames are dropped: logging stays enabled across sessions (the toggle survives Reset),
       // so without this, frames dumped at a session end would be dumped again at the player teardown
-      ClearWorstFrames();
+      ClearWorstFramesLocked();
    }
 
    void NewFrame(uint32_t gametime)
@@ -170,6 +168,7 @@ public:
       m_processInputTimeStampOnPrepare = m_processInputTimeStamp;
 
       // Keep worst frames for easier inspection of stutter causes
+      std::unique_lock worstLock(m_worstFrameMutex);
       if ((m_frameIndex > 100) && (m_profileData[m_profileIndex][PROFILE_FRAME] >= m_leastWorstFrameLength))
       {
          unsigned int least_worst = INT_MAX;
@@ -192,6 +191,7 @@ public:
          }
          m_leastWorstFrameLength = least_worst;
       }
+      worstLock.unlock();
 
       for (int i = 0; i < PROFILE_COUNT; i++)
       {
@@ -526,7 +526,18 @@ private:
    uint64_t m_profileTimerTimeStamp;
    bool m_timerNameWritten = false;
 
-   // Worst frames data
+   void ClearWorstFramesLocked()
+   {
+      m_leastWorstFrameLength = 0;
+      for (unsigned int i = 0; i < N_WORST; i++)
+      {
+         memset(m_profileWorstData[i], 0, sizeof(m_profileWorstData[0]));
+         m_worstScriptEventData[i].clear();
+      }
+   }
+
+   // Worst frames: recorded by the profiled thread (NewFrame), reported and cleared by the game thread at a session end
+   std::mutex m_worstFrameMutex;
    unsigned int m_leastWorstFrameLength;
    unsigned int m_profileWorstData[N_WORST][PROFILE_COUNT];
    unsigned int m_profileWorstGameTime[N_WORST];
