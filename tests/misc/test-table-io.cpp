@@ -777,6 +777,36 @@ TEST_CASE("VPZ pack save/load round-trip")
       std::filesystem::remove_all(packPath, ec);
    }
 
+   SUBCASE("saving a folder pack replaces its previous content")
+   {
+      const std::filesystem::path packPath = GetTmpDir() / "replace.vpz";
+      std::filesystem::remove_all(packPath, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      const std::filesystem::path firstTempPath = std::filesystem::path(packPath) += ".tmp";
+      std::filesystem::remove_all(firstTempPath, ec);
+      REQUIRE(std::filesystem::create_directories(firstTempPath, ec));
+      std::ofstream(firstTempPath / "keep.txt", std::ios::binary) << "keep";
+
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+      std::filesystem::create_directories(packPath / "stale-folder", ec);
+      std::ofstream(packPath / "stale-folder" / "stale.txt", std::ios::binary) << "stale";
+      std::ofstream(packPath / "parts" / "stale.json", std::ios::binary) << "{}";
+      std::ofstream(packPath / "stale-root.txt", std::ios::binary) << "stale";
+
+      CHECK(SUCCEEDED(table->SaveToJSON(packPath / "", saveFeedback)));
+      CHECK(!std::filesystem::exists(packPath / "stale-folder"));
+      CHECK(!std::filesystem::exists(packPath / "parts" / "stale.json"));
+      CHECK(!std::filesystem::exists(packPath / "stale-root.txt"));
+      CHECK(std::filesystem::exists(packPath / "manifest.json"));
+      CHECK(std::filesystem::exists(packPath / "table.json"));
+      CHECK(std::filesystem::exists(firstTempPath / "keep.txt"));
+      const std::filesystem::path usedTempPath = std::filesystem::path(packPath) += ".tmp1";
+      CHECK(!std::filesystem::exists(usedTempPath));
+      std::filesystem::remove_all(firstTempPath, ec);
+      std::filesystem::remove_all(packPath, ec);
+   }
+
    SUBCASE("zip pack")
    {
       const std::filesystem::path packPath = GetTmpDir() / "roundtrip-zip.vpz";
