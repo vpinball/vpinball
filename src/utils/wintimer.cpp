@@ -94,13 +94,14 @@ void restore_win_timer_resolution()
 
 //
 
-// Sleeps in short steps while far enough from the end, then spins. Not SDL_DelayPrecise: it does waits below ~1ms with a single
+// Sleeps in short steps while far enough from the end, then spins. Not SDL_DelayPrecise: it does wait below ~1ms with a single
 // sleep that can overshoot by ~0.5ms, while the physics loop lengthening and the frame limiters need exactly these.
 // Without SDL's high resolution waitable timer (before Windows 10 1803), needs set_lowest_possible_win_timer_resolution().
 void uSleep(const uint64_t u)
 {
-   const uint64_t end = SDL_GetTicksNS() + u * 1000ull;
-   for (uint64_t now = SDL_GetTicksNS(); now < end; now = SDL_GetTicksNS())
+   uint64_t now = SDL_GetTicksNS();
+   const uint64_t end = now + u * 1000ull;
+   for (; now < end; now = SDL_GetTicksNS())
    {
       if (end - now > 2000000ull)
 #ifdef __EMSCRIPTEN__
