@@ -1287,7 +1287,9 @@ void Renderer::DrawSprite(
    if (tex)
       m_renderDevice->m_DMDShader->SetTexture(ShaderUniform::tex_sprite, tex, SamplerFilter::SF_TRILINEAR, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP);
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::glassArea, 0.f, 0.f, 1.f, 1.f);
-   m_renderDevice->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
+   // The backdrop image keeps the cleared far depth (see RenderView::DrawBackground). Textboxes use the caller's depth state, writing depth 0 like all desktop backdrop parts (see vs_dmd.sc)
+   if (backdrop)
+      m_renderDevice->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
    // Screen space quad, not mirrored: the mirrored default cull mode must not apply
    m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
    m_renderDevice->DrawTexturedQuad(m_renderDevice->m_DMDShader, vertices);
@@ -2027,10 +2029,12 @@ void Renderer::ClearEmbeddedAncillaryWindow(VPXWindowId window, const VPX::Rende
 
    RenderDevice* const rd = m_renderDevice;
    rd->ResetRenderState();
-   rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
-   // TODO Depth write without depth test only maps to BGFX_STATE_WRITE_Z, which D3D11 ignores (depth writes need DepthEnable), so the depth is
-   //      likely not cleared: enable ZENABLE with Z_ALWAYS instead (see also the SSR TODO in RenderView::Render)
-   rd->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_TRUE); // Also clear depth to avoid AO artefacts
+   // Also write depth 0 (see vs_dmd.sc): the postprocessing skips these pixels like desktop backdrop parts. Embedded windows show display
+   // referred content of a separate display, so like the color grade, the tonemapper, AO, SSR and AA do not apply to them.
+   // Depth writes require the depth test to be enabled (all APIs ignore them otherwise), hence Z_ALWAYS
+   rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_TRUE);
+   rd->SetRenderState(RenderState::ZFUNC, RenderState::Z_ALWAYS);
+   rd->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_TRUE);
    DrawEmbeddedQuad(outputRT, m_outputX, m_outputY, m_outputW, m_outputH, 0.f, 0.f, 0.f);
 
    UpdateBasicShaderMatrix();

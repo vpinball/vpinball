@@ -315,10 +315,8 @@ void DispReel::Render(const unsigned int renderMask)
    if (!pin)
       return;
 
+   // Default depth state: like all desktop backdrop parts, reels write depth 0 (see vs_dmd.sc), limited to their pixels by the alpha test
    m_renderer->m_renderDevice->ResetRenderState();
-
-   m_renderer->m_renderDevice->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
-   m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
    m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
 
    m_renderer->m_renderDevice->m_DMDShader->SetFloat(ShaderUniform::alphaTestValue, (float)(128.0 / 255.0));

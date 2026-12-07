@@ -627,6 +627,16 @@ void RenderView::UpdateDesktopBackdropShaderMatrix(bool basic, bool light, bool 
       matWorldViewProj[0]._41 = -1.0f;
       matWorldViewProj[0]._22 = -2.0f / (float)rd->GetCurrentRenderTarget()->GetHeight();
       matWorldViewProj[0]._42 = 1.f;
+      // Flatten to depth 0 (near plane: clip z -1 in OpenGL clip space, 0 otherwise), as in 10.7. The postprocessing skips depth 0 pixels (no tonemapping, AO, SSR, AA), see fs_pp_tonemap.sc
+#if defined(ENABLE_BGFX)
+      const bool homogeneousDepth = bgfx::getCaps()->homogeneousDepth;
+#elif defined(ENABLE_OPENGL)
+      constexpr bool homogeneousDepth = true;
+#else
+      constexpr bool homogeneousDepth = false;
+#endif
+      matWorldViewProj[0]._33 = 0.f;
+      matWorldViewProj[0]._43 = homogeneousDepth ? -1.f : 0.f;
    }
    const int eyes = rd->GetCurrentRenderTarget()->m_nLayers;
    if (eyes > 1)
@@ -2273,16 +2283,14 @@ void RenderView::Render()
    // Starts from the output of the render passes
    RenderTarget* renderedRT = GetBackBufferTexture();
 
-   // Add screen space reflections
-   renderedRT = ApplyAdditiveScreenSpaceReflection(renderedRT);
-
-   // Clear embedded ancillary windows before updating bloom & AO
-   // TODO With SSR, renderedRT is the reflection buffer (no depth), so the depth under the embedded regions is not cleared and dynamic AO
-   //      (evaluated from GetBackBufferTexture() depth) darkens them with the hidden table. Also clear GetBackBufferTexture() then, with an
-   //      explicit dependency on the SSR pass (AddRenderTargetDependency(renderedRT)), as the pass sorter does not order a write after a read
+   // Clear embedded ancillary windows in the back buffer (black, depth 0) before the postprocessing, which skips depth 0 pixels.
+   // This must precede SSR, which reads that depth: the pass sorter would not order the write after the read
    r->ClearEmbeddedAncillaryWindow(VPXWindowId::VPXWINDOW_Backglass, g_pplayer->m_backglassOutput, renderedRT);
    r->ClearEmbeddedAncillaryWindow(VPXWindowId::VPXWINDOW_ScoreView, g_pplayer->m_scoreViewOutput, renderedRT);
    r->ClearEmbeddedAncillaryWindow(VPXWindowId::VPXWINDOW_Topper, g_pplayer->m_topperOutput, renderedRT);
+
+   // Add screen space reflections
+   renderedRT = ApplyAdditiveScreenSpaceReflection(renderedRT);
 
    // Compute AO contribution (to be applied later, with tonemapping)
    if (r->GetAOMode() == 2) // Only process for dynamic AO
@@ -2293,8 +2301,8 @@ void RenderView::Render()
 
    // Render ancillary windows. Embedded ones are composited into the linear render buffer so that
    // the postprocess chain below converts them along with the rest of the frame: that is what knows
-   // whether the backbuffer is sRGB or HDR10/BT.2100, and what applies the scene exposure and the
-   // table's tonemapper. Only the color grade has to be kept off them, which ApplyTonemapping does
+   // whether the backbuffer is sRGB or HDR10/BT.2100, and what applies the scene exposure. The tonemapper
+   // skips them (depth 0), and ApplyTonemapping keeps the color grade off them
    r->m_embeddedRegions.clear();
    r->RenderAncillaryWindow(VPXWindowId::VPXWINDOW_Backglass, g_pplayer->m_backglassOutput, renderedRT, g_pplayer->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_Backglass]);
    r->RenderAncillaryWindow(VPXWindowId::VPXWINDOW_ScoreView, g_pplayer->m_scoreViewOutput, renderedRT, g_pplayer->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_ScoreView]);

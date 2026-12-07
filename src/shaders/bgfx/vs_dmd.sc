@@ -50,8 +50,12 @@ void main()
 			v_clipDistance = dot(clip_plane, tpos);
 		#endif
 	#else
-		// Set Z to 1. which in turns result in a written depth of 0. needed to avoid tonemapping of DMD and for correct fake stereo
-		// (background and DMD are placed at depth buffer = 0.0, that is to say behind the playfield, at max separation)
-		gl_Position = vec4(a_position.x, a_position.y, 1.0, 1.0);
+		// Screen space quads (desktop backdrop parts, embedded ancillary windows) are at depth 0 (near plane: clip z -1 in OpenGL clip
+		// space, 0 otherwise), which the postprocessing skips (no tonemapping, AO, SSR, AA), see fs_pp_tonemap.sc
+		#if BGFX_SHADER_LANGUAGE_GLSL || BGFX_SHADER_LANGUAGE_ESSL
+		gl_Position = vec4(a_position.x, a_position.y, -1.0, 1.0);
+		#else
+		gl_Position = vec4(a_position.x, a_position.y, 0.0, 1.0);
+		#endif
 	#endif
 }
