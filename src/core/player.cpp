@@ -1055,6 +1055,7 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
 
    m_ptable = newTable; // The adopted reference becomes the player's one
    g_settingsService.SetTableOverride(&m_ptable->GetSettings());
+   m_pluginAPI.PluginUI().ReloadSettings();
    m_playMode = restore ? restore->playMode : playModeOverride ? *playModeOverride : (newTable->m_liveBaseTable ? PlayMode::Play : PlayMode::FullEdit);
 
    // Track the frontend table of the session chain: it is kept alive while playing so that ending a play

@@ -187,6 +187,14 @@ void VPXPluginPagedUI::UpdateSetting(const std::string& pluginId, MsgPI::MsgPlug
 }
 
 
+void VPXPluginPagedUI::ReloadSettings()
+{
+   const vector<PluginSetting> settings = m_pluginSettings;
+   for (const PluginSetting& setting : settings)
+      UpdateSetting(setting.pluginId, MsgPI::MsgPluginManager::SettingAction::Load, setting.setting);
+   m_pushedSheetItems.clear();
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // UI sheets API (declarative plugin user interfaces, see plugins/PagedUIPlugin.h)
 
