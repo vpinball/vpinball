@@ -1948,8 +1948,7 @@ void FrontendUI::UpdateTheme()
    }
    m_themes = FrontendTheme::Discover(roots);
 
-   const auto it = std::ranges::find_if(m_themes, [&](const FrontendTheme::Entry &e) { return e.name == app.GetFrontend_Theme(); });
-   const FrontendTheme::Entry *const theme = it != m_themes.end() ? &*it : (m_themes.empty() ? nullptr : &m_themes.front());
+   const FrontendTheme::Entry *const theme = FrontendTheme::Select(m_themes, app.GetFrontend_Theme());
 
    m_themeLayout = FrontendTheme::Layout {};
    m_themeFolder.clear();
