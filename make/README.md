@@ -125,7 +125,7 @@ cmake --build build --config Release
 
 ```
 sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-brew install autoconf automake libtool cmake bison curl
+brew install autoconf automake libtool cmake bison curl pkgconf
 export PATH="$(brew --prefix bison)/bin:$PATH"
 platforms/macos-arm64/external.sh
 cmake -DCMAKE_BUILD_TYPE=Release -B build
@@ -140,7 +140,7 @@ build/VPinballX_BGFX.app/Contents/MacOS/VPinballX_BGFX -play src/assets/exampleT
 
 ```
 sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-brew install autoconf automake libtool cmake nasm bison curl
+brew install autoconf automake libtool cmake nasm bison curl pkgconf
 export PATH="$(brew --prefix bison)/bin:$PATH"
 platforms/macos-x64/external.sh
 cmake -DARCH=x64 -DCMAKE_BUILD_TYPE=Release -B build
@@ -169,7 +169,7 @@ build/VPinballX_BGFX -play src/assets/exampleTable.vpz
 
 ```
 sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-brew install cmake bison curl
+brew install cmake bison curl pkgconf
 export PATH="$(brew --prefix bison)/bin:$PATH"
 platforms/ios-arm64/external.sh
 #platforms/ios-simulator-arm64/external.sh
@@ -188,7 +188,7 @@ open apps/ios/VPinball.xcodeproj
 > Minimum supported version: Android 14 (API level 34). Targets Android 16 (API level 36) and compiles against API level 37, so the `android-37` platform must be installed in the Android SDK.
 
 ```
-brew install cmake bison curl
+brew install cmake bison curl pkgconf
 export PATH="$(brew --prefix bison)/bin:$PATH"
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 export ANDROID_HOME=$HOME/Library/Android/sdk
@@ -208,7 +208,7 @@ cd apps/android
 > Same SDK requirements as the mobile build: minimum Android 14 (API level 34), targets API level 36, compiles against API level 37.
 
 ```
-brew install cmake bison curl
+brew install cmake bison curl pkgconf
 export PATH="$(brew --prefix bison)/bin:$PATH"
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 export ANDROID_HOME=$HOME/Library/Android/sdk
@@ -228,7 +228,7 @@ cd apps/android
 > Built with [Emscripten](https://emscripten.org/) 6.0.13 as 64-bit WebAssembly (Memory64), which needs Chrome 133 or Firefox 134 and later. The output is `vpinball.html` plus its `.js`, `.wasm` and `.data` files in the build folder.
 
 ```
-brew install cmake bison curl
+brew install cmake bison curl pkgconf
 export PATH="$(brew --prefix bison)/bin:$PATH"
 git clone https://github.com/emscripten-core/emsdk.git
 emsdk/emsdk install 6.0.13
