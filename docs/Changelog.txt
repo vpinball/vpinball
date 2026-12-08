@@ -166,14 +166,15 @@ FEATURES:
   configuration changes, Wayland compositor settings, window moved to another display)
   (Note that switching HDR on/off in the OS requires a player restart)
 - On macOS, the current EDR headroom is used, which follows the display brightness (instead of the maximum potential one),
-  and HDR10 output places the SDR white at 100 nits (Apple's reference white for PQ content)
-- Additional experimental/WIP HDR options (off by default, applied when the player is restarted unless noted):
-  . 'HDR Output Format' can prefer scRGB (16 bit floating point, linear) output with HDR10 as fallback; or HDR10 with scRGB as fallback; instead of HDR10 only (=default)
-    (scRGB is the native format of the Windows desktop compositor and of macOS EDR, and some drivers may offer it without HDR10)
-    (it comes at slightly lower performance, but with higher fidelity and better look of the liveUI)
+  and HDR output places the SDR white at 100 nits (Apple's reference white for PQ content)
+- 'HDR Output Format' (applied on player-restart only):
+  . HDR10 output can fall back to scRGB (16 bit floating point, linear) if HDR10 is not offered (=default); or scRGB output can be preferred, with HDR10 as fallback
+    (scRGB is the native format of the Windows desktop compositor and of macOS EDR,
+     it may come at slightly lower performance, but with higher fidelity and better look of the liveUI)
+- 'HDR Highlight Mapping' can use a curve based on ITU-R BT.2390 (per color component, or hue preserving); or a custom spline (=default).
+  all try to be as linear as feasible, and leave the clipping to the display (as the reported HDR display nit peak may be wrong)
+- Additional experimental/WIP HDR options (off by default, applied on player-restart only):
   . 'Color Managed SDR Output' (macOS only) tags SDR output explicitly as sRGB, so that macOS adapts its colors to wide gamut displays
-  . 'HDR Highlight Mapping' (changeable live) can use a curve based on ITU-R BT.2390; or a custom spline (=default).
-    both try to be as linear as possible, and leave the clipping to the display, as the reported HDR display nit peak may be wrong
   . 'HDR Ancillary Windows' optionally outputs the backglass, score view and topper windows in the same playfield HDR format
     when they are on a display in HDR mode, with their content placed at the display SDR white level
 

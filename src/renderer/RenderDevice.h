@@ -261,7 +261,7 @@ public:
 
    // Color output settings, read once when the device is created (BGFX only). All swapchains are created with them, including the ones created
    // later for ancillary windows, which must match the main one: changing them needs a new render device (see Player::CanSwitchTableInPlace)
-   int m_hdrOutputMode = 0; // Player.HDROutputColorSpace: 0 = HDR10 only, 1 = scRGB first then HDR10, 2 = HDR10 first then scRGB
+   int m_hdrOutputMode = 0; // Player.HDROutputColorSpace: 0 = HDR10 first then scRGB, 1 = scRGB first then HDR10
    bool m_colorManagedSDR = false; // Player.ColorManagedSDR: request sRGB explicitly for SDR swapchains instead of the platform default
    bool m_hdrAncillaryWindows = false; // Player.HDRAncillaryWindows: ancillary windows on a display in HDR mode use the main window HDR colorspace
    // Evaluated at init (BGFX only): whether HDR output is allowed (playfield display in HDR mode, no VR, anaglyph stereo or video capture),

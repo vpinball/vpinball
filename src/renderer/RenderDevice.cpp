@@ -586,12 +586,9 @@ static bgfx::TextureFormat::Enum SelectHDRBackBufferFormat(const int hdrOutputMo
 {
    const bgfx::TextureFormat::Enum hdr10 = IsHDR10OutputSupported() ? bgfx::TextureFormat::RGB10A2 : bgfx::TextureFormat::Count;
    const bgfx::TextureFormat::Enum scRGB = IsScRGBOutputSupported() ? bgfx::TextureFormat::RGBA16F : bgfx::TextureFormat::Count;
-   switch (hdrOutputMode)
-   {
-   case 1: return scRGB != bgfx::TextureFormat::Count ? scRGB : hdr10; // scRGB first, HDR10 as fallback (experimental)
-   case 2: return hdr10 != bgfx::TextureFormat::Count ? hdr10 : scRGB; // HDR10 first, scRGB as fallback (experimental)
-   default: return hdr10; // HDR10 only (default)
-   }
+   if (hdrOutputMode == 1) // scRGB first, HDR10 as fallback
+      return scRGB != bgfx::TextureFormat::Count ? scRGB : hdr10;
+   return hdr10 != bgfx::TextureFormat::Count ? hdr10 : scRGB; // HDR10 first, scRGB as fallback (default)
 }
 
 // Colorspace to request for a swapchain: HDR10 (PQ BT.2020) or scRGB if format is the requested HDR format (hdrFormat, see SelectHDRBackBufferFormat),
@@ -864,7 +861,7 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
 
    // HDR output needs the display to be in HDR mode, as SelectHDRBackBufferFormat only checks backend capabilities: a 10 bit SDR display
    // would otherwise be driven with PQ, without SDR white point nor headroom for the tonemapper to target.
-   // 'WCG' here means HDR output only (HDR10, or scRGB with the experimental Player.HDROutputColorSpace modes). Wide color gamut on SDR
+   // 'WCG' here means HDR output only (HDR10 or scRGB, see Player.HDROutputColorSpace). Wide color gamut on SDR
    // displays (e.g. Windows Auto Color Management, which needs scRGB) is not supported: DX11/DX12 only offer scRGB, like HDR10, when a
    // display is in HDR mode at init (supporting it needs a BGFX change). The caps are only evaluated at init: changing the HDR mode needs a restart.
    // With Player.ColorManagedSDR (experimental), SDR output requests sRGB instead of the platform default: no change under DX11/DX12/Vulkan/

@@ -151,31 +151,29 @@ PropFloat(Player, HDRGlobalExposure, "HDR Display Global Exposure"s, "Global exp
 PropEnum(Player, HDRHighlightMapping, "HDR Highlight Mapping"s,
    "How the brightest parts of the image are fitted into the brightness range of a HDR display ('Disable tonemapping on HDR display' must be enabled).\n"
    "- Custom spline (default): smooth s-curve, but approaches linear with the display peak capability (towards 1000 nits+).\n"
-   "- BT.2390 (experimental): keeps normal brightness range mostly unchanged (1:1). Only compresses the brightest highlights smoothly "
+   "- BT.2390: keeps normal brightness range mostly unchanged (1:1). Only compresses the brightest highlights smoothly "
    "(ITU-R BT.2390 EETF). Brighter highlights keep rising slowly instead of being "
    "clipped (as display peak reported by the system may be wrong), applied to each color component (very bright colored "
    "lights go toward white).\n"
-   "- BT.2390, hue preserving (experimental): same curve, applied to the brightest color component and scaling the others accordingly "
+   "- BT.2390, hue preserving: same curve, applied to the brightest color component and scaling the others accordingly "
    "(keeps very bright colored lights fully saturated, so more colorful).\n"
    "Applied immediately for comparisons."s,
-   int, 0, "Custom spline (default)"s, "BT.2390 (experimental)"s, "BT.2390, hue preserving (experimental)"s);
+   int, 0, "Custom spline (default)"s, "BT.2390"s, "BT.2390, hue preserving"s);
 
 // Color output settings (read once when the render device is created, see RenderDevice::m_hdrOutputMode)
-// TODO Revisit: experimental, so the defaults keep the previous behavior. Once tested on enough setups, candidates for new defaults:
-//  . HDROutputColorSpace: 'HDR10 first' instead of 'HDR10 only' everywhere (only adds the scRGB fallback: HDR instead of SDR output when HDR10
-//    is not offered). 'scRGB first' on macOS (native EDR format, relative to the SDR white), maybe on Windows (native compositor format, more
-//    precision, linear UI blending).
+// TODO Revisit: partly experimental, so the defaults keep the previous behavior. Once tested on enough setups, candidates for new defaults:
+//  . HDROutputColorSpace: 'scRGB first' on macOS (native EDR format, relative to the SDR white), maybe on Windows, too (native compositor format,
+//    more precision, linear UI blending).
 //  . ColorManagedSDR: always on (no effect outside Metal, correct colors on wide gamut Apple displays), then remove the setting.
 //  . HDRAncillaryWindows: on, once their brightness (content at the SDR white) is confirmed to match the playfield and UI.
 //  Then also reconsider the RGB10A2 note on the HDR postprocess buffers (RenderView::GetPostProcessRenderTarget1).
 PropEnum(Player, HDROutputColorSpace, "HDR Output Format"s,
    "How the image is sent to a HDR display.\n"
-   "- HDR10 only (default): 10 bit HDR10 output (PQ, BT.2020). If the display or graphics driver does not support it, the output stays SDR.\n"
-   "- scRGB first (experimental): 16 bit floating point scRGB output (linear, Rec.709/sRGB), native format of the Windows desktop "
+   "- HDR10 first (default): 10 bit HDR10 output (PQ, BT.2020) when supported, otherwise scRGB, otherwise SDR.\n"
+   "- scRGB first: 16 bit floating point scRGB output (linear, Rec.709/sRGB), native format of the Windows desktop "
    "compositor and of macOS EDR, which some drivers may offer without HDR10. Falls back to HDR10, then to SDR.\n"
-   "- HDR10 first (experimental): HDR10 when supported, otherwise scRGB, otherwise SDR.\n"
    "Applied when the player is restarted (e.g. on next table launch)."s,
-   int, 0, "HDR10 only (default)"s, "scRGB first, HDR10 as fallback (experimental)"s, "HDR10 first, scRGB as fallback (experimental)"s);
+   int, 0, "HDR10 first, scRGB as fallback (default)"s, "scRGB first, HDR10 as fallback"s);
 PropBool(Player, ColorManagedSDR, "Color Managed SDR Output (experimental)"s,
    "Tell macOS that SDR output (anything not sent as HDR) is in the sRGB color space, instead of leaving it unspecified.\n"
    "This lets the system adapt the colors to the display, avoiding oversaturated colors on wide gamut (Display P3) screens. "
