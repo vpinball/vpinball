@@ -112,16 +112,18 @@ void VPZFolderWatcher::Reset()
 void VPZFolderWatcher::Update()
 {
    PinTable *const table = m_editor.m_table;
+   // Use non throwing filesystem queries as it runs every frame, so any table path could trigger it (removed media, network shares, denied access)
+   std::error_code fsEc;
    const bool canWatch
-      = table != nullptr && table->m_liveBaseTable == nullptr && !table->m_filename.empty() && std::filesystem::is_directory(table->m_filename) && JSONSerializer::IsPack(table->m_filename);
-   if (!canWatch)
+      = table != nullptr && table->m_liveBaseTable == nullptr && !table->m_filename.empty() && std::filesystem::is_directory(table->m_filename, fsEc) && !fsEc && JSONSerializer::IsPack(table->m_filename);
+   const std::filesystem::path root = canWatch ? std::filesystem::absolute(table->m_filename, fsEc).lexically_normal() : std::filesystem::path();
+   if (!canWatch || fsEc)
    {
       if (m_active)
          Reset();
       return;
    }
 
-   const std::filesystem::path root = std::filesystem::absolute(table->m_filename).lexically_normal();
    if (!m_active || root != m_root)
    {
       Reset();
@@ -153,6 +155,7 @@ void VPZFolderWatcher::Update()
    if (now < m_nextScan)
       return;
    m_nextScan = now + 1s;
+   m_retiredFontBuffers.clear(); // The text parts were reinitialized since (see UpdateFont)
 
    const std::optional<std::map<std::string, FileState>> scan = ScanFolder();
    if (!scan)
@@ -178,10 +181,13 @@ void VPZFolderWatcher::Update()
       }
 
       const auto pending = m_pending.find(rel);
-      if (pending != m_pending.end() && pending->second.state == state && pending->second.isNew == isNew && now - pending->second.firstSeen >= 500ms)
+      if (pending != m_pending.end() && pending->second.state == state && pending->second.isNew == isNew)
       {
-         ready.emplace_back(rel, isNew);
-         m_pending.erase(pending);
+         if (now - pending->second.firstSeen >= 500ms)
+         {
+            ready.emplace_back(rel, isNew);
+            m_pending.erase(pending);
+         }
       }
       else
          m_pending[rel] = PendingChange { state, isNew, now };
@@ -500,6 +506,8 @@ bool VPZFolderWatcher::UpdateFont(const std::string &dataRelPath)
    {
       if (!importPathString.empty())
          existing->m_path = importPath;
+      // Open fonts read the previous data in place until the text parts are reinitialized (next frame): keep it until the next scan
+      m_retiredFontBuffers.push_back(std::move(existing->m_buffer));
       existing->m_buffer = std::move(data);
       m_editor.m_liveUI.PushNotification("VPZ folder: updated font '" + existing->m_name + "'", 8000);
    }

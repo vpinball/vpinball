@@ -23,8 +23,8 @@ FEATURES:
   . jukebox (attract) mode: after an idle delay, the wheel cycles through random tables with media
   . medias can be stills, animated images (APNG) or videos (incl. Matroska/WebM videos with an alpha layer)
   . themable layout: themes are YAML documents describing the layout as a draw sequence of different media (stills, animations or videos, from the theme or from a
-    table media type), markdown text with table placeholders ({title}, {manufacturer}, {year}, {playcount}, ...), the table wheel along a band, and a
-    scrolling table list; a 'base' theme is bundled
+    table media type), markdown text with table placeholders ({title}, {manufacturer}, {year}, {playcount}, ...), the table wheel along a band, and a scrolling table list;
+    they are selected per display and managed from the settings, a 'base' theme is bundled, and a layout matching the presentation is generated when no theme applies
   . media types are open-ended: every '(Type)' file name prefix found in a 'medias' folder defines a media slot; the score view uses a single '(ScoreView)' type
   . table media capture for the frontend: videos (H.264 .f4v) or stills (.webp) of the playfield, backglass, score view and topper, written to the table's 'medias' folder,
     for the selected table (table menu, media manager) or for all the missing medias of the catalog at once (settings)
