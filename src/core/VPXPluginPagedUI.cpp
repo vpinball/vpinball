@@ -189,10 +189,15 @@ void VPXPluginPagedUI::UpdateSetting(const std::string& pluginId, MsgPI::MsgPlug
 
 void VPXPluginPagedUI::ReloadSettings()
 {
+   // Plugins stay loaded across in-place table switches: push the new table's values again, for the legacy settings and for the host stored items of the UI sheets (otherwise only pushed on registration)
+   m_pushedSheetItems.clear();
    const vector<PluginSetting> settings = m_pluginSettings;
    for (const PluginSetting& setting : settings)
       UpdateSetting(setting.pluginId, MsgPI::MsgPluginManager::SettingAction::Load, setting.setting);
-   m_pushedSheetItems.clear();
+   const vector<std::shared_ptr<UISheet>> sheets = m_uiSheets;
+   for (const std::shared_ptr<UISheet>& sheet : sheets)
+      if (!sheet->retired)
+         PushSheetValues(*sheet);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -391,7 +396,7 @@ void MSGPIAPI VPXPluginPagedUI::RegisterSheet(const uint32_t endpointId, const P
    s_instance->m_uiSheets.push_back(std::move(sheet));
    PLOGI << "Plugin '" << registered->pluginId << "' registered UI sheet '" << registered->id << '\'';
    // Persisted values of host stored items are pushed to the plugin right away (like plugin settings on load).
-   // As plugins are loaded per game, this is guaranteed to happen once per session for each item.
+   // Plugins stay loaded across in-place table switches, which push them again (see ReloadSettings)
    s_instance->PushSheetValues(*registered);
 }
 

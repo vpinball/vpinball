@@ -20,7 +20,7 @@ elements:
   # exactly and extends past the sides: the display center crops the ultrawide animation
   # without letterboxing it into a thin strip
   - type: media
-    rect: [-0.5, 0.734, 2.0, 0.147166]
+    rect: [-0.5, 0.758528, 2.0, 0.098110]
     source: theme-file:overlay-21x9.webm
     start-trigger: show
     stop-trigger: none

@@ -2049,7 +2049,8 @@ void FrontendUI::MakeDefaultLayout()
    switch (ResolvePresentation())
    {
    case Presentation::Cabinet:
-      // The playfield media fills the whole window; other displays are fed through the ancillary renderer
+      // The playfield media fills the whole window over the blurred background; other displays are fed through the ancillary renderer
+      layout.elements.push_back(backgroundElement());
       layout.elements.push_back(mediaElement(TableCatalog::MediaType::Playfield, 0.f, 0.f, 1.f, 1.f));
       layout.elements.push_back(infoElement(0.56f, 0.06f, 0.43f, 0.10f));
       break;
@@ -2134,14 +2135,13 @@ void FrontendUI::DrawMediaElement(const size_t index, const TableCatalog::Entry 
    if (!media.themeFile)
    {
       const string type = ResolveTableMediaType(media, selected);
-      // The blurred backglass background falls back to the playfield, which needs the same
-      // quarter turn as the former hardcoded background (the backglass itself is not rotated)
-      const bool rotatedFallback = media.blur && StrCompareNoCase(media.source, TableCatalog::MediaType::Backglass) && StrCompareNoCase(type, TableCatalog::MediaType::Playfield)
-         && media.rotation == 0.f && !media.autoRotate;
-      const float rotation = rotatedFallback ? 90.f : media.rotation;
+      // The blurred backglass background falls back to the playfield, auto-rotated like the former
+      // hardcoded background (landscape media turned in a portrait box only)
+      const bool playfieldFallback = media.blur && StrCompareNoCase(media.source, TableCatalog::MediaType::Backglass) && StrCompareNoCase(type, TableCatalog::MediaType::Playfield)
+         && media.rotation == 0.f;
       // Table media crossfade from the currently shown image to the selection's one
       if (index < m_panes.size())
-         DrawPreviewImage(m_panes[index], want, media.blur ? type : string(), selected, pos, size, rotation, media.autoRotate, cover);
+         DrawPreviewImage(m_panes[index], want, media.blur ? type : string(), selected, pos, size, media.rotation, media.autoRotate || playfieldFallback, cover);
       return;
    }
 
@@ -2461,7 +2461,8 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
             continue;
          const float maxW = vertical ? (y2 - y1) * size.x : FLT_MAX;
          const float angle = spoked ? o * spokeStep : 0.f;
-         const float h = vertical ? (spoked ? spokeRadius * fabsf(spokeStep) : pxPerCell) * (y2 - y1) / narrowestBand : (y2 - y1) * size.y;
+         // The hub may be on either side of the band (signed radius): the cell size uses its distance
+         const float h = vertical ? (spoked ? fabsf(spokeRadius * spokeStep) : pxPerCell) * (y2 - y1) / narrowestBand : (y2 - y1) * size.y;
          const float cy = spoked ? spokePivot.y + spokeRadius * sinf(angle) : vertical ? pos.y + xNorm * size.y : pos.y + (1.f - (y1 + y2) * 0.5f) * size.y;
          const float cx = spoked ? spokePivot.x + spokeRadius * cosf(angle) : vertical ? pos.x + (y1 + y2) * 0.5f * size.x : pos.x + xNorm * size.x;
          const auto drawCell = [drawList, cx, cy, angle](const std::shared_ptr<Sampler> &texture, const ImVec2 &cellSize, const ImU32 color)
