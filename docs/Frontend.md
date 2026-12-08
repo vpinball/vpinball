@@ -71,7 +71,7 @@ The 'Exit Game' action cancels the capture (and the rest of a batch). The fronte
 | Frontend.TableFolders | Semicolon separated list of root folders recursively scanned for tables |
 | Frontend.SetupDone | Set when the startup wizard is finished or dismissed with 'Don't ask again': it is not auto opened anymore |
 | Frontend.DisplaySignature | Reserved, currently unused |
-| Frontend.Theme | Name of the theme used to lay out the frontend (empty = first theme found) |
+| Frontend.Theme | Name of the theme used to lay out the frontend (empty = the `base` theme) |
 | Frontend.ThemeFolders | Semicolon separated list of root folders scanned for theme subfolders |
 | Frontend.CacheDiscardStale | Delete per-table cache folders whose table no longer exists in the scanned folders (default enabled) |
 | Frontend.TextureCacheLimit | Number of most recently played tables whose texture cache is kept: None, 1, 2, 5, 10, 25, 50 or Unlimited (default) |
@@ -334,11 +334,12 @@ variants exist, the frontend picks the nearest one, preferring the wider variant
 
 Themes are discovered as subfolders of:
 
-- the application's `assets/frontend` folder, which ships the bundled `base` theme;
+- the application's `assets/frontend` folder, which ships the bundled `base` and
+  `vertical-carousel` themes;
 - each root folder listed in `Frontend.ThemeFolders`.
 
-The active theme is selected by its folder name in `Frontend.Theme`; an empty value picks the first
-theme found. Both can be managed from the frontend's *Settings > Frontend Settings* page, which lists
+The active theme is selected by its folder name in `Frontend.Theme`; an empty or unknown
+value picks the `base` theme, or the first theme found when there is no `base` theme. Both can be managed from the frontend's *Settings > Frontend Settings* page, which lists
 the discovered themes and lets the user edit the list of theme folders. When no usable theme is found,
 a default layout matching the presentation (desktop, cabinet or FSS) is generated, so the frontend
 always renders through the theme code path.

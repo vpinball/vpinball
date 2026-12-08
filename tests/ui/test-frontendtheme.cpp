@@ -80,10 +80,48 @@ TEST_CASE("FrontendTheme::Discover")
    touch(root / "Beta"s / "underlay.webp"s); // No layout: not a theme
    touch(root / "not-a-folder.txt"s);
 
+
    const auto themes = FrontendTheme::Discover({ root });
    REQUIRE(themes.size() == 1);
    CHECK(themes[0].name == "Alpha"s);
    CHECK(themes[0].folder == root / "Alpha"s);
+}
+
+TEST_CASE("FrontendTheme::Select")
+{
+   using VPX::Frontend::FrontendTheme;
+   const vector<FrontendTheme::Entry> themes { { "arcade"s, "a"s }, { "base"s, "b"s }, { "vertical-carousel"s, "c"s } };
+   CHECK(FrontendTheme::Select(themes, "vertical-carousel"s)->name == "vertical-carousel"s);
+   CHECK(FrontendTheme::Select(themes, ""s)->name == "base"s);
+   CHECK(FrontendTheme::Select(themes, "missing"s)->name == "base"s);
+   const vector<FrontendTheme::Entry> noBase { { "arcade"s, "a"s }, { "vertical-carousel"s, "c"s } };
+   CHECK(FrontendTheme::Select(noBase, ""s)->name == "arcade"s);
+   CHECK(FrontendTheme::Select({}, ""s) == nullptr);
+}
+
+TEST_CASE("FrontendTheme::ParseLayout bundled vertical carousel theme")
+{
+   using VPX::Frontend::FrontendTheme;
+   for (const string &file : { "layout-9x16.yaml"s, "layout-16x9.yaml"s })
+   {
+      const std::filesystem::path path = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "frontend/vertical-carousel/"s + file);
+      REQUIRE(FileExists(path));
+      std::ifstream stream(path);
+      std::stringstream buffer;
+      buffer << stream.rdbuf();
+      FrontendTheme::Layout layout;
+      CHECK(FrontendTheme::ParseLayout(buffer.str(), layout));
+      bool hasVerticalWheel = false, hasPlayfield = false, hasDescription = false;
+      for (const auto &element : layout.elements)
+      {
+         hasVerticalWheel |= element.type == FrontendTheme::Element::Type::Wheel && element.wheel.vertical;
+         hasPlayfield |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Playfield;
+         hasDescription |= element.type == FrontendTheme::Element::Type::Text && element.text.markdown.find("{description}"s) != string::npos;
+      }
+      CHECK(hasVerticalWheel);
+      CHECK(hasPlayfield);
+      CHECK(hasDescription);
+   }
 }
 
 TEST_CASE("FrontendTheme::ParseLayout elements")

@@ -1,0 +1,53 @@
+# Vertical carousel frontend theme, designed for a 16:9 canvas (desktop and landscape
+# displays), rendered as a draw sequence: elements are drawn in order on a normalized canvas
+# (fractions, top left origin), later elements on top. Rects are [x, y, width, height] of the
+# canvas.
+#
+# The table wheel runs down the left side as the rim of a large wheel whose hub sits off screen
+# to the left, the playfield stands in the center, and the backglass and table informations
+# are stacked in the right column.
+elements:
+  # The blurred backglass filling the canvas behind the layout, falling back to the playfield
+  # when the table has no backglass
+  - type: media
+    rect: [0.0, 0.0, 1.0, 1.0]
+    source: table-type:Backglass
+    fit: cover
+    blur: true
+
+  # The selected table medias: playfield (rotated to stand in its portrait strip) and backglass
+  - type: media
+    rect: [0.30, 0.0, 0.40, 1.0]
+    source: table-type:Playfield
+    rotation: auto
+  - type: media
+    rect: [0.72, 0.05, 0.26, 0.40]
+    source: table-type:Backglass
+
+  # The table wheel. 'orientation: vertical' slides the cells along the height of the rect,
+  # 'rotation' is the angle in degrees between two neighbor cells and 'pivot' places the hub
+  # they turn around (negative: left of the rect, in rect widths). Band control points are
+  # [position, edge1, edge2] along the rect: the band is wider at its center, so the selected
+  # table is drawn larger than its neighbors, which are also dimmed by 'unselected-alpha'
+  - type: wheel
+    rect: [0.0, 0.0, 0.28, 1.0]
+    orientation: vertical
+    rotation: 11
+    pivot: -1.1
+    cells: 7
+    unselected-alpha: 0.4
+    band:
+      - [0.0, 0.23, 0.77]
+      - [0.38, 0.23, 0.77]
+      - [0.5, 0.14, 0.86]
+      - [0.62, 0.23, 0.77]
+      - [1.0, 0.23, 0.77]
+
+  # The table title, manufacturer, year and description
+  - type: text
+    rect: [0.72, 0.48, 0.26, 0.48]
+    font: 0.024
+    color: [0.85, 0.85, 0.9, 1.0]
+    padding: 0.008
+    h1: { file: builtin:bold, scale: 1.7, color: [1, 1, 1, 1], separator: true }
+    markdown: "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}{#description}\n\n{description}{/description}"

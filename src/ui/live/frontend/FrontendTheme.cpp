@@ -378,6 +378,16 @@ vector<FrontendTheme::Entry> FrontendTheme::Discover(const vector<std::filesyste
    return themes;
 }
 
+const FrontendTheme::Entry *FrontendTheme::Select(const vector<Entry> &themes, const string &name)
+{
+   const auto byName = [&themes](const string &wanted) { return std::ranges::find_if(themes, [&wanted](const Entry &e) { return e.name == wanted; }); };
+   if (const auto it = byName(name); !name.empty() && it != themes.end())
+      return &*it;
+   if (const auto it = byName("base"s); it != themes.end())
+      return &*it;
+   return themes.empty() ? nullptr : &themes.front();
+}
+
 std::filesystem::path FrontendTheme::SelectLayoutFile(const std::filesystem::path &folder, const float targetAR, float &aspect)
 {
    const auto eligible = [](const std::filesystem::path &path) { return path.extension() == ".yaml"s; };

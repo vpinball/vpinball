@@ -26,6 +26,9 @@ public:
       std::filesystem::path folder;
    };
    static vector<Entry> Discover(const vector<std::filesystem::path> &roots);
+   // The theme to use for a Frontend.Theme value: the named one, else the 'base' theme, else the
+   // first one found (nullptr when there is none)
+   static const Entry *Select(const vector<Entry> &themes, const string &name);
 
    // Normalized rectangle of the design canvas (top-left origin, fractions of the canvas size)
    struct Rect
