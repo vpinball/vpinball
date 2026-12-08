@@ -39,6 +39,9 @@ public:
    // underlay/overlay covering the display) pass its on screen size
    std::shared_ptr<Sampler> Get(const std::filesystem::path &path, unsigned int targetW = 0, unsigned int targetH = 0);
 
+   // A GPU blurred version of a media file (for blurred backgrounds)
+   std::shared_ptr<Sampler> GetBlurred(const std::filesystem::path &path);
+
    // A GPU blurred version of the media of a catalog entry (for blurred backgrounds)
    std::shared_ptr<Sampler> GetBlurred(const TableCatalog::Entry &entry, const string &type);
 

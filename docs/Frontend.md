@@ -204,13 +204,20 @@ file (with per aspect ratio variants like `layout-21x9.yaml` for a 21:9 display 
 `layout-9x16.yaml` for a portrait one) plus the media and font files it references.
 
 The layout is a simple YAML document listing the elements to draw, in order (later elements
-draw on top). Elements are positioned on a normalized design canvas: coordinates are fractions
-of the canvas with a top left origin, and the canvas aspect ratio is the one encoded in the
-layout file name suffix (the exact display aspect for the unsuffixed `layout.yaml` fallback).
+draw on top). There is no implicit backdrop: a blurred background is authored as a media element
+like the other graphics, usually as the first element. Elements are positioned on a normalized
+design canvas: coordinates are fractions of the canvas with a top left origin, and the canvas
+aspect ratio is the one encoded in the layout file name suffix (the exact display aspect for
+the unsuffixed `layout.yaml` fallback).
 The canvas is fit on the display height and center cropped on width. The document looks like:
 
 ```yaml
 elements:
+  - type: media
+    rect: [0.0, 0.0, 1.0, 1.0]
+    source: table-type:Backglass
+    fit: cover
+    blur: true
   - type: media
     rect: [0.382, 0.0, 0.236, 1.0]
     source: table-type:Playfield
@@ -238,13 +245,17 @@ elements:
 
 The element types are:
 
-- `media`: a still image, animated image or video drawn in its rectangle, keeping the media
-  aspect (letterboxed, centered). Its fields are:
+- `media`: a still image, animated image or video drawn in its rectangle. Its fields are:
   - `rect` (required): `[x, y, width, height]` in canvas fractions
   - `source` (required): `theme-file:filename` for a file of the theme folder, or
     `table-type:typename` for a media of the selected table. Any media type discovered by the
     table catalog may be referenced (`Playfield`, `Backglass`, `ScoreView`, `GameHelp`, `Wheel`,
     or a custom type). The playfield media falls back to the backglass when the table has none
+  - `fit` (optional): `contain` (default) keeps the whole media visible, letterboxed and centered;
+    `cover` fills the rectangle instead, cropping the overflow
+  - `blur` (optional): `true` draws a GPU-blurred variant of the media, for backdrop effects
+    (default `false`). A blurred `Backglass` media falls back to the playfield when the table has
+    no backglass, matching the frontend backdrop behavior
   - `rotation` (optional): a clockwise rotation in degrees, or `auto` to turn landscape
     playfield media 90 degrees when shown in a portrait rectangle
   - `start-trigger` / `stop-trigger` (optional): the events driving the visibility and playback

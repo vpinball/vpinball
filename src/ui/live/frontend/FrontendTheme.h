@@ -45,17 +45,23 @@ public:
       TriggerNavCatRight = 16
    };
 
-   // A media element: a still image, animated image or video drawn in its rectangle, keeping the
-   // media aspect (letterboxed, centered). The source is either a file of the theme folder
-   // ('theme-file:filename') or a media of the selected table ('table-type:typename', any table
-   // media type name like 'Playfield' or 'Backglass'). Hidden until one of its start triggers
-   // fires, hidden again on its stop triggers; animated medias restart playing from the
-   // beginning when a start trigger fires and freeze while hidden.
+   // A media element: a still image, animated image or video drawn in its rectangle. The source
+   // is either a file of the theme folder ('theme-file:filename') or a media of the selected table
+   // ('table-type:typename', any table media type name like 'Playfield' or 'Backglass'). Hidden
+   // until one of its start triggers fires, hidden again on its stop triggers; animated medias
+   // restart playing from the beginning when a start trigger fires and freeze while hidden.
    struct MediaElement
    {
+      enum class Fit
+      {
+         Contain, // Keeps the media aspect, letterboxed and centered in its rectangle
+         Cover // Keeps the media aspect, filling its rectangle and cropping the overflow
+      };
       Rect rect;
       bool themeFile = false; // false: media of the selected table
       string source; // Theme file name, or the table media type name as written in the layout
+      Fit fit = Fit::Contain;
+      bool blur = false; // GPU blurred variant of the media (for backgrounds)
       float rotation = 0.f; // Clockwise rotation in degrees; autoRotate applies the portrait/landscape rule instead
       bool autoRotate = false;
       uint8_t startTriggers = TriggerShow;

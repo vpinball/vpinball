@@ -592,6 +592,20 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
          else if (!TryParseFloat(value, current.media.rotation))
             fail("rotation must be an angle in degrees or 'auto'");
       }
+      else if (current.type == Element::Type::Media && key == "fit"s)
+      {
+         if (value == "contain"s)
+            current.media.fit = MediaElement::Fit::Contain;
+         else if (value == "cover"s)
+            current.media.fit = MediaElement::Fit::Cover;
+         else
+            fail("fit must be 'contain' or 'cover'");
+      }
+      else if (current.type == Element::Type::Media && key == "blur"s)
+      {
+         if (!ParseBool(value, current.media.blur))
+            fail("blur must be true or false");
+      }
       else if (current.type == Element::Type::Media && (key == "start-trigger"s || key == "stop-trigger"s))
       {
          uint8_t triggers = TriggerNone;
