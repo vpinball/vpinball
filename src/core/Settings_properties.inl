@@ -293,7 +293,7 @@ PropInt(Frontend, CaptureTopperHeight, "Capture Topper Height"s, "Topper capture
 
 // UI & input settings
 PropString(Input, Devices, "Devices"s, "List of known devices"s, ""s);
-PropBool(Input, RawKeyboard, "Raw Keyboard Input"s, "Windows-only: read the keyboard through raw input (precise event times / lower latency). Disable only if key remapping tools (keyboard hooks, e.g. AutoHotkey or external Frontends) misbehave"s, false);
+PropBool(Input, RawKeyboard, "Raw Keyboard Input"s, "Windows-only: read the keyboard through raw input (precise event times / lower latency). Disable only if key remapping tools (keyboard hooks, e.g. AutoHotkey or external Frontends) misbehave"s, true);
 
 // Plumb settings
 PropBool(Player, SimulatedPlumb, "Plumb Simulation"s, "Enable/Disable mechanical Tilt plumb simulation"s, true);
