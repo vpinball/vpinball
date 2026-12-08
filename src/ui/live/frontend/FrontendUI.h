@@ -135,6 +135,7 @@ private:
    int m_navFilter = -1; // Cached settings the view was built from (-1 forces the initial build)
    int m_navSort = -1;
    bool m_navSortAscending = true;
+   bool m_navSortIgnoreThe = false;
    string m_navFilterValue;
 
    // Jukebox mode state machine and wake-only input capture

@@ -126,6 +126,11 @@ void FrontendNavigationPage::BuildPage()
       [](Settings &settings) { settings.Reset(Settings::m_propFrontend_NavSortAscending); }, //
       [](int v, Settings &settings, bool isTableOverride) { settings.Set(Settings::m_propFrontend_NavSortAscending, v == 0, isTableOverride); }));
 
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propFrontend_NavSortIgnoreArticles, //
+      []() { return g_settingsService.GetActiveSettings().GetFrontend_NavSortIgnoreArticles(); }, //
+      [](bool v) { g_settingsService.GetActiveSettings().SetFrontend_NavSortIgnoreArticles(v, false); }));
+
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, std::format("{} tables displayed out of {}", frontend.CountVisibleEntries(), frontend.CountCatalogEntries())));
 }
 
