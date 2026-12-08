@@ -39,6 +39,7 @@ public:
    };
    const vector<PluginSetting>& GetPluginSettings() const { return m_pluginSettings; }
    void UpdateSetting(const std::string& pluginId, MsgPI::MsgPluginManager::SettingAction action, MsgSettingDef* settingDef);
+   void ReloadSettings();
 
    // Plugin contributed UI sheets (see plugins/PagedUIPlugin.h)
    struct UISheet
