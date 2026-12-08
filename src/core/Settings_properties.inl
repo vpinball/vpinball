@@ -143,7 +143,7 @@ PropString(Player, GfxBackend, "Graphics Backend"s, "Graphics API/backend used f
 #endif
 #endif
 PropEnum(Player, ShowFPS, "Show FPS"s, "Performance overlay display mode"s, int /* PerfUI::PerfMode */, 0, "Disable"s, "FPS"s, "Full"s);
-PropBool(Player, SSRefl, "Additive Screen Space Reflection"s, "Add global screen space reflections to the entire scene (for tables that enable them)"s, true);
+PropBool(Player, SSRefl, "Additive Screen Space Reflection"s, "Add global screen space reflections to the entire scene (for tables that enable them)"s, !g_isMobile);
 PropBool(Player, HDRDisableToneMapper, "Disable tonemapping on HDR display"s, "Do not perform tonemapping when rendering on a high dynamic range (HDR) capable monitor/gfxboard/OS"s, true);
 PropFloat(Player, HDRGlobalExposure, "HDR Display Global Exposure"s, "Global exposure scale multiplier for high dynamic range (HDR) capable monitors"s, 0.f, 5.f, 1.f);
 
@@ -212,7 +212,7 @@ PropFloatStepped(Player, AAFactor, "Full Scene Anti Aliasing"s,
 PropEnum(Player, MSAASamples, "MSAA level"s,
    "Set the amount of MSAA samples.\nMSAA can help reduce geometry aliasing at the cost of performance and GPU memory.\nThis can improve image quality if not using supersampling.\nNot available with DirectX 9"s, int,
    0, "Disabled"s, "4 Samples"s, "6 Samples"s, "8 Samples"s);
-PropEnum(Player, FXAA, "Post processed antialiasing"s, "Select between different antialiasing techniques that offer different quality vs performance balances"s, int, 7, "Disabled"s,
+PropEnum(Player, FXAA, "Post processed antialiasing"s, "Select between different antialiasing techniques that offer different quality vs performance balances"s, int, g_isMobile ? 0 : 7, "Disabled"s,
    "Fast FXAA"s, "Standard FXAA"s, "Quality FXAA"s, "Fast NFAA"s, "Standard DLAA"s, "Quality SMAA"s, "Quality FAAA"s);
 PropEnum(Player, Sharpen, "Post processed sharpening"s, "Select between different sharpening techniques that offer different quality vs performance balances"s, int, 0, "Disabled"s, "CAS"s, "Bilateral CAS"s);
 
@@ -294,7 +294,7 @@ PropInt(Frontend, CaptureTopperHeight, "Capture Topper Height"s, "Topper capture
 
 // UI & input settings
 PropString(Input, Devices, "Devices"s, "List of known devices"s, ""s);
-PropBool(Input, RawKeyboard, "Raw Keyboard Input"s, "Windows-only: read the keyboard through raw input (precise event times / lower latency). Disable only if key remapping tools (keyboard hooks, e.g. AutoHotkey) misbehave"s, true);
+PropBool(Input, RawKeyboard, "Raw Keyboard Input"s, "Windows-only: read the keyboard through raw input (precise event times / lower latency). Disable only if key remapping tools (keyboard hooks, e.g. AutoHotkey or external Frontends) misbehave"s, false);
 
 // Plumb settings
 PropBool(Player, SimulatedPlumb, "Plumb Simulation"s, "Enable/Disable mechanical Tilt plumb simulation"s, true);

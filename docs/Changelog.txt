@@ -55,7 +55,6 @@ FEATURES:
 
 - table settings override will only save actual overrides, so only those settings that are different from application settings and default values
 - note that in general, the separation of table settings vs global settings (and overrides) has been dramatically revamped, also in the InGameUI
-  (e.g. screen-space reflections)
 
 - command line editor options have been reworked:
   . add -v command line option to just output the version and quit
@@ -146,7 +145,7 @@ FEATURES:
   . on the Windows platform, the presence of xinput.dll is not needed anymore, allowing to run VPX on Windows installs without the XBox Gaming Subsystem
   . on the Windows platform, the accessibility shortcuts are now fully disabled when playing
   . on the Windows platform, the Windows keys can now be used as a normal key input
-  . on the Windows platform, the keyboard is now read through raw input (lower latency); can be disabled again if problems arise ('Raw Keyboard Input' setting) e.g. if key remapping tools like AutoHotkey misbehave
+  . on the Windows platform, the keyboard can now be read through raw input (lower latency); should be enabled if possible ('Raw Keyboard Input' setting) e.g. if no key remapping tools like AutoHotkey or external Frontends are used
   . a few hardware devices and generic layouts are automatically detected, when this happens, the user is supposed to apply the corresponding default mapping.
     Explicit support for some very old hardware has been removed (Microsoft's Sidewinder, UltraCade's UltraPin,...)
     Explicit support for newer hardware has been added (Pinscape, Arcade2TV-XR)
