@@ -89,6 +89,7 @@ if(PLATFORM STREQUAL "windows")
          src/core/generated/vpinball_standalone_i.h
          src/core/generated/vpinball_standalone_i_proxy.cpp
          src/ui/win/res/utf8.manifest # UTF-8 process code page, merged into the application manifest
+         src/core/vpversion.rc
       )
    else()
       add_executable(vpinball WIN32
@@ -404,6 +405,7 @@ elseif(PLATFORM STREQUAL "windows-mingw")
    add_executable(vpinball
       ${VPX_STANDALONE_SOURCES}
       "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc"
+      src/core/vpversion.rc
 
       src/utils/StackTrace.cpp
       src/utils/StackTrace.h
