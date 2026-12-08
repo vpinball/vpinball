@@ -45,6 +45,7 @@
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/core/generated/vpinball_standalone_i_proxy.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/core/main.cpp" />
+    <ResourceCompile Include="$(SolutionDir)/../../src/core/vpversion.rc" />
   </ItemGroup>
   <Import Project="vpx-plugins.props" />
   <!-- The Win32 editor, its resources and the registered COM type library are not part of the
