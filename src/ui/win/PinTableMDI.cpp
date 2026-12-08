@@ -7,7 +7,6 @@
 #include "ui/win/WinEditor.h"
 
 #include "core/VPApp.h"
-#include "ui/win/dialogs/Win32ProgressBar.h"
 
 static CComObject<PinTable>* CreatePinTable()
 {
@@ -44,18 +43,9 @@ bool PinTableMDI::CanClose() const
       if (result == IDCANCEL)
          return false;
 
-      Win32ProgressBar feedback(GetApp()->GetInstanceHandle(), m_vpxEditor->m_hwndStatusBar);
-      if (result == IDYES)
-      {
-         m_vpxEditor->SetActionCur(LocalString(IDS_SAVING).m_szbuffer);
-         m_vpxEditor->SetCursorCur(IDC_WAIT);
-         m_tableWnd->m_table->RemoveInvalidReferences();
-         const bool failed = m_tableWnd->m_table->Save(feedback) != S_OK;
-         m_vpxEditor->SetActionCur(string());
-         m_vpxEditor->SetCursorCur(IDC_ARROW);
-         if (failed)
-            MessageBox(LocalString(IDS_SAVEERROR).m_szbuffer, "Visual Pinball", MB_ICONERROR);
-      }
+      // Asks for a file if the table was never saved. A cancelled or failed save keeps the table open, so no change is lost
+      if (result == IDYES && !m_vpxEditor->SaveTable(m_tableWnd->m_table, false))
+         return false;
    }
     return true;
 }

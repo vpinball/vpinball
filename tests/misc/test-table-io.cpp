@@ -807,6 +807,50 @@ TEST_CASE("VPZ pack save/load round-trip")
       std::filesystem::remove_all(packPath, ec);
    }
 
+   SUBCASE("saving a folder pack never deletes a folder it does not own")
+   {
+      // A folder not holding a pack (e.g. picked for 'Save As') is merged into, its content is kept
+      const std::filesystem::path packPath = GetTmpDir() / "foreign.vpz";
+      std::filesystem::remove_all(packPath, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      std::ofstream(packPath / "notes.txt", std::ios::binary) << "notes";
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+      CHECK(std::filesystem::exists(packPath / "notes.txt"));
+      CHECK(std::filesystem::exists(packPath / "manifest.json"));
+
+      // Once it holds a pack, it is replaced, keeping its hidden entries
+      std::filesystem::create_directories(packPath / ".git", ec);
+      std::ofstream(packPath / ".git" / "HEAD", std::ios::binary) << "ref";
+      CHECK(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+      CHECK(std::filesystem::exists(packPath / ".git" / "HEAD"));
+      CHECK(std::filesystem::exists(packPath / "table.json"));
+      CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".bak"));
+      CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".tmp"));
+      std::filesystem::remove_all(packPath, ec);
+   }
+
+   SUBCASE("save as names the table after the saved file only once saved")
+   {
+      // A missing folder pack is marked by a trailing separator (a missing 'name.vpx' folder would otherwise be a .vpx file)
+      const std::filesystem::path packPath = GetTmpDir() / "saveas.vpx";
+      std::filesystem::remove_all(packPath, ec);
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+      CHECK(std::filesystem::exists(packPath / "manifest.json"));
+      CHECK(table->m_filename == packPath);
+      CHECK(table->m_title == "saveas"s);
+
+      // A failed save leaves the table file unchanged (here the target's folder is a file)
+      const std::filesystem::path blocker = GetTmpDir() / "saveas-blocker.txt";
+      std::ofstream(blocker, std::ios::binary) << "file";
+      CHECK(FAILED(table->SaveAs(blocker / "table.vpx", saveFeedback)));
+      CHECK(table->m_filename == packPath);
+      CHECK(table->m_title == "saveas"s);
+      std::filesystem::remove(blocker, ec);
+      std::filesystem::remove_all(packPath, ec);
+   }
+
    SUBCASE("zip pack")
    {
       const std::filesystem::path packPath = GetTmpDir() / "roundtrip-zip.vpz";

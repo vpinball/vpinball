@@ -449,9 +449,14 @@ public:
    STDMETHOD(GetPredefinedValue)(DISPID dispID, DWORD dwCookie, VARIANT *pVarOut, IEditable *piedit);
 #pragma endregion
 
-   // Save does not clean up invalid part references (RemoveInvalidReferences): it must not mutate the table, as the
-   // live editor saves on a worker thread while the render thread keeps reading it. Callers clean up beforehand.
-   HRESULT Save(VPXFileFeedback &feedback);
+   HRESULT Save(VPXFileFeedback &feedback) { return SaveAs(m_filename, feedback); }
+   // PrepareSave, WriteTableFile, then OnSaved on success: the table only takes target as its file once saved
+   HRESULT SaveAs(const std::filesystem::path &target, VPXFileFeedback &feedback);
+   // Save steps, so that the write may run on a worker thread: PrepareSave and OnSaved change the table, WriteTableFile only reads it.
+   // WriteTableFile returns the file written (.vpx for a .vpt or extensionless target); a target ending with a separator is a folder pack
+   void PrepareSave();
+   HRESULT WriteTableFile(const std::filesystem::path &target, VPXFileFeedback &feedback, std::filesystem::path &savedPath);
+   void OnSaved(const std::filesystem::path &savedPath);
    HRESULT SaveToStorage(InMemStructuredStorage *pstg, VPXFileFeedback &feedback);
    // Saves the table as a VPZ pack: a folder when path is a directory (or has no extension),
    // a zip archive otherwise (".vpz" extension expected)
@@ -821,7 +826,7 @@ public:
    bool m_enableSSR;
    float m_bloom_strength;
 
-   volatile std::atomic<bool> m_savingActive = false;
+   std::atomic<bool> m_savingActive = false;
 
    bool m_renderSolid = true;
    bool m_renderDecals = true;

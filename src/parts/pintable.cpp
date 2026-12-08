@@ -752,40 +752,64 @@ void PinTable::SetupLookUpTables(bool isPlaying)
    }
 }
 
-HRESULT PinTable::Save(VPXFileFeedback &feedback)
+namespace
 {
-   HRESULT hr = S_OK;
+// Sets PinTable::m_savingActive for its scope, cleared on every return path
+class SavingScope final
+{
+public:
+   explicit SavingScope(std::atomic<bool> &flag) : m_flag(flag) { m_flag = true; }
+   ~SavingScope() { m_flag = false; }
+   SavingScope(const SavingScope &) = delete;
+   SavingScope &operator=(const SavingScope &) = delete;
+
+private:
+   std::atomic<bool> &m_flag;
+};
+}
+
+HRESULT PinTable::SaveAs(const std::filesystem::path &target, VPXFileFeedback &feedback)
+{
+   PrepareSave();
+   std::filesystem::path savedPath;
+   const HRESULT hr = WriteTableFile(target, feedback, savedPath);
+   if (SUCCEEDED(hr))
+      OnSaved(savedPath);
+   return hr;
+}
+
+void PinTable::PrepareSave()
+{
+   RemoveInvalidReferences();
+   // Match the in-memory order to the saved one (part groups first, see SaveToStorage)
+   std::ranges::stable_partition(m_vedit.begin(), m_vedit.end(), [](IEditable *p) { return p->GetItemType() == ItemTypeEnum::eItemPartGroup; });
+   m_numTimesSaved++;
+}
+
+HRESULT PinTable::WriteTableFile(const std::filesystem::path &target, VPXFileFeedback &feedback, std::filesystem::path &savedPath)
+{
    // VPZ packs (zip archive or folder) are saved through the JSON serializer instead of the VPX writer
-   if (JSONSerializer::IsPack(m_filename))
+   if (JSONSerializer::IsPack(target))
    {
-      hr = SaveToJSON(m_filename, feedback);
+      // A trailing separator only marks a folder pack: the table file is named without it
+      savedPath = target.has_filename() ? target : target.parent_path();
+      const HRESULT hr = SaveToJSON(target, feedback);
       if (FAILED(hr))
-      {
          ShowError(LocalString(IDS_SAVEERROR).m_szbuffer);
-         return hr;
-      }
-      SetDirtyScript(SaveDirtyState::Clean); // The Win32 code view does this too, other frontends edit the script directly
-      SetNonUndoableDirty(SaveDirtyState::Clean);
-      if (m_tableEditor)
-         m_tableEditor->SetCleanPoint(SaveDirtyState::Clean);
-      // Save user custom settings file (if any) along the table file, only once saved (a failed 'Save As' must not leave an orphan settings file)
-      m_settings.SetModified(true);
-      m_settings.SetIniPath(GetSettingsFileName());
-      m_settings.Save();
       return hr;
    }
 
    // Tables are saved in the VPX format, so a legacy .vpt table is saved to a .vpx file, and any other name gets the .vpx extension appended,
    // keeping a dotted name like 'table 1.5' whole (keeping the case of an existing .vpx extension, as changing it would write another file
    // on case sensitive file systems)
-   std::filesystem::path vpxPath = m_filename;
+   std::filesystem::path vpxPath = target;
    if (const string extension = lowerCase(PathToUTF8(vpxPath.extension())); extension == ".vpt")
       vpxPath.replace_extension(".vpx");
    else if (extension != ".vpx")
       vpxPath += ".vpx";
 
    InMemStructuredStorage storage;
-   hr = SaveToStorage(&storage, feedback);
+   HRESULT hr = SaveToStorage(&storage, feedback);
    if (SUCCEEDED(hr))
    {
       // Write to a temporary file first, so that a failed save (disk full,...) does not destroy the existing table file
@@ -801,54 +825,50 @@ HRESULT PinTable::Save(VPXFileFeedback &feedback)
             written &= !fileStorage.hasWriteError();
          }
       }
-      std::error_code ec;
-      if (written)
-      {
-         std::filesystem::rename(tmpPath, vpxPath, ec);
-         if (ec)
-         {
-            // Renaming fails if the file is held open, fall back to overwriting it
-            PLOGW << "Failed to replace table file by renaming (" << ec.message() << "), overwriting it instead";
-            std::filesystem::copy_file(tmpPath, vpxPath, std::filesystem::copy_options::overwrite_existing, ec);
-            written = !ec;
-         }
-      }
       if (!written)
       {
-         PLOGE << "Failed to save table to " << vpxPath << (ec ? " (" + ec.message() + ')' : ""s);
+         PLOGE << "Failed to save table to " << vpxPath;
+         std::error_code ec;
+         std::filesystem::remove(tmpPath, ec);
+      }
+      else
+         written = ReplaceFileWith(vpxPath, tmpPath);
+      if (!written)
+      {
          ShowError(LocalString(IDS_SAVEERROR).m_szbuffer);
          hr = E_FAIL;
       }
-      std::filesystem::remove(tmpPath, ec); // No-op if renamed
    }
 
    if (SUCCEEDED(hr))
+      savedPath = vpxPath;
+   return hr;
+}
+
+void PinTable::OnSaved(const std::filesystem::path &savedPath)
+{
+   if (m_tableEditor)
+      m_tableEditor->SetCleanPoint(SaveDirtyState::Clean);
+   SetDirtyScript(SaveDirtyState::Clean); // The Win32 code view does this too, other frontends edit the script directly
+   SetNonUndoableDirty(SaveDirtyState::Clean);
+
+   // A legacy .vpt table, or a name without the .vpx extension, was saved as .vpx: from now on, the table is this file
+   if (savedPath != m_filename)
    {
-      if (m_tableEditor)
-         m_tableEditor->SetCleanPoint(SaveDirtyState::Clean);
-      SetDirtyScript(SaveDirtyState::Clean); // The Win32 code view does this too, other frontends edit the script directly
-      SetNonUndoableDirty(SaveDirtyState::Clean);
-
-      // A legacy .vpt table, or a name without the .vpx extension, was saved as .vpx: from now on, the table is this file
-      if (vpxPath != m_filename)
-      {
-         m_filename = vpxPath;
-         m_title = TitleFromFilename(m_filename);
-      }
-
-      // Save user custom settings file (if any) along the table file, only once saved (a failed 'Save As' must not leave an orphan settings file)
-      // Force saving as we may have upgraded the table version (from pre 10.8 to 10.8) or changed the file path
-      m_settings.SetModified(true);
-      m_settings.SetIniPath(GetSettingsFileName());
-      m_settings.Save();
+      m_filename = savedPath;
+      m_title = TitleFromFilename(m_filename);
    }
 
-   return hr;
+   // Save user custom settings file (if any) along the table file, only once saved (a failed 'Save As' must not leave an orphan settings file)
+   // Force saving as we may have upgraded the table version (from pre 10.8 to 10.8) or changed the file path
+   m_settings.SetModified(true);
+   m_settings.SetIniPath(GetSettingsFileName());
+   m_settings.Save();
 }
 
 HRESULT PinTable::SaveToStorage(InMemStructuredStorage *pstgRoot, VPXFileFeedback &feedback)
 {
-   m_savingActive = true;
+   const SavingScope savingScope(m_savingActive);
 
    // Hashing (to ensure file integrity)
    TableHash hash;
@@ -878,10 +898,11 @@ HRESULT PinTable::SaveToStorage(InMemStructuredStorage *pstgRoot, VPXFileFeedbac
    Save(writer, false);
    if (!writer.HasError())
    {
-      // Move PartGroup ahead of objects they contain, so that they are saved first
-      std::ranges::stable_partition(m_vedit.begin(), m_vedit.end(), [](IEditable *p) { return p->GetItemType() == ItemTypeEnum::eItemPartGroup; });
+      // PartGroups are saved ahead of the objects they contain (on a copy: the save may run on a worker thread and must not change the table)
+      vector<IEditable *> parts = m_vedit;
+      std::ranges::stable_partition(parts.begin(), parts.end(), [](IEditable *p) { return p->GetItemType() == ItemTypeEnum::eItemPartGroup; });
       int itemIndex = 0;
-      for (IEditable *const piedit : m_vedit)
+      for (IEditable *const piedit : parts)
       {
          if (IsPlayerSessionObject(piedit)) // Saving from a live session: session objects are not part of the table
             continue;
@@ -947,15 +968,12 @@ HRESULT PinTable::SaveToStorage(InMemStructuredStorage *pstgRoot, VPXFileFeedbac
    if (!hash.Finish(hashval))
    {
       // Finish() has already reported this. Refuse to write a table we cannot vouch for.
-      m_savingActive = false;
       return E_FAIL;
    }
 
    pstmItem = pstgRoot->CreateStream("GameStg/MAC"s);
    pstmItem->Write(hashval, sizeof(hashval));
    // End Authentication block
-
-   m_savingActive = false;
 
    return hr;
 }
@@ -1000,7 +1018,7 @@ HRESULT PinTable::SaveInfo(InMemStructuredStorage *pstg, TableHash *const hash)
    asctime_s(buffer, std::size(buffer), &local_hour);
    buffer[strnlen_s(buffer,std::size(buffer))-1] = '\0'; // remove line break
    WriteInfoValue(pstg, "TableSaveDate"s, buffer, nullptr);
-   WriteInfoValue(pstg, "TableSaveRev"s, std::to_string(++m_numTimesSaved), nullptr);
+   WriteInfoValue(pstg, "TableSaveRev"s, std::to_string(m_numTimesSaved), nullptr); // Incremented by PrepareSave (or the Win32 AutoSave)
 
    Texture * const pin = GetImage(m_screenShot);
    if (pin)
@@ -1210,21 +1228,13 @@ static void UpdateTableInfoFile(const PinTable *const table, const std::function
    catch (...)
    {
    }
-   if (written)
-   {
-      std::filesystem::rename(tmpPath, infoPath, ec);
-      if (ec)
-      {
-         // Renaming fails if the file is held open, fall back to overwriting it
-         std::filesystem::copy_file(tmpPath, infoPath, std::filesystem::copy_options::overwrite_existing, ec);
-         written = !ec;
-      }
-   }
    if (!written)
    {
       PLOGE << "Failed to write table info file " << infoPath;
+      std::filesystem::remove(tmpPath, ec);
    }
-   std::filesystem::remove(tmpPath, ec); // No-op if renamed
+   else
+      ReplaceFileWith(infoPath, tmpPath);
 }
 
 void PinTable::UpdateInfoFileOnGameStart()
@@ -3058,7 +3068,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
 
 HRESULT PinTable::SaveToJSON(const std::filesystem::path &path, VPXFileFeedback &feedback)
 {
-   m_savingActive = true;
+   const SavingScope savingScope(m_savingActive);
 
    const auto pack = JSONSerializer::CreateWriter(path, true);
    int csaveditems = 0;
@@ -3069,18 +3079,16 @@ HRESULT PinTable::SaveToJSON(const std::filesystem::path &path, VPXFileFeedback 
    // Parts, saved in z-order, with PartGroups first (see the VPX saving path for why)
    vector<string> partNames;
    partNames.reserve(m_vedit.size());
-   std::ranges::stable_partition(m_vedit.begin(), m_vedit.end(), [](IEditable *piedit) { return piedit->GetItemType() == eItemPartGroup; });
-   for (IEditable *const piedit : m_vedit)
+   vector<IEditable *> parts = m_vedit; // On a copy: the save may run on a worker thread and must not change the table
+   std::ranges::stable_partition(parts.begin(), parts.end(), [](IEditable *piedit) { return piedit->GetItemType() == eItemPartGroup; });
+   for (IEditable *const piedit : parts)
    {
       const ItemTypeEnum type = piedit->GetItemType();
       if (type == eItemDragPoint || IsPlayerSessionObject(piedit)) // Dragpoints are saved inside their owning part, session objects are not part of the table
          continue;
       nlohmann::ordered_json doc = BuildPackDoc(pack.get(), (int)type, JSONSerializer::GetPartTypeName(type), [piedit](JSONObjectWriter &w) { piedit->Save(w, false); });
       if (doc.is_null())
-      {
-         m_savingActive = false;
          return E_FAIL;
-      }
       // Primitive meshes are stored as external GLTF binary files
       if (type == eItemPrimitive)
          WritePackMesh(*pack, pool, piedit, doc);
@@ -3098,10 +3106,7 @@ HRESULT PinTable::SaveToJSON(const std::filesystem::path &path, VPXFileFeedback 
    {
       nlohmann::ordered_json doc = BuildPackDoc(pack.get(), eItemCollection, "collection", [pcol](JSONObjectWriter &w) { pcol->Save(w, false); });
       if (doc.is_null())
-      {
-         m_savingActive = false;
          return E_FAIL;
-      }
       const std::filesystem::path file = pool.Unique("collections", JSONSerializer::SanitizeFileName(pcol->m_name), ".json"s);
       SetPackDocName(doc, pcol->m_name, file);
       collectionNames.push_back(PathToUTF8(file.stem()));
@@ -3114,10 +3119,7 @@ HRESULT PinTable::SaveToJSON(const std::filesystem::path &path, VPXFileFeedback 
       JSONObjectWriter writer(eItemTable, pack.get());
       Save(writer, false);
       if (writer.HasError())
-      {
-         m_savingActive = false;
          return E_FAIL;
-      }
       nlohmann::ordered_json doc;
       doc["$type"] = "table";
       doc.update(writer.Json());
@@ -3141,7 +3143,7 @@ HRESULT PinTable::SaveToJSON(const std::filesystem::path &path, VPXFileFeedback 
       while (!dateSaved.empty() && (dateSaved.back() == '\n' || dateSaved.back() == '\r'))
          dateSaved.pop_back();
       doc["date_saved"] = dateSaved;
-      doc["save_rev"] = ++m_numTimesSaved;
+      doc["save_rev"] = m_numTimesSaved; // Incremented by PrepareSave (or the Win32 AutoSave)
       // Materials are saved as asset files of the pack (in materials/), table.json keeps the ordered name list
       if (doc.contains("materials"))
       {
@@ -3210,7 +3212,6 @@ HRESULT PinTable::SaveToJSON(const std::filesystem::path &path, VPXFileFeedback 
 
    WritePackManifest(*pack, m_tableName, m_author, m_version, m_blurb);
 
-   m_savingActive = false;
    return pack->Finalize() ? S_OK : E_FAIL;
 }
 
@@ -3218,7 +3219,7 @@ HRESULT PinTable::SaveToJSON(const std::filesystem::path &path, VPXFileFeedback 
 // the selected part groups, and the assets they reference by name (materials, render probes, collections, images, sounds, fonts)
 HRESULT PinTable::SavePartsToJSONPack(const std::filesystem::path &path, const vector<IEditable *> &selection, VPXFileFeedback &feedback)
 {
-   m_savingActive = true;
+   const SavingScope savingScope(m_savingActive);
 
    const auto pack = JSONSerializer::CreateWriter(path, false); // Merges into an existing folder pack, keeping its other items
    PackFilePool pool;
@@ -3249,10 +3250,7 @@ HRESULT PinTable::SavePartsToJSONPack(const std::filesystem::path &path, const v
          continue;
       nlohmann::ordered_json doc = BuildPackDoc(pack.get(), (int)type, JSONSerializer::GetPartTypeName(type), [part](JSONObjectWriter &w) { part->Save(w, false); });
       if (doc.is_null())
-      {
-         m_savingActive = false;
          return E_FAIL;
-      }
       // Primitive meshes are stored as external GLTF binary files
       if (type == eItemPrimitive)
          WritePackMesh(*pack, pool, part, doc);
@@ -3269,10 +3267,7 @@ HRESULT PinTable::SavePartsToJSONPack(const std::filesystem::path &path, const v
    {
       nlohmann::ordered_json doc = BuildPackDoc(pack.get(), eItemCollection, "collection", [pcol](JSONObjectWriter &w) { pcol->Save(w, false); });
       if (doc.is_null())
-      {
-         m_savingActive = false;
          return E_FAIL;
-      }
       nlohmann::ordered_json members = nlohmann::ordered_json::array();
       for (const nlohmann::ordered_json &name : doc["parts"])
          if (partNames.contains(name.get<string>()))
@@ -3303,10 +3298,7 @@ HRESULT PinTable::SavePartsToJSONPack(const std::filesystem::path &path, const v
       {
          nlohmann::ordered_json doc = BuildPackTableAssetDoc(pack.get(), "materials", "material", [mat](JSONObjectWriter &w) { mat->Save(w, false); });
          if (doc.is_null())
-         {
-            m_savingActive = false;
             return E_FAIL;
-         }
          const std::filesystem::path file = pool.Unique("materials", JSONSerializer::SanitizeFileName(mat->m_name), ".json"s);
          SetPackDocName(doc, mat->m_name, file);
          pack->AddTextFile(file, doc.dump(2));
@@ -3317,10 +3309,7 @@ HRESULT PinTable::SavePartsToJSONPack(const std::filesystem::path &path, const v
       {
          nlohmann::ordered_json doc = BuildPackTableAssetDoc(pack.get(), "renderprobes", "renderprobe", [probe](JSONObjectWriter &w) { probe->Save(w, false); });
          if (doc.is_null())
-         {
-            m_savingActive = false;
             return E_FAIL;
-         }
          const std::filesystem::path file = pool.Unique("renderprobes", JSONSerializer::SanitizeFileName(probe->GetName()), ".json"s);
          SetPackDocName(doc, probe->GetName(), file);
          pack->AddTextFile(file, doc.dump(2));
@@ -3346,7 +3335,6 @@ HRESULT PinTable::SavePartsToJSONPack(const std::filesystem::path &path, const v
 
    WritePackManifest(*pack, PathToUTF8(path.stem()), ""s, ""s, ""s);
 
-   m_savingActive = false;
    return pack->Finalize() ? S_OK : E_FAIL;
 }
 

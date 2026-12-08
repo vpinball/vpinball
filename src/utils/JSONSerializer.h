@@ -65,13 +65,14 @@ public:
    };
 
    // Creates a pack writer: a folder serializer when path is an existing directory or has no
-   // extension, a zip serializer otherwise (".vpz" extension expected). replacePack fully replaces an existing
-   // folder pack once the new one has been written, otherwise the saved items are merged into it.
+   // extension, a zip serializer otherwise (".vpz" extension expected). With replacePack, an existing folder pack (or an
+   // empty folder) is replaced once the new one is complete, keeping its hidden entries (e.g. '.git'). Otherwise, or for a
+   // folder not holding a pack, the saved items are merged into it
    static std::unique_ptr<Serializer> CreateWriter(const std::filesystem::path& path, const bool replacePack);
    // Creates a pack reader: a folder deserializer for a directory, a zip deserializer for a file.
    static std::unique_ptr<Deserializer> CreateReader(const std::filesystem::path& path);
 
-   // True when the path may be a VPZ pack (a directory or a ".vpz" file)
+   // True when the path may be a VPZ pack (a directory, a path ending with a separator, or a ".vpz" file)
    static bool IsPack(const std::filesystem::path& path);
 
    // Scene node type name <-> ItemTypeEnum ("$type" property of the json files in parts/)

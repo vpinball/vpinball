@@ -154,3 +154,6 @@ private:
    vector<std::pair<string, InMemStream *>> m_streams;
 };
 
+// Replaces target by tmpPath, a complete file written next to it: renames it, or overwrites target if it is held open. If the
+// overwrite fails, target may be partially written, so tmpPath is kept as the only complete copy. Returns false (logged) on failure
+bool ReplaceFileWith(const std::filesystem::path &target, const std::filesystem::path &tmpPath);

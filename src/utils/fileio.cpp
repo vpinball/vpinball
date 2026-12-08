@@ -56,3 +56,21 @@ bool InMemStructuredStorage::WriteToStorage(POLE::Storage &storage) const
       last->flush(); // flushes the storage header, allocation tables and directory tree
    return true;
 }
+
+bool ReplaceFileWith(const std::filesystem::path &target, const std::filesystem::path &tmpPath)
+{
+   std::error_code ec;
+   std::filesystem::rename(tmpPath, target, ec);
+   if (!ec)
+      return true;
+   // Renaming fails if target is held open without delete sharing
+   PLOGW << "Failed to replace " << PathToUTF8(target) << " by renaming (" << ec.message() << "), overwriting it instead";
+   std::filesystem::copy_file(tmpPath, target, std::filesystem::copy_options::overwrite_existing, ec);
+   if (ec)
+   {
+      PLOGE << "Failed to write " << PathToUTF8(target) << " (" << ec.message() << "), the saved data is kept in " << PathToUTF8(tmpPath);
+      return false;
+   }
+   std::filesystem::remove(tmpPath, ec);
+   return true;
+}

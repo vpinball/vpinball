@@ -53,6 +53,8 @@ public:
    ~WinEditor() override;
 
    void ShowSubDialog(CDialog& dlg, const bool show);
+   // Asks for a file for 'Save As' or a table never saved. Returns false if cancelled or failed (failures are reported)
+   bool SaveTable(CComObject<PinTable> *const table, const bool saveAs);
 
 private:
    void ShowSearchSelect();

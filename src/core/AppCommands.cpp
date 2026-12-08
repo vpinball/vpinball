@@ -644,7 +644,7 @@ void ConvertTableCommand::Execute()
    const HRESULT hr = table->LoadGameFromFilename(m_tableFilename, feedback);
    if (FAILED(hr) && (hr != APPX_E_BLOCK_HASH_INVALID) && (hr != APPX_E_CORRUPT_CONTENT))
    {
-      ShowMessage(MsgSeverity::Error, "Failed to load table '"s + PathToUTF8(m_tableFilename) + "'", "Table Conversion Error"s);
+      ShowMessage(MsgSeverity::Error, "Failed to load table '"s + PathToUTF8(m_tableFilename) + '\'', "Table Conversion Error"s);
       table->Release();
       m_exitCode = 1;
       return;
@@ -654,14 +654,11 @@ void ConvertTableCommand::Execute()
 
    // The save format derives from the target path: a folder or a ".vpz" path saves a VPZ
    // pack (an existing folder selects folder pack mode), a ".vpx" path the VPX format
-   table->m_filename = m_targetFilename;
-   table->m_title = TitleFromFilename(m_targetFilename);
-   table->RemoveInvalidReferences();
-   const HRESULT saveResult = table->Save(feedback);
+   const HRESULT saveResult = table->SaveAs(m_targetFilename, feedback);
    table->Release();
    if (FAILED(saveResult))
    {
-      ShowMessage(MsgSeverity::Error, "Failed to save table to '"s + PathToUTF8(m_targetFilename) + "'", "Table Conversion Error"s);
+      ShowMessage(MsgSeverity::Error, "Failed to save table to '"s + PathToUTF8(m_targetFilename) + '\'', "Table Conversion Error"s);
       m_exitCode = 1;
       return;
    }

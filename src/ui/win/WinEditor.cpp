@@ -2158,14 +2158,14 @@ void WinEditor::ExportTableMesh()
 
 void WinEditor::SaveTable(const bool saveAs)
 {
-   CComObject<PinTable> *const ptCur = GetActiveTable();
-   if (ptCur == nullptr)
-      return;
-   
-   HRESULT hr;
-   // The table is saved through its filename: 'Save As' sets it for the save, and restores it if the save fails
-   const std::filesystem::path previousFilename = ptCur->m_filename;
-   const string previousTitle = ptCur->m_title;
+   if (CComObject<PinTable> *const ptCur = GetActiveTable(); ptCur != nullptr)
+      SaveTable(ptCur, saveAs);
+}
+
+bool WinEditor::SaveTable(CComObject<PinTable> *const ptCur, const bool saveAs)
+{
+   // The table only takes the picked file as its file once saved (see PinTable::SaveAs)
+   std::filesystem::path target = ptCur->m_filename;
    bool renamed = false;
    if (saveAs || ptCur->m_filename.empty())
    {
@@ -2200,35 +2200,27 @@ void WinEditor::SaveTable(const bool saveAs)
          const int ret = GetSaveFileNameW(&ofn);
          // user cancelled
          if (ret == 0)
-            return;
+            return false;
       }
 
-      // assign user selected file name as new internal filename
-      ptCur->m_filename = std::filesystem::path(fileName);
-      ptCur->m_title = TitleFromFilename(ptCur->m_filename);
-      SetCaption(ptCur->m_title.c_str());
+      target = std::filesystem::path(fileName);
       renamed = true;
    }
 
    Win32ProgressBar feedback(GetApp()->GetInstanceHandle(), m_hwndStatusBar);
    SetActionCur(LocalString(IDS_SAVING).m_szbuffer);
    SetCursorCur(IDC_WAIT);
-   ptCur->RemoveInvalidReferences();
-   hr = ptCur->Save(feedback);
+   const HRESULT hr = ptCur->SaveAs(target, feedback); // Reports its failures
    SetActionCur(string());
    SetCursorCur(IDC_ARROW);
-   if (hr == S_OK)
-   {
-      UpdateRecentFileList(ptCur->m_filename);
-      if (renamed)
-         g_settingsService.GetAppSettings().SetRecentDir_LoadDir(PathToString(ptCur->m_filename.parent_path()), false); // save as new default, truncated after folder(s)
-   }
-   else if (renamed) // Save reports the error
-   {
-      ptCur->m_filename = previousFilename;
-      ptCur->m_title = previousTitle;
-      SetCaption(ptCur->m_title.c_str());
-   }
+   if (hr != S_OK)
+      return false;
+   if (ptCur == GetActiveTable())
+      SetCaption(ptCur->m_title.c_str()); // Changed by 'Save As', or by saving a .vpt table as .vpx
+   UpdateRecentFileList(ptCur->m_filename);
+   if (renamed)
+      g_settingsService.GetAppSettings().SetRecentDir_LoadDir(PathToString(ptCur->m_filename.parent_path()), false); // save as new default, truncated after folder(s)
+   return true;
 }
 
 void WinEditor::OpenNewTable(size_t tableId)

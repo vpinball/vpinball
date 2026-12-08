@@ -2208,6 +2208,7 @@ void PinTableWnd::AutoSave()
    InMemStructuredStorage *const pstgroot = new InMemStructuredStorage();
 
    Win32ProgressBar feedback(GetApp()->GetInstanceHandle(), m_vpxEditor->m_hwndStatusBar);
+   m_table->m_numTimesSaved++; // Like a save (see PinTable::PrepareSave)
    const HRESULT hr = m_table->SaveToStorage(pstgroot, feedback);
 
    // Autosave is not a real save: each dirty domain is only downgraded to Autosaved, so bypass SetCleanPoint
