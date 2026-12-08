@@ -260,6 +260,35 @@ TEST_CASE("FrontendNavView filter values")
    }
 }
 
+TEST_CASE("FrontendNavView ignoring leading articles")
+{
+   vector<TableCatalog::Entry> entries;
+   entries.push_back(MakeEntry("tables/getaway.vpx", "the getaway"));
+   entries.push_back(MakeEntry("tables/fishtales.vpx", "fish tales"));
+   entries.push_back(MakeEntry("tables/theatre.vpx", "theatre of magic"));
+   entries.push_back(MakeEntry("tables/the.vpx", "the"));
+   entries.push_back(MakeEntry("tables/avengers.vpx", "an evening with elvira"));
+   entries.push_back(MakeEntry("tables/atm.vpx", "a real american hero"));
+
+   SUBCASE("off keeps the raw title order")
+   {
+      const vector<int> view = BuildNavView(entries, NavFilter::None, "", NavSort::Title, true);
+      CHECK(view == vector<int> { 5, 4, 1, 3, 0, 2 });
+      CHECK(NavGroupKey(entries[0], NavSort::Title) == "t");
+   }
+
+   SUBCASE("on files the table under its next word")
+   {
+      const vector<int> view = BuildNavView(entries, NavFilter::None, "", NavSort::Title, true, true);
+      CHECK(view == vector<int> { 4, 1, 0, 5, 3, 2 });
+      CHECK(NavGroupKey(entries[0], NavSort::Title, true) == "g");
+      CHECK(NavGroupKey(entries[2], NavSort::Title, true) == "t");
+      CHECK(NavGroupKey(entries[3], NavSort::Title, true) == "t");
+      CHECK(NavGroupKey(entries[4], NavSort::Title, true) == "e");
+      CHECK(NavGroupKey(entries[5], NavSort::Title, true) == "r");
+   }
+}
+
 TEST_CASE("FrontendNavView group keys")
 {
    const vector<TableCatalog::Entry> entries = MakeCatalog();

@@ -17,9 +17,22 @@ namespace
       return decade >= 1000 ? (decade / 10) * 10 : -1;
    }
 
+   std::string_view TitleKey(const TableCatalog::Entry& entry, const bool ignoreArticles)
+   {
+      std::string_view key = entry.sortTitle;
+      if (ignoreArticles)
+         for (const std::string_view article : { "the "sv, "an "sv, "a "sv })
+            if (key.size() > article.size() && key.starts_with(article))
+            {
+               key.remove_prefix(article.size());
+               break;
+            }
+      return key;
+   }
+
    // The primary ordering key comparisons. Ties are always broken by ascending sort title then
    // table path, whatever the direction, so the ordering stays deterministic.
-   int CompareKeys(const TableCatalog::Entry& a, const TableCatalog::Entry& b, const NavSort sort)
+   int CompareKeys(const TableCatalog::Entry& a, const TableCatalog::Entry& b, const NavSort sort, const bool ignoreArticles)
    {
       switch (sort)
       {
@@ -47,18 +60,26 @@ namespace
          break;
       case NavSort::Title:
       default:
-         if (a.sortTitle != b.sortTitle)
-            return a.sortTitle < b.sortTitle ? -1 : 1;
+      {
+         const std::string_view ta = TitleKey(a, ignoreArticles);
+         const std::string_view tb = TitleKey(b, ignoreArticles);
+         if (ta != tb)
+            return ta < tb ? -1 : 1;
          break;
+      }
       }
       return 0;
    }
 
-   bool EntryLess(const TableCatalog::Entry& a, const TableCatalog::Entry& b, const NavSort sort, const bool ascending)
+   bool EntryLess(const TableCatalog::Entry& a, const TableCatalog::Entry& b, const NavSort sort, const bool ascending, const bool ignoreArticles)
    {
-      const int cmp = CompareKeys(a, b, sort);
+      const int cmp = CompareKeys(a, b, sort, ignoreArticles);
       if (cmp != 0)
          return ascending ? cmp < 0 : cmp > 0;
+      const std::string_view ta = TitleKey(a, ignoreArticles);
+      const std::string_view tb = TitleKey(b, ignoreArticles);
+      if (ta != tb)
+         return ta < tb;
       if (a.sortTitle != b.sortTitle)
          return a.sortTitle < b.sortTitle;
       return a.tablePath < b.tablePath;
@@ -82,14 +103,14 @@ bool MatchesNavFilter(const TableCatalog::Entry& entry, const NavFilter filter, 
    }
 }
 
-vector<int> BuildNavView(const vector<TableCatalog::Entry>& entries, const NavFilter filter, const string& filterValue, const NavSort sort, const bool ascending)
+vector<int> BuildNavView(const vector<TableCatalog::Entry>& entries, const NavFilter filter, const string& filterValue, const NavSort sort, const bool ascending, const bool ignoreArticles)
 {
    vector<int> view;
    view.reserve(entries.size());
    for (int i = 0; i < static_cast<int>(entries.size()); ++i)
       if (MatchesNavFilter(entries[i], filter, filterValue))
          view.push_back(i);
-   std::ranges::sort(view, [&entries, sort, ascending](const int lhs, const int rhs) { return EntryLess(entries[lhs], entries[rhs], sort, ascending); });
+   std::ranges::sort(view, [&entries, sort, ascending, ignoreArticles](const int lhs, const int rhs) { return EntryLess(entries[lhs], entries[rhs], sort, ascending, ignoreArticles); });
    return view;
 }
 
@@ -135,7 +156,7 @@ vector<std::pair<string, string>> CollectNavFilterValues(const vector<TableCatal
    return result;
 }
 
-string NavGroupKey(const TableCatalog::Entry& entry, const NavSort sort)
+string NavGroupKey(const TableCatalog::Entry& entry, const NavSort sort, const bool ignoreArticles)
 {
    switch (sort)
    {
@@ -144,7 +165,11 @@ string NavGroupKey(const TableCatalog::Entry& entry, const NavSort sort)
    case NavSort::LastPlayed: return entry.vpx.lastRun.substr(0, 10); // Jump by play date, not timestamp
    case NavSort::PlayCount: return std::to_string(entry.vpx.startCount);
    case NavSort::Title:
-   default: return entry.sortTitle.empty() ? " "s : entry.sortTitle.substr(0, 1);
+   default:
+   {
+      const std::string_view key = TitleKey(entry, ignoreArticles);
+      return key.empty() ? " "s : string(key.substr(0, 1));
+   }
    }
 }
 

@@ -1057,10 +1057,10 @@ void FrontendUI::JumpLetter(const int dir)
    // The view is sorted by the active key, so entries sharing their group key form contiguous
    // groups. The scan is linear: this is a rare keypress over at most a few thousand entries.
    const NavSort sort = static_cast<NavSort>(m_navSort);
-   const auto keyAt = [this, sort](const int index)
+   const auto keyAt = [this, sort, ignoreArticles = m_navSortIgnoreThe](const int index)
    {
       const TableCatalog::Entry *const entry = ViewEntry(index);
-      return entry != nullptr ? NavGroupKey(*entry, sort) : string();
+      return entry != nullptr ? NavGroupKey(*entry, sort, ignoreArticles) : string();
    };
    const string currentKey = keyAt(m_selected);
    int currentStart = m_selected;
@@ -1134,7 +1134,8 @@ void FrontendUI::UpdateNavView()
    const int sort = Settings::GetFrontend_NavSort_Property()->GetValid(settings.GetFrontend_NavSort());
    const string filterValue = settings.GetFrontend_NavFilterValue();
    const bool ascending = settings.GetFrontend_NavSortAscending();
-   if (!m_navViewDirty && filter == m_navFilter && sort == m_navSort && ascending == m_navSortAscending && filterValue == m_navFilterValue)
+   const bool ignoreArticles = settings.GetFrontend_NavSortIgnoreArticles();
+   if (!m_navViewDirty && filter == m_navFilter && sort == m_navSort && ascending == m_navSortAscending && ignoreArticles == m_navSortIgnoreThe && filterValue == m_navFilterValue)
       return;
 
    // The selection is carried across the rebuild by table path, in the view ordering valid
@@ -1147,8 +1148,9 @@ void FrontendUI::UpdateNavView()
    m_navFilter = filter;
    m_navSort = sort;
    m_navSortAscending = ascending;
+   m_navSortIgnoreThe = ignoreArticles;
    m_navFilterValue = filterValue;
-   m_viewOrder = BuildNavView(m_catalog.GetEntries(), static_cast<NavFilter>(filter), filterValue, static_cast<NavSort>(sort), ascending);
+   m_viewOrder = BuildNavView(m_catalog.GetEntries(), static_cast<NavFilter>(filter), filterValue, static_cast<NavSort>(sort), ascending, ignoreArticles);
    m_navViewDirty = false;
    SelectPathInView(wanted);
 }
