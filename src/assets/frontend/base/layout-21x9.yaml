@@ -6,6 +6,16 @@
 # playfield standing rotated in the center strip, the table informations in the right column,
 # and the table wheel sliding along a curved band at the bottom.
 elements:
+  # The blurred backglass filling the canvas behind the layout, falling back to the playfield
+  # when the table has no backglass
+  - type: media
+    rect: [0.0, 0.0, 1.0, 1.0]
+    source: table-type:Backglass
+    fit: cover
+    blur: true
+    start-trigger: show
+    stop-trigger: none
+
   # The selected table medias: playfield (rotated to stand in its portrait strip), backglass
   # and instruction card
   - type: media

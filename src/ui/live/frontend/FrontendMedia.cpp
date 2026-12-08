@@ -297,12 +297,18 @@ std::shared_ptr<Sampler> FrontendMedia::Get(const std::filesystem::path &path, c
    return Load(path, path, false, targetW, targetH);
 }
 
+std::shared_ptr<Sampler> FrontendMedia::GetBlurred(const std::filesystem::path &path)
+{
+   if (path.empty())
+      return nullptr;
+   return Load(path.wstring() + L".blur", path, true, 256, 256);
+}
+
 std::shared_ptr<Sampler> FrontendMedia::GetBlurred(const TableCatalog::Entry &entry, const string &type)
 {
    if (!entry.HasMedia(type))
       return nullptr;
-   const std::filesystem::path &file = entry.GetMedia(type);
-   return Load(file.wstring() + L".blur", file, true, 256, 256);
+   return GetBlurred(entry.GetMedia(type));
 }
 
 bool FrontendMedia::IsVideoBacked(const std::filesystem::path &path) const

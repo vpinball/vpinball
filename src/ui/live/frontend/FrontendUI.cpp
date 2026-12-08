@@ -1583,64 +1583,49 @@ void FrontendUI::DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &
       ImVec2(1.f, 0.f), ImVec2(1.f, 1.f), ImVec2(0.f, 1.f), col);
 }
 
-void FrontendUI::DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, const float alpha, const bool autoRotate) const
+void FrontendUI::DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, const float alpha, const float rotation, const bool autoRotate) const
 {
-   // Same rotation rule as DrawImage
-   const bool rotate = autoRotate && boxSize.x < boxSize.y && image->GetWidth() > image->GetHeight();
-   const float imgAspect = rotate ? static_cast<float>(image->GetHeight()) / static_cast<float>(image->GetWidth())
-                                  : static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight());
-   const float boxAspect = boxSize.x / boxSize.y;
-   const ImVec2 size = (imgAspect >= boxAspect) ? ImVec2(boxSize.y * imgAspect, boxSize.y) : ImVec2(boxSize.x, boxSize.x / imgAspect);
-   const ImVec2 pos(boxPos.x + (boxSize.x - size.x) * 0.5f, boxPos.y + (boxSize.y - size.y) * 0.5f);
+   // Same rotation rule as DrawImage, scaling up until the rotated image covers the target box
+   float rot = autoRotate && boxSize.x < boxSize.y && image->GetWidth() > image->GetHeight() ? 90.f : rotation;
+   rot = fmodf(rot, 360.f);
+   if (rot < 0.f)
+      rot += 360.f;
+   const float rad = rot * static_cast<float>(M_PI) / 180.f;
+   const float cs = fabsf(cosf(rad)), sn = fabsf(sinf(rad));
+   const float aspect = static_cast<float>(image->GetWidth()) / static_cast<float>(image->GetHeight());
+   // Transform the box corners into the image frame: at height h, its half width/height must
+   // bound their farthest coordinates (sufficient by symmetry of the two centered rectangles)
+   const float h = std::max((boxSize.x * cs + boxSize.y * sn) / aspect, boxSize.x * sn + boxSize.y * cs);
+   const float w = h * aspect;
+   const ImVec2 center(boxPos.x + boxSize.x * 0.5f, boxPos.y + boxSize.y * 0.5f);
    const ImU32 col = IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.f));
+   const float rc = cosf(rad), rs = sinf(rad);
+   const auto corner = [&](const float x, const float y) { return ImVec2(center.x + x * rc - y * rs, center.y + x * rs + y * rc); };
    ImDrawList *const drawList = ImGui::GetWindowDrawList();
    drawList->PushClipRect(boxPos, ImVec2(boxPos.x + boxSize.x, boxPos.y + boxSize.y), true);
-   if (rotate)
-      drawList->AddImageQuad(image, pos, ImVec2(pos.x + size.x, pos.y), ImVec2(pos.x + size.x, pos.y + size.y), ImVec2(pos.x, pos.y + size.y), ImVec2(0.f, 1.f), ImVec2(0.f, 0.f),
-         ImVec2(1.f, 0.f), ImVec2(1.f, 1.f), col);
-   else
-      drawList->AddImage(image, pos, ImVec2(pos.x + size.x, pos.y + size.y), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), col);
+   drawList->AddImageQuad(image, corner(-w * 0.5f, -h * 0.5f), corner(w * 0.5f, -h * 0.5f), corner(w * 0.5f, h * 0.5f), corner(-w * 0.5f, h * 0.5f), ImVec2(0.f, 0.f), ImVec2(1.f, 0.f),
+      ImVec2(1.f, 1.f), ImVec2(0.f, 1.f), col);
    drawList->PopClipRect();
 }
 
-void FrontendUI::DrawBackground(const TableCatalog::Entry *const selected) const
-{
-   if (selected == nullptr)
-      return;
-   std::filesystem::path key;
-   bool rotate = false;
-   std::shared_ptr<Sampler> image;
-   if (selected->HasMedia(TableCatalog::MediaType::Backglass))
-   {
-      key = selected->GetMedia(TableCatalog::MediaType::Backglass).wstring() + L".blur";
-      image = m_media->GetBlurred(*selected, TableCatalog::MediaType::Backglass);
-   }
-   if (image == nullptr && !selected->HasMedia(TableCatalog::MediaType::Backglass) && selected->HasMedia(TableCatalog::MediaType::Playfield))
-   {
-      key = selected->GetMedia(TableCatalog::MediaType::Playfield).wstring() + L".blur";
-      image = m_media->GetBlurred(*selected, TableCatalog::MediaType::Playfield);
-      rotate = true;
-   }
-   if (image != nullptr)
-   {
-      const float fadeIn = std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(key)) / 300.f, 0.f, 1.f);
-      DrawImageCover(image, ImVec2(0.f, 0.f), ImGui::GetIO().DisplaySize, fadeIn, rotate);
-   }
-}
-
-
-void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &want, const ImVec2 &pos, const ImVec2 &size, const float rotation, const bool autoRotate)
+void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &want, const string &blurredType, const TableCatalog::Entry *const selected, const ImVec2 &pos,
+   const ImVec2 &size, const float rotation, const bool autoRotate, const bool cover)
 {
    // The wanted media is requested on every frame, not only while it is being decoded: for
    // videos this keeps the decode session alive and the (persistent) sampler animates in place
    std::shared_ptr<Sampler> image;
    if (!want.empty())
    {
-      // Square bound of the longest box side (orientation independent: autoRotate swaps the axes),
-      // in output raster pixels — logical units would decode at half resolution on Retina
-      const ImGuiIO &io = ImGui::GetIO();
-      const unsigned int decodeSize = std::max(UiToOutputPixels(size.x, io.DisplayFramebufferScale.x), UiToOutputPixels(size.y, io.DisplayFramebufferScale.y));
-      image = m_media->Get(want, decodeSize, decodeSize);
+      if (!blurredType.empty() && selected != nullptr)
+         image = m_media->GetBlurred(*selected, blurredType);
+      else if (blurredType.empty())
+      {
+         // Square bound of the longest box side (orientation independent: autoRotate swaps the axes),
+         // in output raster pixels — logical units would decode at half resolution on Retina
+         const ImGuiIO &io = ImGui::GetIO();
+         const unsigned int decodeSize = std::max(UiToOutputPixels(size.x, io.DisplayFramebufferScale.x), UiToOutputPixels(size.y, io.DisplayFramebufferScale.y));
+         image = m_media->Get(want, decodeSize, decodeSize);
+      }
    }
    if (want != pane.mediaPath)
    {
@@ -1655,10 +1640,17 @@ void FrontendUI::DrawPreviewImage(PreviewPane &pane, const std::filesystem::path
    else if (image != nullptr && image != pane.current)
       pane.current = image; // Re-decoded at a larger bound (or a resized video stream): swap in place, no crossfade
    const float t = std::clamp(static_cast<float>(FrontendTimeMs() - pane.fadeStart) / 250.f, 0.f, 1.f);
+   const auto draw = [&](const std::shared_ptr<Sampler> &sampler, const float alpha)
+   {
+      if (cover)
+         DrawImageCover(sampler, pos, size, alpha, rotation, autoRotate);
+      else
+         DrawImage(sampler, pos, size, alpha, rotation, autoRotate);
+   };
    if (pane.previous != nullptr && t < 1.f)
-      DrawImage(pane.previous, pos, size, 1.f - t, rotation, autoRotate);
+      draw(pane.previous, 1.f - t);
    if (pane.current != nullptr)
-      DrawImage(pane.current, pos, size, t, rotation, autoRotate);
+      draw(pane.current, t);
 }
 
 void FrontendUI::EndTableLoading()
@@ -1801,8 +1793,24 @@ FrontendUI::Presentation FrontendUI::ResolvePresentation() const
    return Presentation::Desktop;
 }
 
+// Resolves the table media type a media element shows. The playfield media falls back to the
+// backglass when missing; a blurred backglass background falls back to the playfield instead,
+// matching the former hardcoded frontend background.
+static string ResolveTableMediaType(const VPX::Frontend::FrontendTheme::MediaElement &media, const TableCatalog::Entry *const selected)
+{
+   if (selected == nullptr)
+      return {};
+   if (selected->HasMedia(media.source))
+      return media.source;
+   if (StrCompareNoCase(media.source, TableCatalog::MediaType::Playfield) && selected->HasMedia(TableCatalog::MediaType::Backglass))
+      return TableCatalog::MediaType::Backglass;
+   if (media.blur && StrCompareNoCase(media.source, TableCatalog::MediaType::Backglass) && selected->HasMedia(TableCatalog::MediaType::Playfield))
+      return TableCatalog::MediaType::Playfield;
+   return {};
+}
+
 // Resolves the media file a media element shows: theme files inside the theme folder, table
-// media of the selected entry (the playfield media falling back to the backglass when missing)
+// media of the selected entry (with the fallback rules of ResolveTableMediaType)
 static std::filesystem::path ResolveMediaPath(const VPX::Frontend::FrontendTheme::MediaElement &media, const TableCatalog::Entry *selected, const std::filesystem::path &themeFolder)
 {
    if (media.themeFile)
@@ -1815,13 +1823,8 @@ static std::filesystem::path ResolveMediaPath(const VPX::Frontend::FrontendTheme
       return themeFolder / std::filesystem::path(media.source);
 #endif
    }
-   if (selected == nullptr)
-      return {};
-   if (selected->HasMedia(media.source))
-      return selected->GetMedia(media.source);
-   if (StrCompareNoCase(media.source, TableCatalog::MediaType::Playfield) && selected->HasMedia(TableCatalog::MediaType::Backglass))
-      return selected->GetMedia(TableCatalog::MediaType::Backglass);
-   return {};
+   const string type = ResolveTableMediaType(media, selected);
+   return type.empty() ? std::filesystem::path() : selected->GetMedia(type);
 }
 
 void FrontendUI::FireNavTriggers(const uint8_t trigger)
@@ -2016,6 +2019,17 @@ void FrontendUI::MakeDefaultLayout()
       element.media.rect = { x, y, w, h };
       return element;
    };
+   const auto backgroundElement = []()
+   {
+      FrontendTheme::Element element;
+      element.type = FrontendTheme::Element::Type::Media;
+      element.media.themeFile = false;
+      element.media.source = TableCatalog::MediaType::Backglass;
+      element.media.fit = FrontendTheme::MediaElement::Fit::Cover;
+      element.media.blur = true;
+      element.media.rect = { 0.f, 0.f, 1.f, 1.f };
+      return element;
+   };
    const auto infoElement = [](const float x, const float y, const float w, const float h)
    {
       FrontendTheme::Element element;
@@ -2040,12 +2054,14 @@ void FrontendUI::MakeDefaultLayout()
       break;
    case Presentation::FSS:
       // Single screen: backglass stacked above the projected playfield
+      layout.elements.push_back(backgroundElement());
       layout.elements.push_back(mediaElement(TableCatalog::MediaType::Backglass, 0.01f, 0.06f, 0.59f, 0.28f));
       layout.elements.push_back(infoElement(0.62f, 0.06f, 0.37f, 0.28f));
       layout.elements.push_back(mediaElement(TableCatalog::MediaType::Playfield, 0.01f, 0.36f, 0.98f, 0.42f));
       break;
    default:
       // Desktop: playfield centered, backglass top left, table info top right
+      layout.elements.push_back(backgroundElement());
       layout.elements.push_back(mediaElement(TableCatalog::MediaType::Backglass, 0.01f, 0.06f, 0.25f, 0.09f));
       layout.elements.push_back(infoElement(0.55f, 0.06f, 0.44f, 0.09f));
       layout.elements.push_back(mediaElement(TableCatalog::MediaType::Playfield, 0.01f, 0.17f, 0.98f, 0.61f));
@@ -2066,9 +2082,6 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
    const ImGuiIO &io = ImGui::GetIO();
    float scale, offsetX, offsetY;
    FrontendTheme::ComputeFit(m_themeAspect, 1.f, static_cast<int>(io.DisplaySize.x), static_cast<int>(io.DisplaySize.y), scale, offsetX, offsetY);
-
-   // Background: the backglass (or playfield) cover fitted and blurred, under the draw sequence
-   DrawBackground(selected);
 
    const auto mapRect = [&](const FrontendTheme::Rect &r, ImVec2 &pos, ImVec2 &size)
    {
@@ -2115,12 +2128,19 @@ void FrontendUI::DrawMediaElement(const size_t index, const TableCatalog::Entry 
    if (index < m_elementVisible.size() && !m_elementVisible[index])
       return; // Turned invisible by its navigation triggers: its decode sessions suspend, unrequested
    const std::filesystem::path want = ResolveMediaPath(media, selected, m_themeFolder);
+   const bool cover = media.fit == FrontendTheme::MediaElement::Fit::Cover;
 
    if (!media.themeFile)
    {
+      const string type = ResolveTableMediaType(media, selected);
+      // The blurred backglass background falls back to the playfield, which needs the same
+      // quarter turn as the former hardcoded background (the backglass itself is not rotated)
+      const bool rotatedFallback = media.blur && StrCompareNoCase(media.source, TableCatalog::MediaType::Backglass) && StrCompareNoCase(type, TableCatalog::MediaType::Playfield)
+         && media.rotation == 0.f && !media.autoRotate;
+      const float rotation = rotatedFallback ? 90.f : media.rotation;
       // Table media crossfade from the currently shown image to the selection's one
       if (index < m_panes.size())
-         DrawPreviewImage(m_panes[index], want, pos, size, media.rotation, media.autoRotate);
+         DrawPreviewImage(m_panes[index], want, media.blur ? type : string(), selected, pos, size, rotation, media.autoRotate, cover);
       return;
    }
 
@@ -2134,10 +2154,17 @@ void FrontendUI::DrawMediaElement(const size_t index, const TableCatalog::Entry 
    const ImGuiIO &io = ImGui::GetIO();
    const unsigned int decodeW = std::max(64u, UiToOutputPixels(size.x, io.DisplayFramebufferScale.x));
    const unsigned int decodeH = std::max(64u, UiToOutputPixels(size.y, io.DisplayFramebufferScale.y));
-   if (const std::shared_ptr<Sampler> sampler = m_media->Get(want, decodeW, decodeH); sampler != nullptr)
+   const std::shared_ptr<Sampler> sampler = media.blur ? m_media->GetBlurred(want) : m_media->Get(want, decodeW, decodeH);
+   if (sampler != nullptr)
    {
-      const float fade = std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(want)) / 300.f, 0.f, 1.f);
-      DrawImage(sampler, pos, size, fade, media.rotation, media.autoRotate);
+      std::filesystem::path key = want;
+      if (media.blur)
+         key = want.wstring() + L".blur";
+      const float fade = std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(key)) / 300.f, 0.f, 1.f);
+      if (cover)
+         DrawImageCover(sampler, pos, size, fade, media.rotation, media.autoRotate);
+      else
+         DrawImage(sampler, pos, size, fade, media.rotation, media.autoRotate);
    }
 }
 

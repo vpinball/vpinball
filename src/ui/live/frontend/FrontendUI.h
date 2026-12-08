@@ -221,11 +221,9 @@ private:
    // rotated by rotation degrees around the box center; autoRotate turns landscape playfield
    // media 90 degrees clockwise when the box is portrait (portrait media is left untouched)
    void DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, float rotation = 0.f, bool autoRotate = false) const;
-   // Cover fit: scales the image to fill the box, cropping the overflow (used for backgrounds).
+   // Cover fit: scales the image to fill the box, cropping the overflow.
    // autoRotate applies the playfield rotation rule (landscape media in a portrait box is turned 90 degrees clockwise)
-   void DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, bool autoRotate = false) const;
-   // The blurred cover fitted background: the backglass, falling back to the playfield image
-   void DrawBackground(const TableCatalog::Entry *selected) const;
+   void DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, float rotation = 0.f, bool autoRotate = false) const;
    // Media preview panes crossfade from the currently shown image to the entry's one (kept shown
    // while the target image is still being decoded)
    struct PreviewPane
@@ -234,7 +232,8 @@ private:
       std::shared_ptr<Sampler> current, previous; // Crossfading images
       uint32_t fadeStart = 0;
    };
-   void DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &mediaPath, const ImVec2 &pos, const ImVec2 &size, float rotation = 0.f, bool autoRotate = false);
+   void DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &mediaPath, const string &blurredType, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size,
+      float rotation = 0.f, bool autoRotate = false, bool cover = false);
 
    // Cabinet presentation: contributes the selected table's media to the backglass/score view/topper
    // windows through the plugin auxiliary renderer discovery broadcast

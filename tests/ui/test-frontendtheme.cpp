@@ -98,6 +98,8 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
                                               "  - type: media\n"
                                               "    rect: [0.01, 0.17, 0.98, 0.61]\n"
                                               "    source: table-type:Playfield\n"
+                                              "    fit: cover\n"
+                                              "    blur: true\n"
                                               "    rotation: auto\n"
                                               "    start-trigger: [nav-left, nav-right]\n"
                                               "    stop-trigger: none\n"
@@ -136,6 +138,8 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
    CHECK(!pf.themeFile);
    CHECK(pf.source == TableCatalog::MediaType::Playfield);
    CHECK(pf.autoRotate);
+   CHECK(pf.fit == FrontendTheme::MediaElement::Fit::Cover);
+   CHECK(pf.blur);
    CHECK(pf.rect.x == doctest::Approx(0.01f));
    CHECK((pf.startTriggers & FrontendTheme::TriggerNavLeft) != 0);
    CHECK((pf.startTriggers & FrontendTheme::TriggerNavRight) != 0);
@@ -345,12 +349,18 @@ TEST_CASE("FrontendTheme::ParseLayout bundled theme")
    buffer << stream.rdbuf();
    FrontendTheme::Layout layout;
    CHECK(FrontendTheme::ParseLayout(buffer.str(), layout));
-   CHECK(layout.elements.size() >= 3);
-   bool hasWheel = false, hasPlayfield = false, hasStyledInfo = false;
+   REQUIRE(layout.elements.size() >= 3);
+   REQUIRE(layout.elements[0].type == FrontendTheme::Element::Type::Media);
+   CHECK(layout.elements[0].media.source == TableCatalog::MediaType::Backglass);
+   CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Cover);
+   CHECK(layout.elements[0].media.blur);
+   bool hasWheel = false, hasPlayfield = false, hasStyledInfo = false, hasBlurredBackdrop = false;
    for (const auto &element : layout.elements)
    {
       hasWheel |= element.type == FrontendTheme::Element::Type::Wheel;
       hasPlayfield |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Playfield;
+      hasBlurredBackdrop |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Backglass
+         && element.media.fit == FrontendTheme::MediaElement::Fit::Cover && element.media.blur;
       if (element.type == FrontendTheme::Element::Type::Text)
          hasStyledInfo
             |= element.text.markdown.find("{#year}"s) != string::npos && element.text.color.has_value() && element.text.headings[0].scale.has_value() && !element.text.background.has_value();
@@ -358,4 +368,27 @@ TEST_CASE("FrontendTheme::ParseLayout bundled theme")
    CHECK(hasWheel);
    CHECK(hasPlayfield);
    CHECK(hasStyledInfo);
+   CHECK(hasBlurredBackdrop);
+}
+
+TEST_CASE("FrontendTheme::ParseLayout bundled cabinet theme")
+{
+   using VPX::Frontend::FrontendTheme;
+   // The portrait cabinet layout is covered by its fullscreen playfield media: it must not pay
+   // for (nor depend on) the blurred backglass backdrop of the ultrawide layout
+   const std::filesystem::path path = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "frontend/base/layout-9x16.yaml");
+   REQUIRE(FileExists(path));
+   std::ifstream stream(path);
+   std::stringstream buffer;
+   buffer << stream.rdbuf();
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout(buffer.str(), layout));
+   REQUIRE(!layout.elements.empty());
+   REQUIRE(layout.elements[0].type == FrontendTheme::Element::Type::Media);
+   CHECK(layout.elements[0].media.source == TableCatalog::MediaType::Playfield);
+   CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Cover);
+   bool hasBlurredBackdrop = false;
+   for (const auto &element : layout.elements)
+      hasBlurredBackdrop |= element.type == FrontendTheme::Element::Type::Media && element.media.blur;
+   CHECK(!hasBlurredBackdrop);
 }

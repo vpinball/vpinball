@@ -11,6 +11,7 @@ elements:
   - type: media
     rect: [0.0, 0.0, 1.0, 1.0]
     source: table-type:Playfield
+    fit: cover
     rotation: auto
     start-trigger: show
     stop-trigger: none
