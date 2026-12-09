@@ -1188,7 +1188,7 @@ void TableCatalog::ReadInfoFile(Entry& entry)
    {
       entry.vpx.version = asString(vpx->value("Version"s, nlohmann::ordered_json()));
       entry.vpx.lastRun = asString(vpx->value("LastRun"s, nlohmann::ordered_json()));
-      entry.vpx.startCount = static_cast<int>(asInt(vpx->value("StartCount"s, nlohmann::ordered_json())));
+      entry.vpx.startCount = static_cast<int>(asInt(vpx->value("RunCount"s, nlohmann::ordered_json())));
       entry.vpx.runTime = asInt(vpx->value("RunTime"s, nlohmann::ordered_json()));
    }
 }

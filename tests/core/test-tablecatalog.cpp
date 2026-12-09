@@ -46,7 +46,7 @@ TEST_CASE("TableCatalog")
          "VPX": {
             "Version": "1.0",
             "LastRun": "2024-05-02T10:00:00Z",
-            "StartCount": 12,
+            "RunCount": 12,
             "RunTime": 1800
          }
       })");
