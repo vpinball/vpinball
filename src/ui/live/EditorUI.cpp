@@ -367,15 +367,26 @@ void EditorUI::SaveTableAs()
          defaultLocation.replace_extension(".vpx");
    }
    const string location = PathToUTF8(defaultLocation); // SDL expects UTF-8
+   struct SaveAsDialogData
+   {
+      std::shared_ptr<string> result;
+      SDL_DialogFileFilter filters[2];
+   };
    ShowSaveFileDialog(
       [](void *userdata, const char *const *filelist, int filter)
       {
-         auto *res = static_cast<std::shared_ptr<string> *>(userdata);
+         auto *res = static_cast<SaveAsDialogData *>(userdata);
          if (filelist != nullptr && filelist[0] != nullptr)
-            **res = filelist[0];
+         {
+            std::filesystem::path path = PathFromUTF8(filelist[0]);
+            const string extension = lowerCase(PathToUTF8(path.extension()));
+            if (filter >= 0 && filter < 2 && extension != ".vpx"s && extension != ".vpz"s)
+               path += "."s + res->filters[filter].pattern;
+            *res->result = PathToUTF8(path);
+         }
          delete res;
       },
-      new std::shared_ptr<string>(m_pendingSaveAsPath), //
+      new SaveAsDialogData { m_pendingSaveAsPath, { filters[0], filters[1] } }, //
       m_player->m_playfieldWnd->GetCore(), filters, static_cast<int>(std::size(filters)), location.empty() ? nullptr : location.c_str());
 }
 
