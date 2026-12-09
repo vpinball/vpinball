@@ -493,8 +493,6 @@ void OutlinerPanel::FrameSelection()
 void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
 {
    EditorUI &editor = m_editor;
-   if (editor.m_table->IsLocked())
-      return;
 
    char name[32];
    snprintf(name, sizeof(name), "##Pane%d", leafId);

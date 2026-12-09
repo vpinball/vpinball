@@ -1584,6 +1584,8 @@ void ViewportPane::RenderStatusOverlay()
       ImGui::TextUnformatted(gizmoLabel);
       ImGui::SetCursorPos(ImVec2(lineStart, ImGui::GetCursorPosY() + ImGui::GetStyle().FramePadding.y));
    }
+   if (m_editor.m_table->IsLocked())
+      ImGui::TextColored(ImVec4(1.f, 0.4f, 0.4f, 1.f), ICON_LC_LOCK " Table locked: editing is disabled");
    switch (m_viewType)
    {
    case ViewMode::PreviewCam: ImGui::TextUnformatted("Preview Camera"); break;
