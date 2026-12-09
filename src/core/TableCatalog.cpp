@@ -79,7 +79,7 @@ vector<std::filesystem::path> FindTextureCacheContainers(const vector<std::files
 {
    vector<std::filesystem::path> containers;
    static const ankerl::unordered_dense::set<string> assetFolders
-      = { "medias"s, "cache"s, "user"s, "music"s, "altsound"s, "altcolor"s, "pinmame"s, "pupvideos"s, "serum"s, "vni"s, "scripts"s, "dmd"s };
+      = { "medias"s, "cache"s, "user"s, "autosave"s, "music"s, "altsound"s, "altcolor"s, "pinmame"s, "pupvideos"s, "serum"s, "vni"s, "scripts"s, "dmd"s };
    for (const std::filesystem::path& root : roots)
    {
       std::error_code ec;
@@ -445,7 +445,7 @@ void TableCatalog::ScanFolder(const std::filesystem::path& folder, vector<Entry>
 {
    // Companion/asset subfolders which never hold tables (see docs/FileLayout.md)
    static const ankerl::unordered_dense::set<string> assetFolders
-      = { "medias"s, "cache"s, "user"s, "music"s, "altsound"s, "altcolor"s, "pinmame"s, "pupvideos"s, "serum"s, "vni"s, "scripts"s, "dmd"s };
+      = { "medias"s, "cache"s, "user"s, "autosave"s, "music"s, "altsound"s, "altcolor"s, "pinmame"s, "pupvideos"s, "serum"s, "vni"s, "scripts"s, "dmd"s };
 
    // Iterate one directory level at a time, collecting subfolders to visit: a single
    // failing entry (broken link, unreadable stat, ...) only aborts its own directory
@@ -816,7 +816,7 @@ const TableCatalog::MediaCandidateList& TableCatalog::GetMediaCandidates(const s
 // Binary scan cache. This is intentionally a private, versioned format: it is not user data,
 // only a fast snapshot of the last scan, and may be invalidated freely when the layout changes.
 static constexpr char kCatalogCacheMagic[8] = { 'V', 'P', 'X', 'T', 'C', 'A', 'T', '1' };
-static constexpr uint32_t kCatalogCacheVersion = 5;
+static constexpr uint32_t kCatalogCacheVersion = 6;
 
 static vector<string> CatalogCacheRootKeys(const vector<std::filesystem::path>& roots)
 {
