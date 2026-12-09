@@ -78,6 +78,7 @@ TEST_CASE("TableCatalog")
 
    // A table nested deeper, without any companion file
    writeFile(root / "nested"sv / "deep"sv / "Congo.vpx"s);
+   writeFile(root / "nested"sv / "autosave"sv / "AutoSave0.vpx"s);
 
    // VPZ packs: a folder holding a manifest, and an archive file
    writeFile(root / "Funhouse Pack"sv / "manifest.json"s, "{}"s);
