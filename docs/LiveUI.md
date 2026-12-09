@@ -120,6 +120,6 @@ Mouse:
 
 In drag point edit mode (Edit mode only, entered with [Tab] on parts defined by a curve like ramps or triggers), clicks and box selection apply to the curve points ([Shift] toggles), dragging or using the gizmo moves the selected points in the playfield plane, [Shift]+[A] adds a point on the segment nearest to the mouse, and the property pane shows a 'Curve' section with smooth/sharp/flip/slingshot actions, the coordinates of a single selected point, and left/right/top/bottom alignment actions when multiple points are selected.
 
-Use the buttons on the right of the menu bar to leave the editor: the back arrow resumes playing (tweak mode), the close button exits the editor (back to the main editor in tweak mode, quit the application in edit mode). In edit mode, the play buttons in the menu bar start a play test ([F5]) or a VR play test ([Shift]+[F5]).
+Use the buttons on the right of the menu bar to leave the editor: the back arrow resumes playing (tweak mode), the close button exits the editor (back to the main editor in tweak mode, quit the application in edit mode). In edit mode, the play buttons in the menu bar start a desktop play test ([F5]), a cabinet play test, or a VR play test ([Shift]+[F5]).
 
 <sub><sup>[Information applicable to version 10.9.0 Beta]</sup></sub>
