@@ -1752,6 +1752,39 @@ void FrontendUI::Update()
    const TableCatalog::Entry *const selected = GetSelected();
 
    DrawThemedLayout(selected);
+
+   if (!IsCatalogScanning() && CountCatalogEntries() == 0)
+   {
+      const char *const title = "No table to display";
+      const char *const message = "Define the table folder in Settings > Frontend Settings > Table Folders.";
+      ImDrawList *const drawList = ImGui::GetWindowDrawList();
+      const ImGuiStyle &style = ImGui::GetStyle();
+      const float dpi = m_liveUI.GetDPI();
+      const float maxWidth = io.DisplaySize.x * 0.85f;
+      ImFont *const titleFont = m_liveUI.GetOverlayBoldFont() != nullptr ? m_liveUI.GetOverlayBoldFont() : ImGui::GetFont();
+      ImFont *const messageFont = m_liveUI.GetOverlayFont() != nullptr ? m_liveUI.GetOverlayFont() : ImGui::GetFont();
+      float titleSize = style.FontSizeBase * 1.7f;
+      float messageSize = style.FontSizeBase;
+      const auto fitWidth = [maxWidth](ImFont *font, float &size, const char *text)
+      {
+         float width = font->CalcTextSizeA(size, FLT_MAX, 0.f, text).x;
+         if (width > maxWidth)
+         {
+            size *= maxWidth / width;
+            width = font->CalcTextSizeA(size, FLT_MAX, 0.f, text).x;
+         }
+         return width;
+      };
+      const float titleWidth = fitWidth(titleFont, titleSize, title);
+      const float messageWidth = fitWidth(messageFont, messageSize, message);
+      const float textHeight = titleSize + messageSize + 6.f * dpi;
+      const float top = (io.DisplaySize.y - textHeight) * 0.5f;
+      const ImU32 textColor = ImGui::GetColorU32(style.Colors[ImGuiCol_Text]);
+      const ImU32 dimColor = ImGui::GetColorU32(ImVec4(style.Colors[ImGuiCol_Text].x, style.Colors[ImGuiCol_Text].y, style.Colors[ImGuiCol_Text].z, 0.75f));
+      drawList->AddText(titleFont, titleSize, ImVec2((io.DisplaySize.x - titleWidth) * 0.5f, top), textColor, title);
+      drawList->AddText(messageFont, messageSize, ImVec2((io.DisplaySize.x - messageWidth) * 0.5f, top + titleSize + 6.f * dpi), dimColor, message);
+   }
+
    PersistNavigationPosition();
    if (m_navigationSaveAt != 0 && FrontendTimeMs() >= m_navigationSaveAt)
    {
