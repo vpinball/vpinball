@@ -116,14 +116,17 @@ void EditorChrome::RenderMenuBar()
          if (ImGui::MenuItem(ICON_LC_UPLOAD " Export Selection to a VPZ Pack...", nullptr, false, editor.CanExportPartSelection()))
             editor.ExportPartSelection();
          ImGui::Separator();
-         if (ImGui::MenuItem(ICON_LC_SLIDERS_HORIZONTAL " Tweak Mode", "F7", false, !editor.m_table->IsLocked()))
-            editor.TweakTest();
-         if (ImGui::MenuItem(ICON_LC_PLAY " Play", "F5", false, !editor.m_table->IsLocked()))
+         if (ImGui::MenuItem(ICON_LC_RECTANGLE_HORIZONTAL " Play (Desktop)", "F5", false, !editor.m_table->IsLocked()))
             editor.PlayTest();
+         if (ImGui::MenuItem(ICON_LC_RECTANGLE_VERTICAL " Play (Cabinet)", nullptr, false, !editor.m_table->IsLocked()))
+            editor.PlayTestCabinet();
 #ifdef ENABLE_XR
-         if (ImGui::MenuItem(ICON_LC_RECTANGLE_GOGGLES " Play in VR", "Shift+F5", false, !editor.m_table->IsLocked() && editor.IsVRHeadsetAvailable()))
+         if (ImGui::MenuItem(ICON_LC_RECTANGLE_GOGGLES " Play (VR)", "Shift+F5", false, !editor.m_table->IsLocked() && editor.IsVRHeadsetAvailable()))
             editor.PlayTestVR();
 #endif
+         ImGui::Separator();
+         if (ImGui::MenuItem(ICON_LC_SQUARE_PEN " Tweak Edit", "F7", false, !editor.m_table->IsLocked()))
+            editor.TweakTest();
          ImGui::Separator();
          if (ImGui::MenuItem(ICON_LC_X " Quit"))
             editor.RequestClose(Player::CS_CLOSE_APP);
@@ -449,28 +452,32 @@ void EditorChrome::RenderMenuBar()
       if (editor.IsInspectMode())
          buttonWidth += IconButtonInkSize(ICON_LC_REPLY).x;
       buttonWidth += IconButtonInkSize(ICON_LC_X).x;
-      // Play buttons, centered in the free space left between the layout buttons and the close buttons
-      const float tweakWidth = IconButtonInkSize(ICON_LC_SLIDERS_HORIZONTAL).x + ImGui::GetStyle().ItemSpacing.x;
-      const float playWidth = IconButtonInkSize(ICON_LC_PLAY).x;
+      // Playtest actions, centered in the free space left between the layout buttons and the close buttons
+      const float itemSpacing = ImGui::GetStyle().ItemSpacing.x;
+      const float playDesktopWidth = IconButtonInkSize(ICON_LC_RECTANGLE_HORIZONTAL).x + itemSpacing;
+      const float playCabinetWidth = IconButtonInkSize(ICON_LC_RECTANGLE_VERTICAL).x + itemSpacing;
 #ifdef ENABLE_XR
-      const float playVRWidth = IconButtonInkSize(ICON_LC_RECTANGLE_GOGGLES).x + ImGui::GetStyle().ItemSpacing.x;
+      const float playVRWidth = IconButtonInkSize(ICON_LC_RECTANGLE_GOGGLES).x + itemSpacing;
 #else
       const float playVRWidth = 0.f;
 #endif
+      const float separatorWidth = 1.f + itemSpacing;
+      const float tweakWidth = IconButtonInkSize(ICON_LC_SQUARE_PEN).x;
+      const float playtestsWidth = playDesktopWidth + playCabinetWidth + playVRWidth + separatorWidth + tweakWidth;
       const float freeWidth = ImGui::GetContentRegionAvail().x - buttonWidth;
-      if (freeWidth > tweakWidth + playWidth + playVRWidth)
+      if (freeWidth > playtestsWidth)
       {
-         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (freeWidth - tweakWidth - playWidth - playVRWidth) * 0.5f);
+         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (freeWidth - playtestsWidth) * 0.5f);
          ImGui::BeginDisabled(editor.m_table->IsLocked());
-         if (BarIconButtonInk(ICON_LC_SLIDERS_HORIZONTAL, "##TweakTest"))
-            editor.TweakTest();
-         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Tweak mode (F7)");
-         ImGui::SameLine();
-         if (BarIconButtonInk(ICON_LC_PLAY, "##PlayTest"))
+         if (BarIconButtonInk(ICON_LC_RECTANGLE_HORIZONTAL, "##PlayTestDesktop"))
             editor.PlayTest();
          if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Play test (F5)");
+            ImGui::SetTooltip("Play test in desktop mode (F5)");
+         ImGui::SameLine();
+         if (BarIconButtonInk(ICON_LC_RECTANGLE_VERTICAL, "##PlayTestCabinet"))
+            editor.PlayTestCabinet();
+         if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Play test in cabinet mode");
 #ifdef ENABLE_XR
          ImGui::SameLine();
          ImGui::BeginDisabled(!editor.IsVRHeadsetAvailable());
@@ -480,6 +487,13 @@ void EditorChrome::RenderMenuBar()
          if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Play test in VR (Shift+F5)");
 #endif
+         ImGui::SameLine();
+         ImGui::Separator();
+         ImGui::SameLine();
+         if (BarIconButtonInk(ICON_LC_SQUARE_PEN, "##TweakTest"))
+            editor.TweakTest();
+         if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Tweak edit (F7)");
          ImGui::EndDisabled();
          ImGui::SameLine();
       }

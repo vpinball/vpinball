@@ -252,15 +252,19 @@ void EditorUI::OnScriptError(const ScriptInterpreter::ErrorType type, const int 
 
 void EditorUI::PlayTest() { PlayTest(false); }
 
+void EditorUI::PlayTestCabinet() { PlayTest(false, true); }
+
 void EditorUI::TweakTest() { PlayTest(true); }
 
-void EditorUI::PlayTest(const bool tweakMode)
+void EditorUI::PlayTest(const bool tweakMode, const bool cabinetMode)
 {
    if (IsInspectMode())
       return;
    // The editor visibility overrides must not leak into the duplicated table used for the play session
    RestorePartsVisibility();
    PinTable *const liveTable = m_table->CopyForPlay();
+   if (cabinetMode)
+      liveTable->SetViewSetupOverride(BG_FULLSCREEN);
    if (tweakMode)
       m_player->SetTable(liveTable, Player::TableTransition::Stack, Player::PlayMode::LiveEdit);
    else

@@ -65,6 +65,8 @@
 #define ICON_LC_PLUS "\xee\x84\xbd" // U+E13D
 #define ICON_LC_POINTER "\xee\x87\xa8" // U+E1E8
 #define ICON_LC_RECTANGLE_GOGGLES "\xee\x99\x96" // U+E656
+#define ICON_LC_RECTANGLE_HORIZONTAL "\xee\x8d\xb6" // U+E376
+#define ICON_LC_RECTANGLE_VERTICAL "\xee\x8d\xb7" // U+E377
 #define ICON_LC_REFRESH_CW "\xee\x85\x85" // U+E145
 #define ICON_LC_REPLY "\xee\x88\xaa" // U+E22A
 #define ICON_LC_ROTATE_3D "\xee\x8b\xaa" // U+E2EA
@@ -77,6 +79,7 @@
 #define ICON_LC_SKIP_FORWARD "\xee\x85\xa0" // U+E160
 #define ICON_LC_SLIDERS_HORIZONTAL "\xee\x8a\x9a" // U+E29A
 #define ICON_LC_SQUARE "\xee\x85\xa7" // U+E167
+#define ICON_LC_SQUARE_PEN "\xee\x85\xb2" // U+E172
 #define ICON_LC_STAR "\xee\x85\xb6" // U+E176
 #define ICON_LC_STICKY_NOTE "\xee\x8c\x83" // U+E303
 #define ICON_LC_SUN "\xee\x85\xb8" // U+E178
