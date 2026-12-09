@@ -483,10 +483,13 @@ void LiveUI::UpdatePlayfieldWindowFrame()
    VPX::Window* const wnd = m_player->m_playfieldWnd;
    if (wnd == nullptr || wnd->GetWindowMode() != VPX::Window::Windowed || m_player->IsVR() || g_isMobile)
       return;
-   #ifdef __EMSCRIPTEN__
-      return;
-   #endif
-   const bool framed = m_editorUI.IsOpened() || m_player->m_ptable->m_liveBaseTable != nullptr;
+#ifdef __EMSCRIPTEN__
+   return;
+#endif
+   const PinTable *const table = m_player->m_ptable;
+   // Main play sessions also run on live copies (to keep a startup state for tweak mode): only frame copies play tested from an editor
+   const bool isEditorPlayCopy = table->m_liveBaseTable != nullptr && (m_player->HasStackedTableSession() || table->m_liveBaseTable->m_tableEditor != nullptr);
+   const bool framed = m_editorUI.IsOpened() || isEditorPlayCopy;
    if (framed == m_playfieldWindowFramed)
       return;
    m_playfieldWindowFramed = framed;

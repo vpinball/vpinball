@@ -13,7 +13,7 @@ Disclaimer: The Live UI is a very new and very incomplete feature. For the time 
 
 ## Key concepts
 The live editor may be used in 2 different modes:
-- **Tweak mode**: while playing a table, to inspect and tweak its properties. It is opened either from the main editor ('Table' > 'Live Table Editor' or [F7]), or during play from the in-game UI ('Live Editor' entry, only available for tables launched from the main editor, with a keyboard, and not in VR).
+- **Tweak mode**: while playing a table, to inspect and tweak its properties. It is opened either from an edit session ('Table' > 'Live Table Editor' in the Win32 editor, 'Tweak Mode' in the live editor, or [F7]), or during play from the in-game UI ('Live Editor' entry, only available with a keyboard, and not in VR).
 - **Edit mode**: as a standalone table editor, started with the `-LiveEdit` [command line option](<Command Line.md>) (optionally followed by a table filename), or with `-Edit` on platforms without the Win32 editor. It offers more advanced edition capabilities (saving, undo, part visibility, drag point edition,...) but is in a preview state: it is still unstable and should only be used on test tables.
 
 In tweak mode, the edited table is a played copy which keeps running (and may be paused), its properties dynamically changing according to user input (light states, moving the flipper bats,...). Therefore, the UI displays 2 states:
@@ -85,6 +85,7 @@ These shortcuts are handled by the editor when the keyboard is not captured by a
 | Ctrl + Z        | Undo (Edit mode only)                                                                          |
 | Ctrl + Shift + Z, Ctrl + Y | Redo (Edit mode only)                                                               |
 | F5              | Play test (Edit mode only)                                                                     |
+| F7              | Tweak mode (Edit mode only)                                                                    |
 | Shift + F5      | Play test in VR (Edit mode only)                                                               |
 | F9              | Adjust last operation                                                                          |
 | Ctrl + Space    | Maximize/restore the area under the mouse                                                      |

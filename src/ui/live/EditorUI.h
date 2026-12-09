@@ -103,6 +103,8 @@ public:
 
    // Start playing a shallow copy of the edited table (edition is suspended, restored when the play session ends)
    void PlayTest();
+   // Same as PlayTest, with the editor opened on the running copy (tweak mode)
+   void TweakTest();
    // Same as PlayTest but in a VR session: the player is restarted as VR can not be toggled on a running
    // render device (edition is suspended and restored through the session restart)
    void PlayTestVR();
@@ -132,6 +134,8 @@ public:
    }
 
 private:
+   void PlayTest(bool tweakMode);
+
    // UI Context
    LiveUI &m_liveUI;
    Player *m_player;
