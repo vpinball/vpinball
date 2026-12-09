@@ -725,7 +725,7 @@ bool Player::TryRecordInPlaceRestart(PinTable *const table, const PlayMode playM
    return true;
 }
 
-void Player::SetTable(PinTable *const table, const TableTransition transition)
+void Player::SetTable(PinTable *const table, const TableTransition transition, const std::optional<PlayMode> &playModeOverride)
 {
    if (table == nullptr)
       return;
@@ -760,10 +760,11 @@ void Player::SetTable(PinTable *const table, const TableTransition transition)
          m_pendingTableStack = false;
       }
       m_pendingTablePop = false; // A pending stacked session pop is superseded as well (the stack is released with the player)
-      if (TryRecordInPlaceRestart(table, m_playMode, VROverride::Auto))
+      const PlayMode targetPlayMode = playModeOverride.value_or(m_playMode);
+      if (TryRecordInPlaceRestart(table, targetPlayMode, VROverride::Auto))
          return;
       m_pendingSwitch.table = table;
-      m_pendingSwitch.playMode = m_playMode;
+      m_pendingSwitch.playMode = targetPlayMode;
       // Set the closing state directly, bypassing SetCloseState's stacked session handling which would
       // pop back to the previous table instead of ending the session
       m_closing = CS_STOP_PLAY;
@@ -777,6 +778,9 @@ void Player::SetTable(PinTable *const table, const TableTransition transition)
    }
    m_pendingTable = table;
    m_pendingTableStack = (transition == TableTransition::Stack);
+   m_pendingTablePlayModeOverride = playModeOverride.has_value();
+   if (playModeOverride.has_value())
+      m_pendingTablePlayMode = *playModeOverride;
 }
 
 void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMode, const VROverride vr, const bool suspend, const std::shared_ptr<CaptureSpec> &captureSpec)

@@ -214,7 +214,10 @@ PlayTableCommand::PlayTableCommand(const std::filesystem::path& tableFilename)
 
 void PlayTableCommand::Execute()
 {
-   RunPlayerSessions(LoadTable(), Player::PlayMode::Play, [this](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; });
+   PinTable* table = LoadTable();
+   PinTable* liveTable = table->CopyForPlay();
+   table->Release(); // The live copy keeps the startup table alive
+   RunPlayerSessions(liveTable, Player::PlayMode::Play, [this](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; });
 }
 
 

@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <utility>
 
@@ -150,7 +151,7 @@ public:
       Replace, // Discard the current table session and switch to the new table
       Stack    // Suspend the current table session and switch to the new table (restored when the new session ends, same base table / live copy pair only)
    };
-   void SetTable(PinTable *table, TableTransition transition);
+   void SetTable(PinTable *table, TableTransition transition, const std::optional<PlayMode> &playModeOverride = std::nullopt);
    bool HasPendingTableTransition() const { return m_pendingTable; }
    bool HasStackedTableSession() const { return !m_tableStack.empty(); }
 

@@ -250,14 +250,21 @@ void EditorUI::OnScriptError(const ScriptInterpreter::ErrorType type, const int 
    m_scriptPanel.OnScriptError(type, line, column, description, stackDump);
 }
 
-void EditorUI::PlayTest()
+void EditorUI::PlayTest() { PlayTest(false); }
+
+void EditorUI::TweakTest() { PlayTest(true); }
+
+void EditorUI::PlayTest(const bool tweakMode)
 {
    if (IsInspectMode())
       return;
    // The editor visibility overrides must not leak into the duplicated table used for the play session
    RestorePartsVisibility();
    PinTable *const liveTable = m_table->CopyForPlay();
-   m_player->SetTable(liveTable, Player::TableTransition::Stack);
+   if (tweakMode)
+      m_player->SetTable(liveTable, Player::TableTransition::Stack, Player::PlayMode::LiveEdit);
+   else
+      m_player->SetTable(liveTable, Player::TableTransition::Stack);
    // The pane views must not draw over the play session (RenderPane re-arms them when the editor comes back)
    for (const auto &[id, view] : m_areaViews)
       if (auto *const vp = dynamic_cast<ViewportPane *>(view.get()); vp != nullptr && vp->GetView() != nullptr) // A pane never rendered has no view
@@ -1025,6 +1032,12 @@ void EditorUI::RenderUI()
       if (CurveEditOp::HandleShortcuts(*this))
       {
          // Point edit mode tool (e.g. Ctrl+B bevel)
+      }
+      else if (ImGui::IsKeyPressed(ImGuiKey_F7) && !io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
+      {
+         // Play a shallow copy of the edited table with the editor opened on it (tweak mode)
+         if (!IsInspectMode() && !m_table->IsLocked())
+            TweakTest();
       }
       else if (ImGui::IsKeyPressed(ImGuiKey_F5) && !io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
       {

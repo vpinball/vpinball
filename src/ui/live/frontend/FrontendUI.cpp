@@ -914,9 +914,16 @@ void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::
          CComObject<PinTable>::CreateInstance(&table);
          table->AddRef();
          const HRESULT hr = table->LoadGameFromFilename(tablePath, load->feedback);
-         PinTable *const loaded = FAILED(hr) && (hr != APPX_E_BLOCK_HASH_INVALID) && (hr != APPX_E_CORRUPT_CONTENT) ? nullptr : table;
+         PinTable *loaded = FAILED(hr) && (hr != APPX_E_BLOCK_HASH_INVALID) && (hr != APPX_E_CORRUPT_CONTENT) ? nullptr : table;
          if (loaded == nullptr)
             table->Release();
+         else if (load->playMode == Player::PlayMode::Play)
+         {
+            // Play sessions run on a copy, keeping the loaded table as the startup state of tweak mode
+            PinTable *const liveTable = loaded->CopyForPlay();
+            loaded->Release();
+            loaded = liveTable;
+         }
          load->table.store(loaded, std::memory_order_release);
          load->done.store(true, std::memory_order_release);
          // The owner may have been destroyed while the file was being parsed: it never polls
