@@ -554,6 +554,8 @@ void BlueprintPane::RenderPane(const AreaRect& rect, const int leafId)
       ImGui::SetNextWindowSize(ImVec2(max(1.f, m_imageRect.x1 - overlayPos.x), max(1.f, m_imageRect.y1 - overlayPos.y)));
       ImGui::SetNextWindowPos(overlayPos);
       ImGui::Begin("text overlay", nullptr, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav);
+      if (editor.m_table->IsLocked())
+         ImGui::TextColored(ImVec4(1.f, 0.4f, 0.4f, 1.f), ICON_LC_LOCK " Table locked: editing is disabled");
       ImGui::Text("Blueprint (x%.1f)", m_zoom);
       if (m_hovered)
       {
