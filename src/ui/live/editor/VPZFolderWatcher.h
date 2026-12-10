@@ -49,6 +49,7 @@ private:
    std::map<std::string, FileState> m_files;
    std::map<std::string, PendingChange> m_pending;
    std::vector<std::vector<uint8_t>> m_retiredFontBuffers; // Replaced font data still read by open fonts (see UpdateFont)
+   std::string m_knownScript; // Script as last loaded, saved or reloaded: any other text has unsaved edits
 
    void Reset();
    std::optional<std::map<std::string, FileState>> ScanFolder() const;

@@ -195,7 +195,16 @@ void VPZFolderWatcher::Update()
    for (const auto &[rel, state] : m_files)
       if (!scan->contains(rel))
          m_pending.erase(rel); // Deletions are deliberately not applied to the edited table
-   m_files = *scan;
+   // Pending files keep their previous baseline, so that the next scan still sees them changed (and ready once stable)
+   std::map<std::string, FileState> files = *scan;
+   for (const auto &[rel, change] : m_pending)
+   {
+      if (const auto previous = m_files.find(rel); previous != m_files.end())
+         files[rel] = previous->second;
+      else
+         files.erase(rel);
+   }
+   m_files = std::move(files);
 
    if (!ready.empty())
       ApplyChanges(ready);
@@ -236,6 +245,8 @@ void VPZFolderWatcher::TakeSnapshot()
    else
       m_files.clear();
    m_pending.clear();
+   // The table matches its files here (loaded or just saved)
+   m_knownScript = m_editor.m_table->m_script_text;
    m_nextScan = std::chrono::steady_clock::now() + 1s;
 }
 
@@ -818,6 +829,14 @@ bool VPZFolderWatcher::UpdatePart(const std::string &partRelPath)
    if (writer.HasError())
       return false;
 
+   // An undo step, as it may overwrite edits made in the editor. The reloaded visibility is taken as authored (see EditorUIPart)
+   const auto uiPartIt = m_editor.m_editableMap.find(existing);
+   EditorUIPart *const uiPart = uiPartIt != m_editor.m_editableMap.end() ? uiPartIt->second.get() : nullptr;
+   m_editor.m_undo.BeginUndo();
+   m_editor.m_undo.MarkForUndo(existing);
+   if (uiPart)
+      uiPart->BeginDirectEdit();
+
    IScriptable *const scriptable = existing->GetIScriptable();
    const std::string nameBefore = scriptable ? scriptable->m_name : std::string();
    const bool timerWasEnabled = existing->m_timerEnabled;
@@ -869,7 +888,14 @@ bool VPZFolderWatcher::UpdatePart(const std::string &partRelPath)
    if (existing->GetIHitable())
       m_editor.m_player->m_physics->Update(existing);
 
-   m_editor.m_liveUI.PushNotification("VPZ folder: updated part '" + existing->GetName() + "'", 8000);
+   if (uiPart)
+      uiPart->EndDirectEdit(true);
+   m_editor.m_undo.SetLabel("External change of " + existing->GetName());
+   m_editor.m_undo.EndUndo();
+   m_editor.m_lastUndoPart = nullptr; // Not merged with a following property edit chain
+   m_editor.m_lastUndoId = 0;
+
+   m_editor.m_liveUI.PushNotification("VPZ folder: updated part '" + existing->GetName() + "' (undoable)", 8000);
    return true;
 }
 
@@ -880,11 +906,18 @@ bool VPZFolderWatcher::UpdateScript()
    std::error_code ec;
    if (!std::filesystem::is_regular_file(scriptPath, ec))
       return false;
+   // Unsaved script edits are never overwritten, as the script is not in the undo history
+   if (table->m_script_text != m_knownScript)
+   {
+      m_editor.m_liveUI.PushNotification("VPZ folder: script.vbs changed, but the table script has unsaved edits: not reloaded", 10000);
+      return false;
+   }
    const vector<uint8_t> data = read_file(scriptPath);
    size_t bom = 0;
    if (data.size() >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
       bom = 3;
    table->m_script_text = data.empty() ? std::string() : string_from_utf8_or_cp1252(reinterpret_cast<const char *>(data.data() + bom), data.size() - bom);
+   m_knownScript = table->m_script_text;
    m_editor.m_liveUI.PushNotification("VPZ folder: updated table script from script.vbs", 8000);
    return true;
 }
@@ -916,7 +949,10 @@ bool VPZFolderWatcher::UpdateTable()
    doc.erase("renderprobes");
    const auto pack = JSONSerializer::CreateReader(m_root);
    JSONObjectReader reader(doc, eItemTable, pack.get(), CURRENT_FILE_FORMAT_VERSION);
+   // Load also reads the script, which only script.vbs changes update (see UpdateScript)
+   std::string script = std::move(table->m_script_text);
    table->Load(reader);
+   table->m_script_text = std::move(script);
    if (reader.HasError())
    {
       m_editor.m_liveUI.PushNotification("VPZ folder: failed to fully update the table from table.json", 10000);
