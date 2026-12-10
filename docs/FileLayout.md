@@ -137,7 +137,7 @@ Table Name (Manufacturer Year)/              <= We created a dedicated folder to
 When a table is added to an existing install, it may require a few steps to get it up and running. To simplify this process, the following guidelines are proposed. These are not directly linked to VPX implementation and are just guidelines for frontends that would want to use them as a reference:
 - Store frontend medias in a `medias` folder, following the same naming scheme as VPX and plugins does, prepended by the media type in braces: `(Type) name.ext`. Media types are open-ended: any non-empty type name defines a media slot, looked up case-insensitively. Common media type conventions include:
   - `(Playfield)`, `(Backglass)`, `(ScoreView)`, `(Topper)`, `(Other)`, `(RealDMD)`, `(RealColorDMD)`: medias for the corresponding displays
-  - `(Wheel)`, `(GameHelp)`, `(GameInfo)`, `(Loading)`: wheel image, rule card, game flyer, loading video
+  - `(Wheel)`, `(GameHelp)`, `(GameInfo)`, `(Loading)`, `(Logo)`: wheel image, rule card, game flyer, loading video, title logo
   - Type names beginning with `Audio`, conventionally `(Audio)` and `(AudioLaunch)`: audio when showing/loading
 
   Frontends may use additional custom types for their own purposes. Types beginning with `Audio` are treated as audio medias; all other types use image or video files.

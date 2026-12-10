@@ -392,21 +392,31 @@ TEST_CASE("FrontendTheme::ParseLayout bundled theme")
    CHECK(layout.elements[0].media.source == TableCatalog::MediaType::Backglass);
    CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Cover);
    CHECK(layout.elements[0].media.blur);
-   bool hasWheel = false, hasPlayfield = false, hasStyledInfo = false, hasBlurredBackdrop = false;
+   bool hasWheel = false, hasPlayfield = false, hasStyledInfo = false, hasBlurredBackdrop = false, hasLogoTitle = false, hasTitleFallback = false, hasFilenameAfterWheel = false;
+   bool seenWheel = false;
    for (const auto &element : layout.elements)
    {
       hasWheel |= element.type == FrontendTheme::Element::Type::Wheel;
+      seenWheel |= element.type == FrontendTheme::Element::Type::Wheel;
       hasPlayfield |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Playfield;
       hasBlurredBackdrop |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Backglass
          && element.media.fit == FrontendTheme::MediaElement::Fit::Cover && element.media.blur;
       if (element.type == FrontendTheme::Element::Type::Text)
+      {
          hasStyledInfo
             |= element.text.markdown.find("{#year}"s) != string::npos && element.text.color.has_value() && element.text.headings[0].scale.has_value() && !element.text.background.has_value();
+         hasTitleFallback |= element.text.markdown.find("{#no-media:Logo}# {title}\n{/no-media:Logo}"s) != string::npos;
+         hasLogoTitle |= element.text.markdown.find("{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}"s) != string::npos;
+         hasFilenameAfterWheel |= seenWheel && element.text.markdown == "{table-filename}"s && element.text.rect.y == doctest::Approx(0.94f);
+      }
    }
    CHECK(hasWheel);
    CHECK(hasPlayfield);
    CHECK(hasStyledInfo);
    CHECK(hasBlurredBackdrop);
+   CHECK(hasLogoTitle);
+   CHECK(hasTitleFallback);
+   CHECK(hasFilenameAfterWheel);
 }
 
 TEST_CASE("FrontendTheme::ParseLayout bundled cabinet theme")
@@ -425,8 +435,19 @@ TEST_CASE("FrontendTheme::ParseLayout bundled cabinet theme")
    REQUIRE(layout.elements[0].type == FrontendTheme::Element::Type::Media);
    CHECK(layout.elements[0].media.source == TableCatalog::MediaType::Playfield);
    CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Cover);
-   bool hasBlurredBackdrop = false;
+   bool hasBlurredBackdrop = false, hasLogoTitle = false, hasTitleFallback = false, hasFilename = false;
    for (const auto &element : layout.elements)
+   {
       hasBlurredBackdrop |= element.type == FrontendTheme::Element::Type::Media && element.media.blur;
+      if (element.type == FrontendTheme::Element::Type::Text)
+      {
+         hasTitleFallback |= element.text.markdown.find("{#no-media:Logo}# {title}\n{/no-media:Logo}"s) != string::npos;
+         hasLogoTitle |= element.text.markdown.find("{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}"s) != string::npos && element.text.rect.h == doctest::Approx(0.66f);
+         hasFilename |= element.text.markdown == "{table-filename}"s;
+      }
+   }
    CHECK(!hasBlurredBackdrop);
+   CHECK(hasLogoTitle);
+   CHECK(hasTitleFallback);
+   CHECK(hasFilename);
 }

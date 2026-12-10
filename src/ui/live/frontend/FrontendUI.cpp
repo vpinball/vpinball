@@ -1958,6 +1958,13 @@ string FrontendUI::SubstituteText(const string &markdown, const TableCatalog::En
             value = selected != nullptr && selected->user.rating > 0 ? std::format("{}/10", selected->user.rating) : string();
          else if (key == "table-filename"s)
             value = selected != nullptr ? PathToUTF8(selected->tablePath.filename()) : string();
+         else if (key.starts_with("media:"s) || key.starts_with("no-media:"s))
+         {
+            const bool missingKey = key.starts_with("no-media:"s);
+            const string type = key.substr(missingKey ? std::size("no-media:") - 1 : std::size("media:") - 1);
+            const bool hasMedia = selected != nullptr && !type.empty() && selected->HasMedia(type);
+            value = hasMedia != missingKey ? type : string();
+         }
          else
             return false;
          return true;
@@ -2214,6 +2221,7 @@ namespace
    struct FrontendMarkdownContext
    {
       FrontendUI *ui;
+      const TableCatalog::Entry *selected;
       const FrontendTheme::TextElement *element;
       ImFont *baseFont;
       float baseFontPx;
@@ -2321,6 +2329,57 @@ void FrontendUI::MarkdownFormatCallback(const ImGui::MarkdownFormatInfo &info, c
    ImGui::PopFont();
 }
 
+ImGui::MarkdownImageData FrontendUI::MarkdownImageCallback(ImGui::MarkdownLinkCallbackData data)
+{
+   FrontendMarkdownContext *const context = static_cast<FrontendMarkdownContext *>(data.userData);
+   if (!data.isImage || context == nullptr || context->ui == nullptr || context->ui->m_media == nullptr)
+      return ImGui::MarkdownImageData {};
+
+   const string url(data.link, data.linkLength);
+   FrontendTheme::MediaElement media;
+   if (url.starts_with("table-type:"s))
+   {
+      media.themeFile = false;
+      media.source = url.substr(std::size("table-type:") - 1);
+   }
+   else if (url.starts_with("theme-file:"s))
+   {
+      media.themeFile = true;
+      media.source = url.substr(std::size("theme-file:") - 1);
+   }
+   else
+      return ImGui::MarkdownImageData {};
+   if (media.source.empty())
+      return ImGui::MarkdownImageData {};
+
+   const std::filesystem::path path = ResolveMediaPath(media, context->selected, context->ui->m_themeFolder);
+   if (path.empty())
+      return ImGui::MarkdownImageData {};
+
+   const float contentWidth = std::max(1.f, ImGui::GetContentRegionAvail().x);
+   const ImGuiIO &io = ImGui::GetIO();
+   const unsigned int decodeSize = std::max(64u, UiToOutputPixels(contentWidth, io.DisplayFramebufferScale.x));
+   const std::shared_ptr<Sampler> sampler = context->ui->m_media->Get(path, decodeSize, decodeSize);
+   if (sampler == nullptr || sampler->GetWidth() == 0 || sampler->GetHeight() == 0)
+   {
+      // Images decode asynchronously. Reserve no artificial height (their aspect ratio drives the
+      // markdown flow once ready), but stay valid to avoid the markdown fallback text flashing up.
+      ImGui::MarkdownImageData loading {};
+      loading.isValid = true;
+      loading.size = ImVec2(contentWidth, 0.f);
+      loading.tint_col = ImVec4(1.f, 1.f, 1.f, 0.f);
+      return loading;
+   }
+
+   // Inline theme images fit the available text width, their height following the media aspect
+   // ratio and therefore pushing the subsequent markdown lines down dynamically.
+   const float height = contentWidth * static_cast<float>(sampler->GetHeight()) / static_cast<float>(sampler->GetWidth());
+   const float fade = std::clamp(static_cast<float>(FrontendTimeMs() - context->ui->m_media->GetReadyTime(path)) / 300.f, 0.f, 1.f);
+   ImGui::MarkdownImageData imageData { true, false, sampler, ImVec2(contentWidth, height) };
+   imageData.tint_col = ImVec4(1.f, 1.f, 1.f, fade);
+   return imageData;
+}
+
 void FrontendUI::DrawTextElement(const FrontendTheme::TextElement &element, const TableCatalog::Entry *const selected, const ImVec2 &pos, const ImVec2 &size)
 {
    const string text = SubstituteText(element.markdown, selected);
@@ -2358,11 +2417,11 @@ void FrontendUI::DrawTextElement(const FrontendTheme::TextElement &element, cons
    ImGui::BeginChild("##themeText", innerSize, ImGuiChildFlags_None,
       ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs);
 
-   FrontendMarkdownContext context { this, &element, baseFont, fontPx, normalColor };
+   FrontendMarkdownContext context { this, selected, &element, baseFont, fontPx, normalColor };
    ImGui::MarkdownConfig config = m_liveUI.GetMarkdownConfig();
    config.userData = &context;
    config.formatCallback = MarkdownFormatCallback;
-   config.imageCallback = nullptr; // The shared image callback expects LiveUI as its user data
+   config.imageCallback = MarkdownImageCallback;
 
    ImGui::PushFont(baseFont, fontPx);
    ImGui::PushStyleColor(ImGuiCol_Text, normalColor);
