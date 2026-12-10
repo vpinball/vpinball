@@ -192,8 +192,7 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
 
    // Cabinet autofit, so that the loading screen already uses its view (window mode, which also decides the rotation).
    // Applied again after the script start (see below)
-   host.SetCabinetAutoFitMode(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode());
-   host.SetCabinetAutoFitPos(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
+   host.PerformAutoFit(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode(), host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
 
    host.m_backglassVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_MusicVolume());
    host.m_playfieldVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_SoundVolume());
@@ -534,8 +533,7 @@ void GameSession::CompleteSession(Player &host)
    host.SetPlayState(false);
 
    // Cabinet autofit again, as the script may change what is visible and taken into account (e.g. a VR cabinet model)
-   host.SetCabinetAutoFitMode(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode());
-   host.SetCabinetAutoFitPos(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
+   host.PerformAutoFit(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode(), host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
    host.m_renderer->InvalidateLayout();
 
    // Initialize stereo rendering

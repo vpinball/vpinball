@@ -22,6 +22,8 @@ private:
    bool m_staticPrepassDisabled = false;
    float m_pendingAAFactor = 0.f;
    int m_pendingMSAASamples = 0;
+   int m_pendingAutoFitMode = 0;
+   float m_pendingAutoFitPos = 0.05f;
 };
 
 }

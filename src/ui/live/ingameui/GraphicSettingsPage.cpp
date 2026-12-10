@@ -23,6 +23,8 @@ void GraphicSettingsPage::Open(bool isBackwardAnimation)
    const Settings& settings = GetSettings();
    m_pendingAAFactor = settings.GetPlayer_AAFactor();
    m_pendingMSAASamples = settings.GetPlayer_MSAASamples();
+   m_pendingAutoFitMode = settings.GetPlayer_CabinetAutofitMode();
+   m_pendingAutoFitPos = settings.GetPlayer_CabinetAutofitPos();
 }
 
 void GraphicSettingsPage::Close(bool isBackwardAnimation)
@@ -73,8 +75,7 @@ void GraphicSettingsPage::BuildPage()
          [this, fromBGSet](int, int v)
          {
             m_player->m_ptable->SetViewSetupOverride(fromBGSet(v));
-            m_player->SetCabinetAutoFitMode(g_settingsService.GetActiveSettings().GetPlayer_CabinetAutofitMode());
-            m_player->SetCabinetAutoFitPos(g_settingsService.GetActiveSettings().GetPlayer_CabinetAutofitPos());
+            m_player->PerformAutoFit(m_pendingAutoFitMode, m_pendingAutoFitPos);
             OnStaticRenderDirty();
             RequestRebuild();
          },
@@ -89,22 +90,24 @@ void GraphicSettingsPage::BuildPage()
       {
          AddItem(std::make_unique<InGameUIItem>(
             Settings::m_propPlayer_CabinetAutofitMode, //
-            [this]() { return m_player->GetCabinetAutoFitMode(); }, // Live
+            [this]() { return m_pendingAutoFitMode; }, // Live
             [this](int, int v)
             {
-               m_player->SetCabinetAutoFitMode(v);
-               if (v != 0)
+               m_pendingAutoFitMode = v;
+               if (m_player->PerformAutoFit(m_pendingAutoFitMode, m_pendingAutoFitPos))
                   OnStaticRenderDirty();
+               RequestRebuild();
             }));
-         if (m_player->GetCabinetAutoFitMode() == 1)
+         if (m_pendingAutoFitMode == 1)
          {
             AddItem(std::make_unique<InGameUIItem>(
                Settings::m_propPlayer_CabinetAutofitPos, 100.f, "%4.1f %%"s, //
-               [this]() { return m_player->GetCabinetAutoFitPos(); },
+               [this]() { return m_pendingAutoFitPos; },
                [this](float, float v)
                {
-                  m_player->SetCabinetAutoFitPos(v);
-                  OnStaticRenderDirty();
+                  m_pendingAutoFitPos = v;
+                  if (m_player->PerformAutoFit(m_pendingAutoFitMode, m_pendingAutoFitPos))
+                     OnStaticRenderDirty();
                }));
          }
       }
