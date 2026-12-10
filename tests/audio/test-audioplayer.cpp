@@ -6,6 +6,7 @@
 #include "audio/AudioPlayer.h"
 #include "audio/AudioStreamPlayer.h"
 #include "audio/MixNode.h"
+#include "audio/SoundPlayer.h"
 #include "parts/Sound.h"
 
 #include "doctest.h"
@@ -248,6 +249,44 @@ TEST_CASE("Audio player")
       player.SetMainVolume(0.5f, 0.5f, 0.5f);
       player.PlaySound(&sound, 0.f, 0.f, 0, 0.f, 0.f, 1, false, true);
       player.StopSound(&sound);
+   }
+
+   SUBCASE("sound player restarts after natural completion")
+   {
+      AudioPlayer player(""s, ""s, SNDCFG_SND3D2CH, SNDCFG_BG2CH, ""s, SNDCFG_SND3D2CH);
+      const std::filesystem::path soundFile = GetTestTmpDir() / "test-restart.wav";
+      write_file(soundFile, MakeSineWav(0.25f), true);
+
+      std::unique_ptr<SoundPlayer> sound(SoundPlayer::Create(&player, soundFile, false));
+      bool started = false;
+      for (int i = 0; i < 200 && !started; ++i)
+      {
+         SDL_Delay(10);
+         started = sound->IsPlaying();
+      }
+      REQUIRE(started);
+
+      bool ended = false;
+      for (int i = 0; i < 200 && !ended; ++i)
+      {
+         SDL_Delay(10);
+         ended = !sound->IsPlaying();
+      }
+      REQUIRE(ended);
+
+      sound->Stop();
+      sound->Unpause();
+      bool restarted = false;
+      for (int i = 0; i < 200 && !restarted; ++i)
+      {
+         SDL_Delay(10);
+         restarted = sound->IsPlaying();
+      }
+      CHECK(restarted);
+
+      sound.reset();
+      std::error_code ec;
+      std::filesystem::remove(soundFile, ec);
    }
 
    SUBCASE("release all sounds")

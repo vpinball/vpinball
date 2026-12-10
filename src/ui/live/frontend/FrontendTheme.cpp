@@ -424,7 +424,9 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
    {
       if (!hasType)
          return;
-      const bool valid = hasRect && (current.type != Element::Type::Media || hasSource) && (current.type != Element::Type::Text || hasMarkdown)
+      const bool audioMedia = current.type == Element::Type::Media && hasSource
+         && (current.media.themeFile ? TableCatalog::IsAudioFile(PathFromUTF8(current.media.source)) : lowerCase(current.media.source).starts_with("audio"sv));
+      const bool valid = (hasRect || audioMedia) && (current.type != Element::Type::Media || hasSource) && (current.type != Element::Type::Text || hasMarkdown)
          && (current.type != Element::Type::Wheel || current.wheel.band.size() >= 2);
       if (!valid)
       {

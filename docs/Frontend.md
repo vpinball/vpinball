@@ -258,12 +258,14 @@ attract annotations draw no layout elements in jukebox mode.
 
 The element types are:
 
-- `media`: a still image, animated image or video drawn in its rectangle. Its fields are:
-  - `rect` (required): `[x, y, width, height]` in canvas fractions
+- `media`: a still image, animated image, video or sound. Visual medias are drawn in the element
+  rectangle; audio medias have no visual representation and may omit it. Its fields are:
+  - `rect` (required for visual medias): `[x, y, width, height]` in canvas fractions
   - `source` (required): `theme-file:filename` for a file of the theme folder, or
     `table-type:typename` for a media of the selected table. Any media type discovered by the
     table catalog may be referenced (`Playfield`, `Backglass`, `ScoreView`, `GameHelp`, `Wheel`,
-    `Logo`, or a custom type). The playfield media falls back to the backglass when the table has none
+    `Logo`, or a custom type); table audio files are cataloged under types whose names begin with
+    `Audio`. The playfield media falls back to the backglass when the table has none
   - `fit` (optional): `contain` (default) keeps the whole media visible, letterboxed and centered;
     `cover` fills the rectangle instead, cropping the overflow
   - `blur` (optional): `true` draws a GPU-blurred variant of the media, for backdrop effects
@@ -276,7 +278,16 @@ The element types are:
     being displayed), `none`, `nav-left`, `nav-right` (wheel navigation steps) and
     `nav-cat-left`, `nav-cat-right` (category jumps). Hidden until a start trigger fires,
     hidden again on a stop trigger; animated medias restart playing from their beginning when
-    a start trigger fires and freeze while hidden. The default is `show` / `none`
+    a start trigger fires and freeze while hidden. Audio medias likewise restart from their
+    beginning on each start trigger, pause while hidden, and play once rather than looping.
+    The default is `show` / `none`. A navigation sound effect is for example:
+
+    ```yaml
+    - type: media
+      source: theme-file:nav.ogg
+      start-trigger: [nav-left, nav-right]
+    ```
+
 - `text`: markdown text drawn in its rectangle, with `{placeholder}` substitution of table
   informations: `{title}`, `{manufacturer}`, `{year}`, `{description}`, `{authors}`, `{playcount}`, `{runtime}`,
   `{last-played}`, `{rating}` and `{table-filename}`. Strings holding blanks or `#` are double
@@ -350,8 +361,12 @@ RGBA floats, so `[1, 1, 1, 0.5]` is translucent white. Text currently always ali
 of its padded rectangle; backgrounds are plain rectangles without rounding or borders.
 
 Media files accept the still image formats plus animated medias (videos like `.mp4`, animated
-images like `.apng`), which play on a loop like the table medias. When several aspect ratio
-variants exist, the frontend picks the nearest one, preferring the wider variant on ties.
+images like `.apng`), which play on a loop like the table medias. Audio files (`.mp3`, `.ogg`,
+`.opus`, `.wav` and `.flac`) are played through the backglass output at the configured table audio
+volume; playback starts when an active element resolves to a sound and restarts on each start
+trigger, without looping. The dedicated `(Audio)` and `(AudioLaunch)` table medias also keep their
+independent frontend playback behavior. When several aspect ratio variants exist, the frontend
+picks the nearest one, preferring the wider variant on ties.
 
 Themes are discovered as subfolders of:
 

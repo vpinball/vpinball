@@ -48,11 +48,12 @@ public:
       TriggerNavCatRight = 16
    };
 
-   // A media element: a still image, animated image or video drawn in its rectangle. The source
-   // is either a file of the theme folder ('theme-file:filename') or a media of the selected table
-   // ('table-type:typename', any table media type name like 'Playfield' or 'Backglass'). Hidden
-   // until one of its start triggers fires, hidden again on its stop triggers; animated medias
-   // restart playing from the beginning when a start trigger fires and freeze while hidden.
+   // A media element: a still image, animated image or video drawn in its rectangle, or a sound
+   // played without visual representation. The source is either a file of the theme folder
+   // ('theme-file:filename') or a media of the selected table ('table-type:typename', any table
+   // media type name like 'Playfield' or 'Backglass'). Hidden until one of its start triggers fires,
+   // hidden again on its stop triggers; animated medias restart playing from the beginning when a
+   // start trigger fires and freeze while hidden, sounds restarting and pausing likewise.
    struct MediaElement
    {
       enum class Fit
