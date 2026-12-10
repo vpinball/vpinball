@@ -252,6 +252,29 @@ TEST_CASE("FrontendTheme::ParseLayout custom media type")
    CHECK(layout.elements[0].media.source == "CustomDisplay"s);
 }
 
+TEST_CASE("FrontendTheme::ParseLayout audio media")
+{
+   using VPX::Frontend::FrontendTheme;
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout("elements:\n"
+                                    "  - type: media\n"
+                                    "    source: theme-file:nav-left.ogg\n"
+                                    "    start-trigger: nav-left\n"
+                                    "  - type: media\n"
+                                    "    source: table-type:AudioEffect\n"
+                                    "    start-trigger: nav-right\n",
+      layout));
+   REQUIRE(layout.elements.size() == 2);
+   CHECK(layout.elements[0].media.themeFile);
+   CHECK(layout.elements[0].media.source == "nav-left.ogg"s);
+   CHECK(layout.elements[0].media.rect.w == doctest::Approx(0.f));
+   CHECK((layout.elements[0].media.startTriggers & FrontendTheme::TriggerNavLeft) != 0);
+   CHECK(!layout.elements[1].media.themeFile);
+   CHECK(layout.elements[1].media.source == "AudioEffect"s);
+   CHECK(layout.elements[1].media.rect.w == doctest::Approx(0.f));
+   CHECK((layout.elements[1].media.startTriggers & FrontendTheme::TriggerNavRight) != 0);
+}
+
 TEST_CASE("FrontendTheme::ParseLayout invalid elements are dropped")
 {
    using VPX::Frontend::FrontendTheme;
@@ -262,6 +285,8 @@ TEST_CASE("FrontendTheme::ParseLayout invalid elements are dropped")
                                               "  - type: media\n"
                                               "    rect: [0, 0, 1, 1]\n"
                                               "    source: table-type:\n" // Empty media type: dropped
+                                              "  - type: media\n"
+                                              "    source: table-type:Backglass\n" // No rectangle on a visual media: dropped
                                               "  - type: wheel\n"
                                               "    rect: [0, 0.8, 1, 0.15]\n"
                                               "    band: [[0, 0.1, 0.9]]\n" // A single control point: dropped

@@ -24,6 +24,7 @@
 #include "ui/VPXFileFeedback.h"
 
 #include <fstream>
+#include <optional>
 
 
 namespace VPX::Frontend
@@ -259,8 +260,20 @@ VPXTexture FrontendUI::GetAuxTexture(AuxWindow &wnd, const std::filesystem::path
 }
 
 // The table played or edited by the previous session: a fresh frontend session (each
-// session has its own FrontendUI instance) puts the wheel back on it when it rescans
+// session has its own FrontendUI instance) puts the wheel back on it when it rescans,
+// seeding the asynchronous scan with its last catalog entry when one is available
 static std::filesystem::path s_resumeTablePath;
+static std::optional<TableCatalog::Entry> s_resumeTableEntry;
+
+static void SeedResumeTableEntry(TableCatalog &catalog)
+{
+   if (s_resumeTablePath.empty() || !s_resumeTableEntry.has_value() || s_resumeTableEntry->tablePath != s_resumeTablePath || !TableCatalog::TableExists(*s_resumeTableEntry))
+      return;
+   for (const TableCatalog::Entry &entry : catalog.GetEntries())
+      if (entry.tablePath == s_resumeTablePath)
+         return;
+   catalog.UpsertEntries(vector<TableCatalog::Entry> { *s_resumeTableEntry });
+}
 
 // Media folder of a capture session whose results must be picked up by the next frontend
 // session (capture sessions replace the frontend, so this is handed over statically)
@@ -407,6 +420,7 @@ void FrontendUI::Rescan()
       if (!lastTable.empty())
          s_resumeTablePath = PathFromUTF8(lastTable);
    }
+   SeedResumeTableEntry(m_catalog);
 
    // The cache is only a startup snapshot: it is shown immediately, then reconciled by this scan.
    if (!m_catalogCacheLoadAttempted)
@@ -624,6 +638,8 @@ void FrontendUI::AdoptCatalog(TableCatalog &&catalog, const bool restoreResumeSe
       wanted = s_resumeTablePath;
    else if (HasSelection())
       wanted = ViewEntry(m_selected)->tablePath;
+   if (restoreResumeSelection)
+      SeedResumeTableEntry(catalog);
    m_catalog = std::move(catalog);
 
    m_navViewDirty = true;
@@ -633,7 +649,10 @@ void FrontendUI::AdoptCatalog(TableCatalog &&catalog, const bool restoreResumeSe
    // A startup cache is only a snapshot: when it does not contain the resume target yet, keep the
    // path so the incremental scan can still select the table if it appears in a later batch.
    if (restoreResumeSelection && found)
+   {
       s_resumeTablePath.clear();
+      s_resumeTableEntry.reset();
+   }
 }
 
 void FrontendUI::ApplyCatalogScanUpdate(const CatalogScanUpdate &update)
@@ -660,7 +679,10 @@ void FrontendUI::ApplyCatalogScanUpdate(const CatalogScanUpdate &update)
    if (!wanted.empty() && !found && update.type == CatalogScanUpdate::Type::Reconcile && FindEntry(wanted) == nullptr)
       RememberTablePath(ViewEntry(m_selected) != nullptr ? ViewEntry(m_selected)->tablePath : std::filesystem::path(), false);
    if (restoringResumeSelection && (found || update.type == CatalogScanUpdate::Type::Reconcile))
+   {
       s_resumeTablePath.clear();
+      s_resumeTableEntry.reset();
+   }
 }
 
 void FrontendUI::LaunchSession(const Player::PlayMode playMode, const std::filesystem::path &tablePath)
@@ -897,11 +919,22 @@ void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::
    const std::filesystem::path tablePath = entry.tablePath;
    m_tableLoad = load;
    RememberTablePath(tablePath, true); // The next frontend session puts the wheel back on it
+   if (const TableCatalog::Entry *const catalogEntry = FindEntry(tablePath); catalogEntry != nullptr)
+      s_resumeTableEntry = *catalogEntry;
+   else
+      s_resumeTableEntry.reset();
    g_settingsService.GetAppSettings().Save();
    m_navigationSaveAt = 0;
 
    m_tableAudio.reset();
    m_launchAudio.reset();
+   m_themeAudioSuspended = true;
+   for (ThemeAudioState &state : m_elementAudio)
+      if (state.player != nullptr && !state.paused)
+      {
+         state.player->Pause();
+         state.paused = true;
+      }
    if (g_settingsService.GetActiveSettings().GetFrontend_LaunchAudio() && entry.HasMedia("AudioLaunch"s))
       m_launchAudio = CreateAudioMedia(entry.GetMedia("AudioLaunch"s));
 
@@ -1025,7 +1058,13 @@ void FrontendUI::HandleInput()
    const bool nextHeld = input.IsPressed(input.GetUIRightActionId()) || input.IsPressed(input.GetUIDownActionId()) || input.IsPressed(input.GetRightFlipperActionId())
       || unmappedKeyDown(ImGuiKey_RightArrow, SDL_SCANCODE_RIGHT) || unmappedKeyDown(ImGuiKey_DownArrow, SDL_SCANCODE_DOWN);
    const int navDir = (nextHeld ? 1 : 0) - (prevHeld ? 1 : 0);
-   if (navDir != m_wheelNavDir)
+   if (m_wheelNavResync)
+   {
+      m_wheelNavResync = false;
+      m_wheelNavDir = navDir;
+      m_wheelNavSince = navDir != 0 ? FrontendTimeMs() : 0;
+   }
+   else if (navDir != m_wheelNavDir)
    {
       m_wheelNavDir = navDir;
       m_wheelNavSince = navDir != 0 ? FrontendTimeMs() : 0;
@@ -1672,8 +1711,16 @@ void FrontendUI::EndTableLoading()
 void FrontendUI::OnFrontendSessionEntered()
 {
    NoteUserInteraction();
+   m_themeAudioSuspended = false;
    m_jukeboxActive = false;
    m_jukeboxSelectionDirty = false;
+   m_wheelNavDir = 0;
+   m_wheelNavResync = true;
+   m_wheelNavSince = 0;
+   m_wheelDragging = false;
+   m_wheelVel = 0.f;
+   m_wheelWheelAccum = 0.f;
+   m_wheelPos = static_cast<float>(m_selected);
 }
 
 void FrontendUI::Update()
@@ -1704,6 +1751,7 @@ void FrontendUI::Update()
             load->captureSpec->batchState->completed++;
             load->captureSpec->batchState->failed++;
          }
+         m_themeAudioSuspended = false;
          m_player->m_isLoading = false;
          m_loadingPage.reset();
          m_liveUI.PushNotification(std::format("Failed to load table '{}'", load->title), 4000);
@@ -1747,6 +1795,7 @@ void FrontendUI::Update()
    HandleInput();
    UpdateTableAudio();
    PollCatalogScan();
+   UpdateThemeAudio();
 
    const ImGuiIO &io = ImGui::GetIO();
 
@@ -1877,14 +1926,120 @@ void FrontendUI::FireNavTriggers(const uint8_t trigger)
       if (element.type != FrontendTheme::Element::Type::Media)
          continue;
       if ((element.media.stopTriggers & trigger) != 0)
+      {
          m_elementVisible[i] = false;
+         if (i < m_elementAudio.size() && m_elementAudio[i].player != nullptr && !m_elementAudio[i].paused)
+         {
+            m_elementAudio[i].player->Pause();
+            m_elementAudio[i].paused = true;
+         }
+      }
       if ((element.media.startTriggers & trigger) != 0)
       {
          m_elementVisible[i] = true;
-         // The start trigger restarts the playback from its beginning, so animations replay on each navigation
-         if (m_media != nullptr)
-            if (const std::filesystem::path path = ResolveMediaPath(element.media, GetSelected(), m_themeFolder); !path.empty())
+         // The start trigger restarts the playback from its beginning, so animations and sounds replay on each navigation
+         if (const std::filesystem::path path = ResolveMediaPath(element.media, GetSelected(), m_themeFolder); !path.empty())
+         {
+            if (TableCatalog::IsAudioFile(path))
+               RestartThemeAudio(i, path);
+            else if (m_media != nullptr)
                m_media->RestartPlayback(path);
+         }
+      }
+   }
+}
+
+void FrontendUI::RestartThemeAudio(const size_t index, const std::filesystem::path &path)
+{
+   if (index >= m_elementAudio.size())
+      return;
+   ThemeAudioState &state = m_elementAudio[index];
+   const int volume = g_settingsService.GetActiveSettings().GetFrontend_TableAudioVolume();
+   const float mainVolume = m_player != nullptr ? m_player->m_backglassVolume : -1.f;
+   if (state.player != nullptr && state.path == path)
+   {
+      state.player->Stop();
+      state.player->SetVolume(static_cast<float>(volume) / 100.f);
+      if (m_player != nullptr)
+         state.player->SetMainVolume(mainVolume, m_player->m_playfieldVolume, m_player->m_hapticVolume);
+      state.player->Unpause();
+      state.volume = volume;
+      state.mainVolume = mainVolume;
+   }
+   else
+   {
+      state.player = CreateAudioMedia(path);
+      state.path = state.player != nullptr ? path : std::filesystem::path();
+      if (state.player != nullptr)
+      {
+         state.volume = volume;
+         state.mainVolume = mainVolume;
+      }
+   }
+   state.paused = false;
+}
+
+void FrontendUI::UpdateThemeAudio()
+{
+   if (m_player == nullptr || m_player->m_audioPlayer == nullptr)
+      return;
+   const int volume = g_settingsService.GetActiveSettings().GetFrontend_TableAudioVolume();
+   const float mainVolume = m_player->m_backglassVolume;
+   const TableCatalog::Entry *const selected = GetSelected();
+   for (size_t i = 0; i < m_themeLayout.elements.size() && i < m_elementAudio.size(); i++)
+   {
+      const FrontendTheme::Element &element = m_themeLayout.elements[i];
+      if (element.type != FrontendTheme::Element::Type::Media)
+         continue;
+      ThemeAudioState &state = m_elementAudio[i];
+      const std::filesystem::path path = ResolveMediaPath(element.media, selected, m_themeFolder);
+      if (path.empty() || !TableCatalog::IsAudioFile(path))
+      {
+         state.player.reset();
+         state.path.clear();
+         state.paused = false;
+         continue;
+      }
+      if (state.player != nullptr && state.path != path)
+      {
+         state.player.reset();
+         state.paused = false;
+      }
+
+      const bool active = !m_themeAudioSuspended && m_tableLoad == nullptr && i < m_elementVisible.size() && m_elementVisible[i] && (!m_jukeboxActive || element.showInAttract);
+      if (!active)
+      {
+         if (state.player != nullptr && !state.paused)
+         {
+            state.player->Pause();
+            state.paused = true;
+         }
+         continue;
+      }
+
+      if (state.player == nullptr)
+      {
+         state.player = CreateAudioMedia(path);
+         if (state.player == nullptr)
+            continue;
+         state.path = path;
+         state.volume = volume;
+         state.mainVolume = mainVolume;
+      }
+      if (state.volume != volume)
+      {
+         state.volume = volume;
+         state.player->SetVolume(static_cast<float>(volume) / 100.f);
+      }
+      if (state.mainVolume != mainVolume)
+      {
+         state.mainVolume = mainVolume;
+         state.player->SetMainVolume(mainVolume, m_player->m_playfieldVolume, m_player->m_hapticVolume);
+      }
+      if (state.paused)
+      {
+         state.player->Unpause();
+         state.paused = false;
       }
    }
 }
@@ -2045,6 +2200,8 @@ void FrontendUI::UpdateTheme()
    for (size_t i = 0; i < m_themeLayout.elements.size(); i++)
       if (m_themeLayout.elements[i].type == FrontendTheme::Element::Type::Media)
          m_elementVisible[i] = (m_themeLayout.elements[i].media.startTriggers & FrontendTheme::TriggerShow) != 0;
+   m_elementAudio.clear();
+   m_elementAudio.resize(m_themeLayout.elements.size());
    m_panes.clear();
    m_panes.resize(m_themeLayout.elements.size());
    m_listScroll.clear();
@@ -2181,6 +2338,8 @@ void FrontendUI::DrawMediaElement(const size_t index, const TableCatalog::Entry 
    if (index < m_elementVisible.size() && !m_elementVisible[index])
       return; // Turned invisible by its navigation triggers: its decode sessions suspend, unrequested
    const std::filesystem::path want = ResolveMediaPath(media, selected, m_themeFolder);
+   if (!want.empty() && TableCatalog::IsAudioFile(want))
+      return;
    const bool cover = media.fit == FrontendTheme::MediaElement::Fit::Cover;
 
    if (!media.themeFile)
