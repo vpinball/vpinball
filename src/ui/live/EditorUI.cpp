@@ -87,6 +87,23 @@ EditorUI::EditorUI(LiveUI &liveUI)
 
    // Store the current selection in each undo record, so that undoing also restores it
    m_undo.SetEditorStateCapture([this]() { return std::any(CaptureUndoSelection()); });
+   // Undo snapshots hold the authored visibility, not the editor display override in m_d (SyncPartsVisibility takes the restored values as authored after undo/redo)
+   const auto findUIPart = [this](const IEditable *part) -> EditorUIPart *
+   {
+      const auto it = m_editableMap.find(part);
+      return it != m_editableMap.end() ? it->second.get() : nullptr;
+   };
+   m_undo.SetSnapshotBracket(
+      [findUIPart](IEditable *part)
+      {
+         if (EditorUIPart *const uiPart = findUIPart(part))
+            uiPart->BeginDirectEdit();
+      },
+      [findUIPart](IEditable *part)
+      {
+         if (EditorUIPart *const uiPart = findUIPart(part))
+            uiPart->EndDirectEdit(false);
+      });
 
    ClearSelection();
    ImGuizmo::AllowAxisFlip(false);
@@ -383,6 +400,9 @@ void EditorUI::SaveTableAs()
       std::shared_ptr<string> result;
       SDL_DialogFileFilter filters[2];
    };
+   // TODO Filters copied after the construction, as the plain 'new SaveAsDialogData { path, { filters[0], filters[1] } }' from before fails with C2106 on MSVC 14.52
+   auto *const dialogData = new SaveAsDialogData { m_pendingSaveAsPath, {} };
+   std::ranges::copy(filters, dialogData->filters);
    ShowSaveFileDialog(
       [](void *userdata, const char *const *filelist, int filter)
       {
@@ -397,7 +417,7 @@ void EditorUI::SaveTableAs()
          }
          delete res;
       },
-      new SaveAsDialogData { m_pendingSaveAsPath, { filters[0], filters[1] } }, //
+      dialogData, //
       m_player->m_playfieldWnd->GetCore(), filters, static_cast<int>(std::size(filters)), location.empty() ? nullptr : location.c_str());
 }
 
@@ -1568,6 +1588,7 @@ void EditorUI::UndoSteps(const size_t count)
       RestorePartsVisibility(); // Parts removed/reinserted by the record must carry the authored visibility, not the editor display state
       if (std::any step = m_undo.Undo(); step.has_value())
          state = std::move(step);
+      SyncPartsVisibility(); // Before the next step's RestorePartsVisibility
    }
    RestoreUndoState(state);
    Report((done == 1 ? "Undo: " + label : "Undo: " + std::to_string(done) + " steps (" + label + ")") + (stoppedEarly ? ", stopped before a step that can not be redone" : ""));
@@ -1588,6 +1609,7 @@ void EditorUI::RedoSteps(const size_t count)
       RestorePartsVisibility(); // Parts removed/reinserted by the record must carry the authored visibility, not the editor display state
       if (std::any step = m_undo.Redo(); step.has_value())
          state = std::move(step);
+      SyncPartsVisibility(); // Before the next step's RestorePartsVisibility
    }
    RestoreUndoState(state);
    Report(done == 1 ? "Redo: " + label : "Redo: " + std::to_string(done) + " steps (" + label + ")");
@@ -2793,6 +2815,15 @@ void EditorUI::RestorePartsVisibility() const
    for (const auto &uiPart : m_editables)
       if (liveParts.contains(uiPart->GetEditable()))
          uiPart->RestorePartVisibility();
+}
+
+void EditorUI::SyncPartsVisibility() const
+{
+   // An undo/redo record reloads the parts' m_d with their authored values: take them as the editor's (see RestorePartsVisibility)
+   const ankerl::unordered_dense::set<const IEditable *> liveParts(m_table->GetParts().begin(), m_table->GetParts().end());
+   for (const auto &uiPart : m_editables)
+      if (liveParts.contains(uiPart->GetEditable()))
+         uiPart->SyncPartVisibility();
 }
 
 void EditorUI::UpdateEditableList()

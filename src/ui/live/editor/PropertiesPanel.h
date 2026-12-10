@@ -24,6 +24,7 @@ namespace VPX::EditorUI
 {
 
 class EditorUI;
+class EditorUIPart;
 class PropertyPane;
 
 // Panel displaying the properties of the current selection (table, camera view
@@ -56,8 +57,12 @@ private:
    void SoundProperties(PropertyPane &props, VPX::Sound *sound);
    void CollectionProperties(PropertyPane &props, Collection *collection);
 
-   // Rebuilds renderables & physics of the parts modified through the pane: the edited one, plus all
-   // co-edited parts of a multi-edit selection (also resyncing their editor visibility overrides)
+   // Surround the pane of a multi-edit selection, exposing the co-edited parts' authored visibility (see EditorUIPart::BeginDirectEdit).
+   // End closes the parts opened by Begin, even if the pane changed the selection in between (header part picker)
+   void BeginCoEditedParts(const PropertyPane &props);
+   void EndCoEditedParts(const PropertyPane &props);
+   vector<std::shared_ptr<EditorUIPart>> m_coEditedParts; // Parts opened by BeginCoEditedParts
+   // Rebuilds renderables & physics of the parts modified through the pane: the edited one, plus all co-edited parts of a multi-edit selection
    void RefreshEditedParts(PropertyPane &props);
 
    // Icon tabs of the pane's vertical rail: the item's own pane, a collection membership tab for

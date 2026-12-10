@@ -56,6 +56,14 @@ public:
    // the returned state is stored in the record and given back by Undo() (e.g. to restore the selection)
    void SetEditorStateCapture(const std::function<std::any()> &capture) { m_editorStateCapture = capture; }
 
+   // Callbacks bracketing each part snapshot (MarkForUndo, and the inverse built by Undo/Redo), e.g. so an editor snapshots
+   // the part's authored state, not its display state
+   void SetSnapshotBracket(const std::function<void(IEditable *)> &begin, const std::function<void(IEditable *)> &end)
+   {
+      m_snapshotBegin = begin;
+      m_snapshotEnd = end;
+   }
+
 private:
    static constexpr size_t NoCleanPoint = static_cast<size_t>(-1);
    std::any ApplyRecord(UndoRecord &record, bool buildInverse, std::unique_ptr<UndoRecord> &inverse);
@@ -71,4 +79,5 @@ private:
    SaveDirtyState m_dirtyState = SaveDirtyState::Clean;
    size_t m_cleanpoint = 0; // Undo record at which table is in a non-dirty state (if bigger than undo records size, clean state can not be reached)
    std::function<std::any()> m_editorStateCapture;
+   std::function<void(IEditable *)> m_snapshotBegin, m_snapshotEnd;
 };

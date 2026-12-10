@@ -267,6 +267,7 @@ private:
    ankerl::unordered_dense::map<const IEditable *, std::shared_ptr<EditorUIPart>> m_editableMap;
    void UpdateEditableList();
    void RestorePartsVisibility() const; // Revert the editor visibility overrides of the table parts (reapplied on next render)
+   void SyncPartsVisibility() const;    // Take the table parts' visibility values as the authored ones (after an undo/redo step)
 
    // Undo support
    void PushUndo(IEditable *part, unsigned int editId, const string &label = {});

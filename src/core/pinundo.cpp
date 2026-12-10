@@ -279,7 +279,11 @@ void PinUndo::MarkForUndo(IEditable *const pie, const bool saveForUndo)
    if (m_nUndoLayer <= 0)
       BeginUndo();
 
+   if (m_snapshotBegin)
+      m_snapshotBegin(pie);
    m_undoRecords.back()->MarkForUndo(pie, saveForUndo);
+   if (m_snapshotEnd)
+      m_snapshotEnd(pie);
 }
 
 void PinUndo::MarkForCreate(IEditable *const pie)
@@ -440,7 +444,11 @@ std::any PinUndo::ApplyRecord(UndoRecord &record, const bool buildInverse, std::
          auto inverseStm = std::make_unique<InMemStream>();
          inverseStm->Write(&pie, sizeof(IEditable *));
          BiffWriter inverseWriter(inverseStm.get(), nullptr);
+         if (m_snapshotBegin) // Authored state, as in MarkForUndo
+            m_snapshotBegin(pie);
          pie->Save(inverseWriter, true);
+         if (m_snapshotEnd)
+            m_snapshotEnd(pie);
          inverse->m_vieMark.push_back(pie);
          inverse->m_vstm.push_back(std::move(inverseStm));
       }

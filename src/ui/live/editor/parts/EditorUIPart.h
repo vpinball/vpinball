@@ -115,9 +115,13 @@ public:
    // Only valid while the part is alive: a UI part may outlive it (e.g. referenced by an undo selection state)
    virtual void RestorePartVisibility() { }
 
-   // Re-syncs the editor's visibility overrides from the part's data (m_d) after an external write
-   // to the part (e.g. a multi-edit change applied to the other selected parts)
-   virtual void SyncVisibilityOverrides() { }
+   // Surround direct reads/writes of the part's m_d (multi-edit, undo snapshots), may nest: Begin puts the authored visibility in m_d
+   // instead of the editor display override, End takes the m_d values as authored (if 'modified') and puts the override back
+   virtual void BeginDirectEdit() { }
+   virtual void EndDirectEdit(bool modified) { }
+
+   // Takes the part's m_d visibility values as the authored ones (after an undo/redo step reloaded them)
+   virtual void SyncPartVisibility() { }
 
    // The authored value of the part's primary render-visibility field: the shadowed editor value
    // for parts driven by the editor, unaffected by the per-frame display overrides written to m_d
@@ -227,14 +231,37 @@ public:
 
    bool IsAuthoredVisible() const override { return m_visibilityFields.empty() || m_visibilityFields[0].visible; }
 
-   void SyncVisibilityOverrides() override
+   void SyncPartVisibility() override
    {
-      if (!m_part->IsUIVisible(true))
-         return; // A UI-hidden part carries display-state in m_d, not the authored value: do not resync it
-      if (ForcedVisibleInEditor())
-         return; // An editor-forced part's authored value is owned by the editor, not the model: do not resync it
       for (auto& visibilityField : m_visibilityFields)
          visibilityField.visible = m_part->m_d.*visibilityField.field;
+   }
+
+   void BeginDirectEdit() override
+   {
+      // UI-hidden and editor-forced parts need no special case: Render recomputes the display value every frame
+      if (m_directEditDepth++ > 0)
+         return;
+      m_directEditModified = false;
+      for (auto& visibilityField : m_visibilityFields)
+      {
+         visibilityField.displayed = m_part->m_d.*visibilityField.field;
+         m_part->m_d.*visibilityField.field = visibilityField.visible;
+      }
+   }
+
+   void EndDirectEdit(bool modified) override
+   {
+      assert(m_directEditDepth > 0);
+      m_directEditModified |= modified;
+      if (--m_directEditDepth > 0)
+         return;
+      for (auto& visibilityField : m_visibilityFields)
+      {
+         if (m_directEditModified)
+            visibilityField.visible = m_part->m_d.*visibilityField.field;
+         m_part->m_d.*visibilityField.field = visibilityField.displayed;
+      }
    }
 
    void Render(const EditorRenderContext& ctx) override
@@ -349,10 +376,13 @@ private:
 
    struct VisibilityField
    {
-      bool Data::* field; // the m_d.xxxx field in the scene part
-      bool visible; // the editor value overriding the scen part value
+      bool Data::* field;     // the m_d.xxxx field in the scene part
+      bool visible;           // the authored value (m_d holds the editor display override)
+      bool displayed = false; // the display override, saved by BeginDirectEdit
    };
    vector<VisibilityField> m_visibilityFields;
+   int m_directEditDepth = 0; // Nested Begin/EndDirectEdit (an undo snapshot inside a multi-edit): only the outermost pair acts
+   bool m_directEditModified = false; // Any pair of the nesting modified the part
 };
 
 

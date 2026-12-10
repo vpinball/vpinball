@@ -498,8 +498,10 @@ void PropertiesPanel::RenderItemTab(PropertyPane &props, const bool uniformPartS
                props.EndEditScope();
                break;
             case Selection::S_EDITABLE:
+               BeginCoEditedParts(props);
                editor.m_selection.GetPart()->UpdatePropertyPane(props);
                props.EndEditScope();
+               EndCoEditedParts(props);
                if (props.GetModifiedField() > 0)
                   RefreshEditedParts(props);
                break;
@@ -511,6 +513,7 @@ void PropertiesPanel::RenderItemTab(PropertyPane &props, const bool uniformPartS
             case Selection::S_COLLECTION: CollectionProperties(props, editor.m_selection.GetCollection()); break;
             }
             // Remember what was edited on the live copy: 'Save' copies it back to the startup table that is written to disk
+            // FIXME Only the active part is recorded: the other parts of a multi-edit are not copied back
             if (is_live && props.GetModifiedField() > 0)
             {
                if (editor.m_selection.GetType() == Selection::S_MATERIAL)
@@ -549,6 +552,7 @@ void PropertiesPanel::RenderPartEditWithUndo(PropertyPane &props, const std::fun
    EditorUI &editor = m_editor;
    IEditable *const editable = editor.m_selection.GetPart()->GetEditable();
    const string nameBefore = editable->GetName();
+   BeginCoEditedParts(props); // Co-edited parts expose their authored visibility while the pane reads/writes them
    editor.m_undo.BeginUndo();
    if (props.IsMultiEdit()) // Multi-edit applies the field changes to every selected part
    {
@@ -572,6 +576,7 @@ void PropertiesPanel::RenderPartEditWithUndo(PropertyPane &props, const std::fun
    }
    renderFields();
    props.EndEditScope();
+   EndCoEditedParts(props);
    // A renamed surface or ramp retargets the parts placed on it, recorded in the same undo record
    editor.m_table->UpdateSurfaceReferences(editable, nameBefore, [&editor](IEditable *part) { editor.m_undo.MarkForUndo(part); });
    editor.m_undo.EndUndo();
@@ -815,6 +820,27 @@ void PropertiesPanel::LoadSetup(const nlohmann::json &j)
       m_tabResource = it->get<string>();
 }
 
+// Multi-edit reads and writes the other selected parts directly through their m_d, which holds the editor visibility overrides
+// between frames (the active part's pane goes through its own visibility setters)
+void PropertiesPanel::BeginCoEditedParts(const PropertyPane &props)
+{
+   m_coEditedParts.clear();
+   if (props.IsMultiEdit())
+      for (const std::shared_ptr<EditorUIPart> &part : m_editor.m_multiSel)
+         if (part != m_editor.m_selection.GetPart())
+         {
+            part->BeginDirectEdit();
+            m_coEditedParts.push_back(part);
+         }
+}
+
+void PropertiesPanel::EndCoEditedParts(const PropertyPane &props)
+{
+   for (const std::shared_ptr<EditorUIPart> &part : m_coEditedParts)
+      part->EndDirectEdit(props.GetModifiedField() > 0);
+   m_coEditedParts.clear();
+}
+
 void PropertiesPanel::RefreshEditedParts(PropertyPane &props)
 {
    EditorUI &editor = m_editor;
@@ -822,10 +848,6 @@ void PropertiesPanel::RefreshEditedParts(PropertyPane &props)
    {
       editor.m_renderer->ReinitRenderable(part->GetEditable()->GetIRenderable());
       editor.m_player->m_physics->Update(part->GetEditable());
-      // Multi-edit writes the co-edited parts' visibility fields directly: resync their editor overrides
-      // (the active part's overrides are updated by the pane's own setters, so it must be excluded)
-      if (part != editor.m_selection.GetPart())
-         part->SyncVisibilityOverrides();
    };
    if (props.IsMultiEdit())
       for (const std::shared_ptr<EditorUIPart> &part : editor.m_multiSel)
