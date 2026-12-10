@@ -2079,7 +2079,8 @@ typedef struct
    stbi_uc  values[256];
    stbi_uc  size[257];
    unsigned int maxcode[18];
-   int    delta[17];   // old 'firstsymbol' - old 'firstcode'
+   int    delta[17];  // old 'firstsymbol' - old 'firstcode'
+   int    first_slow; // first code length to check on slow path // VPX: backport from stb dev 8206353 (symbol 255 fix)
 } stbi__huffman;
 
 typedef struct
@@ -2179,6 +2180,16 @@ static int stbi__build_huffman(stbi__huffman *h, int *count)
          }
       }
    }
+
+   // by default, table entry 255 means "not accelerated" and we assume the code length
+   // for the fast path must be >FAST_BITS
+   h->first_slow = FAST_BITS + 1;
+
+   // but if our table has all 256 entries occupied, we need to make sure that our slow
+   // path checks the code length for the real 255 so we decode it correctly when it occurs.
+   if (k == 256 && h->size[255] < h->first_slow)
+       h->first_slow = h->size[255];
+
    return 1;
 }
 
@@ -2259,7 +2270,7 @@ stbi_inline static int stbi__jpeg_huff_decode(stbi__jpeg *j, stbi__huffman *h)
    // wants to be compared against something shifted to have 16;
    // that way we don't need to shift inside the loop.
    temp = j->code_buffer >> 16;
-   for (k=FAST_BITS+1 ; ; ++k)
+   for (k=h->first_slow; ; ++k) // VPX: backport from stb dev 8206353
       if (temp < h->maxcode[k])
          break;
    if (k == 17) {
@@ -2623,14 +2634,17 @@ static void stbi__idct_block(stbi_uc *out, int out_stride, short data[64])
          // constants scaled things up by 1<<12; let's bring them back
          // down, but keep 2 extra bits of precision
          x0 += 512; x1 += 512; x2 += 512; x3 += 512;
-         v[ 0] = (x0+t3) >> 10;
-         v[56] = (x0-t3) >> 10;
-         v[ 8] = (x1+t2) >> 10;
-         v[48] = (x1-t2) >> 10;
-         v[16] = (x2+t1) >> 10;
-         v[40] = (x2-t1) >> 10;
-         v[24] = (x3+t0) >> 10;
-         v[32] = (x3-t0) >> 10;
+         // DCT coeffs from in-range values always comfortably fit into 16 bits here,
+         // but invalid values can be out of range; cast to short to range-limit malformed values
+         // to prevent arithmetic overflow in second pass
+         v[ 0] = (short) ((x0+t3) >> 10); // VPX: backport from stb dev 4ed0927 (IDCT overflow), also the 7 lines below
+         v[56] = (short) ((x0-t3) >> 10);
+         v[ 8] = (short) ((x1+t2) >> 10);
+         v[48] = (short) ((x1-t2) >> 10);
+         v[16] = (short) ((x2+t1) >> 10);
+         v[40] = (short) ((x2-t1) >> 10);
+         v[24] = (short) ((x3+t0) >> 10);
+         v[32] = (short) ((x3-t0) >> 10);
       }
    }
 
@@ -3080,12 +3094,13 @@ static void stbi__jpeg_reset(stbi__jpeg *j)
    j->marker = STBI__MARKER_none;
    j->todo = j->restart_interval ? j->restart_interval : 0x7fffffff;
    j->eob_run = 0;
-   // no more than 1<<31 MCUs if no restart_interal? that's plenty safe,
+   // no more than 1<<31 MCUs if no restart_interval? that's plenty safe,
    // since we don't even allow 1<<30 pixels
 }
 
 static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
 {
+   int corrupted = 0; // VPX: backport from stb dev c9517c9 (fully init image after missing restart)
    stbi__jpeg_reset(z);
    if (!z->progressive) {
       if (z->scan_n == 1) {
@@ -3101,15 +3116,21 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
          for (j=0; j < h; ++j) {
             for (i=0; i < w; ++i) {
                int ha = z->img_comp[n].ha;
-               if (!stbi__jpeg_decode_block(z, data, z->huff_dc+z->img_comp[n].hd, z->huff_ac+ha, z->fast_ac[ha], n, z->dequant[z->img_comp[n].tq])) return 0;
+               if (!corrupted && !stbi__jpeg_decode_block(z, data, z->huff_dc+z->img_comp[n].hd, z->huff_ac+ha, z->fast_ac[ha], n, z->dequant[z->img_comp[n].tq])) return 0;
                z->idct_block_kernel(z->img_comp[n].data+z->img_comp[n].w2*j*8+i*8, z->img_comp[n].w2, data);
                // every data block is an MCU, so countdown the restart interval
                if (--z->todo <= 0) {
                   if (z->code_bits < 24) stbi__grow_buffer_unsafe(z);
-                  // if it's NOT a restart, then just bail, so we get corrupt data
-                  // rather than no data
-                  if (!STBI__RESTART(z->marker)) return 1;
-                  stbi__jpeg_reset(z);
+                  // require a restart here; if we don't get one, the stream is
+                  // corrupted. keep going to initialize full image, but stop
+                  // reading bitstream, use all-0 coeffs instead.
+                  if (STBI__RESTART(z->marker)) {
+                     stbi__jpeg_reset(z);
+                  } else {
+                     corrupted = 1;
+                     z->todo = 0x7fffffff;
+                     memset(data, 0, sizeof(data));
+                  }
                }
             }
          }
@@ -3129,7 +3150,7 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
                         int x2 = (i*z->img_comp[n].h + x)*8;
                         int y2 = (j*z->img_comp[n].v + y)*8;
                         int ha = z->img_comp[n].ha;
-                        if (!stbi__jpeg_decode_block(z, data, z->huff_dc+z->img_comp[n].hd, z->huff_ac+ha, z->fast_ac[ha], n, z->dequant[z->img_comp[n].tq])) return 0;
+                        if (!corrupted && !stbi__jpeg_decode_block(z, data, z->huff_dc+z->img_comp[n].hd, z->huff_ac+ha, z->fast_ac[ha], n, z->dequant[z->img_comp[n].tq])) return 0; // VPX: c9517c9 missed this guard in the interleaved path, without it decoding continues on the misaligned bitstream
                         z->idct_block_kernel(z->img_comp[n].data+z->img_comp[n].w2*y2+x2, z->img_comp[n].w2, data);
                      }
                   }
@@ -3138,8 +3159,13 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
                // so now count down the restart interval
                if (--z->todo <= 0) {
                   if (z->code_bits < 24) stbi__grow_buffer_unsafe(z);
-                  if (!STBI__RESTART(z->marker)) return 1;
-                  stbi__jpeg_reset(z);
+                  if (STBI__RESTART(z->marker)) {
+                     stbi__jpeg_reset(z);
+                  } else {
+                     corrupted = 1;
+                     z->todo = 0x7fffffff;
+                     memset(data, 0, sizeof(data));
+                  }
                }
             }
          }
