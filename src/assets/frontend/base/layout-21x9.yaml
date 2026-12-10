@@ -10,6 +10,7 @@ elements:
   # when the table has no backglass
   - type: media
     rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
     source: table-type:Backglass
     fit: cover
     blur: true
@@ -20,17 +21,20 @@ elements:
   # and instruction card
   - type: media
     rect: [0.382, 0.0, 0.236, 1.0]
+    attract: true
     source: table-type:Playfield
     rotation: auto
     start-trigger: show
     stop-trigger: none
   - type: media
     rect: [0.136, 0.082, 0.235, 0.316]
+    attract: true
     source: table-type:Backglass
     start-trigger: show
     stop-trigger: none
   - type: media
     rect: [0.136, 0.424, 0.212, 0.276]
+    attract: true
     source: table-type:GameHelp
     start-trigger: show
     stop-trigger: none
@@ -38,6 +42,7 @@ elements:
   # The table informations in the right column
   - type: text
     rect: [0.628, 0.081, 0.235, 0.631]
+    attract: false
     font: 0.017
     color: [0.667, 0.667, 0.745, 0.902]
     padding: 0.009
@@ -48,6 +53,7 @@ elements:
   # to its non-empty strip; this rectangle maps the strip back to its original position
   - type: media
     rect: [0.0, 0.689922, 1.0, 0.203488]
+    attract: false
     source: theme-file:overlay-21x9.webm
     start-trigger: show
     stop-trigger: none
@@ -57,6 +63,7 @@ elements:
   # bottom left origin, y1/y2 the lower/upper edges of the band at x
   - type: wheel
     rect: [0.0, 0.642, 1.0, 0.283]
+    attract: false
     band:
       - [0.00, 0.004, 0.661]
       - [0.33, 0.004, 0.661]
@@ -68,6 +75,7 @@ elements:
   # The table filename, discreetly written above the bottom input hint bar
   - type: text
     rect: [0.05, 0.94, 0.9, 0.032]
+    attract: false
     font: 0.016
     color: [0.45, 0.45, 0.48, 0.902]
     padding: [0.006, 0.0, 0.006, 0.0]

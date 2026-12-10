@@ -11,6 +11,7 @@ elements:
   # portrait canvas when needed
   - type: media
     rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
     source: table-type:Playfield
     fit: cover
     rotation: auto
@@ -22,6 +23,7 @@ elements:
   # table is drawn larger than its neighbors, which are also dimmed by 'unselected-alpha'
   - type: wheel
     rect: [0.0, 0.0, 0.40, 1.0]
+    attract: false
     orientation: vertical
     rotation: 11
     pivot: -1.1
@@ -38,6 +40,7 @@ elements:
   # readable over the playfield
   - type: text
     rect: [0.44, 0.60, 0.54, 0.27]
+    attract: false
     font: 0.0135
     color: [0.85, 0.85, 0.9, 1.0]
     background: [0.0, 0.0, 0.0, 0.55]

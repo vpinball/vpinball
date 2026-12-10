@@ -142,6 +142,7 @@ public:
          List
       };
       Type type;
+      bool showInAttract = false; // Opt-in visibility of the element while jukebox attract mode is active
       MediaElement media;
       TextElement text;
       WheelElement wheel;
