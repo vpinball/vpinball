@@ -779,7 +779,7 @@ PropFloatDyn(TableOverride, ViewDTVOfs, "Vertical Offset"s, "Shifts the view ver
 PropFloatDyn(TableOverride, ViewDTWindowTop, "Window Top Z Ofs."s, "Height of the 'window' (i.e. the screen) above the top of the playfield (Window mode only)"s, CMTOVPU(0.f), CMTOVPU(50.f), CMTOVPU(0.f));
 PropFloatDyn(
    TableOverride, ViewDTWindowBot, "Window Bottom Z Ofs."s, "Height of the 'window' (i.e. the screen) above the bottom of the playfield (Window mode only)"s, CMTOVPU(0.f), CMTOVPU(50.f), CMTOVPU(0.f));
-PropFloatSteppedDyn(TableOverride, ViewDTRotation, "Viewport Rotation"s, "Rotation of the rendered view in degrees (snapped to multiples of 90 degrees in Window mode)"s, 0.f, 360.f, 90.0f, 0.f);
+PropFloatSteppedDyn(TableOverride, ViewDTRotation, "Viewport Rotation"s, "Rotation of the rendered view in degrees (snapped to multiples of 90 degrees)"s, 0.f, 360.f, 90.0f, 0.f);
 
 PropEnumDyn(TableOverride, ViewFSSMode, "View mode"s,
    "Select between 'Legacy' (old rendering mode with visually incorrect stretches), 'Camera' (classic camera, for desktop) and 'Window' (custom projection designed for cabinet users) rendering mode"s,
@@ -797,7 +797,7 @@ PropFloatDyn(TableOverride, ViewFSSHOfs, "Horizontal Offset"s, "Shifts the view 
 PropFloatDyn(TableOverride, ViewFSSVOfs, "Vertical Offset"s, "Shifts the view vertically (Camera mode: lens shift. Window mode: offset of the virtual table behind the screen 'window', in centimeters)"s, -20.f, 50.f, 0.f);
 PropFloatDyn(TableOverride, ViewFSSWindowTop, "Window Top Z Ofs."s, "Height of the 'window' (i.e. the screen) above the top of the playfield (Window mode only)"s, CMTOVPU(0.f), CMTOVPU(50.f), CMTOVPU(0.f));
 PropFloatDyn(TableOverride, ViewFSSWindowBot, "Window Bottom Z Ofs."s, "Height of the 'window' (i.e. the screen) above the bottom of the playfield (Window mode only)"s, CMTOVPU(0.f), CMTOVPU(50.f), CMTOVPU(0.f));
-PropFloatSteppedDyn(TableOverride, ViewFSSRotation, "Viewport Rotation"s, "Rotation of the rendered view in degrees (snapped to multiples of 90 degrees in Window mode)"s, 0.f, 360.f, 90.0f, 0.f);
+PropFloatSteppedDyn(TableOverride, ViewFSSRotation, "Viewport Rotation"s, "Rotation of the rendered view in degrees (snapped to multiples of 90 degrees)"s, 0.f, 360.f, 90.0f, 0.f);
 
 PropEnumDyn(TableOverride, ViewCabMode, "View mode"s,
    "Select between 'Legacy' (old rendering mode with visually incorrect stretches), 'Camera' (classic camera, for desktop) and 'Window' (custom projection designed for cabinet users) rendering mode"s,
@@ -815,7 +815,7 @@ PropFloatDyn(TableOverride, ViewCabHOfs, "Horizontal Offset"s, "Shifts the view 
 PropFloatDyn(TableOverride, ViewCabVOfs, "Vertical Offset"s, "Shifts the view vertically (Camera mode: lens shift. Window mode: offset of the virtual table behind the screen 'window', in centimeters)"s, -20.f, 50.f, 0.f);
 PropFloatDyn(TableOverride, ViewCabWindowTop, "Window Top Z Ofs."s, "Height of the 'window' (i.e. the screen) above the top of the playfield (Window mode only)"s, CMTOVPU(0.f), CMTOVPU(50.f), CMTOVPU(0.f));
 PropFloatDyn(TableOverride, ViewCabWindowBot, "Window Bottom Z Ofs."s, "Height of the 'window' (i.e. the screen) above the bottom of the playfield (Window mode only)"s, CMTOVPU(0.f), CMTOVPU(50.f), CMTOVPU(0.f));
-PropFloatSteppedDyn(TableOverride, ViewCabRotation, "Viewport Rotation"s, "Rotation of the rendered view in degrees (snapped to multiples of 90 degrees in Window mode)"s, 0.f, 360.f, 90.0f, 0.f);
+PropFloatSteppedDyn(TableOverride, ViewCabRotation, "Viewport Rotation"s, "Rotation of the rendered view in degrees (snapped to multiples of 90 degrees)"s, 0.f, 360.f, 90.0f, 0.f);
 
 PropFloatDyn(TableOverride, Difficulty, "Difficulty"s, "Overall difficulty (affects slope, flipper size, ball trajectories scattering,...)"s, 0.f, 1.f, 1.f);
 PropFloatDyn(TableOverride, Exposure, "Camera Exposure"s, "Overall brightness scale for the rendered scene/table"s, 0.f, 2.f, 1.f);

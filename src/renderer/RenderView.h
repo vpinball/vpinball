@@ -268,7 +268,7 @@ private:
    ModelViewProj m_initialMVP; // Base playfield MVP in desktop mode (unused in VR)
    PartGroupData::SpaceReference m_mvpSpaceReference = PartGroupData::SpaceReference::Playfield;
    bool m_customViewProj = false; // The camera is driven through SetViewProj (editor panes): it owns the MVP, layout recomputes are skipped
-   bool m_layoutDirty = true; // The camera layout inputs (view setup, mode, stereo, output aspect, fly camera) changed since the last EnsureLayout
+   bool m_layoutDirty = true; // The camera layout inputs (view setup, mode, stereo, output aspect) changed since the last EnsureLayout
    Vertex2D m_screenOffset = Vertex2D(0.f, 0.f); // Screen shake effect during nudge
 
    // Per-frame derived state (see Render)

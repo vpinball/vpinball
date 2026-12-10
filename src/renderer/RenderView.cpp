@@ -360,7 +360,7 @@ float RenderView::GetDisplayAspectRatio() const
 }
 
 // Lazily recomputes the tables camera / rotation / scale when its inputs (view setup, view mode,
-// stereo mode, output aspect, fly camera offsets) have been invalidated since the last evaluation
+// stereo mode and output aspect) have been invalidated since the last evaluation
 void RenderView::EnsureLayout()
 {
    // The VR headset view's camera is driven by the head pose (its MVP is never laid out): only its
@@ -383,7 +383,7 @@ void RenderView::EnsureLayout()
    constexpr bool stereo = false;
 #endif
    // A view outputting to a sub-rect of its target (editor panes) is framed on its own aspect, not the display's
-   viewSetup.ComputeMVP(r->m_table, GetDisplayAspectRatio(), stereo, m_mvp, vec3(r->m_cam.x, r->m_cam.y, r->m_cam.z), r->m_inc);
+   viewSetup.ComputeMVP(r->m_table, GetDisplayAspectRatio(), stereo, m_mvp);
    for (unsigned int eye = 0; eye < m_mvp.m_nEyes; eye++)
       m_isStaticPrepassDirty |= !(m_mvp.GetView(eye) == m_initialMVP.GetView(eye)) || !(m_mvp.GetProj(eye) == m_initialMVP.GetProj(eye));
    m_initialMVP = m_mvp;

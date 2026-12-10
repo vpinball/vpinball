@@ -398,10 +398,6 @@ public:
 
    RenderDevice* m_renderDevice = nullptr;
 
-   // free-camera-mode-fly-around parameters
-   Vertex3Ds m_cam = Vertex3Ds(0.f, 0.f, 0.f);
-   float m_inc = 0.f;
-
    StereoMode m_stereo3D;
    bool m_stereo3Denabled;
    float m_stereo3DDefocus = 0.f;

@@ -293,6 +293,9 @@
     <ClCompile Include="../../tests/render/test-table-switch.cpp">
       <Filter>render</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/render/test-viewsetup.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/render/test-vr-spaces.cpp">
       <Filter>render</Filter>
     </ClCompile>
