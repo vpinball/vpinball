@@ -10,6 +10,7 @@ elements:
   # portrait canvas when needed
   - type: media
     rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
     source: table-type:Playfield
     fit: cover
     rotation: auto
@@ -21,6 +22,7 @@ elements:
   # without letterboxing it into a thin strip
   - type: media
     rect: [-0.5, 0.758528, 2.0, 0.098110]
+    attract: false
     source: theme-file:overlay-21x9.webm
     start-trigger: show
     stop-trigger: none
@@ -28,6 +30,7 @@ elements:
   # The table title at the top, with its manufacturer and year below
   - type: text
     rect: [0.05, 0.02, 0.9, 0.66]
+    attract: false
     font: 0.014
     color: [0.667, 0.667, 0.745, 0.902]
     padding: [0.006, 0.004, 0.006, 0.004]
@@ -39,6 +42,7 @@ elements:
   # bottom left origin, y1/y2 the lower/upper edges of the band at x
   - type: wheel
     rect: [-0.5, 0.70, 2.0, 0.20]
+    attract: false
     cells: 7
     band:
       - [0.0, 0.004, 0.661]
@@ -51,6 +55,7 @@ elements:
   # The table filename, discreetly written above the bottom input hint bar
   - type: text
     rect: [0.05, 0.94, 0.9, 0.032]
+    attract: false
     font: 0.016
     color: [0.45, 0.45, 0.48, 0.902]
     padding: [0.006, 0.0, 0.006, 0.0]

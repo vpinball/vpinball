@@ -575,6 +575,11 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
       }
       else if (key == "type"s)
          fail("the type of an element must be its first field");
+      else if (key == "attract"s)
+      {
+         if (!ParseBool(value, current.showInAttract))
+            fail("attract must be true or false");
+      }
       else if (current.type == Element::Type::Media && key == "source"s)
       {
          const string src = Unquoted(value);

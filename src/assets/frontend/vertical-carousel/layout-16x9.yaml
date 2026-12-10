@@ -11,6 +11,7 @@ elements:
   # when the table has no backglass
   - type: media
     rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
     source: table-type:Backglass
     fit: cover
     blur: true
@@ -18,10 +19,12 @@ elements:
   # The selected table medias: playfield (rotated to stand in its portrait strip) and backglass
   - type: media
     rect: [0.30, 0.0, 0.40, 1.0]
+    attract: true
     source: table-type:Playfield
     rotation: auto
   - type: media
     rect: [0.72, 0.05, 0.26, 0.40]
+    attract: true
     source: table-type:Backglass
 
   # The table wheel. 'orientation: vertical' slides the cells along the height of the rect,
@@ -31,6 +34,7 @@ elements:
   # table is drawn larger than its neighbors, which are also dimmed by 'unselected-alpha'
   - type: wheel
     rect: [0.0, 0.0, 0.28, 1.0]
+    attract: false
     orientation: vertical
     rotation: 11
     pivot: -1.1
@@ -46,6 +50,7 @@ elements:
   # The table title, manufacturer, year and description
   - type: text
     rect: [0.72, 0.48, 0.26, 0.48]
+    attract: false
     font: 0.024
     color: [0.85, 0.85, 0.9, 1.0]
     padding: 0.008

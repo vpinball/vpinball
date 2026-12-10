@@ -2063,6 +2063,7 @@ void FrontendUI::MakeDefaultLayout()
       element.type = FrontendTheme::Element::Type::Media;
       element.media.themeFile = false;
       element.media.source = type;
+      element.showInAttract = true;
       element.media.autoRotate = type == TableCatalog::MediaType::Playfield;
       element.media.rect = { x, y, w, h };
       return element;
@@ -2074,6 +2075,7 @@ void FrontendUI::MakeDefaultLayout()
       element.media.themeFile = false;
       element.media.source = TableCatalog::MediaType::Backglass;
       element.media.fit = FrontendTheme::MediaElement::Fit::Cover;
+      element.showInAttract = true;
       element.media.blur = true;
       element.media.rect = { 0.f, 0.f, 1.f, 1.f };
       return element;
@@ -2142,6 +2144,8 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
    for (size_t i = 0; i < m_themeLayout.elements.size(); i++)
    {
       const FrontendTheme::Element &element = m_themeLayout.elements[i];
+      if (m_jukeboxActive && !element.showInAttract)
+         continue; // Attract mode visibility is explicit in the theme layout
       ImGui::PushID(static_cast<int>(i)); // Scopes the interaction ids of the element (wheel cells, list rows, text child)
       ImVec2 pos, size;
       switch (element.type)
@@ -2490,7 +2494,6 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
    for (const auto &point : element.band)
       if (point[2] > point[1])
          narrowestBand = std::min(narrowestBand, point[2] - point[1]);
-   const bool renderWheelImages = !m_jukeboxActive;
    const bool wheelInteractive = !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr && !IsJukeboxInputSuppressed();
 
    m_wheelDragging = false;
@@ -2535,7 +2538,7 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
    // 2x supersampled on standard density displays; on HiDPI the framebuffer scale is the binding factor
    const float wheelScale = std::max(2.f, std::max(io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y));
    const unsigned int wheelDecodeSize = std::max(64u, UiToOutputPixels(wheelCellHeight, wheelScale));
-   if (!m_jukeboxActive && !m_themeWheelEmptyPath.empty())
+   if (!m_themeWheelEmptyPath.empty())
       if (const std::shared_ptr<Sampler> sampler = m_media->Get(m_themeWheelEmptyPath))
          m_themeWheelEmpty = sampler;
    drawList->PushClipRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), true);
@@ -2583,14 +2586,13 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
          };
 
          const TableCatalog::Entry &entry = *ViewEntry(index);
-         const std::filesystem::path mediaPath
-            = renderWheelImages && entry.HasMedia(TableCatalog::MediaType::Wheel) ? entry.GetMedia(TableCatalog::MediaType::Wheel) : std::filesystem::path {};
+         const std::filesystem::path mediaPath = entry.HasMedia(TableCatalog::MediaType::Wheel) ? entry.GetMedia(TableCatalog::MediaType::Wheel) : std::filesystem::path {};
          const std::shared_ptr<Sampler> image = mediaPath.empty() ? nullptr : m_media->Get(mediaPath, wheelDecodeSize, wheelDecodeSize);
          // The wheel art fades in once decoded; the shared wheel-empty placeholder carries the
          // table name for media-less entries and stands in until the art is fully faded in
          const float artAlpha = image != nullptr ? std::clamp(static_cast<float>(FrontendTimeMs() - m_media->GetReadyTime(mediaPath)) / 300.f, 0.f, 1.f) : 0.f;
          ImVec2 cellSize = fitCell(1.f);
-         const bool drawWheelEmpty = renderWheelImages && m_themeWheelEmpty != nullptr && (image == nullptr || artAlpha < 1.f);
+         const bool drawWheelEmpty = m_themeWheelEmpty != nullptr && (image == nullptr || artAlpha < 1.f);
          if (drawWheelEmpty)
          {
             cellSize = fitCell(static_cast<float>(m_themeWheelEmpty->GetWidth()) / static_cast<float>(m_themeWheelEmpty->GetHeight()));
@@ -2645,7 +2647,7 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
             for (size_t i = 0; i < wt.lines.size(); ++i, ty += fontSize)
                drawList->AddText(font, fontSize, ImVec2(cx - wt.widths[i] * titleScale * 0.5f, ty), col, wt.lines[i].c_str());
          }
-         else if (renderWheelImages && image == nullptr)
+         else if (image == nullptr)
          {
             const ImVec2 iconSize = ImGui::CalcTextSize(ICON_LC_IMAGE);
             drawList->AddText(ImVec2(cx - iconSize.x * 0.5f, cy - iconSize.y * 0.5f), IM_COL32(90, 90, 110, static_cast<int>(alpha * 200.f)), ICON_LC_IMAGE);
@@ -2683,7 +2685,7 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
          continue; // already requested by the draw loop
       const int index = ((m_selected + k) % count + count) % count;
       const TableCatalog::Entry &e = *ViewEntry(index);
-      if (renderWheelImages && e.HasMedia(TableCatalog::MediaType::Wheel) && !TableCatalog::IsVideoFile(e.GetMedia(TableCatalog::MediaType::Wheel)))
+      if (e.HasMedia(TableCatalog::MediaType::Wheel) && !TableCatalog::IsVideoFile(e.GetMedia(TableCatalog::MediaType::Wheel)))
          m_media->Get(
             e.GetMedia(TableCatalog::MediaType::Wheel), wheelDecodeSize, wheelDecodeSize); // Videos open when the cell actually shows; animated images are classified by the decode worker
    }

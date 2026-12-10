@@ -171,8 +171,10 @@ screen empty. Tables are visited through a shuffled order, so no table repeats b
 been shown. The order is kept in memory across jukebox entry/exit during one frontend session and is
 rebuilt when the catalog size changes; when re-entering after manual navigation, rotation continues
 after the currently selected table. The final jukebox selection is written back to `Frontend.LastTable`
-when the mode exits. The wheel cells are not rendered while the mode is active: no table wheel art,
-wheel-empty placeholder or title text is drawn, and wheel art is neither decoded nor prefetched.
+when the mode exits. While the mode is active, the theme layout is filtered through its explicit
+`attract` annotations: only elements authored with `attract: true` are drawn. The bundled themes show
+the table medias but hide their table informations, filename, wheel and wheel-guide overlay, so no wheel
+art is decoded or prefetched; a theme may keep its wheel visible by authoring `attract: true` on it.
 
 The first meaningful input while jukebox mode is active only exits the mode and does not perform its
 normal action. If `Frontend.JukeboxHideOverlays` is enabled, the theme overlay media and the bottom
@@ -215,17 +217,20 @@ The canvas is fit on the display height and center cropped on width. The documen
 elements:
   - type: media
     rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
     source: table-type:Backglass
     fit: cover
     blur: true
   - type: media
     rect: [0.382, 0.0, 0.236, 1.0]
+    attract: true
     source: table-type:Playfield
     rotation: auto
     start-trigger: show
     stop-trigger: none
   - type: text
     rect: [0.628, 0.081, 0.235, 0.631]
+    attract: false
     font: { file: myfont.ttf, size: 0.022 }
     color: [0.667, 0.667, 0.745, 0.902]
     background: [0.0, 0.0, 0.0, 0.45]
@@ -234,14 +239,22 @@ elements:
     markdown: "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}"
   - type: wheel
     rect: [0.0, 0.642, 1.0, 0.283]
+    attract: false
     band:
       - [0.0, 0.1, 0.9]
       - [0.5, 0.0, 1.0]
       - [1.0, 0.1, 0.9]
   - type: list
     rect: [0.3, 0.2, 0.4, 0.5]
+    attract: false
     font: 0.03
 ```
+
+All element types accept the optional boolean `attract` field. When jukebox attract mode is
+active, only elements authored with `attract: true` are drawn; elements omitting the field or setting
+it to `false` are hidden. Attract visibility is therefore explicit in the theme rather than implied by
+the element type: in particular, a wheel is hidden unless it opts in with `attract: true`. Themes without
+attract annotations draw no layout elements in jukebox mode.
 
 The element types are:
 
