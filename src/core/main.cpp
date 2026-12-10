@@ -68,6 +68,45 @@ void OnSignalHandler(int signum)
    PLOGI.printf("Exiting from signal: %d", signum);
    _exit(-9999);
 }
+
+#ifdef _WIN32
+#include <io.h>
+#include <iostream>
+
+// The Windows standalone is build as GUI program (no console window when started from the Explorer): started from a terminal, its
+// output (help, conversion results, log) goes there. Streams redirected to a file, a pipe (frontends, capture events) or NUL are kept
+static void AttachParentConsole()
+{
+   const auto isRedirected = [](const DWORD stdHandle)
+   {
+      const HANDLE handle = GetStdHandle(stdHandle);
+      return handle != nullptr && handle != INVALID_HANDLE_VALUE && GetFileType(handle) != FILE_TYPE_UNKNOWN;
+   };
+   const bool outRedirected = isRedirected(STD_OUTPUT_HANDLE);
+   const bool errRedirected = isRedirected(STD_ERROR_HANDLE);
+   if ((outRedirected && errRedirected) || !AttachConsole(ATTACH_PARENT_PROCESS))
+      return;
+   const auto reopen = [](FILE *const stream, const DWORD stdHandle)
+   {
+      FILE *reopened;
+      if (freopen_s(&reopened, "CONOUT$", "w", stream) != 0)
+         return;
+      setvbuf(stream, nullptr, _IONBF, 0); // In order with the log
+      // plog::ConsoleAppender writes to the Win32 handle
+      SetStdHandle(stdHandle, reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(stream))));
+   };
+   if (!outRedirected)
+   {
+      reopen(stdout, STD_OUTPUT_HANDLE);
+      std::cout.clear();
+   }
+   if (!errRedirected)
+   {
+      reopen(stderr, STD_ERROR_HANDLE);
+      std::cerr.clear();
+   }
+}
+#endif
 #endif
 
 
@@ -274,6 +313,7 @@ extern int g_argc;
 extern const char **g_argv;
 int main(int argc, const char** argv) {
 #ifdef _WIN32
+   AttachParentConsole();
    signal(SIGINT, OnSignalHandler);
 #else
    struct sigaction sigIntHandler;
