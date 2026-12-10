@@ -1086,7 +1086,7 @@ private:
          if (backupPath.empty())
             ec = std::make_error_code(std::errc::file_exists);
          else
-            std::filesystem::rename(m_basePath, backupPath, ec);
+            RenameRetrying(m_basePath, backupPath, ec);
          if (ec)
          {
             PLOGE << "Failed to move the previous pack folder " << PathToUTF8(m_basePath) << " aside (" << ec.message() << "), it is kept unchanged";
@@ -1094,7 +1094,7 @@ private:
             return false;
          }
       }
-      std::filesystem::rename(m_writePath, m_basePath, ec);
+      RenameRetrying(m_writePath, m_basePath, ec);
       if (ec)
       {
          PLOGE << "Failed to move the saved pack " << PathToUTF8(m_writePath) << " to " << PathToUTF8(m_basePath) << " (" << ec.message() << ')';
@@ -1102,7 +1102,7 @@ private:
          if (!backupPath.empty())
          {
             std::error_code restoreEc;
-            std::filesystem::rename(backupPath, m_basePath, restoreEc);
+            RenameRetrying(backupPath, m_basePath, restoreEc);
             if (restoreEc)
             {
                // Neither copy is in place: both are kept for the user to recover
@@ -1114,18 +1114,29 @@ private:
       }
       if (backupPath.empty())
          return true;
+      // Collected first: renaming entries while iterating the folder may skip some
+      vector<std::filesystem::path> hidden;
       for (auto it = std::filesystem::directory_iterator(backupPath, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+         if (PathToUTF8(it->path().filename()).starts_with('.'))
+            hidden.push_back(it->path());
+      bool keepBackup = static_cast<bool>(ec);
+      for (const std::filesystem::path& entry : hidden)
       {
-         const std::filesystem::path name = it->path().filename();
          std::error_code entryEc;
-         if (PathToUTF8(name).starts_with('.') && !std::filesystem::exists(m_basePath / name, entryEc) && !entryEc)
+         if (std::filesystem::exists(m_basePath / entry.filename(), entryEc) || entryEc)
+            continue;
+         RenameRetrying(entry, m_basePath / entry.filename(), entryEc);
+         if (entryEc)
          {
-            std::filesystem::rename(it->path(), m_basePath / name, entryEc);
-            if (entryEc)
-            {
-               PLOGW << "Failed to keep " << PathToUTF8(it->path()) << " in the saved pack (" << entryEc.message() << ')';
-            }
+            PLOGW << "Failed to keep " << PathToUTF8(entry) << " in the saved pack (" << entryEc.message() << ')';
+            keepBackup = true;
          }
+      }
+      if (keepBackup)
+      {
+         // Its hidden entries (e.g. a '.git' repository) are not all in the saved pack: the previous pack is kept, not deleted with them
+         PLOGW << "The previous pack is kept in " << PathToUTF8(backupPath);
+         return true;
       }
       std::filesystem::remove_all(backupPath, ec);
       if (ec)

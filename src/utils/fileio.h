@@ -154,6 +154,10 @@ private:
    vector<std::pair<string, InMemStream *>> m_streams;
 };
 
+// Renames from to to, retrying for about a second while it is refused for an open handle (Windows: a virus scanner or the indexer
+// opening the files just written; also a folder holding such a file). Logs when it needed retries
+void RenameRetrying(const std::filesystem::path &from, const std::filesystem::path &to, std::error_code &ec);
+
 // Replaces target by tmpPath, a complete file written next to it: renames it, or overwrites target if it is held open. If the
 // overwrite fails, target may be partially written, so tmpPath is kept as the only complete copy. Returns false (logged) on failure
 bool ReplaceFileWith(const std::filesystem::path &target, const std::filesystem::path &tmpPath);

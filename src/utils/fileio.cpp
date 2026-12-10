@@ -57,10 +57,33 @@ bool InMemStructuredStorage::WriteToStorage(POLE::Storage &storage) const
    return true;
 }
 
+void RenameRetrying(const std::filesystem::path &from, const std::filesystem::path &to, std::error_code &ec)
+{
+   static constexpr uint32_t delaysMs[] = { 10, 20, 40, 80, 160, 250, 250, 250 };
+   for (size_t attempt = 0;; ++attempt)
+   {
+      std::filesystem::rename(from, to, ec);
+#ifdef _WIN32
+      const bool held = ec && (ec.value() == ERROR_ACCESS_DENIED || ec.value() == ERROR_SHARING_VIOLATION || ec.value() == ERROR_LOCK_VIOLATION);
+#else
+      const bool held = ec == std::errc::device_or_resource_busy;
+#endif
+      if (!held || attempt == std::size(delaysMs))
+      {
+         if (attempt > 0)
+         {
+            PLOGW << "Renaming " << PathToUTF8(from) << " to " << PathToUTF8(to) << (ec ? " still failed" : " succeeded") << " after " << attempt << " retries (held open by another process)";
+         }
+         return;
+      }
+      SDL_Delay(delaysMs[attempt]);
+   }
+}
+
 bool ReplaceFileWith(const std::filesystem::path &target, const std::filesystem::path &tmpPath)
 {
    std::error_code ec;
-   std::filesystem::rename(tmpPath, target, ec);
+   RenameRetrying(tmpPath, target, ec);
    if (!ec)
       return true;
    // Renaming fails if target is held open without delete sharing

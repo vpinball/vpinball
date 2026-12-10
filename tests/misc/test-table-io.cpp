@@ -811,7 +811,8 @@ TEST_CASE("VPZ pack save/load round-trip")
    {
       // A folder not holding a pack (e.g. picked for 'Save As') is merged into, its content is kept
       const std::filesystem::path packPath = GetTmpDir() / "foreign.vpz";
-      std::filesystem::remove_all(packPath, ec);
+      for (const char *const suffix : { "", ".tmp", ".tmp1", ".bak", ".bak1" }) // also leftovers of an earlier failed run
+         std::filesystem::remove_all(std::filesystem::path(packPath) += suffix, ec);
       REQUIRE(std::filesystem::create_directories(packPath, ec));
       std::ofstream(packPath / "notes.txt", std::ios::binary) << "notes";
       TestFileFeedback saveFeedback;
@@ -827,6 +828,20 @@ TEST_CASE("VPZ pack save/load round-trip")
       CHECK(std::filesystem::exists(packPath / "table.json"));
       CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".bak"));
       CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".tmp"));
+
+#ifdef _WIN32
+      // A file of the pack held open without delete sharing (e.g. by a git tool) keeps the pack folder from being moved: the save
+      // fails (after the retries) and leaves the pack as it was, its hidden entries included
+      {
+         std::ifstream held(packPath / ".git" / "HEAD", std::ios::binary);
+         REQUIRE(held.is_open());
+         CHECK(FAILED(table->SaveToJSON(packPath, saveFeedback)));
+      }
+      CHECK(std::filesystem::exists(packPath / ".git" / "HEAD"));
+      CHECK(std::filesystem::exists(packPath / "table.json"));
+      CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".bak"));
+      CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".tmp"));
+#endif
       std::filesystem::remove_all(packPath, ec);
    }
 
