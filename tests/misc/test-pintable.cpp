@@ -7,11 +7,14 @@
 #include "parts/pintable.h"
 #include "core/pinundo.h"
 #include "core/TableAudit.h"
+#include "core/TournamentFile.h"
+#include "core/editablereg.h"
 #include "audio/AudioPlayer.h"
 #include "parts/light.h"
 #include "parts/timer.h"
 #include "parts/bumper.h"
 #include "parts/flasher.h"
+#include "parts/flipper.h"
 #include "parts/Collection.h"
 #include "parts/Material.h"
 #include "parts/Sound.h"
@@ -934,6 +937,107 @@ TEST_CASE("PinTable part")
       CHECK(table->m_vsound.empty());
 
       table->Release();
+   }
+
+   SUBCASE("a played copy keeps the table lock, its tournament mode follows the startup table")
+   {
+      PinTable* const table = CreateTestTable();
+      table->ToggleLock();
+      table->SetNonUndoableDirty(SaveDirtyState::Clean);
+      table->m_loadedFileChecksum = 1u; // As if loaded locked from a file
+      PinTable* const live = table->CopyForPlay();
+      CHECK(live->IsLocked()); // No edition, no debugger on a played locked table
+      CHECK(live->TournamentModePossible());
+      table->SetNonUndoableDirty(SaveDirtyState::Dirty); // The file no longer matches the startup table
+      CHECK(!live->TournamentModePossible());
+      live->Release();
+      table->Release();
+   }
+
+   SUBCASE("a locked table plays at its own difficulty, without user physics sets, from the file it was loaded from")
+   {
+      PinTable* const table = CreateTestTable();
+      table->m_difficulty = 0.3f;
+      table->GetSettings().SetTableOverride_Difficulty(0.f, true); // The user's override (table settings, in-game menu)
+      table->UpdateGlobalDifficulty();
+      CHECK(table->m_globalDifficulty == doctest::Approx(0.f));
+      table->ToggleLock();
+      table->UpdateGlobalDifficulty();
+      CHECK(table->m_globalDifficulty == doctest::Approx(0.3f));
+      PinTable* const live = table->CopyForPlay();
+      CHECK(live->m_globalDifficulty == doctest::Approx(0.3f));
+      live->Release();
+
+      // Not loaded from a file (or saved unlocked since): no checksum of the file to compare to
+      table->SetNonUndoableDirty(SaveDirtyState::Clean);
+      CHECK(!table->TournamentModePossible());
+      table->m_loadedFileChecksum = 1u;
+      CHECK(table->TournamentModePossible());
+      // The user physics sets would change the physics without changing the file
+      table->m_overridePhysics = 1;
+      CHECK(!table->TournamentModePossible());
+      table->m_overridePhysics = 0;
+      Flipper* const flipper = static_cast<Flipper*>(EditableRegistry::CreateAndInit(eItemFlipper, table, 400.f, 1500.f));
+      table->AddPart(flipper);
+      CHECK(table->TournamentModePossible());
+      flipper->m_d.m_OverridePhysics = 2;
+      CHECK(!table->TournamentModePossible());
+      table->Release();
+   }
+
+   SUBCASE("tournament records loaded scripts by their lower case file name, once per file")
+   {
+      const std::filesystem::path dir = std::filesystem::temp_directory_path() / "vpx-test-tournament-scripts";
+      std::filesystem::remove_all(dir);
+      std::filesystem::create_directories(dir / "Sub");
+      std::ofstream(dir / "Sub" / "MyScript.VBS", std::ios::binary) << "' a";
+      std::ofstream(dir / "MyScript.vbs", std::ios::binary) << "' b";
+      PinTable* const table = CreateTestTable();
+      VPX::TournamentFile::OnScriptLoaded(table, dir / "MyScript.vbs");
+      CHECK(table->m_loadedScripts.empty()); // Not locked
+      table->ToggleLock();
+      VPX::TournamentFile::OnScriptLoaded(table, dir / "Sub" / "MyScript.VBS");
+      VPX::TournamentFile::OnScriptLoaded(table, dir / "Sub" / "MyScript.VBS"); // Same file again
+      VPX::TournamentFile::OnScriptLoaded(table, dir / "MyScript.vbs"); // Same name, another file
+      REQUIRE(table->m_loadedScripts.size() == 2);
+      CHECK(table->m_loadedScripts[0].name == "myscript.vbs");
+      CHECK(table->m_loadedScripts[1].name == "myscript.vbs");
+      table->Release();
+      std::filesystem::remove_all(dir);
+   }
+
+   SUBCASE("tournament checksum of a folder pack covers its files and their paths, not its hidden entries")
+   {
+      const std::filesystem::path pack = std::filesystem::temp_directory_path() / "vpx-test-tournament-pack.vpz";
+      std::filesystem::remove_all(pack);
+      std::filesystem::create_directories(pack / "parts");
+      const auto write = [](const std::filesystem::path& path, const string& content) { std::ofstream(path, std::ios::binary) << content; };
+      write(pack / "manifest.json", "{}");
+      write(pack / "parts" / "Wall.json", "{ \"a\": 1 }");
+      unsigned int base = 0, checksum = 0;
+      REQUIRE(VPX::TournamentFile::TableChecksum(pack, base));
+
+      std::filesystem::create_directories(pack / ".git");
+      write(pack / ".git" / "HEAD", "ref: refs/heads/main");
+      REQUIRE(VPX::TournamentFile::TableChecksum(pack, checksum));
+      CHECK(checksum == base); // Hidden entries are not table content
+
+      write(pack / "parts" / "Wall.json", "{ \"a\": 2 }");
+      REQUIRE(VPX::TournamentFile::TableChecksum(pack, checksum));
+      CHECK(checksum != base);
+      write(pack / "parts" / "Wall.json", "{ \"a\": 1 }");
+      REQUIRE(VPX::TournamentFile::TableChecksum(pack, checksum));
+      CHECK(checksum == base);
+
+      std::filesystem::rename(pack / "parts" / "Wall.json", pack / "parts" / "Wall2.json");
+      REQUIRE(VPX::TournamentFile::TableChecksum(pack, checksum));
+      CHECK(checksum != base); // Same content under another path
+
+      // A single file table
+      unsigned int fileChecksum = 0;
+      REQUIRE(VPX::TournamentFile::TableChecksum(pack / "manifest.json", fileChecksum));
+      CHECK(!VPX::TournamentFile::TableChecksum(pack / "missing.vpx", fileChecksum));
+      std::filesystem::remove_all(pack);
    }
 
    SUBCASE("default playfield to cabinet transform applies the authored slope")

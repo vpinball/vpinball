@@ -29,6 +29,9 @@ void BallControl::SetMode(bool ballControl, bool throwBalls)
 
 void BallControl::SetMode(Mode mode)
 {
+   // Never on a locked table (like the debugger): moving or throwing balls by hand would go unnoticed in a tournament game
+   if (g_pplayer && g_pplayer->m_ptable && g_pplayer->m_ptable->IsLocked())
+      mode = Mode::Disabled;
    if (m_mode == mode)
       return;
    EndBallDrag();

@@ -33,87 +33,142 @@ private:
    XXH3_state_t m_state;
 };
 
-static unsigned int GenerateTournamentFileInternal(PinTable* const table, uint8_t *const dmd_data, const unsigned int dmd_size, const std::filesystem::path &tablefile, unsigned int &tablefileChecksum, unsigned int &vpxChecksum, unsigned int &scriptsChecksum)
+// In game as a notification, otherwise (validation from the command line) in an error box
+static void ReportError(const string &message)
+{
+   if (g_pplayer && g_pplayer->m_liveUI)
+      g_pplayer->m_liveUI->PushNotification(message, 4000);
+   else
+      ShowError(message);
+}
+
+// Feeds a file in chunks, false if it can not be opened
+static bool ReadFileContent(const std::filesystem::path &path, const std::function<void(const uint8_t *, size_t)> &process)
+{
+   FILE *const f = open_file(path, "rb");
+   if (f == nullptr)
+      return false;
+   vector<uint8_t> tmp(64 * 1024); // 3x faster than just 4 KB chunks on large tables; also on the heap, as table loading runs on worker threads
+   size_t r;
+   while ((r = fread(tmp.data(), 1, tmp.size(), f)) != 0)
+      process(tmp.data(), r);
+   fclose(f);
+   return true;
+}
+
+// Feeds a table file, or for a folder pack its files sorted by relative path, each preceded by that path (so moving a file counts),
+// without hidden entries (e.g. a '.git' kept by JSONSerializer). False if a file can not be read
+static bool ReadTableContent(const std::filesystem::path &table, const std::function<void(const uint8_t *, size_t)> &process)
+{
+   std::error_code ec;
+   if (!std::filesystem::is_directory(table, ec))
+      return ReadFileContent(table, process);
+   vector<std::pair<string, std::filesystem::path>> files;
+   for (auto it = std::filesystem::recursive_directory_iterator(table, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+   {
+      std::error_code entryEc;
+      if (PathToUTF8(it->path().filename()).starts_with('.'))
+      {
+         if (it->is_directory(entryEc))
+            it.disable_recursion_pending();
+         continue;
+      }
+      if (it->is_regular_file(entryEc))
+      {
+         string relative = PathToUTF8(it->path().lexically_relative(table));
+         std::ranges::replace(relative, '\\', '/');
+         files.emplace_back(std::move(relative), it->path());
+      }
+   }
+   if (ec)
+      return false;
+   std::ranges::sort(files, [](const auto &a, const auto &b) { return a.first < b.first; });
+   for (const auto &[relative, path] : files)
+   {
+      process(reinterpret_cast<const uint8_t *>(relative.c_str()), relative.size() + 1); // With its terminating 0
+      if (!ReadFileContent(path, process))
+         return false;
+   }
+   return true;
+}
+
+// The file (or folder pack) of a table: a folder pack may be named with a trailing separator
+static std::filesystem::path TableFilePath(const PinTable *const table)
+{
+   return table->m_filename.has_filename() ? table->m_filename : table->m_filename.parent_path();
+}
+
+bool TableChecksum(const std::filesystem::path &table, unsigned int &checksum)
+{
+   Checksum hash;
+   if (!ReadTableContent(table, [&hash](const uint8_t *const data, const size_t size) { hash.Add(data, size); }))
+      return false;
+   checksum = hash.Get();
+   return true;
+}
+
+static bool FileChecksum(const std::filesystem::path &path, unsigned int &checksum)
+{
+   Checksum hash;
+   if (!ReadFileContent(path, [&hash](const uint8_t *const data, const size_t size) { hash.Add(data, size); }))
+      return false;
+   checksum = hash.Get();
+   return true;
+}
+
+void OnScriptLoaded(PinTable *const table, const std::filesystem::path &path)
+{
+   if (!table->IsLocked()) // Only locked tables generate tournament files
+      return;
+   // Once per file. Same-named files from different folders are each recorded: the validation finds one file for both and fails
+   const string file = lowerCase(PathToUTF8(path));
+   if (std::ranges::any_of(table->m_loadedScripts, [&file](const PinTable::LoadedScript &script) { return lowerCase(PathToUTF8(script.path)) == file; }))
+      return;
+   unsigned int checksum = 0;
+   if (!FileChecksum(path, checksum)) // Then generating fails, on the same read error
+      PLOGE << "Tournament: cannot read the loaded script " << PathToUTF8(path);
+   // By lower case file name only: no folders of the player, found as the game did on any file system (SearchScript ignores case)
+   table->m_loadedScripts.push_back({ lowerCase(PathToUTF8(path.filename())), path, checksum });
+}
+
+// Scrambles the DMD data with the table, the script files and the executable and computes their checksums (if asked, also per script
+// file). Returns the position reached in the DMD data, continued by GenerateTournamentFileInternal2 with this function's code, or ~0u on
+// a (reported) error
+static unsigned int GenerateTournamentFileInternal(uint8_t *const dmd_data, const unsigned int dmd_size, const std::filesystem::path &tablefile, const vector<std::filesystem::path> &scriptFiles, unsigned int &tablefileChecksum, unsigned int &vpxChecksum, unsigned int &scriptsChecksum, vector<unsigned int> *const scriptFileChecksums = nullptr)
 {
    tablefileChecksum = vpxChecksum = scriptsChecksum = 0;
    unsigned int dmd_data_c = 0;
-
-   FILE *f = open_file(tablefile, "rb");
-   if (f)
+   const auto scramble = [dmd_data, dmd_size, &dmd_data_c](const uint8_t *const data, const size_t size)
    {
-      Checksum checksum;
-      uint8_t tmp[4096];
-      size_t r;
-      while ((r = fread(tmp, 1, sizeof(tmp), f))) //!! also include the XXH hash at end?
+      for (size_t i = 0; i < size; ++i)
       {
-         for (unsigned int i = 0; i < r; ++i)
-         {
-            dmd_data[dmd_data_c++] ^= reverse(tmp[i]);
-            if (dmd_data_c == dmd_size)
-               dmd_data_c = 0;
-         }
-         checksum.Add(tmp, r);
+         dmd_data[dmd_data_c++] ^= reverse(data[i]);
+         if (dmd_data_c == dmd_size)
+            dmd_data_c = 0;
       }
-      fclose(f);
-      tablefileChecksum = checksum.Get();
-   }
-   else
+   };
+
+   Checksum tableHash;
+   if (!ReadTableContent(tablefile, [&scramble, &tableHash](const uint8_t *const data, const size_t size) { scramble(data, size); tableHash.Add(data, size); }))
    {
-      if (g_pplayer && g_pplayer->m_liveUI)
-         g_pplayer->m_liveUI->PushNotification("Cannot open Table"s, 4000);
-      else
-         ShowError("Cannot open Table");
+      ReportError("Cannot open Table"s);
       return ~0u;
    }
+   tablefileChecksum = tableHash.Get();
 
-   //
-
-   const size_t cchar = table->m_original_table_script.size();
-   char *const szText = new char[cchar + 1];
-   strncpy_s(szText, cchar + 1, table->m_original_table_script.data());
-
-   for (size_t i = 0; i < cchar; ++i)
-      szText[i] = cLower(szText[i]);
-
-   const char *textPos = szText;
-   const char *const textEnd = szText + cchar;
-   vector<string> vbsFiles;
-   while (textPos < textEnd)
-   {
-      const char *const textFound = strstr(textPos, ".vbs\"");
-      if (textFound == nullptr)
-         break;
-      textPos = textFound + 1;
-
-      const char *textFoundStart = textFound;
-      while (*textFoundStart != '"')
-         --textFoundStart;
-
-      vbsFiles.emplace_back(textFoundStart + 1, textFound + 3 - textFoundStart);
-   }
-
-   delete[] szText;
-
-   vbsFiles.push_back("core.vbs"s);
-
+   // The script files the game loaded, in their loading order (see OnScriptLoaded)
    Checksum scriptsHash;
-   for (const auto &i3 : vbsFiles)
-      if ((f = open_file(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Scripts, i3), "rb")))
+   for (const std::filesystem::path &scriptFile : scriptFiles)
+   {
+      Checksum fileHash;
+      if (!ReadFileContent(scriptFile, [&scramble, &scriptsHash, &fileHash](const uint8_t *const data, const size_t size) { scramble(data, size); scriptsHash.Add(data, size); fileHash.Add(data, size); }))
       {
-         uint8_t tmp[4096];
-         size_t r;
-         while ((r = fread(tmp, 1, sizeof(tmp), f))) //!! also include the XXH hash at end?
-         {
-            for (unsigned int i = 0; i < r; ++i)
-            {
-               dmd_data[dmd_data_c++] ^= reverse(tmp[i]);
-               if (dmd_data_c == dmd_size)
-                  dmd_data_c = 0;
-            }
-            scriptsHash.Add(tmp, r);
-         }
-         fclose(f);
+         ReportError("Cannot open script " + PathToUTF8(scriptFile));
+         return ~0u;
       }
+      if (scriptFileChecksums)
+         scriptFileChecksums->push_back(fileHash.Get());
+   }
    scriptsChecksum = scriptsHash.Get();
 
    //
@@ -129,32 +184,13 @@ static unsigned int GenerateTournamentFileInternal(PinTable* const table, uint8_
    exePath[len != -1 ? len : 0] = '\0';
    const std::filesystem::path path = exePath;
 #endif
-   if ((f = open_file(path, "rb")))
+   Checksum vpxHash;
+   if (!ReadFileContent(path, [&scramble, &vpxHash](const uint8_t *const data, const size_t size) { scramble(data, size); vpxHash.Add(data, size); }))
    {
-      Checksum checksum;
-      uint8_t tmp[4096];
-      size_t r;
-      while ((r = fread(tmp, 1, sizeof(tmp), f))) //!! also include the XXH hash at end?
-      {
-         for (unsigned int i = 0; i < r; ++i)
-         {
-            dmd_data[dmd_data_c++] ^= reverse(tmp[i]);
-            if (dmd_data_c == dmd_size)
-               dmd_data_c = 0;
-         }
-         checksum.Add(tmp, r);
-      }
-      fclose(f);
-      vpxChecksum = checksum.Get();
-   }
-   else
-   {
-      if (g_pplayer && g_pplayer->m_liveUI)
-         g_pplayer->m_liveUI->PushNotification("Cannot open Executable"s, 4000);
-      else
-         ShowError("Cannot open Executable");
+      ReportError("Cannot open Executable"s);
       return ~0u;
    }
+   vpxChecksum = vpxHash.Get();
 
 #if defined(_M_IX86) || defined(_M_X64) || defined(_M_AMD64) || defined(__i386__) || defined(__i386) || defined(__i486__) || defined(__i486) || defined(i386) || defined(__ia64__)           \
    || defined(__x86_64__)
@@ -194,6 +230,20 @@ static void GenerateTournamentFileInternal2(uint8_t *const dmd_data, const unsig
 void GenerateTournamentFile()
 {
    assert(g_pplayer);
+   const PinTable *const table = g_pplayer->m_ptable;
+   if (!table->TournamentModePossible())
+      return;
+
+   // At most 0xFF scripts, of names up to 0xFFF bytes (file names are far shorter)
+   if (table->m_loadedScripts.size() > 0xFF)
+   {
+      ReportError("Tournament file not generated: too many script files"s);
+      return;
+   }
+   vector<std::filesystem::path> scriptFiles;
+   for (const PinTable::LoadedScript &script : table->m_loadedScripts)
+      scriptFiles.push_back(script.path);
+
    int2 dmdSize = g_pplayer->m_dmdSize;
    PinballPlugin::ResURIResolver::DisplayState display;
    if (dmdSize.x * dmdSize.y == 0)
@@ -209,7 +259,7 @@ void GenerateTournamentFile()
       return;
    }
 
-   uint8_t *const dmd_data = new uint8_t[dmd_size + 16];
+   vector<uint8_t> dmd_data(dmd_size + 16);
    if (display.state.frame != nullptr)
    {
       switch (display.source->frameFormat)
@@ -235,11 +285,11 @@ void GenerateTournamentFile()
             dmd_data[i] = (((data[i] >> 11) & 0x1F) * 255 / 31 + ((data[i] >> 5) & 0x3F) * 255 / 63 + (data[i] & 0x1F) * 255 / 31) / 3;
          break;
       }
-      default: memset(dmd_data, 0, dmd_size); break;
+      default: break; // Left black
       }
    }
    else if (g_pplayer->m_dmdFrame->m_format == BaseTexture::BW)
-      memcpy(dmd_data, g_pplayer->m_dmdFrame->data(), dmd_size);
+      memcpy(dmd_data.data(), g_pplayer->m_dmdFrame->data(), dmd_size);
    else if (g_pplayer->m_dmdFrame->m_format == BaseTexture::RGBA)
    {
       const uint32_t *const __restrict data = (uint32_t *)g_pplayer->m_dmdFrame->data();
@@ -247,15 +297,29 @@ void GenerateTournamentFile()
          dmd_data[i] = ((data[i] & 0xFF) + ((data[i] >> 8) & 0xFF) + ((data[i] >> 16) & 0xFF)) / 3;
    }
    static_assert(sizeof(XXH128_canonical_t) == 16);
-   XXH128_canonicalFromHash(reinterpret_cast<XXH128_canonical_t *>(dmd_data + dmd_size), XXH3_128bits(dmd_data, dmd_size)); // Integrity check of the frame
+   XXH128_canonicalFromHash(reinterpret_cast<XXH128_canonical_t *>(dmd_data.data() + dmd_size), XXH3_128bits(dmd_data.data(), dmd_size)); // Integrity check of the frame
    dmd_size += 16;
+   const std::filesystem::path tablefile = TableFilePath(table);
    unsigned int tablefileChecksum, vpxChecksum, scriptsChecksum;
-   const unsigned int res = GenerateTournamentFileInternal(g_pplayer->m_ptable, dmd_data, dmd_size, g_pplayer->m_ptable->m_filename, tablefileChecksum, vpxChecksum, scriptsChecksum);
+   vector<unsigned int> scriptFileChecksums;
+   const unsigned int res = GenerateTournamentFileInternal(dmd_data.data(), dmd_size, tablefile, scriptFiles, tablefileChecksum, vpxChecksum, scriptsChecksum, &scriptFileChecksums);
    if (res == ~0u)
       return;
-   GenerateTournamentFileInternal2(dmd_data, dmd_size, res);
+   // The game must have run what was just encoded: the files, as read for it, must match their checksums when loaded
+   if (tablefileChecksum != *table->m_loadedFileChecksum) // Defined, see TournamentModePossible
+   {
+      ReportError("Tournament file not generated: the table file changed since it was loaded"s);
+      return;
+   }
+   for (size_t i = 0; i < scriptFileChecksums.size(); ++i)
+      if (scriptFileChecksums[i] != table->m_loadedScripts[i].checksum)
+      {
+         ReportError("Tournament file not generated: the script " + table->m_loadedScripts[i].name + " changed since it was loaded");
+         return;
+      }
+   GenerateTournamentFileInternal2(dmd_data.data(), dmd_size, res);
 
-   if (FILE *f = open_file(std::filesystem::path(g_pplayer->m_ptable->m_filename) += ".txt", "w"); f)
+   if (FILE *f = open_file(std::filesystem::path(tablefile) += ".txt", "w"); f)
    {
       fprintf(f, "%03X", dmdSize.x);
       fprintf(f, "%03X", dmdSize.y);
@@ -270,16 +334,22 @@ void GenerateTournamentFile()
       fprintf(f, "%08X", tablefileChecksum);
       fprintf(f, "%08X", vpxChecksum);
       fprintf(f, "%08X", scriptsChecksum);
+      // The loaded script files, by name (see OnScriptLoaded)
+      fprintf(f, "%02X", static_cast<unsigned int>(table->m_loadedScripts.size()));
+      for (const PinTable::LoadedScript &script : table->m_loadedScripts)
+      {
+         fprintf(f, "%03X", static_cast<unsigned int>(script.name.size()));
+         for (const char c : script.name)
+            fprintf(f, "%02X", static_cast<unsigned int>(static_cast<uint8_t>(c)));
+      }
       for (unsigned int i = 0; i < dmd_size; ++i)
          fprintf(f, "%02X", dmd_data[i]);
       fclose(f);
 
-      g_pplayer->m_liveUI->PushNotification("Tournament file saved as " + PathToUTF8(g_pplayer->m_ptable->m_filename) + ".txt", 4000);
+      g_pplayer->m_liveUI->PushNotification("Tournament file saved as " + PathToUTF8(tablefile) + ".txt", 4000);
    }
    else
       g_pplayer->m_liveUI->PushNotification("Cannot save Tournament file"s, 4000);
-
-   delete[] dmd_data;
 }
 
 void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::path &txtfile)
@@ -287,6 +357,8 @@ void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::pat
    unsigned int x = 0, y = 0, dmd_size = 0, cpu = 0, bits = 0, os = 0, renderer = 0, major = 0, minor = 0, rev = 0, git_rev = 0;
    unsigned int tablefileChecksum_in = 0, vpxChecksum_in = 0, scriptsChecksum_in = 0;
    vector<uint8_t> dmd_data;
+   vector<string> scriptNames;
+   bool contentError = false;
    if (FILE *f = open_file(txtfile, "r"); f)
    {
       bool error = false;
@@ -303,6 +375,28 @@ void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::pat
       error |= fscanf_s(f, "%08X", &tablefileChecksum_in) != 1;
       error |= fscanf_s(f, "%08X", &vpxChecksum_in) != 1;
       error |= fscanf_s(f, "%08X", &scriptsChecksum_in) != 1;
+      if (error)
+      {
+         fclose(f);
+         ShowError("Error parsing Tournament file");
+         return;
+      }
+      // Errors in the rest are reported after the setup and version checks: files of other versions may have another layout
+      unsigned int scriptCount = 0;
+      error |= fscanf_s(f, "%02X", &scriptCount) != 1;
+      for (unsigned int s = 0; !error && s < scriptCount; ++s)
+      {
+         unsigned int length = 0;
+         error |= fscanf_s(f, "%03X", &length) != 1;
+         string name;
+         for (unsigned int k = 0; !error && k < length; ++k)
+         {
+            unsigned int v;
+            error |= fscanf_s(f, "%02X", &v) != 1;
+            name += static_cast<char>(v);
+         }
+         scriptNames.push_back(std::move(name));
+      }
       dmd_size = x * y + 16;
       dmd_data.resize(dmd_size);
       for (unsigned int i = 0; i < dmd_size; ++i)
@@ -312,12 +406,7 @@ void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::pat
          dmd_data[i] = v;
       }
       fclose(f);
-
-      if (error)
-      {
-         ShowError("Error parsing Tournament file");
-         return;
-      }
+      contentError = error;
    }
    else
    {
@@ -343,8 +432,27 @@ void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::pat
       return;
    }
 
+   if (contentError)
+   {
+      ShowError("Error parsing Tournament file");
+      return;
+   }
+
+   // The script files the game loaded, found as the game did (FileLocator::SearchScript, along the given table first)
+   vector<std::filesystem::path> scriptFiles;
+   for (const string &name : scriptNames)
+   {
+      const std::filesystem::path path = g_app->m_fileLocator.SearchScript(table, PathFromUTF8(name).filename());
+      if (path.empty())
+      {
+         ShowError("Cannot decode Tournament file\nas the script " + name + " was not found");
+         return;
+      }
+      scriptFiles.push_back(path);
+   }
+
    unsigned int tablefileChecksum, vpxChecksum, scriptsChecksum;
-   const unsigned int res = GenerateTournamentFileInternal(table, dmd_data.data(), dmd_size, table->m_filename, tablefileChecksum, vpxChecksum, scriptsChecksum);
+   const unsigned int res = GenerateTournamentFileInternal(dmd_data.data(), dmd_size, TableFilePath(table), scriptFiles, tablefileChecksum, vpxChecksum, scriptsChecksum);
    if (res == ~0u)
    {
       return;
@@ -375,10 +483,10 @@ void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::pat
 
    FIBITMAP *dib = FreeImage_Allocate(x, y, 8);
    BYTE *const pdst = FreeImage_GetBits(dib);
-   //const unsigned int pitch_dst = FreeImage_GetPitch(dib); //!! needed?
+   const unsigned int pitch_dst = FreeImage_GetPitch(dib); // Rows are 32 bit aligned
    for (unsigned int j = 0; j < y; j++)
       for (unsigned int i = 0; i < x; i++)
-         pdst[i + (y - 1 - j) * x] = dmd_data[i + j * x]; // flip y-axis for image output
+         pdst[i + (y - 1 - j) * pitch_dst] = dmd_data[i + j * x]; // flip y-axis for image output
 #ifdef _WIN32
    if (!FreeImage_SaveU(FIF_PNG, dib, (std::filesystem::path(txtfile) += ".png").c_str(), PNG_Z_BEST_COMPRESSION))
 #else

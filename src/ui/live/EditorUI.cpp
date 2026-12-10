@@ -1121,7 +1121,7 @@ void EditorUI::RenderUI()
       }
       else if (ImGui::IsKeyPressed(ImGuiKey_H))
       {
-         if (m_table->m_liveBaseTable == nullptr && !io.KeyCtrl) // No UI visibility in inspection mode
+         if (m_table->m_liveBaseTable == nullptr && !m_table->IsLocked() && !io.KeyCtrl) // No UI visibility in inspection mode, nor on a locked table (marks it dirty)
          {
             bool changed = false;
             if (io.KeyAlt)

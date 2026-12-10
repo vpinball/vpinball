@@ -366,8 +366,8 @@ void OutlinerPanel::LoadSetup(const nlohmann::json &j)
 
 void OutlinerPanel::RequestRename(const std::shared_ptr<EditorUIPart> &part)
 {
-   // Same rules as the property pane's name field: no rename on the inspected live table, and only named parts
-   if (part == nullptr || m_editor.m_table->m_liveBaseTable != nullptr)
+   // Same rules as the property pane's name field: no rename on the inspected live table nor on a locked table, and only named parts
+   if (part == nullptr || m_editor.m_table->m_liveBaseTable != nullptr || m_editor.m_table->IsLocked())
       return;
    IEditable *const editable = part->GetEditable();
    if (editable == nullptr || editable->GetIScriptable() == nullptr || editable->GetItemType() == eItemBall)
@@ -530,7 +530,7 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
    // Width of the right aligned columns (filter button of the header, eye buttons of the tree): the tree's scrollbar space is always
    // reserved, so that they do not shift when the scrollbar appears
    const float columnWidth = ImGui::GetContentRegionAvail().x - style.ScrollbarSize;
-   const bool canReparent = editor.m_table->m_liveBaseTable == nullptr;
+   const bool canReparent = editor.m_table->m_liveBaseTable == nullptr && !editor.m_table->IsLocked();
 
    // Header, first row: editor type (Blender's editor type switcher), display mode (icon dropdown
    // in the editor-type style), sync to selection, the filter popover and the new-part-group action
@@ -837,7 +837,7 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
       RenderPartContextMenu(edit);
       if (edit == revealPart && !ImGui::IsItemVisible())
          ImGui::SetScrollHereY();
-      if (editor.m_table->m_liveBaseTable == nullptr)
+      if (editor.m_table->m_liveBaseTable == nullptr && !editor.m_table->IsLocked()) // Not on a locked table: toggling marks it dirty
       {
          ImGui::SameLine(eyeX);
          const char *const eyeIcon = editable->IsUIVisible(false) ? ICON_LC_EYE : ICON_LC_EYE_OFF;
@@ -1029,7 +1029,7 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
                      if (isNewPartTarget && rowHovered && ImGui::GetIO().MousePos.x >= labelStartX && ImGui::GetIO().MousePos.x <= labelStartX + TextInkBounds(icon).z)
                         ImGui::SetTooltip("New and imported parts are added to this group");
                   }
-                  if (editor.m_table->m_liveBaseTable == nullptr)
+                  if (editor.m_table->m_liveBaseTable == nullptr && !editor.m_table->IsLocked()) // Not on a locked table: toggling marks it dirty
                   {
                      ImGui::SameLine(eyeX);
                      const char *const eyeIcon = group->IsUIVisible(false) ? ICON_LC_EYE : ICON_LC_EYE_OFF;
@@ -1172,7 +1172,7 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
          ImGui::TreePop();
       }
       // Collections can only be edited on the base table (the inspected table is a live copy)
-      const bool canEditCollections = editor.m_table->m_liveBaseTable == nullptr;
+      const bool canEditCollections = editor.m_table->m_liveBaseTable == nullptr && !editor.m_table->IsLocked();
       if (m_revealResource && selType == Selection::S_COLLECTION)
          ImGui::SetNextItemOpen(true);
       const bool collectionsOpened = ChevronTreeNode(categoryLabel(ICON_LC_LAYERS, "Collections", editor.m_table->GetCollections().size()));

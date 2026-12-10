@@ -5,6 +5,7 @@
 
 #include "audio/AudioPlayer.h"
 #include "core/ScriptInterpreter.h"
+#include "core/TournamentFile.h"
 #include "core/VPApp.h"
 #include "core/vpversion.h"
 #include "core/VPXPluginAPIImpl.h"
@@ -459,7 +460,10 @@ STDMETHODIMP ScriptGlobalTable::GetTextFile(BSTR FileName, BSTR *pContents)
          {
             PLOGI << "Reading script: " << PathToUTF8(file);
             if (g_pplayer)
+            {
+               VPX::TournamentFile::OnScriptLoaded(m_table, file);
                content = g_pplayer->m_pluginAPI.ApplyScriptCOMObjectOverrides(content);
+            }
          }
          *pContents = MakeWideBSTR(content);
          return S_OK;

@@ -6,6 +6,7 @@
 
 
 #include "core/SceneLayout.h"
+#include <optional>
 #include "core/ScriptInterpreter.h"
 #include "physics/physconst.h"
 #include "math/bbox.h"
@@ -607,7 +608,17 @@ public:
    bool IsLocked() const { return (m_tablelocked & 1) != 0; }
    void ToggleLock() { m_tablelocked++; }
 
-   bool TournamentModePossible() const { return IsLocked() && GetDirtyState() == SaveDirtyState::Clean && m_external_script_name.empty(); }
+   bool TournamentModePossible() const;
+   // Tournament: checksum of the table file (or folder pack) when loaded or saved locked (see VPX::TournamentFile)
+   std::optional<unsigned int> m_loadedFileChecksum;
+   // Tournament: script files the game of a locked table loaded (lower case file name, file, checksum when loaded)
+   struct LoadedScript
+   {
+      string name;
+      std::filesystem::path path;
+      unsigned int checksum;
+   };
+   vector<LoadedScript> m_loadedScripts;
 
    // Override automatic ini path (used for commandline override)
    void SetSettingsFileName(const std::filesystem::path &path)
@@ -734,6 +745,7 @@ public:
 
    float m_difficulty = 0.2f; // table difficulty Level
    float m_globalDifficulty;  // global difficulty, i.e. table difficulty optionally overriden by settings
+   void UpdateGlobalDifficulty();
 
    string m_image;
    string m_playfieldMaterial;

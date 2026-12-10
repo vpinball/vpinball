@@ -12,6 +12,7 @@
 #include "core/resourceid.h"
 #include "core/ScriptGlobalTable.h"
 #include "core/TableAudit.h"
+#include "core/TournamentFile.h"
 #include "core/VPApp.h"
 #include "core/vpversion.h"
 #include "math/matrix.h"
@@ -108,8 +109,7 @@ PinTable::PinTable()
    for (const wstring &methodName : m_psgt->GetMethodNames()) // Add all global methods as reserved keywords
       m_scriptableNames.insert(lowerCase(MakeString(methodName)));
 
-   Settings::SetTableOverride_Difficulty_Default(m_difficulty);
-   m_globalDifficulty = m_settings.GetTableOverride_Difficulty();
+   UpdateGlobalDifficulty();
 
    m_tblAutoStart = m_settings.GetPlayer_Autostart() * 10;
    m_tblAutoStartRetry = m_settings.GetPlayer_AutostartRetry() * 10;
@@ -564,6 +564,7 @@ PinTable* PinTable::CopyForPlay() const
    dst->m_rules = src->m_rules;
    dst->m_screenShot = src->m_screenShot;
    dst->m_dateSaved = src->m_dateSaved;
+   dst->m_tablelocked = src->m_tablelocked; // Played locked tables stay locked (no edition, no debugger, tournament mode)
 
    dst->m_left = src->m_left;
    dst->m_top = src->m_top;
@@ -600,8 +601,8 @@ PinTable* PinTable::CopyForPlay() const
    dst->m_playfieldMaterial = src->m_playfieldMaterial;
    dst->m_colorbackdrop = src->m_colorbackdrop;
    dst->m_difficulty = src->m_difficulty;
-   Settings::SetTableOverride_Difficulty_Default(dst->m_difficulty);
-   dst->m_globalDifficulty = m_settings.GetTableOverride_Difficulty();
+   dst->UpdateGlobalDifficulty(); // Its settings and lock are copied above
+   dst->m_loadedFileChecksum = src->m_loadedFileChecksum;
    dst->m_lightAmbient = src->m_lightAmbient;
    dst->m_lightHeight = src->m_lightHeight;
    dst->m_lightRange = src->m_lightRange;
@@ -858,6 +859,12 @@ void PinTable::OnSaved(const std::filesystem::path &savedPath)
       m_filename = savedPath;
       m_title = TitleFromFilename(m_filename);
    }
+
+   // A table saved locked may be played in tournament mode (see LoadGameFromFilename)
+   m_loadedFileChecksum.reset();
+   if (IsLocked())
+      if (unsigned int checksum; VPX::TournamentFile::TableChecksum(m_filename, checksum))
+         m_loadedFileChecksum = checksum;
 
    // Save user custom settings file (if any) along the table file, only once saved (a failed 'Save As' must not leave an orphan settings file)
    // Force saving as we may have upgraded the table version (from pre 10.8 to 10.8) or changed the file path
@@ -1533,8 +1540,13 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
       PLOGW << "Backdrop image '" << bg << "' set for the active view mode was not found in the table (renders black)";
    }
 
-   Settings::SetTableOverride_Difficulty_Default(m_difficulty);
-   m_globalDifficulty = m_settings.GetTableOverride_Difficulty();
+   UpdateGlobalDifficulty();
+
+   // A locked table may be played in tournament mode: the tournament file is only generated if the file is unchanged since now
+   m_loadedFileChecksum.reset();
+   if (SUCCEEDED(hr) && IsLocked())
+      if (unsigned int checksum; VPX::TournamentFile::TableChecksum(filename, checksum))
+         m_loadedFileChecksum = checksum;
 
    RemoveInvalidReferences();
 
@@ -6781,8 +6793,37 @@ float PinTable::GetGlobalDifficulty() const
 void PinTable::SetGlobalDifficulty(const float value)
 {
    m_difficulty = value;
-   Settings::SetTableOverride_Difficulty_Default(m_difficulty);
+   UpdateGlobalDifficulty();
+}
+
+void PinTable::UpdateGlobalDifficulty()
+{
+   // A locked table plays at its own difficulty: the user override (table settings, in-game menu) would change the slope, the flipper
+   // sizes and the scatter of a tournament game without changing its file
+   if (IsLocked())
+   {
+      m_globalDifficulty = m_difficulty;
+      return;
+   }
+   // The default is a global, only registered again if changed (the frontend loads and copies tables on its loader thread)
+   if (Settings::GetTableOverride_Difficulty_Default() != m_difficulty)
+      Settings::SetTableOverride_Difficulty_Default(m_difficulty);
    m_globalDifficulty = m_settings.GetTableOverride_Difficulty();
+}
+
+bool PinTable::TournamentModePossible() const
+{
+   // A played copy is never dirty: the startup table tells whether the file matches (its checksum is in the tournament file)
+   const PinTable *const startup = m_liveBaseTable ? m_liveBaseTable : this;
+   if (!IsLocked() || startup->GetDirtyState() != SaveDirtyState::Clean || !m_external_script_name.empty() || !m_loadedFileChecksum.has_value())
+      return false;
+   // The user physics sets (application settings) would replace the physics of the table without changing its file
+   if (m_overridePhysics != 0)
+      return false;
+   for (const IEditable *const part : m_vedit)
+      if (part->GetItemType() == eItemFlipper && static_cast<const Flipper *>(part)->m_d.m_OverridePhysics != 0)
+         return false;
+   return true;
 }
 
 STDMETHODIMP PinTable::get_GlobalDifficulty(float *pVal)

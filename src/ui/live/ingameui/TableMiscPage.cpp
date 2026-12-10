@@ -130,17 +130,21 @@ void TableMiscPage::BuildPage()
 
       // Difficulty, always saved as a table override setting if different from table embedded value.
       // It is not applied to the running game: the slope (gravity, cabinet/room space placement) and
-      // flipper sizes are set up at start, so all its effects are applied together on the next start
-      Settings::SetTableOverride_Difficulty_Default(m_player->m_ptable->m_difficulty);
-      AddItem(std::make_unique<InGameUIItem>( //
-         Settings::m_propTableOverride_Difficulty, 100.f, "%4.1f %%"s, //
-         [this]() { return m_pendingDifficulty; }, //
-         [this](float, float v)
-         {
-            m_pendingDifficulty = v;
-            m_difficultyNotification
-               = m_player->m_liveUI->PushNotification("You have changed the difficulty level\nThis change will only be applied after restart."s, 5000, m_difficultyNotification);
-         }));
+      // flipper sizes are set up at start, so all its effects are applied together on the next start.
+      // Not offered for a locked table, which always plays at its own difficulty (see PinTable::UpdateGlobalDifficulty)
+      if (!m_player->m_ptable->IsLocked())
+      {
+         Settings::SetTableOverride_Difficulty_Default(m_player->m_ptable->m_difficulty);
+         AddItem(std::make_unique<InGameUIItem>( //
+            Settings::m_propTableOverride_Difficulty, 100.f, "%4.1f %%"s, //
+            [this]() { return m_pendingDifficulty; }, //
+            [this](float, float v)
+            {
+               m_pendingDifficulty = v;
+               m_difficultyNotification
+                  = m_player->m_liveUI->PushNotification("You have changed the difficulty level\nThis change will only be applied after restart."s, 5000, m_difficultyNotification);
+            }));
+      }
    }
 }
 
