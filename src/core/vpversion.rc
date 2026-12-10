@@ -1,6 +1,8 @@
 #include <winver.h>
 #include "vpversion.h"
 
+IDI_VPINBALL ICON "../ui/win/res/vpinball.ico"
+
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION VP_VERSION_DIGITS
  PRODUCTVERSION VP_VERSION_DIGITS
