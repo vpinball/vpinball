@@ -1256,7 +1256,7 @@ void PropertiesPanel::CameraProperties(PropertyPane &props, int bgSet)
       props.InputFloat<ViewSetup>(
          vs, "Rotation"s, //
          [](const ViewSetup *viewSetup) { return viewSetup->mViewportRotation; }, //
-         [](ViewSetup *viewSetup, float v) { viewSetup->mViewportRotation = v; }, PropertyPane::Unit::Degree, 0);
+         [](ViewSetup *viewSetup, float v) { viewSetup->mViewportRotation = ViewSetup::NormalizeViewportRotation(v); }, PropertyPane::Unit::Degree, 0);
       props.InputFloat<ViewSetup>(
          vs, "View X Offset"s, //
          [](const ViewSetup *viewSetup) { return viewSetup->mViewHOfs; }, //

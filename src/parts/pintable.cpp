@@ -3830,7 +3830,7 @@ void PinTable::Load(IObjectReader& reader)
          case FID(RGHT): m_right = reader.AsFloat(); break;
          case FID(BOTM): m_bottom = reader.AsFloat(); break;
          case FID(VSM0): mViewSetups[BG_DESKTOP].mMode = static_cast<ViewLayoutMode>(reader.AsInt()); break;
-         case FID(ROTA): mViewSetups[BG_DESKTOP].mViewportRotation = reader.AsFloat(); break;
+         case FID(ROTA): mViewSetups[BG_DESKTOP].mViewportRotation = ViewSetup::NormalizeViewportRotation(reader.AsFloat()); break;
          case FID(LAYB): mViewSetups[BG_DESKTOP].mLayback = reader.AsFloat(); break;
          case FID(INCL): mViewSetups[BG_DESKTOP].mLookAt = reader.AsFloat(); break;
          case FID(FOVX): mViewSetups[BG_DESKTOP].mFOV = reader.AsFloat(); break;
@@ -3845,7 +3845,7 @@ void PinTable::Load(IObjectReader& reader)
          case FID(WTZ0): mViewSetups[BG_DESKTOP].mWindowTopZOfs = reader.AsFloat(); break;
          case FID(WBZ0): mViewSetups[BG_DESKTOP].mWindowBottomZOfs = reader.AsFloat(); break;
          case FID(VSM1): mViewSetups[BG_FULLSCREEN].mMode = static_cast<ViewLayoutMode>(reader.AsInt()); break;
-         case FID(ROTF): mViewSetups[BG_FULLSCREEN].mViewportRotation = reader.AsFloat(); break;
+         case FID(ROTF): mViewSetups[BG_FULLSCREEN].mViewportRotation = ViewSetup::NormalizeViewportRotation(reader.AsFloat()); break;
          case FID(LAYF): mViewSetups[BG_FULLSCREEN].mLayback = reader.AsFloat(); break;
          case FID(INCF): mViewSetups[BG_FULLSCREEN].mLookAt = reader.AsFloat(); break;
          case FID(FOVF): mViewSetups[BG_FULLSCREEN].mFOV = reader.AsFloat(); break;
@@ -3860,7 +3860,7 @@ void PinTable::Load(IObjectReader& reader)
          case FID(WTZ1): mViewSetups[BG_FULLSCREEN].mWindowTopZOfs = reader.AsFloat(); break;
          case FID(WBZ1): mViewSetups[BG_FULLSCREEN].mWindowBottomZOfs = reader.AsFloat(); break;
          case FID(VSM2): mViewSetups[BG_FSS].mMode = static_cast<ViewLayoutMode>(reader.AsInt()); break;
-         case FID(ROFS): mViewSetups[BG_FSS].mViewportRotation = reader.AsFloat(); break;
+         case FID(ROFS): mViewSetups[BG_FSS].mViewportRotation = ViewSetup::NormalizeViewportRotation(reader.AsFloat()); break;
          case FID(LAFS): mViewSetups[BG_FSS].mLayback = reader.AsFloat(); break;
          case FID(INFS): mViewSetups[BG_FSS].mLookAt = reader.AsFloat(); break;
          case FID(FOFS): mViewSetups[BG_FSS].mFOV = reader.AsFloat(); break;
@@ -4699,7 +4699,9 @@ void PinTable::ImportBackdropPOV(const std::filesystem::path &filename, const bo
                POV_FIELD("LayoutMode", int, "Mode", ViewLayoutMode, mViewSetups[i].mMode);
             }
          }
-         #undef POV_FIELD
+         for (int i = 0; i < 3; i++)
+            mViewSetups[i].mViewportRotation = ViewSetup::NormalizeViewportRotation(mViewSetups[i].mViewportRotation);
+#undef POV_FIELD
          if (toUserSettings)
          {
             const auto section = root->FirstChildElement("customsettings");
@@ -7756,7 +7758,7 @@ STDMETHODIMP PinTable::get_Rotation(float *pVal)
 STDMETHODIMP PinTable::put_Rotation(float newVal)
 {
    PLOGW << "Rotation is deprecated";
-   mViewSetups[m_viewMode].mViewportRotation = newVal;
+   mViewSetups[m_viewMode].mViewportRotation = ViewSetup::NormalizeViewportRotation(newVal);
    InvalidatePlayerViewLayout();
    return S_OK;
 }

@@ -99,6 +99,7 @@ set(VPX_TEST_SOURCES
    tests/render/test-normalmap-render.cpp
    tests/render/test-renderframe.cpp
    tests/render/test-table-switch.cpp
+   tests/render/test-viewsetup.cpp
    tests/render/test-vr-spaces.cpp
    tests/render/test-window.cpp
    tests/ui/test-arc.cpp

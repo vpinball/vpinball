@@ -130,7 +130,7 @@ void BackglassCameraProperty::UpdateProperties(const int dispid)
          else
             CHECK_UPDATE_ITEM(viewSetup.mLookAt, PropertyDialog::GetFloatTextbox(m_laybackEdit), table);
          break;
-      case IDC_XY_ROTATION_EDIT: CHECK_UPDATE_ITEM(viewSetup.mViewportRotation, PropertyDialog::GetFloatTextbox(m_xyRotationEdit), table); break;
+      case IDC_XY_ROTATION_EDIT: CHECK_UPDATE_ITEM(viewSetup.mViewportRotation, ViewSetup::NormalizeViewportRotation(PropertyDialog::GetFloatTextbox(m_xyRotationEdit)), table); break;
       case IDC_X_SCALE_EDIT: CHECK_UPDATE_ITEM(viewSetup.mSceneScaleX, PropertyDialog::GetFloatTextbox(m_xScaleEdit), table); break;
       case IDC_Y_SCALE_EDIT: CHECK_UPDATE_ITEM(viewSetup.mSceneScaleY, PropertyDialog::GetFloatTextbox(m_yScaleEdit), table); break;
       case IDC_TABLE_SCALEZ: CHECK_UPDATE_ITEM(viewSetup.mSceneScaleZ, PropertyDialog::GetFloatTextbox(m_zScaleEdit), table); break;

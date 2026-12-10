@@ -403,7 +403,7 @@ void PointOfViewSettingsPage::BuildPage()
       [this]() { return GetCurrentViewSetup().mViewportRotation; }, //
       [this](float, float v)
       {
-         GetCurrentViewSetup().mViewportRotation = v;
+         GetCurrentViewSetup().mViewportRotation = ViewSetup::NormalizeViewportRotation(v);
          OnPointOfViewChanged();
          RequestRebuild();
       });

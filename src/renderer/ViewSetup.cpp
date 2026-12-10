@@ -178,7 +178,8 @@ void ViewSetup::ApplyTableOverrideSettings(const Settings& settings, const ViewS
    mSceneScaleX = getFloat(mSceneScaleX, Settings::m_propTableOverride_ViewDTScaleX, Settings::m_propTableOverride_ViewFSSScaleX, Settings::m_propTableOverride_ViewCabScaleX);
    mSceneScaleY = getFloat(mSceneScaleY, Settings::m_propTableOverride_ViewDTScaleY, Settings::m_propTableOverride_ViewFSSScaleY, Settings::m_propTableOverride_ViewCabScaleY);
    mSceneScaleZ = getFloat(mSceneScaleZ, Settings::m_propTableOverride_ViewDTScaleZ, Settings::m_propTableOverride_ViewFSSScaleZ, Settings::m_propTableOverride_ViewCabScaleZ);
-   mViewportRotation = getFloat(mViewportRotation, Settings::m_propTableOverride_ViewDTRotation, Settings::m_propTableOverride_ViewFSSRotation, Settings::m_propTableOverride_ViewCabRotation);
+   mViewportRotation = NormalizeViewportRotation(
+      getFloat(mViewportRotation, Settings::m_propTableOverride_ViewDTRotation, Settings::m_propTableOverride_ViewFSSRotation, Settings::m_propTableOverride_ViewCabRotation));
    mViewX = getFloat(mViewX, Settings::m_propTableOverride_ViewDTPlayerX, Settings::m_propTableOverride_ViewFSSPlayerX, Settings::m_propTableOverride_ViewCabPlayerX);
    mViewY = getFloat(mViewY, Settings::m_propTableOverride_ViewDTPlayerY, Settings::m_propTableOverride_ViewFSSPlayerY, Settings::m_propTableOverride_ViewCabPlayerY);
    mViewZ = getFloat(mViewZ, Settings::m_propTableOverride_ViewDTPlayerZ, Settings::m_propTableOverride_ViewFSSPlayerZ, Settings::m_propTableOverride_ViewCabPlayerZ);
@@ -303,16 +304,20 @@ float ViewSetup::GetRotation(const StereoMode mode, const int viewportWidth, con
 
 float ViewSetup::GetRotation(const int viewportWidth, const int viewportHeight) const
 {
+   const float rotation = NormalizeViewportRotation(mViewportRotation);
    if (mMode == VLM_WINDOW)
-   {
-      int rotation = ((int)mViewportRotation) - (((int)mViewportRotation) / 360) * 360;
-      return (float) (((viewportWidth < viewportHeight ? 0 : 3) * 90 + (rotation < 0 ? rotation + 360 : rotation)) % 360); // 0 / 90 / 180 / 270
-   }
-   else
-   {
-      float rot = fmodf(mViewportRotation, 360.f);
-      return rot < 0.f ? (rot + 360.f) : rot;
-   }
+      return static_cast<float>((static_cast<int>(rotation) + (viewportWidth < viewportHeight ? 0 : 270)) % 360);
+   return rotation;
+}
+
+float ViewSetup::NormalizeViewportRotation(float rotation)
+{
+   if (!std::isfinite(rotation))
+      return 0.f;
+   int quarterTurns = static_cast<int>(roundf(rotation / 90.f)) % 4;
+   if (quarterTurns < 0)
+      quarterTurns += 4;
+   return static_cast<float>(quarterTurns * 90);
 }
 
 float ViewSetup::GetRealToVirtualScale(const PinTable* const table) const
@@ -329,37 +334,32 @@ float ViewSetup::GetRealToVirtualScale(const PinTable* const table) const
       return 1.f;
 }
 
-void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, ModelViewProj& mvp, const vec3& cam, const float cam_inc) const
+void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, ModelViewProj& mvp) const
 {
    const float FOV = (mFOV < 1.0f) ? 1.0f : mFOV; // Can't have a real zero FOV, but this will look almost the same
    const bool isLegacy = mMode == VLM_LEGACY;
    const bool isWindow = mMode == VLM_WINDOW;
-   float camx = cam.x, camy = cam.y, camz = cam.z;
+   float camx = 0.f, camy = 0.f, camz = 0.f;
    const float windowBotZ = GetWindowBottomZOffset(), windowTopZ = GetWindowTopZOffset();
 
    // Scale to convert a value expressed in the player 'real' world to our virtual world (where the geometry is defined)
    const float realToVirtual = GetRealToVirtualScale(table);
 
-   // Viewport rotation. Window mode does not support free rotation (since we fit the table to the screen)
-   float rotation;
-   int quadrant;
+   // Viewport rotation is restricted to quarter turns. Window mode adds the display rotation compensation
+   // derived from the output aspect (landscape rasters hold a 270° rotated logical view).
+   const float viewportRotation = NormalizeViewportRotation(mViewportRotation);
+   int quadrant = static_cast<int>(viewportRotation) / 90;
    if (isWindow)
-   {
-      quadrant = (int)mViewportRotation - ((int)mViewportRotation / 360) * 360;
-      quadrant = (aspect < 1.f ? 0 : 3) + (quadrant < 0 ? quadrant + 360 : quadrant) / 90; // 0 / 90 / 180 / 270
-      rotation = ANGTORAD((float)(quadrant * 90));
-   }
-   else
-   {
-      rotation = ANGTORAD(mViewportRotation);
-   }
+      quadrant = (aspect < 1.f ? 0 : 3) + quadrant;
+   quadrant %= 4;
+   const float rotation = ANGTORAD(static_cast<float>(quadrant * 90));
 
    // View angle inclination against playfield. 0 is straight up the playfield.
    float inc;
    switch (mMode)
    {
-   case VLM_LEGACY: inc = ANGTORAD(mLookAt) + cam_inc; break;
-   case VLM_CAMERA: inc = -M_PIf + atan2f(-mViewY + cam.y - (mLookAt / 100.0f) * table->m_bottom, -mViewZ + cam.z); break;
+   case VLM_LEGACY: inc = ANGTORAD(mLookAt); break;
+   case VLM_CAMERA: inc = -M_PIf + atan2f(-mViewY - (mLookAt / 100.0f) * table->m_bottom, -mViewZ); break;
    //case VLM_WINDOW: inc = atan2f(mSceneScaleZ * (windowTopZ - windowBotZ), mSceneScaleY * table->m_bottom); break;
    case VLM_WINDOW: inc = atan2f(windowTopZ - windowBotZ, table->m_bottom); break;
    }
@@ -372,7 +372,7 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
       // within 50-60 deg and 40-50 FOV in editor.
       // these values were tested against all known video modes upto 1920x1080
       // in landscape and portrait on the display
-      camy += cam.y + 500.0f;
+      camy += 500.0f;
       inc += 0.2f;
       const int width = GetSystemMetrics(SM_CXSCREEN);
       const int height = GetSystemMetrics(SM_CYSCREEN);
@@ -471,7 +471,7 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
             * Matrix3D::MatrixScale(mSceneScaleX / realToVirtual, mSceneScaleY / realToVirtual, isWindow ? mSceneScaleY / realToVirtual : mSceneScaleZ)
             * Matrix3D::MatrixTranslate(0.5f * table->m_right, 0.5f * table->m_bottom, windowBotZ); // Global scene scale (using bottom center of the playfield as origin)
       // mView is in real world scale (like the actual display size), it is applied after scale which scale the table to the user's real world scale
-      const Matrix3D trans = Matrix3D::MatrixTranslate(-mViewX + cam.x - 0.5f * table->m_right, -mViewY + cam.y - table->m_bottom, -mViewZ + cam.z);
+      const Matrix3D trans = Matrix3D::MatrixTranslate(-mViewX - 0.5f * table->m_right, -mViewY - table->m_bottom, -mViewZ);
       const Matrix3D rotx = Matrix3D::MatrixRotateX(inc); // Player head inclination (0 is looking straight to playfield)
       coords = Matrix3D::MatrixScale(1.f, -1.f, -1.f); // Revert Y and Z axis to convert to D3D coordinate system
       lookat = trans * rotx;
