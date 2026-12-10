@@ -27,12 +27,12 @@ elements:
 
   # The table title at the top, with its manufacturer and year below
   - type: text
-    rect: [0.05, 0.02, 0.9, 0.11]
+    rect: [0.05, 0.02, 0.9, 0.66]
     font: 0.014
     color: [0.667, 0.667, 0.745, 0.902]
     padding: [0.006, 0.004, 0.006, 0.004]
     h1: { file: builtin:bold, scale: 1.65, color: [1, 1, 1, 1], separator: true }
-    markdown: "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}"
+    markdown: "{#no-media:Logo}# {title}\n{/no-media:Logo}{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}"
 
   # The table wheel sliding along the curved band at the bottom: three large cells, the centered
   # one raised and scaled up. Control points are [x, y1, y2] in rect relative coordinates with a

@@ -24,6 +24,7 @@ public:
       static inline const string Topper = "Topper";
       static inline const string Wheel = "Wheel";
       static inline const string Audio = "Audio";
+      static inline const string Logo = "Logo";
    };
 
    // A media file located for a table, typed by the parenthesized prefix of its filename

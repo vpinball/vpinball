@@ -250,7 +250,7 @@ The element types are:
   - `source` (required): `theme-file:filename` for a file of the theme folder, or
     `table-type:typename` for a media of the selected table. Any media type discovered by the
     table catalog may be referenced (`Playfield`, `Backglass`, `ScoreView`, `GameHelp`, `Wheel`,
-    or a custom type). The playfield media falls back to the backglass when the table has none
+    `Logo`, or a custom type). The playfield media falls back to the backglass when the table has none
   - `fit` (optional): `contain` (default) keeps the whole media visible, letterboxed and centered;
     `cover` fills the rectangle instead, cropping the overflow
   - `blur` (optional): `true` draws a GPU-blurred variant of the media, for backdrop effects
@@ -288,9 +288,17 @@ The element types are:
   contents only when `year` has a value. Blocks may be nested, and putting the trailing `\n` inside
   a block removes the whole line when the value is missing. For this purpose, `year`, `playcount`
   and `rating` have no value when they are zero, and `runtime` has none when no play time was
-  recorded. Unknown normal placeholders are left unchanged, unknown conditional keys are treated
+  recorded. Media availability may also drive conditional blocks: `{#media:Logo}...{/media:Logo}`
+  is emitted when the selected table has a `Logo` media, `{#no-media:Logo}...{/no-media:Logo}` when
+  it does not. Unknown normal placeholders are left unchanged, unknown conditional keys are treated
   as having no value, and malformed conditional blocks are left unchanged. No automatic punctuation
   or whitespace cleanup is performed
+
+  Markdown images may reference theme or table media with `![label](theme-file:filename)` and
+  `![label](table-type:typename)`. They are scaled to the available text width, preserving their
+  aspect ratio: their height is part of the markdown flow and pushes the following lines down. For
+  example, `{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}` inserts the table logo only when
+  it exists
 - `wheel`: the table wheel, unframed media cells sliding along a band. The `band` is a sequence
   of `[x, y1, y2]` control points relative to the element rectangle with a bottom left origin
   (y up): for a cell at horizontal position x, y1/y2 are the lower/upper edges its height is

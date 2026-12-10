@@ -42,7 +42,7 @@ elements:
     color: [0.667, 0.667, 0.745, 0.902]
     padding: 0.009
     h1: { file: builtin:bold, scale: 1.65, color: [1, 1, 1, 1], separator: true }
-    markdown: "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}\n{#authors}by {authors}\n{/authors}{#playcount}Played {playcount} times{#runtime} - total {runtime}{/runtime}\n{/playcount}{#last-played}Last played: {last-played}{/last-played}"
+    markdown: "{#no-media:Logo}# {title}\n{/no-media:Logo}{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}\n{#authors}by {authors}\n{/authors}{#playcount}Played {playcount} times{#runtime} - total {runtime}{/runtime}\n{/playcount}{#last-played}Last played: {last-played}{/last-played}"
 
   # The decorative theme animation, over the medias and under the wheel. The video is cropped
   # to its non-empty strip; this rectangle maps the strip back to its original position
@@ -64,3 +64,11 @@ elements:
       - [0.58, 0.149, 1.0]
       - [0.66, 0.004, 0.661]
       - [1.00, 0.004, 0.661]
+
+  # The table filename, discreetly written above the bottom input hint bar
+  - type: text
+    rect: [0.05, 0.94, 0.9, 0.032]
+    font: 0.016
+    color: [0.45, 0.45, 0.48, 0.902]
+    padding: [0.006, 0.0, 0.006, 0.0]
+    markdown: "{table-filename}"

@@ -23,6 +23,8 @@ class LiveUI;
 namespace ImGui
 {
 struct MarkdownFormatInfo;
+struct MarkdownImageData;
+struct MarkdownLinkCallbackData;
 }
 
 namespace VPX::InGameUI
@@ -194,6 +196,8 @@ private:
    ImFont *ResolveTextFont(const string &fontFile, ImFont *fallback);
    // Markdown formatting applying the style overrides of the text element being rendered
    static void MarkdownFormatCallback(const ImGui::MarkdownFormatInfo &info, bool start);
+   // Markdown images of theme text elements, resolving table-type/theme-file image links
+   static ImGui::MarkdownImageData MarkdownImageCallback(ImGui::MarkdownLinkCallbackData data);
    // Expands the table information placeholders and conditional blocks of a text element's markdown
    string SubstituteText(const string &markdown, const TableCatalog::Entry *selected) const;
    vector<FrontendTheme::Entry> m_themes;

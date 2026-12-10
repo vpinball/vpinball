@@ -49,7 +49,7 @@ void FrontendMediaManagerPage::BuildPage()
       }));
 
    vector<string> types = { TableCatalog::MediaType::Playfield, TableCatalog::MediaType::Backglass, TableCatalog::MediaType::ScoreView, TableCatalog::MediaType::Topper,
-      TableCatalog::MediaType::Wheel, TableCatalog::MediaType::Audio };
+      TableCatalog::MediaType::Wheel, TableCatalog::MediaType::Audio, TableCatalog::MediaType::Logo };
    // Media types are open-ended: also list every custom type discovered for this table
    for (const TableCatalog::Media &media : selected->medias)
       if (std::ranges::none_of(types, [&](const string &type) { return StrCompareNoCase(type, media.type); }))
