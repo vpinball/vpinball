@@ -326,6 +326,10 @@ FEATURES:
 
 - debug builds have now been "replaced" by release builds with debug info, so that stack traces show more usable info by default, and there is less to generate/compile in the github actions
 
+- tournament mode (needs locked tables) has been refined to be more robust
+  note that the tournament file is now generated via 'Generate Tournament File' on the home page of the in-game menu (only listed when tournament mode is possible),
+  or via the 'Create Tournament File' input action (default: Left Alt + 1, can be remapped in the input settings) (it replaces the pause menu and Lockbar + Start of 10.8)
+
 FIXES:
 
 - fix SMAA looking worse compared to 10.7.X, and slightly improve its quality in general

@@ -29,6 +29,8 @@ Primitive::~Primitive()
 Primitive *Primitive::CopyForPlay() const
 {
    STANDARD_EDITABLE_COPY_FOR_PLAY_IMPL(Primitive)
+   // TODO Every play session holds this second CPU RAM copy of the mesh (vertices, indices, animation frames) next to the startup one,
+   // kept for saving from tweak mode. Play never edits a mesh: share it (copy on write for the editor), matters for large/animated meshes on mobile
    dst->m_mesh = m_mesh;
    return dst;
 }
