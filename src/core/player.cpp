@@ -1437,24 +1437,15 @@ void Player::RemoveBallFromSession(Ball *pBall)
          static_cast<Kicker *>(part)->ForgetBall(&pBall->m_hitBall);
 }
 
-void Player::SetCabinetAutoFitMode(int mode)
+bool Player::PerformAutoFit(const int mode, const float pos)
 {
-   m_cabinetAutoFitMode = mode;
-   if (m_cabinetAutoFitMode != 0 && m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
-   {
-      Vertex3Ds playerPos(m_ptable->GetSettings().GetPlayer_ScreenPlayerX(), m_ptable->GetSettings().GetPlayer_ScreenPlayerY(), m_ptable->GetSettings().GetPlayer_ScreenPlayerZ());
-      m_ptable->GetViewSetup().SetWindowAutofit(m_ptable, playerPos, m_renderer->GetDisplayAspectRatio(), m_cabinetAutoFitPos, m_cabinetAutoFitMode == 2, [](string) { });
-   }
-}
-
-void Player::SetCabinetAutoFitPos(float pos)
-{
-   m_cabinetAutoFitPos = pos;
-   if (m_cabinetAutoFitMode == 1 && m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
-   {
-      Vertex3Ds playerPos(m_ptable->GetSettings().GetPlayer_ScreenPlayerX(), m_ptable->GetSettings().GetPlayer_ScreenPlayerY(), m_ptable->GetSettings().GetPlayer_ScreenPlayerZ());
-      m_ptable->GetViewSetup().SetWindowAutofit(m_ptable, playerPos, m_renderer->GetDisplayAspectRatio(), m_cabinetAutoFitPos, m_cabinetAutoFitMode == 2, [](string) { });
-   }
+   if (mode == 0 || m_ptable->GetViewMode() != ViewSetupID::BG_FULLSCREEN)
+      return false;
+   const Settings &settings = m_ptable->GetSettings();
+   const Vertex3Ds playerPos(settings.GetPlayer_ScreenPlayerX(), settings.GetPlayer_ScreenPlayerY(), settings.GetPlayer_ScreenPlayerZ());
+   m_ptable->GetViewSetup().SetWindowAutofit(m_ptable, playerPos, m_renderer->GetDisplayAspectRatio(), pos, mode == 2, [](string) { });
+   m_renderer->InvalidateLayout();
+   return true;
 }
 
 void Player::FireTimers(const int mode) { m_timers.FireTimers(mode, m_time_msec); }

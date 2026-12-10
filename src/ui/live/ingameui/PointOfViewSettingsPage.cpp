@@ -34,6 +34,8 @@ void PointOfViewSettingsPage::Open(bool isBackwardAnimation)
    m_playerPos.x = settings.GetPlayer_ScreenPlayerX();
    m_playerPos.y = settings.GetPlayer_ScreenPlayerY();
    m_playerPos.z = settings.GetPlayer_ScreenPlayerZ();
+   m_pendingAutoFitMode = settings.GetPlayer_CabinetAutofitMode();
+   m_pendingAutoFitPos = settings.GetPlayer_CabinetAutofitPos();
    UpdateDefaults();
 }
 
@@ -125,8 +127,7 @@ void PointOfViewSettingsPage::UpdateDefaults()
          return;
       }
       const bool isFitted = (m_player->m_ptable->GetViewSetup().mViewHOfs == 0.f) && (m_player->m_ptable->GetViewSetup().mSceneScaleY == m_player->m_ptable->GetViewSetup().mSceneScaleX);
-      defViewSetup.SetWindowAutofit(m_player->m_ptable, m_playerPos, m_player->m_renderer->GetDisplayAspectRatio(), 
-         m_player->GetCabinetAutoFitPos(), isFitted,
+      defViewSetup.SetWindowAutofit(m_player->m_ptable, m_playerPos, m_player->m_renderer->GetDisplayAspectRatio(), m_pendingAutoFitPos, isFitted,
          [this](const string& info) { m_glassNotifId = m_player->m_liveUI->PushNotification(info, 10000, m_glassNotifId); });
    }
    else if (const bool portrait = m_player->m_playfieldWnd->GetWidth() < m_player->m_playfieldWnd->GetHeight(); m_player->m_ptable->GetViewMode() == BG_DESKTOP && !portrait)
@@ -443,15 +444,15 @@ void PointOfViewSettingsPage::BuildPage()
    case VLM_WINDOW:
       AddItem(std::make_unique<InGameUIItem>(
          Settings::m_propPlayer_CabinetAutofitMode, //
-         [this]() { return m_player->GetCabinetAutoFitMode(); }, // Live
+         [this]() { return m_pendingAutoFitMode; }, // Live
          [this](int, int v)
          {
-            m_player->SetCabinetAutoFitMode(v);
-            if (v != 0)
+            m_pendingAutoFitMode = v;
+            if (m_player->PerformAutoFit(m_pendingAutoFitMode, m_pendingAutoFitPos))
                OnPointOfViewChanged();
             RequestRebuild();
          }));
-      if (m_player->GetCabinetAutoFitMode() == 0)
+      if (m_pendingAutoFitMode == 0)
       {
          AddItem(std::move(hOfs));
          AddItem(std::move(vOfs));
@@ -466,15 +467,16 @@ void PointOfViewSettingsPage::BuildPage()
          AddItem(std::move(playerY));
          AddItem(std::move(playerZ));
       }
-      else if (m_player->GetCabinetAutoFitMode() == 1)
+      else if (m_pendingAutoFitMode == 1)
       {
          AddItem(std::make_unique<InGameUIItem>(
             Settings::m_propPlayer_CabinetAutofitPos, 100.f, "%4.1f %%"s, //
-            [this]() { return m_player->GetCabinetAutoFitPos(); },
+            [this]() { return m_pendingAutoFitPos; },
             [this](float, float v)
             {
-               m_player->SetCabinetAutoFitPos(v);
-               OnPointOfViewChanged();
+               m_pendingAutoFitPos = v;
+               if (m_player->PerformAutoFit(m_pendingAutoFitMode, m_pendingAutoFitPos))
+                  OnPointOfViewChanged();
             }));
       }
       break;

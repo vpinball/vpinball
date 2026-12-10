@@ -375,10 +375,7 @@ public:
 
    bool IsVR() const { return m_vrDevice != nullptr; }
 
-   int GetCabinetAutoFitMode() const { return m_cabinetAutoFitMode; }
-   void SetCabinetAutoFitMode(int mode);
-   float GetCabinetAutoFitPos() const { return m_cabinetAutoFitPos; }
-   void SetCabinetAutoFitPos(float pos);
+   bool PerformAutoFit(int mode, float pos);
 
 private:
    void PrepareFrame();
@@ -390,8 +387,6 @@ private:
    // Live (unsaved) renderer priorities, seeded from settings when renderers are collected
    std::map<string, int, std::less<>> m_ancillaryWndRendererPriorities[VPXWindowId::VPXWINDOW_Topper + 1];
 
-   int m_cabinetAutoFitMode = 0;
-   float m_cabinetAutoFitPos = 0.05f;
 #pragma endregion
 
 
