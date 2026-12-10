@@ -400,7 +400,7 @@ RenderTarget* Renderer::EnableCaptureAncillaryOutput(VPXWindowId window, int wid
    return captureRT.get();
 }
 
-RenderTarget* Renderer::EnableCapturePlayfieldOutput(int width, int height)
+RenderTarget* Renderer::EnableCapturePlayfieldOutput(int width, int height, const int uiRotationQuarterTurns)
 {
    if (width <= 0)
       width = m_renderDevice->m_outputWnd[0]->GetPixelWidth();
@@ -413,6 +413,18 @@ RenderTarget* Renderer::EnableCapturePlayfieldOutput(int width, int height)
          "Fatal Error: unable to create playfield capture render target");
    m_primaryView->SetOutputRenderTarget(m_capturePlayfieldRT.get());
    m_primaryView->SetRenderLiveUI(false);
+
+   // The captured scene renders offscreen while the physical playfield window hosts the progress UI.
+   // Keep these as separate views: the scene orientation follows the table/capture setup, the progress
+   // UI orientation follows the application presentation setup that started the capture.
+   if (m_captureUIView == nullptr)
+   {
+      m_captureUIView = std::make_unique<RenderView>(this, RenderView::Kind::CaptureProgress);
+      m_captureUIView->SetOutputWindow(m_renderDevice->m_outputWnd[0]);
+      m_captureUIView->SetRenderScene(false);
+      m_renderViews.push_back(m_captureUIView.get());
+   }
+   m_captureUIView->SetFixedOutputOrientation(uiRotationQuarterTurns);
    return m_capturePlayfieldRT.get();
 }
 
@@ -1466,7 +1478,8 @@ bool Renderer::IsBloomEnabled() const { return !m_bloomOff && (m_table->m_bloom_
 
 void Renderer::RenderUIScene()
 {
-   RenderTarget* const backBuffer = m_renderDevice->GetOutputBackBuffer();
+   RenderView* const uiView = m_captureUIView != nullptr ? m_captureUIView.get() : m_activeView;
+   RenderTarget* const backBuffer = uiView != nullptr ? uiView->GetOutput() : m_renderDevice->GetOutputBackBuffer();
    if (backBuffer == nullptr)
       return;
 
@@ -1502,7 +1515,7 @@ void Renderer::RenderUIScene()
    if (uiRT != backBuffer)
    {
       UpdateStereoShaderState();
-      m_activeView->ApplyStereo(uiRT, backBuffer);
+      uiView->ApplyStereo(uiRT, backBuffer);
    }
 }
 
@@ -1812,21 +1825,17 @@ void Renderer::SetAncillaryWindowRotation(VPXWindowId window, const int clockwis
    m_ancillaryWndRotation[window] = 90 * clamp(clockwiseDegrees / 90, 0, 3);
 }
 
-int Renderer::GetAncillaryContentRotation(VPXWindowId window, const VPX::RenderOutput& output) const
+int Renderer::GetAncillaryContentRotation(VPXWindowId window, const VPX::RenderOutput& output)
 {
    const int playfieldRotation = output.GetMode() == VPX::RenderOutput::OM_EMBEDDED ? GetEmbeddedOutputRotation() : 0;
    return (GetAncillaryWindowRotation(window) + playfieldRotation) % 360;
 }
 
-int Renderer::GetEmbeddedOutputRotation() const
+int Renderer::GetEmbeddedOutputRotation()
 {
-   // Embedded outputs are composited into the playfield window, in VR into the desktop display (also rendered with the table's view setup)
-   const VPX::Window* const wnd = g_pplayer->IsVR() ? (m_renderDevice->m_outputWnd.size() >= 2 ? m_renderDevice->m_outputWnd[1] : nullptr) : m_renderDevice->m_outputWnd[0];
-   if (wnd == nullptr)
-      return 0;
-   // As the scene (see ViewSetup::ComputeMVP); camera mode allows any angle: use the nearest quarter turn
-   const float rotation = m_table->GetViewSetup().GetRotation(wnd->GetWidth(), wnd->GetHeight());
-   return 90 * (static_cast<int>((rotation + 45.f) / 90.f) % 4);
+   // Embedded outputs are composited into the playfield view, in VR into the desktop display mirror view.
+   RenderView* const view = g_pplayer->IsVR() ? m_vrMirrorView.get() : m_primaryView.get();
+   return view == nullptr ? 0 : view->GetOutputOrientation() * 90;
 }
 
 RenderTarget* Renderer::SetupAncillaryRenderTarget(

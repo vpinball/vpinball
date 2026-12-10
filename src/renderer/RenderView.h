@@ -20,9 +20,9 @@ class Window;
 enum class BackBufferColorSpace; // See Window.h
 }
 
-// A RenderView is one rendering of the scene toward a target: the desktop player window, the VR headset,
-// the VR desktop mirror window, or an editor viewport. It owns everything that is view dependent: the
-// camera (MVP chain), the render target chain (back buffer ping-pong, MSAA, AO, bloom, postprocess, static
+// A RenderView is one output-oriented rendering toward a target: the desktop player window, the VR headset,
+// the VR desktop mirror window, an editor viewport, or a capture progress surface. It owns everything
+// that is view dependent: the camera (MVP chain), the render target chain (back buffer ping-pong, MSAA, AO, bloom, postprocess, static
 // part prerendering accumulation), the visibility classification, and the enabled pipeline features.
 // The Renderer keeps the scene-level state (table, shaders, parts, ancillary outputs) and records one or
 // more views into a single RenderFrame each frame.
@@ -33,7 +33,8 @@ public:
    {
       Player, // Main output view (playfield window, or VR headset)
       VRMirror, // Desktop display scene rendering while playing in VR
-      Editor // Offscreen editor viewport
+      Editor, // Offscreen editor viewport
+      CaptureProgress // Capture progress UI surface, without a table scene camera
    };
 
    RenderView(Renderer* renderer, Kind kind);
@@ -130,6 +131,17 @@ public:
       EnsureLayout();
       return m_mvp;
    }
+   int GetOutputOrientation()
+   {
+      EnsureLayout();
+      return m_outputOrientation;
+   } // Rotation applied to the rendered output, in quarter turns
+   float GetOutputRotationDegrees() { return static_cast<float>(GetOutputOrientation() * 90); }
+   void SetFixedOutputOrientation(const int quarterTurns)
+   {
+      m_fixedOutputOrientation = ((quarterTurns % 4) + 4) % 4;
+      InvalidateLayout();
+   } // Orientation of a view without a table scene camera (capture progress UI)
    void InvalidateLayout() { m_layoutDirty = true; } // Mark the default view setup camera as stale: recomputed lazily by EnsureLayout
    void EnsureLayout(); // Recompute both the base and the current MVP from the default view setup, when dirty
    void SetFlip(ModelViewProj::FlipMode flipMode); // Flip the rendered image horizontally and/or vertically (e.g. for rear projection setups), applied to base MVP
@@ -269,6 +281,8 @@ private:
    PartGroupData::SpaceReference m_mvpSpaceReference = PartGroupData::SpaceReference::Playfield;
    bool m_customViewProj = false; // The camera is driven through SetViewProj (editor panes): it owns the MVP, layout recomputes are skipped
    bool m_layoutDirty = true; // The camera layout inputs (view setup, mode, stereo, output aspect) changed since the last EnsureLayout
+   int m_outputOrientation = 0; // Rotation applied to the rendered output, in quarter turns, using the ViewSetup rotation convention
+   int m_fixedOutputOrientation = 0; // Orientation of a view without a table scene camera (capture progress UI), in quarter turns
    Vertex2D m_screenOffset = Vertex2D(0.f, 0.f); // Screen shake effect during nudge
 
    // Per-frame derived state (see Render)

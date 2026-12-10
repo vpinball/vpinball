@@ -368,8 +368,20 @@ void RenderView::EnsureLayout()
    // Views with an externally driven camera (editor panes push it through SetViewProj) own their MVP.
    // In both cases the dirty flag is kept, so the layout is computed when the view leaves the state.
    Renderer* const r = m_renderer;
-   if (m_customViewProj || (r->m_stereo3D == STEREO_VR && !IsMirror()))
+   if (m_kind == Kind::CaptureProgress)
+   {
+      // The capture progress surface is UI-only: its orientation comes from the application
+      // presentation setup, never from the captured table's view setup.
+      m_layoutDirty = false;
+      m_outputOrientation = m_fixedOutputOrientation;
       return;
+   }
+   if (m_customViewProj || (r->m_stereo3D == STEREO_VR && !IsMirror()))
+   {
+      // Externally driven cameras do not apply any automatic output rotation.
+      m_outputOrientation = 0;
+      return;
+   }
    if (!m_layoutDirty)
       return;
    m_layoutDirty = false;
@@ -383,7 +395,15 @@ void RenderView::EnsureLayout()
    constexpr bool stereo = false;
 #endif
    // A view outputting to a sub-rect of its target (editor panes) is framed on its own aspect, not the display's
-   viewSetup.ComputeMVP(r->m_table, GetDisplayAspectRatio(), stereo, m_mvp);
+   const float aspect = GetDisplayAspectRatio();
+   const float outputRotation = viewSetup.GetRotation(aspect);
+   int outputWidth, outputHeight;
+   GetOutputAreaSize(outputWidth, outputHeight);
+   assert(fabsf(outputRotation - viewSetup.GetRotation(outputWidth, outputHeight)) < 0.001f);
+   m_outputOrientation = static_cast<int>(roundf(outputRotation / 90.f)) % 4;
+   if (m_outputOrientation < 0)
+      m_outputOrientation += 4;
+   viewSetup.ComputeMVP(r->m_table, aspect, stereo, m_mvp);
    for (unsigned int eye = 0; eye < m_mvp.m_nEyes; eye++)
       m_isStaticPrepassDirty |= !(m_mvp.GetView(eye) == m_initialMVP.GetView(eye)) || !(m_mvp.GetProj(eye) == m_initialMVP.GetProj(eye));
    m_initialMVP = m_mvp;
@@ -805,9 +825,7 @@ void RenderView::ApplyClipPlane()
 
 void RenderView::SetScreenOffset(const float x, const float y)
 {
-   int outW, outH;
-   GetOutputAreaSize(outW, outH);
-   const float rotation = m_renderer->m_stereo3D == STEREO_VR ? 0.f : ANGTORAD(m_renderer->m_table->GetViewSetup().GetRotation(m_renderer->m_stereo3D, outW, outH));
+   const float rotation = ANGTORAD(GetOutputRotationDegrees());
    const float c = cosf(-rotation), s = sinf(-rotation);
    m_screenOffset.x = x * c - y * s;
    m_screenOffset.y = x * s + y * c;
@@ -1309,9 +1327,7 @@ RenderTarget* RenderView::ApplyAdditiveScreenSpaceReflection(RenderTarget* rende
    rd->m_FBShader->SetTexture(ShaderUniform::tex_ao_dither, r->m_aoDitherSampler);
    // FIXME check if size should not be taken from renderdevice to account for stereo (double width/height) or supersampling
    rd->m_FBShader->SetVector(ShaderUniform::w_h_height, (float)(1.0 / renderedRT->GetWidth()), (float)(1.0 / renderedRT->GetHeight()), 1.0f /*radical_inverse(m_overall_frames%2048)*/, 1.0f);
-   int outW, outH;
-   GetOutputAreaSize(outW, outH);
-   const float rotation = r->m_table->GetViewSetup().GetRotation(r->m_stereo3D, outW, outH);
+   const float rotation = GetOutputRotationDegrees();
    rd->m_FBShader->SetVector(ShaderUniform::SSR_bumpHeight_fresnelRefl_scale_FS, 0.3f, 0.3f, r->m_table->m_SSRScale, rotation);
    rd->m_FBShader->SetTechnique(ShaderTechnique::SSReflection);
    rd->DrawFullscreenTexturedQuad(rd->m_FBShader);

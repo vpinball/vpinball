@@ -106,7 +106,7 @@ public:
       bool hideWindows = false;
       int playfieldWidth = 0;
       int playfieldHeight = 0;
-      int uiRotationQuarterTurns = 0;
+      int uiRotationQuarterTurns = 0; // Orientation of the capture progress UI, inherited from the requesting application UI
    };
 
    Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride = VROverride::Auto, const CaptureRuntimeOptions *captureOptions = nullptr);
