@@ -82,8 +82,8 @@ if(PLATFORM STREQUAL "windows")
       set(VPX_MSVC_STANDALONE_SOURCES ${VPX_WINDOWS_SOURCES})
       list(FILTER VPX_MSVC_STANDALONE_SOURCES EXCLUDE REGEX "^src/ui/win/")
       list(REMOVE_ITEM VPX_MSVC_STANDALONE_SOURCES src/core/vpinball.idl)
-      # Console subsystem, as the other standalone builds
-      add_executable(vpinball
+      # GUI subsystem, keeping the mainCRTStartup entry point used by the standalone initialization
+      add_executable(vpinball WIN32
          ${VPX_MSVC_STANDALONE_SOURCES}
          src/core/generated/vpinball_standalone_i.c
          src/core/generated/vpinball_standalone_i.h
@@ -285,6 +285,7 @@ if(PLATFORM STREQUAL "windows")
    endif()
 
    target_link_options(vpinball PUBLIC
+      $<$<BOOL:${BUILD_STANDALONE}>:/ENTRY:mainCRTStartup>
       $<$<CONFIG:Release>:/INCREMENTAL:NO>
       $<$<CONFIG:Release>:/OPT:REF>
       $<$<CONFIG:Release>:/OPT:ICF>
@@ -402,7 +403,7 @@ elseif(PLATFORM STREQUAL "windows-mingw")
    enable_language(RC)
    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc" "1 24 \"${CMAKE_SOURCE_DIR}/src/ui/win/res/utf8.manifest\"\n")
 
-   add_executable(vpinball
+   add_executable(vpinball WIN32
       ${VPX_STANDALONE_SOURCES}
       "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc"
       src/core/vpversion.rc

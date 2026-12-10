@@ -31,7 +31,8 @@
     <Link>
       <!-- libwinevbs first, so that the COM/OLE functions it provides are not resolved to the system ole32/oleaut32 -->
       <AdditionalDependencies>$(WineVbsLib);%(AdditionalDependencies)</AdditionalDependencies>
-      <SubSystem>Console</SubSystem>
+      <SubSystem>Windows</SubSystem>
+      <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
     </Link>
     <Manifest>
       <!-- UTF-8 process code page (see the manifest file) -->
