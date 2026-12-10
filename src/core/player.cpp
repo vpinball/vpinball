@@ -374,7 +374,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    {
       m_renderer = std::make_unique<Renderer>(m_ptable, m_playfieldWnd, m_videoSyncMode, stereo3D);
       if (m_playMode == PlayMode::CaptureAttract)
-         m_renderer->EnableCapturePlayfieldOutput(m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight);
+         m_renderer->EnableCapturePlayfieldOutput(m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight, m_captureOptions.uiRotationQuarterTurns);
    }
    catch (HRESULT hr)
    {

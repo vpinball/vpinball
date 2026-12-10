@@ -302,11 +302,13 @@ float ViewSetup::GetRotation(const StereoMode mode, const int viewportWidth, con
    return GetRotation(size.x, size.y);
 }
 
-float ViewSetup::GetRotation(const int viewportWidth, const int viewportHeight) const
+float ViewSetup::GetRotation(const int viewportWidth, const int viewportHeight) const { return GetRotation(static_cast<float>(viewportWidth) / static_cast<float>(viewportHeight)); }
+
+float ViewSetup::GetRotation(const float viewportAspect) const
 {
    const float rotation = NormalizeViewportRotation(mViewportRotation);
    if (mMode == VLM_WINDOW)
-      return static_cast<float>((static_cast<int>(rotation) + (viewportWidth < viewportHeight ? 0 : 270)) % 360);
+      return static_cast<float>((static_cast<int>(rotation) + (viewportAspect < 1.f ? 0 : 270)) % 360);
    return rotation;
 }
 
@@ -347,12 +349,9 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
 
    // Viewport rotation is restricted to quarter turns. Window mode adds the display rotation compensation
    // derived from the output aspect (landscape rasters hold a 270° rotated logical view).
-   const float viewportRotation = NormalizeViewportRotation(mViewportRotation);
-   int quadrant = static_cast<int>(viewportRotation) / 90;
-   if (isWindow)
-      quadrant = (aspect < 1.f ? 0 : 3) + quadrant;
-   quadrant %= 4;
-   const float rotation = ANGTORAD(static_cast<float>(quadrant * 90));
+   const float rotationDegrees = GetRotation(aspect);
+   const int quadrant = static_cast<int>(rotationDegrees) / 90;
+   const float rotation = ANGTORAD(rotationDegrees);
 
    // View angle inclination against playfield. 0 is straight up the playfield.
    float inc;

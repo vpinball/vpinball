@@ -38,6 +38,8 @@ TEST_CASE("ViewSetup viewport rotation")
       viewSetup.mViewportRotation = 0.f;
       CHECK(viewSetup.GetRotation(1920, 1080) == 270.f);
       CHECK(viewSetup.GetRotation(1080, 1920) == 0.f);
+      CHECK(viewSetup.GetRotation(1920.f / 1080.f) == viewSetup.GetRotation(1920, 1080));
+      CHECK(viewSetup.GetRotation(1080.f / 1920.f) == viewSetup.GetRotation(1080, 1920));
 
       viewSetup.mViewportRotation = 90.f;
       CHECK(viewSetup.GetRotation(1920, 1080) == 0.f);

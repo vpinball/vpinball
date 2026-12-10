@@ -89,6 +89,7 @@ public:
    RenderView* GetActiveView() const { return m_activeView; }
    RenderView* GetPrimaryView() const { return m_primaryView.get(); }
    RenderView* GetVRMirrorView() const { return m_vrMirrorView.get(); }
+   RenderView* GetCaptureUIView() const { return m_captureUIView.get(); }
 
    // Precomputed environment lighting maps (see DoEnvmapGlossy and DoEnvmapDiffuse in the material shaders)
    struct EnvmapPrecalcResult
@@ -193,16 +194,16 @@ public:
    int GetAncillaryWindowRotation(VPXWindowId window) const;
    void SetAncillaryWindowRotation(VPXWindowId window, int clockwiseDegrees);
    // Content rotation of an ancillary output: an output embedded in the playfield window also turns with the playfield
-   int GetAncillaryContentRotation(VPXWindowId window, const VPX::RenderOutput& output) const;
+   int GetAncillaryContentRotation(VPXWindowId window, const VPX::RenderOutput& output);
    // Playfield view rotation in the window hosting embedded outputs, to the nearest quarter turn, in clockwise degrees
-   int GetEmbeddedOutputRotation() const;
+   int GetEmbeddedOutputRotation();
    bool IsAncillaryWindowRendered(VPXWindowId window) const { return m_ancillaryWndRendered[window].load(std::memory_order_relaxed); } // Also read by the attract capture, from the game thread
    // Area drawn by the window's renderer on the last frame, normalized to the output (left, top, right, bottom), empty (right <= left) if none
    const vec4& GetAncillaryContentBounds(VPXWindowId window) const { return m_ancillaryContentBounds[window]; }
    void ResetAncillaryContentBounds(VPXWindowId window) { m_ancillaryContentBounds[window] = vec4(0.f, 0.f, 0.f, 0.f); }
    RenderTarget* GetCaptureAncillaryTarget(VPXWindowId window) const { return m_captureAncillaryRT[window].get(); }
    RenderTarget* EnableCaptureAncillaryOutput(VPXWindowId window, int width, int height);
-   RenderTarget* EnableCapturePlayfieldOutput(int width, int height);
+   RenderTarget* EnableCapturePlayfieldOutput(int width, int height, int uiRotationQuarterTurns);
    RenderTarget* GetCapturePlayfieldTarget() const { return m_capturePlayfieldRT.get(); }
 
    // 'unmirror' flips the display content back in mirror mode so that it stays readable. Only for displays that are scene objects of their
@@ -478,6 +479,7 @@ private:
    // Owned through the unique_ptr members; m_renderViews is the non-owning render order registry.
    std::unique_ptr<RenderView> m_primaryView;
    std::unique_ptr<RenderView> m_vrMirrorView;
+   std::unique_ptr<RenderView> m_captureUIView; // Capture progress UI surface (the primary view is the offscreen scene capture in capture sessions)
    std::vector<std::unique_ptr<RenderView>> m_extraViews;
    std::vector<RenderView*> m_renderViews;
    std::vector<std::unique_ptr<RenderView>> m_deadViews; // Released views kept alive until the next frame's record starts

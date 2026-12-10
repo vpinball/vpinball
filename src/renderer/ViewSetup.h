@@ -37,6 +37,7 @@ public:
    float GetRealToVirtualScale(const PinTable* const table) const;
    float GetRotation(const StereoMode mode, const int viewportWidth, const int viewportHeight) const;
    float GetRotation(const int viewportWidth, const int viewportHeight) const;
+   float GetRotation(const float viewportAspect) const;
    static float NormalizeViewportRotation(float rotation);
 
    static int2 GetUnsquashedViewport(const StereoMode mode, const int viewportWidth, const int viewportHeight);

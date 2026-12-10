@@ -373,15 +373,8 @@ void GameSession::InitializePhysics(Player &host, const bool isInitial)
    if (host.m_tblMirrorEnabled)
    {
       host.m_audioPlayer->SetMirrored(true);
-      int viewportWidth = host.m_playfieldWnd->GetWidth();
-      int viewportHeight = host.m_playfieldWnd->GetHeight();
-      if (const RenderTarget *const captureTarget = host.m_renderer->GetCapturePlayfieldTarget(); captureTarget != nullptr)
-      {
-         viewportWidth = captureTarget->GetWidth();
-         viewportHeight = captureTarget->GetHeight();
-      }
-      int rotation = (int)(host.m_ptable->GetViewSetup().GetRotation(host.m_renderer->m_stereo3D, viewportWidth, viewportHeight)) / 90;
-      host.m_renderer->SetFlip(rotation == 0 || rotation == 2 ? ModelViewProj::FLIPX : ModelViewProj::FLIPY);
+      const int orientation = host.m_renderer->GetPrimaryView()->GetOutputOrientation();
+      host.m_renderer->SetFlip(orientation == 0 || orientation == 2 ? ModelViewProj::FLIPX : ModelViewProj::FLIPY);
    }
    else
    {
