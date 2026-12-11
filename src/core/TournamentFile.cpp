@@ -125,8 +125,11 @@ void OnScriptLoaded(PinTable *const table, const std::filesystem::path &path)
    if (std::ranges::any_of(table->m_loadedScripts, [&file](const PinTable::LoadedScript &script) { return lowerCase(PathToUTF8(script.path)) == file; }))
       return;
    unsigned int checksum = 0;
-   if (!FileChecksum(path, checksum)) // Then generating fails, on the same read error
+   // Then generating fails, on the same read error
+   if (!FileChecksum(path, checksum))
+   {
       PLOGE << "Tournament: cannot read the loaded script " << PathToUTF8(path);
+   }
    // By lower case file name only: no folders of the player, found as the game did on any file system (SearchScript ignores case)
    table->m_loadedScripts.push_back({ lowerCase(PathToUTF8(path.filename())), path, checksum });
 }
