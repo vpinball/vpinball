@@ -316,7 +316,8 @@ float ViewSetup::NormalizeViewportRotation(float rotation)
 {
    if (!std::isfinite(rotation))
       return 0.f;
-   int quarterTurns = static_cast<int>(roundf(rotation / 90.f)) % 4;
+   // fmodf first: converting a huge value (from a file or a script) to int would be undefined
+   int quarterTurns = static_cast<int>(roundf(fmodf(rotation, 360.f) / 90.f)) % 4;
    if (quarterTurns < 0)
       quarterTurns += 4;
    return static_cast<float>(quarterTurns * 90);

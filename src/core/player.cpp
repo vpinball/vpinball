@@ -13,6 +13,7 @@
 #include <array>
 #include <filesystem>
 
+#include "core/TournamentFile.h"
 #include "audio/AudioPlayer.h"
 #include "audio/AudioStreamPlayer.h"
 #include "core/AttractCapture.h"
@@ -1134,6 +1135,8 @@ Player::~Player()
    m_captureProgressScreen.reset();
    m_closing = CS_CLOSED;
    PLOGI << "Closing player...";
+
+   VPX::TournamentFile::WaitForGeneration(); // It notifies the UI
 
    // Release the UI first so that its teardown still sees a live script interpreter (option events,...)
    delete m_liveUI;

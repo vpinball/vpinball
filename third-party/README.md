@@ -7,7 +7,8 @@ The version used for these libraries is defined by the SHA of the head commit in
 ### BX/BGFX/BIMG
 
 - Upstream: https://github.com/bkaradzic/bgfx https://github.com/bkaradzic/bimg https://github.com/bkaradzic/bx
-- Version: bgfx.cmake 1.173.9671-623 (https://github.com/bkaradzic/bgfx.cmake) + VPX patches from https://github.com/vpinball/bgfx (head at 85077abaade3ab5b99b478428b1e1741be6857a0)
+- Version: bgfx.cmake 1.175.9682-625 (https://github.com/bkaradzic/bgfx.cmake) + VPX patches from https://github.com/vpinball/bgfx (head at a3033a5df37a4b8f6d862a224ca57e3d43eaf72c), see BGFX_CMAKE_VERSION / BGFX_PATCH_SHA in platforms/config.sh
+- bimg (from the bgfx.cmake release, unpatched) also provides the texture compression encoders except BC6H/BC7 (see TextureCompressor.cpp, bimg/src/image_encode.cpp), used with bimg::Quality::Fastest: BC1/BC3 libsquish (kColourRangeFit), ASTC astcenc (ASTCENC_PRE_FAST), ETC2/ETC2A etcpak
 - License: BSD-2-Clause license
 
 ### FFmpeg
@@ -113,7 +114,11 @@ The version used for these libraries is defined by the SHA of the head commit in
 ### basis_universal BC6H/BC7 encoders (bc6h, bc7f)
 
 - Upstream: https://github.com/BinomialLLC/basis_universal (self-contained extracts of its real-time bc6hf and bc7f encoders)
-- Version: commit 99f52d6 (bc7f), ? (bc6h)
+- Version: commit 99f52d63aa6799cbdaecfe977111dc5ec3b31d47 (2026-09-01) for both: all encoder functions of bc6h and bc7f are identical to that commit and to master up to
+  c9891ef (2026-11-17, compared function by function; later upstream changes to transcoder/basisu_transcoder.cpp only touched PVRTC1/UASTC/XUASTC).
+  To update: compare the functions of bc6h/basisu_bc6h.cpp and bc7f/basisu_bc7f.cpp with the new transcoder/basisu_transcoder.cpp
+- VPX changes: bc6h: one assert in fast_encode_bc6h relaxed (max <= MAX_HALF_FLOAT_AS_INT_BITS instead of <, original kept as a comment);
+  bc7f: the ASTC 4x4 output path (fast_pack_astc, a real-time ASTC encoder based on the bc7f result) and the UASTC transcoding paths were removed during extraction
 - License: Apache-2.0
 
 ### doctest
@@ -315,12 +320,6 @@ Liberation Sans
 - Upstream: https://github.com/DLTcollab/sse2neon
 - Version: master at 8e1850c0 (2025-12-21, shortly before 1.9.1) + VPX changes: FORCE_INLINE defined as __forceinline, and the "only supports C++ compilation with this compiler" #error commented out
 - License: MIT
-
-### stb_image
-
-- Upstream: https://github.com/nothings/stb (back from the nvpro-samples/stb fork, as upstream is maintained again and includes most of its fixes)
-- Version: 2.34 + VPX changes, all marked with `// VPX`: indexed-color loading API from SDL (`stbi_load_*_with_palette`), plus the nvpro-samples/stb fixes not in 2.34 (memory-context callbacks zeroed, NULL checks after failed 8/16-bit conversion plus freeing its input on the 'too large' path, ftell/fseek error checks, tc16 zero-init), plus a fix for progressive JPEG decoding (upstream regression since 2.31, commit 3f9200a "Early-out in progressive JPEG decode", dropped the last blocks of a scan)
-- License: MIT or Public Domain
 
 ### ThreadPool
 

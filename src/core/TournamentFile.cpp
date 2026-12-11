@@ -14,6 +14,9 @@
 #endif
 #include "FreeImage.h"
 
+#include <atomic>
+#include <thread>
+
 namespace VPX::TournamentFile
 {
 
@@ -230,12 +233,31 @@ static void GenerateTournamentFileInternal2(uint8_t *const dmd_data, const unsig
    }
 }
 
+static void GenerateTournamentFile(vector<uint8_t> &dmd_data, unsigned int dmd_size, int2 dmdSize, const vector<std::filesystem::path> &scriptFiles,
+   const std::filesystem::path &tablefile, unsigned int loadedFileChecksum, const vector<PinTable::LoadedScript> &loadedScripts, LiveUI *liveUI);
+
+// The generation reads and hashes the table, the scripts and the executable (hundreds of MB for large tables, seconds in debug builds):
+// it runs on this worker, so the game does not freeze meanwhile. Joined before the player releases the UI it reports to
+static std::thread s_generator;
+static std::atomic<bool> s_generating = false;
+
+void WaitForGeneration()
+{
+   if (s_generator.joinable())
+      s_generator.join();
+}
+
 void GenerateTournamentFile()
 {
    assert(g_pplayer);
    const PinTable *const table = g_pplayer->m_ptable;
    if (!table->TournamentModePossible())
       return;
+   if (s_generating)
+   {
+      g_pplayer->m_liveUI->PushNotification("The tournament file is still being generated"s, 4000);
+      return;
+   }
 
    // At most 0xFF scripts, of names up to 0xFFF bytes (file names are far shorter)
    if (table->m_loadedScripts.size() > 0xFF)
@@ -247,9 +269,14 @@ void GenerateTournamentFile()
    for (const PinTable::LoadedScript &script : table->m_loadedScripts)
       scriptFiles.push_back(script.path);
 
-   int2 dmdSize = g_pplayer->m_dmdSize;
+   // The DMD frame: committed by the script (DMDPixels/DMDColoredPixels), else the default display of the plugins (e.g. PinMAME). A script
+   // may set DMDWidth/DMDHeight (e.g. UseVPMDMD) without ever committing pixels when a plugin provides the DMD: m_dmdFrame is then null
+   const std::shared_ptr<BaseTexture> scriptFrame = g_pplayer->m_dmdFrame;
+   int2 dmdSize(0, 0);
    PinballPlugin::ResURIResolver::DisplayState display;
-   if (dmdSize.x * dmdSize.y == 0)
+   if (scriptFrame != nullptr)
+      dmdSize = int2(static_cast<int>(scriptFrame->width()), static_cast<int>(scriptFrame->height()));
+   else
    {
       display = g_pplayer->m_resURIResolver.GetDisplayState(PinballPlugin::ResURIResolver::DefaultDmdUri);
       if (display.state.frame != nullptr)
@@ -262,8 +289,31 @@ void GenerateTournamentFile()
       return;
    }
 
-   vector<uint8_t> dmd_data(dmd_size + 16);
-   if (display.state.frame != nullptr)
+   vector<uint8_t> dmd_data(dmd_size + 16); // Zero initialized: black for unsupported formats
+   if (scriptFrame != nullptr)
+   {
+      switch (scriptFrame->m_format)
+      {
+      case BaseTexture::BW: memcpy(dmd_data.data(), scriptFrame->datac(), dmd_size); break;
+      case BaseTexture::BW_FP32:
+      {
+         const float *const __restrict data = static_cast<const float *>(scriptFrame->datac());
+         for (unsigned int i = 0; i < dmd_size; ++i)
+            dmd_data[i] = static_cast<uint8_t>(clamp(data[i], 0.f, 1.f) * 255.f + 0.5f);
+         break;
+      }
+      case BaseTexture::RGBA:
+      case BaseTexture::SRGBA:
+      {
+         const uint8_t *const __restrict data = static_cast<const uint8_t *>(scriptFrame->datac());
+         for (unsigned int i = 0; i < dmd_size; ++i)
+            dmd_data[i] = static_cast<uint8_t>((data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3);
+         break;
+      }
+      default: break;
+      }
+   }
+   else
    {
       switch (display.source->frameFormat)
       {
@@ -288,36 +338,45 @@ void GenerateTournamentFile()
             dmd_data[i] = (((data[i] >> 11) & 0x1F) * 255 / 31 + ((data[i] >> 5) & 0x3F) * 255 / 63 + (data[i] & 0x1F) * 255 / 31) / 3;
          break;
       }
-      default: break; // Left black
+      default: break;
       }
-   }
-   else if (g_pplayer->m_dmdFrame->m_format == BaseTexture::BW)
-      memcpy(dmd_data.data(), g_pplayer->m_dmdFrame->data(), dmd_size);
-   else if (g_pplayer->m_dmdFrame->m_format == BaseTexture::RGBA)
-   {
-      const uint32_t *const __restrict data = (uint32_t *)g_pplayer->m_dmdFrame->data();
-      for (unsigned int i = 0; i < dmd_size; ++i)
-         dmd_data[i] = ((data[i] & 0xFF) + ((data[i] >> 8) & 0xFF) + ((data[i] >> 16) & 0xFF)) / 3;
    }
    static_assert(sizeof(XXH128_canonical_t) == 16);
    XXH128_canonicalFromHash(reinterpret_cast<XXH128_canonical_t *>(dmd_data.data() + dmd_size), XXH3_128bits(dmd_data.data(), dmd_size)); // Integrity check of the frame
    dmd_size += 16;
-   const std::filesystem::path tablefile = TableFilePath(table);
+
+   // The worker only uses copies of the game state (the DMD frame above, the table file and the scripts as loaded)
+   WaitForGeneration();
+   s_generating = true;
+   g_pplayer->m_liveUI->PushNotification("Generating the tournament file..."s, 2000);
+   s_generator = std::thread([dmd_data = std::move(dmd_data), dmd_size, dmdSize, scriptFiles = std::move(scriptFiles), tablefile = TableFilePath(table),
+                                loadedFileChecksum = *table->m_loadedFileChecksum /* Defined, see TournamentModePossible */, loadedScripts = table->m_loadedScripts,
+                                liveUI = g_pplayer->m_liveUI]() mutable
+   {
+      SetThreadName("TournamentFile"s);
+      GenerateTournamentFile(dmd_data, dmd_size, dmdSize, scriptFiles, tablefile, loadedFileChecksum, loadedScripts, liveUI);
+      s_generating = false;
+   });
+}
+
+static void GenerateTournamentFile(vector<uint8_t> &dmd_data, const unsigned int dmd_size, const int2 dmdSize, const vector<std::filesystem::path> &scriptFiles,
+   const std::filesystem::path &tablefile, const unsigned int loadedFileChecksum, const vector<PinTable::LoadedScript> &loadedScripts, LiveUI *const liveUI)
+{
    unsigned int tablefileChecksum, vpxChecksum, scriptsChecksum;
    vector<unsigned int> scriptFileChecksums;
    const unsigned int res = GenerateTournamentFileInternal(dmd_data.data(), dmd_size, tablefile, scriptFiles, tablefileChecksum, vpxChecksum, scriptsChecksum, &scriptFileChecksums);
    if (res == ~0u)
       return;
    // The game must have run what was just encoded: the files, as read for it, must match their checksums when loaded
-   if (tablefileChecksum != *table->m_loadedFileChecksum) // Defined, see TournamentModePossible
+   if (tablefileChecksum != loadedFileChecksum)
    {
       ReportError("Tournament file not generated: the table file changed since it was loaded"s);
       return;
    }
    for (size_t i = 0; i < scriptFileChecksums.size(); ++i)
-      if (scriptFileChecksums[i] != table->m_loadedScripts[i].checksum)
+      if (scriptFileChecksums[i] != loadedScripts[i].checksum)
       {
-         ReportError("Tournament file not generated: the script " + table->m_loadedScripts[i].name + " changed since it was loaded");
+         ReportError("Tournament file not generated: the script " + loadedScripts[i].name + " changed since it was loaded");
          return;
       }
    GenerateTournamentFileInternal2(dmd_data.data(), dmd_size, res);
@@ -338,8 +397,8 @@ void GenerateTournamentFile()
       fprintf(f, "%08X", vpxChecksum);
       fprintf(f, "%08X", scriptsChecksum);
       // The loaded script files, by name (see OnScriptLoaded)
-      fprintf(f, "%02X", static_cast<unsigned int>(table->m_loadedScripts.size()));
-      for (const PinTable::LoadedScript &script : table->m_loadedScripts)
+      fprintf(f, "%02X", static_cast<unsigned int>(loadedScripts.size()));
+      for (const PinTable::LoadedScript &script : loadedScripts)
       {
          fprintf(f, "%03X", static_cast<unsigned int>(script.name.size()));
          for (const char c : script.name)
@@ -349,10 +408,10 @@ void GenerateTournamentFile()
          fprintf(f, "%02X", dmd_data[i]);
       fclose(f);
 
-      g_pplayer->m_liveUI->PushNotification("Tournament file saved as " + PathToUTF8(tablefile) + ".txt", 4000);
+      liveUI->PushNotification("Tournament file saved as " + PathToUTF8(tablefile) + ".txt", 4000);
    }
    else
-      g_pplayer->m_liveUI->PushNotification("Cannot save Tournament file"s, 4000);
+      liveUI->PushNotification("Cannot save Tournament file"s, 4000);
 }
 
 void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::path &txtfile)
