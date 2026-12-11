@@ -18,12 +18,6 @@
 #endif
 #include "FreeImage.h"
 
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_JPEG // only use the SSE2-JPG path from stbi, as all others are not faster than FreeImage //!! can remove stbi again if at some point FreeImage incorporates libjpeg-turbo or something similar
-#define STBI_NO_STDIO
-#define STBI_NO_FAILURE_STRINGS
-#include "stb_image.h"
-
 #ifdef __STANDALONE__
 #include <fstream>
 #include <iostream>
@@ -122,65 +116,24 @@ std::shared_ptr<BaseTexture> BaseTexture::CreateFromFile(const std::filesystem::
 
 std::shared_ptr<BaseTexture> BaseTexture::CreateFromData(const void* data, const size_t size, const bool isImageData, unsigned int maxTexDimension, bool resizeOnLowMem) noexcept
 {
-   std::shared_ptr<BaseTexture> tex;
-
    if (data == nullptr || size == 0)
       return nullptr;
 
-   // Fast JPEG path via stbi, when no resize is needed: within the max dimension (if any), and not tiny (FreeImage below upscales these)
-   if (!resizeOnLowMem)
+   FIMEMORY * const dataHandle = FreeImage_OpenMemory((BYTE*)data, (DWORD)size);
+   if (!dataHandle)
+      return nullptr;
+   // Check the file signature and deduce its format then check that the plugin has reading capabilities
+   const FREE_IMAGE_FORMAT fif = FreeImage_GetFileTypeFromMemory(dataHandle, (int)size);
+   if ((fif == FIF_UNKNOWN) || !FreeImage_FIFSupportsReading(fif))
    {
-      int x, y, channels_in_file = 0;
-      const int ok = stbi_info_from_memory(static_cast<stbi_uc const *>(data), static_cast<int>(size), &x, &y, &channels_in_file);
-      assert(channels_in_file != 2);
-      assert(channels_in_file <= 4); // 2 or >4 should never happen for JPEGs (4 also not, but we handle it anyway)
-      const bool noResize = ok && x >= static_cast<int>(MIN_TEXTURE_SIZE) && y >= static_cast<int>(MIN_TEXTURE_SIZE)
-         && (maxTexDimension == 0 || (static_cast<unsigned int>(x) <= maxTexDimension && static_cast<unsigned int>(y) <= maxTexDimension));
-      unsigned char * const __restrict stbi_data = (noResize && channels_in_file != 2 && channels_in_file <= 4) ?
-          stbi_load_from_memory(static_cast<stbi_uc const *>(data), static_cast<int>(size), &x, &y, &channels_in_file, channels_in_file) :
-          nullptr;
-      if (stbi_data) // will only enter this path for JPG files
-      {
-         Format format = channels_in_file == 4 ? BaseTexture::SRGBA : ((channels_in_file == 1) ? BaseTexture::BW : BaseTexture::SRGB);
-         if (!isImageData)
-         {
-            switch (format)
-            {
-            case BaseTexture::SRGB: format = BaseTexture::RGB; break;
-            case BaseTexture::SRGBA: format = BaseTexture::RGBA; break;
-            default: break;
-            }
-         }
-         tex = BaseTexture::Create(x, y, format);
-         if (tex)
-         {
-            uint8_t* const __restrict pdst = static_cast<uint8_t*>(tex->data());
-            const uint8_t* const __restrict psrc = (uint8_t*)stbi_data;
-            memcpy(pdst, psrc, x * y * channels_in_file);
-            stbi_image_free(stbi_data);
-            return tex;
-         }
-         stbi_image_free(stbi_data);
-      }
-   }
-
-   if (tex == nullptr)
-   {
-      FIMEMORY * const dataHandle = FreeImage_OpenMemory((BYTE*)data, (DWORD)size);
-      if (!dataHandle)
-         return nullptr;
-      // Check the file signature and deduce its format then check that the plugin has reading capabilities
-      const FREE_IMAGE_FORMAT fif = FreeImage_GetFileTypeFromMemory(dataHandle, (int)size);
-      if ((fif == FIF_UNKNOWN) || !FreeImage_FIFSupportsReading(fif))
-      {
-         FreeImage_CloseMemory(dataHandle);
-         return nullptr;
-      }
-      // Load
-      FIBITMAP * const dib = FreeImage_LoadFromMemory(fif, dataHandle, (fif == FIF_PNG ? PNG_IGNOREGAMMA : 0) | (fif == FIF_EXR ? EXR_ALLOW_FOR_FP16 : 0));
       FreeImage_CloseMemory(dataHandle);
-      tex = dib ? BaseTexture::CreateFromFreeImage(dib, isImageData, maxTexDimension, resizeOnLowMem) : nullptr;
+      return nullptr;
    }
+   // Load
+   // JPEG_ACCURATE: FreeImage's (libjpeg-turbo) default fast mode uses a less precise IDCT and no chroma interpolation (errors of up to ~50 levels at color edges), for only a few % speed gain
+   FIBITMAP * const dib = FreeImage_LoadFromMemory(fif, dataHandle, (fif == FIF_PNG ? PNG_IGNOREGAMMA : 0) | (fif == FIF_EXR ? EXR_ALLOW_FOR_FP16 : 0) | (fif == FIF_JPEG ? JPEG_ACCURATE : 0));
+   FreeImage_CloseMemory(dataHandle);
+   std::shared_ptr<BaseTexture> tex = dib ? BaseTexture::CreateFromFreeImage(dib, isImageData, maxTexDimension, resizeOnLowMem) : nullptr;
 
    #ifdef __OPENGLES__
    if (tex && (tex->m_format == SRGB || tex->m_format == RGB_FP16 || tex->m_format == RGB_FP32))
@@ -207,6 +160,19 @@ std::shared_ptr<BaseTexture> BaseTexture::CreateFromFreeImage(FIBITMAP* dib, con
    // do loading in a loop, in case memory runs out and we need to scale the texture down due to this
    bool success = false;
    bool needsSignedHalf2Float = false;
+   bool palettized8 = false;
+   // Rescale images with alpha using FI_RESCALE_PREMULTIPLY_ALPHA: the colors are filtered weighted by their alpha, so the
+   // colors of (nearly) transparent pixels do not bleed into the edges of the visible ones (fully transparent areas keep their
+   // averaged colors, as they still show through bilinear filtering and mipmaps at alpha edges).
+   // Only for images whose alpha ends up in the texture: if the alpha is dropped, the colors must be filtered as they are,
+   // as the alpha weighting would darken/shift colors by an alpha that is never used. This excludes:
+   // - images without transparency: FreeImage_IsTransparent is false, they are converted to 24-bit below
+   //   (e.g. 32-bit images whose alpha is 255 everywhere; then the weighting would not change anything anyway)
+   // - FIT_RGBAF: converted to RGBF below (alpha dropped)
+   // FIT_RGBA16F keeps its alpha (copied to an RGBA_FP16 texture below), but FreeImage_IsTransparent does not report it.
+   const FREE_IMAGE_TYPE dibType = FreeImage_GetImageType(dib);
+   const bool keepsAlpha = (FreeImage_IsTransparent(dib) && (dibType != FIT_RGBAF)) || (dibType == FIT_RGBA16F);
+   const unsigned int rescaleFlags = FI_RESCALE_OMIT_METADATA | (keepsAlpha ? FI_RESCALE_PREMULTIPLY_ALPHA : 0);
    while (!success)
    {
       // the mem is so low that the texture won't even be able to be rescaled -> return
@@ -220,21 +186,32 @@ std::shared_ptr<BaseTexture> BaseTexture::CreateFromFreeImage(FIBITMAP* dib, con
       {
          unsigned int newWidth  = max(min(pictureWidth,  maxTexDim), MIN_TEXTURE_SIZE);
          unsigned int newHeight = max(min(pictureHeight, maxTexDim), MIN_TEXTURE_SIZE);
+         // The dimension computed from the aspect ratio is rounded to the nearest multiple of 4 (at most 2 pixels off the exact aspect
+         // ratio): GPU texture compression uses 4x4 blocks, and Direct3D 11/12 and WebGPU can not compress textures of other sizes
+         // (see TextureCompressor), so e.g. 3000x2000 downscaled to 2048x1365 would stay uncompressed, 2048x1364 does not
+         const auto roundToBlock = [maxTexDim](unsigned int v) -> unsigned int
+         {
+            if (v < 4)
+               return v;
+            const unsigned int r = (v + 2) / 4 * 4;
+            return r > maxTexDim ? r - 4 : r;
+         };
          /*
           * The following code tries to maintain the aspect ratio while resizing.
           */
          if (pictureWidth - newWidth > pictureHeight - newHeight)
-             newHeight = min(pictureHeight * newWidth / pictureWidth,  maxTexDim);
+             newHeight = roundToBlock(min(pictureHeight * newWidth / pictureWidth,  maxTexDim));
          else
-             newWidth  = min(pictureWidth * newHeight / pictureHeight, maxTexDim);
-         dibResized = FreeImage_Rescale(dib, newWidth, newHeight, FILTER_BILINEAR); //!! use a better filter in case scale ratio is pretty high?
+             newWidth  = roundToBlock(min(pictureWidth * newHeight / pictureHeight, maxTexDim));
+         // (FreeImage widens the filter by the scale ratio when downscaling, so it does not alias even for high ratios)
+         dibResized = FreeImage_RescaleRect(dib, newWidth, newHeight, 0, 0, pictureWidth, pictureHeight, FILTER_BILINEAR, rescaleFlags);
       }
       else if (pictureWidth < MIN_TEXTURE_SIZE || pictureHeight < MIN_TEXTURE_SIZE)
       {
          // some drivers seem to choke on small (1x1) textures, so be safe by scaling them up
          const unsigned int newWidth  = max(pictureWidth,  MIN_TEXTURE_SIZE);
          const unsigned int newHeight = max(pictureHeight, MIN_TEXTURE_SIZE);
-         dibResized = FreeImage_Rescale(dib, newWidth, newHeight, FILTER_BOX);
+         dibResized = FreeImage_RescaleRect(dib, newWidth, newHeight, 0, 0, pictureWidth, pictureHeight, FILTER_BOX, rescaleFlags);
       }
 
       // failed to get mem?
@@ -259,7 +236,9 @@ std::shared_ptr<BaseTexture> BaseTexture::CreateFromFreeImage(FIBITMAP* dib, con
       const bool has_alpha = !rgbf && FreeImage_IsTransparent(dibResized);
       // already in correct format (24bits RGB, 32bits RGBA, 96bits RGBF) ?
       // Note that 8bits BW image are converted to 24bits RGB since they are in sRGB color space and there is no sGREY8 GPU format
-      if(((img_type == FIT_BITMAP) && (FreeImage_GetBPP(dibResized) == (has_alpha ? 32 : 24))) || (img_type == FIT_RGBF) || rgbf16)
+      // 8bits palettized images (incl. greyscale) without transparency are expanded to RGB directly by the copy below (saves a temporary 24bits copy)
+      palettized8 = (img_type == FIT_BITMAP) && !has_alpha && (FreeImage_GetBPP(dibResized) == 8) && (FreeImage_GetPalette(dibResized) != nullptr);
+      if(((img_type == FIT_BITMAP) && (FreeImage_GetBPP(dibResized) == (has_alpha ? 32 : 24))) || palettized8 || (img_type == FIT_RGBF) || rgbf16)
          dibConv = dibResized;
       else
       {
@@ -387,6 +366,36 @@ std::shared_ptr<BaseTexture> BaseTexture::CreateFromFreeImage(FIBITMAP* dib, con
       {
          const size_t offs = (size_t)(tex->m_height - y - 1) * tex->m_width;
          memcpy(pdst+offs, bits, tex->m_width);
+         bits += pitch;
+      }
+      tex->SetIsOpaque(true);
+   }
+   else if (palettized8)
+   {
+      // 8bits palettized/greyscale -> RGB, flipping upside down, in one pass
+      assert(tex->m_format == RGB || tex->m_format == SRGB);
+      const uint8_t* __restrict bits = (uint8_t*)FreeImage_GetBits(dibConv);
+      const unsigned pitch = FreeImage_GetPitch(dibConv);
+      const RGBQUAD* const __restrict pal = FreeImage_GetPalette(dibConv);
+      const unsigned int numColors = FreeImage_GetColorsUsed(dibConv);
+      uint8_t lut[256 * 3] = {}; // packed RGB per index (indices beyond the palette size map to black)
+      for (unsigned int i = 0; i < min(numColors, 256u); ++i)
+      {
+         lut[i * 3 + 0] = pal[i].rgbRed;
+         lut[i * 3 + 1] = pal[i].rgbGreen;
+         lut[i * 3 + 2] = pal[i].rgbBlue;
+      }
+      uint8_t* const __restrict pdst = static_cast<uint8_t*>(tex->data());
+      for (unsigned int y = 0; y < tex->m_height; ++y)
+      {
+         uint8_t* __restrict dst = pdst + (size_t)(tex->m_height - y - 1) * (tex->m_width * 3);
+         for (unsigned int x = 0; x < tex->m_width; ++x, dst += 3)
+         {
+            const uint8_t* const c = lut + bits[x] * 3;
+            dst[0] = c[0];
+            dst[1] = c[1];
+            dst[2] = c[2];
+         }
          bits += pitch;
       }
       tex->SetIsOpaque(true);
@@ -535,11 +544,14 @@ bool BaseTexture::Save(const std::filesystem::path& filepath) const
          const unsigned int dstPitch = FreeImage_GetPitch(bitmap);
          const unsigned int srcPitch = pitch();
          for (unsigned int y = 0; y < m_height; y++)
+         {
+            // FreeImage bitmaps are stored bottom-up: write the rows flipped (instead of a FreeImage_FlipVertical pass afterwards)
+            uint8_t* const __restrict dst = bits + (size_t)(m_height - 1 - y) * dstPitch;
             if (m_format == SRGB)
-               copy_bgr_rgb(bits + y * dstPitch, static_cast<const uint8_t*>(m_data) + y * srcPitch, m_width);
+               copy_bgr_rgb(dst, static_cast<const uint8_t*>(m_data) + (size_t)y * srcPitch, m_width);
             else
-               copy_bgra_rgba<false>((unsigned int*)(bits + y * dstPitch), (const unsigned int*)(static_cast<const uint8_t*>(m_data) + y * srcPitch), m_width);
-         FreeImage_FlipVertical(bitmap);
+               copy_bgra_rgba<false>((unsigned int*)dst, (const unsigned int*)(static_cast<const uint8_t*>(m_data) + (size_t)y * srcPitch), m_width);
+         }
          #ifdef _WIN32
          const auto save = [&](FREE_IMAGE_FORMAT fif, int flags) { return FreeImage_SaveU(fif, bitmap, filepath.c_str(), flags); }; // Wide path
          #else
@@ -552,9 +564,9 @@ bool BaseTexture::Save(const std::filesystem::path& filepath) const
             if (FIBITMAP* const bitmap24 = (m_format == SRGB) ? bitmap : FreeImage_ConvertTo24Bits(bitmap); bitmap24)
             {
                #ifdef _WIN32
-               success = FreeImage_SaveU(FIF_JPEG, bitmap24, filepath.c_str(), JPEG_QUALITYGOOD);
+               success = FreeImage_SaveU(FIF_JPEG, bitmap24, filepath.c_str(), JPEG_QUALITYGOOD | JPEG_OPTIMIZE); // JPEG_OPTIMIZE: optimal Huffman tables, lossless and a few % smaller
                #else
-               success = FreeImage_Save(FIF_JPEG, bitmap24, filepath.c_str(), JPEG_QUALITYGOOD);
+               success = FreeImage_Save(FIF_JPEG, bitmap24, filepath.c_str(), JPEG_QUALITYGOOD | JPEG_OPTIMIZE);
                #endif
                if (bitmap24 != bitmap)
                   FreeImage_Unload(bitmap24);
@@ -562,7 +574,7 @@ bool BaseTexture::Save(const std::filesystem::path& filepath) const
          }
          else if (ext == ".webp")
             //success = save(FIF_WEBP, WEBP_LOSSLESS); // Very slow and very large files (but would be better for our regression tests)
-            success = save(FIF_WEBP, WBMP_DEFAULT);
+            success = save(FIF_WEBP, WEBP_DEFAULT);
          FreeImage_Unload(bitmap);
       }
    }
