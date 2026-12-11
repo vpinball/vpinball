@@ -275,10 +275,7 @@ void PUPLabel::SetCaption(const string& szCaption)
    // FN 46 pad mode: PinUP turns '~' into a line break with a space on each side and
    // wraps text captions in a space on each side.
    const bool padText = m_pScreen && m_pScreen->m_padTextAlways;
-   string szText = padText ? string_replace_all(szCaption, "~"s, " \n "s) : szCaption;
-   if (!padText)
-      std::ranges::replace(szText.begin(), szText.end(), '~', '\n');
-   szText = string_replace_all(szText, "\\r"s, '\n');
+   string szText = szCaption;
 
    // PUP supports an embedded color suffix: "SOME TEXT|16744448". The color is
    // applied before the caption-change test so a color-only update still redraws.
@@ -287,6 +284,19 @@ void PUPLabel::SetCaption(const string& szCaption)
    {
       embeddedColor = string_to_int(szText.substr(colorPos + 1), 16744448);
       szText.resize(colorPos);
+   }
+
+   const string szExt = extension_from_path(szText);
+   const bool isAnimatedImage = (szExt == "gif" || szExt == "apng" || szExt == "agif");
+   const bool isImageCaption = (isAnimatedImage || szExt == "png" || szExt == "bmp" || szExt == "jpg" || szExt == "jpeg");
+
+   if (!isImageCaption)
+   {
+      if (padText)
+         szText = string_replace_all(szText, "~"s, " \n "s);
+      else
+         std::ranges::replace(szText.begin(), szText.end(), '~', '\n');
+      szText = string_replace_all(szText, "\\r"s, '\n');
    }
 
    {
@@ -300,10 +310,6 @@ void PUPLabel::SetCaption(const string& szCaption)
 
       if (m_szCaption == szText)
          return;
-
-      const string szExt = extension_from_path(szText);
-      const bool isAnimatedImage = (szExt == "gif" || szExt == "apng" || szExt == "agif");
-      const bool isImageCaption = (isAnimatedImage || szExt == "png" || szExt == "bmp" || szExt == "jpg" || szExt == "jpeg");
 
       if (!isImageCaption)
       {
