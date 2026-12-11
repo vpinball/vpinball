@@ -2311,7 +2311,6 @@
     <ClInclude Include="$(SolutionDir)/../../third-party/include/scintilla.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/Sci_Position.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/serial.h" />
-    <ClInclude Include="$(SolutionDir)/../../third-party/include/stb_image.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/ThreadPool.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/pole/pole.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/simple-uri-parser/uri_parser.h" />
