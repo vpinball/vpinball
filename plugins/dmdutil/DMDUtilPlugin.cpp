@@ -70,7 +70,8 @@ MSGPI_INT_VAL_SETTING(lumTintGProp, "LumTintG", "Mono DMD Tint Green", "Green co
 MSGPI_INT_VAL_SETTING(lumTintBProp, "LumTintB", "Mono DMD Tint Blue", "Blue component of the color used for monochrome DMDs (0-255); colorized frames are not tinted", true, 0, 255, DMDUTIL_TINT_B);
 MSGPI_BOOL_VAL_SETTING(dumpDMDTxtProp, "DumpDMDTxt", "Dump DMD as Text", "Write the original 2/4-bit PinMAME frames to a <rom>-<id>.txt file", true, false);
 MSGPI_BOOL_VAL_SETTING(dumpDMDLumProp, "DumpDMDLum", "Dump DMD Luminance", "Write the 8-bit luminance PinMAME frames to a <rom>-<id>.lum.txt file", true, false);
-MSGPI_BOOL_VAL_SETTING(dumpDMDRawProp, "DumpDMDRaw", "Dump DMD as Raw", "Append the frames sent to the DMD devices to a <rom>.raw file (libdmdutil format)", true, false);
+MSGPI_BOOL_VAL_SETTING(dumpDMDRgb888Prop, "DumpDMDRgb888", "Dump DMD as RGB888", "Write the frames sent to the DMD devices (colorized if available) to a <rom>-<id>.888.txt file", true, false);
+MSGPI_BOOL_VAL_SETTING(dumpDMDRawProp, "DumpDMDRaw", "Dump DMD as Raw", "Write the frames sent to the DMD devices to a <rom>-<id>.raw file", true, false);
 MSGPI_FOLDER_VAL_SETTING(dumpPathProp, "DumpPath", "DMD Dump Folder", "Folder where DMD dumps are written (empty = preferences folder)", true, "", 1024);
 
 
@@ -119,6 +120,9 @@ public:
 
       if (findDisplaysProp_Val)
          m_pDmd->FindDisplays();
+
+      if (dumpDMDRgb888Prop_Val)
+         m_pDmd->DumpDMDRgb888();
 
       if (dumpDMDRawProp_Val)
          m_pDmd->DumpDMDRaw();
@@ -420,6 +424,7 @@ MSGPI_EXPORT void MSGPIAPI DMDUtilPluginLoad(const uint32_t sessionId, const Msg
    msgApi->RegisterSetting(endpointId, &lumTintBProp);
    msgApi->RegisterSetting(endpointId, &dumpDMDTxtProp);
    msgApi->RegisterSetting(endpointId, &dumpDMDLumProp);
+   msgApi->RegisterSetting(endpointId, &dumpDMDRgb888Prop);
    msgApi->RegisterSetting(endpointId, &dumpDMDRawProp);
    msgApi->RegisterSetting(endpointId, &dumpPathProp);
 
