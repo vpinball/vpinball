@@ -57,6 +57,9 @@ private:
    std::filesystem::path GetCacheFile(const Texture* image, unsigned int maxTexDim) const;
    // Reads a cache file (nullptr if missing, or of a format not selected for this GPU)
    std::shared_ptr<BaseTexture> LoadCacheFile(const std::filesystem::path& cacheFile);
+   // Logs a warning (and counts it) if the texture is not compressed, or with a worse format, only because the renderer needs texture sizes
+   // that are multiples of the compression block size (D3D11/D3D12/WebGPU)
+   void WarnIfSizeLimitsCompression(const BaseTexture& tex);
    // Compresses a decoded texture, and saves the result to the cache file (if any). The caller already missed the cache (LoadCached)
    std::shared_ptr<const CompressedTexture> CompressToCache(const BaseTexture& tex, const std::filesystem::path& cacheFile, const std::function<bool()>& isCompressionDiscarded);
 
@@ -68,6 +71,7 @@ private:
    std::atomic<uint64_t> m_loadUs { 0 };
    std::atomic<uint64_t> m_rawBytes { 0 };
    std::atomic<uint64_t> m_compressedBytes { 0 };
+   std::atomic<uint64_t> m_nSizeLimited { 0 }; // Textures not (fully) compressed as their size is not a multiple of the block size
 };
 
 #endif

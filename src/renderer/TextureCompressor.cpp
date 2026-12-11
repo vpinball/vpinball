@@ -313,7 +313,19 @@ namespace
    // Bytes per pixel of the uncompressed GPU upload (LDR goes to RGBA8, RGB_FP16 to RGBA16F, RGB_FP32 to RGBA32F)
    uint64_t UncompressedPixelSize(BaseTexture::Format format) { return format == BaseTexture::RGB_FP32 ? 16 : IsHdr(format) ? 8 : 4; }
 
-   bool IsFormatUsable(bgfx::TextureFormat::Enum format, unsigned int width, unsigned int height, bool needSrgb)
+   // Renderers that cannot create block-compressed textures whose base dimensions are not multiples of the block size
+   bool NeedsBlockAlignedSize()
+   {
+      switch (bgfx::getRendererType())
+      {
+      case bgfx::RendererType::Direct3D11:
+      case bgfx::RendererType::Direct3D12:
+      case bgfx::RendererType::WebGPU: return true;
+      default: return false;
+      }
+   }
+
+   bool IsFormatUsable(bgfx::TextureFormat::Enum format, unsigned int width, unsigned int height, bool needSrgb, bool checkSize = true)
    {
       if (format == bgfx::TextureFormat::Unknown)
          return false;
@@ -322,17 +334,62 @@ namespace
       if ((bgfx::getCaps()->formats[format] & needed) != needed)
          return false;
 
-      // D3D11/D3D12/WebGPU cannot create block-compressed textures whose base dimensions are not multiples of the block size
-      switch (bgfx::getRendererType())
+      if (!checkSize)
+         return true;
+
+      if (!NeedsBlockAlignedSize())
+         return true;
+      const bimg::ImageBlockInfo& block = bimg::getBlockInfo(static_cast<bimg::TextureFormat::Enum>(format));
+      return width % block.blockWidth == 0 && height % block.blockHeight == 0;
+   }
+
+   // checkSize: false selects the format as if the texture size fitted the block size requirements of the renderer
+   bgfx::TextureFormat::Enum SelectFormat(BaseTexture::Format srcFormat, bool opaque, unsigned int width, unsigned int height, bool checkSize)
+   {
+      // Selection logic:
+      // - Desktop: BC7/BC6HU, BC3/BC1 as a fallback.
+      // - Mobile: ASTC 4x4 (equiv as BC7), could use ASTC 5x5, ASTC 6x6, ASTC 8x8 or even ASTC 10x10/12x12 as a user selection for highly memory constrained devices
+      // - Mobile Legacy: ETC2/ETC2A as a fallback format
+      // ASTC 4x4 is tried before BC1/BC3: same size as BC7 and much better quality than BC1/BC3, which only win on GPUs
+      // with S3TC but neither BC7 nor ASTC (e.g. old desktop GPUs/drivers)
+      // HDR on mobile (no BC6H): RGB9E5F is 32 bpp (half of RGBA16F, but not block compressed). ASTC HDR (8 bpp with 4x4,
+      // 3.56 bpp with 6x6) would be much smaller on GPUs supporting the ASTC HDR profile (e.g. most Mali GPUs and recent
+      // Apple GPUs), but bgfx does not report the HDR profile separately (GL_KHR_texture_compression_astc_hdr /
+      // Metal GPU family; the texture formats are the same as LDR), and an ASTC HDR encoder would be needed
+      // (basis_universal has one for ASTC 6x6 HDR, of which our BC6H encoder is a part).
+      if (IsHdr(srcFormat))
       {
-      case bgfx::RendererType::Direct3D11:
-      case bgfx::RendererType::Direct3D12:
-      case bgfx::RendererType::WebGPU:
-      {
-         const bimg::ImageBlockInfo& block = bimg::getBlockInfo(static_cast<bimg::TextureFormat::Enum>(format));
-         return width % block.blockWidth == 0 && height % block.blockHeight == 0;
+         for (const auto format : { bgfx::TextureFormat::BC6HU, bgfx::TextureFormat::RGB9E5F, bgfx::TextureFormat::RG11B10F })
+            if (IsFormatUsable(format, width, height, false, checkSize))
+               return format;
       }
-      default: return true;
+      else if (opaque)
+      {
+         for (const auto format : { bgfx::TextureFormat::BC7, bgfx::TextureFormat::ASTC4x4, bgfx::TextureFormat::BC1, bgfx::TextureFormat::ETC2 })
+            if (IsFormatUsable(format, width, height, !BaseTexture::IsLinearFormat(srcFormat), checkSize))
+               return format;
+      }
+      else
+      {
+         for (const auto format : { bgfx::TextureFormat::BC7, bgfx::TextureFormat::ASTC4x4, bgfx::TextureFormat::BC3, bgfx::TextureFormat::ETC2A })
+            if (IsFormatUsable(format, width, height, !BaseTexture::IsLinearFormat(srcFormat), checkSize))
+               return format;
+      }
+      return bgfx::TextureFormat::Unknown;
+   }
+
+   bool IsCompressibleSourceFormat(BaseTexture::Format format)
+   {
+      switch (format)
+      {
+      case BaseTexture::RGB:
+      case BaseTexture::RGBA:
+      case BaseTexture::SRGB:
+      case BaseTexture::SRGBA:
+      case BaseTexture::SRGB565:
+      case BaseTexture::RGB_FP16:
+      case BaseTexture::RGB_FP32: return true;
+      default: return false;
       }
    }
 
@@ -340,29 +397,7 @@ namespace
 
    bgfx::TextureFormat::Enum TextureCompressor::SelectFormatFor(BaseTexture::Format srcFormat, bool opaque, unsigned int width, unsigned int height)
    {
-      // Selection logic:
-      // - Desktop: BC7/BC6HU, BC3/BC1 as a fallback.
-      // - Mobile: ASTC 4x4 (equiv as BC7), could use ASTC 5x5, ASTC 6x6, ASTC 8x8 or even ASTC 10x10/12x12 as a user selection for highly memory constrained devices
-      // - Mobile Legacy: ETC2/ETC2A as a fallback format
-      if (IsHdr(srcFormat))
-      {
-         for (const auto format : { bgfx::TextureFormat::BC6HU, bgfx::TextureFormat::RGB9E5F, bgfx::TextureFormat::RG11B10F })
-            if (IsFormatUsable(format, width, height, false))
-               return format;
-      }
-      else if (opaque)
-      {
-         for (const auto format : { bgfx::TextureFormat::BC7, bgfx::TextureFormat::BC1, bgfx::TextureFormat::ASTC4x4, bgfx::TextureFormat::ETC2 })
-            if (IsFormatUsable(format, width, height, !BaseTexture::IsLinearFormat(srcFormat)))
-               return format;
-      }
-      else
-      {
-         for (const auto format : { bgfx::TextureFormat::BC7, bgfx::TextureFormat::BC3, bgfx::TextureFormat::ASTC4x4, bgfx::TextureFormat::ETC2A })
-            if (IsFormatUsable(format, width, height, !BaseTexture::IsLinearFormat(srcFormat)))
-               return format;
-      }
-      return bgfx::TextureFormat::Unknown;
+      return SelectFormat(srcFormat, opaque, width, height, true);
    }
 
 size_t CompressedTexture::GetMipSize(unsigned int mip) const
@@ -374,19 +409,32 @@ bool TextureCompressor::IsSupported(const BaseTexture& tex)
 {
    if (tex.datac() == nullptr) // Compressed-only textures have no pixel data to encode
       return false;
-   switch (tex.m_format)
-   {
-   case BaseTexture::RGB:
-   case BaseTexture::RGBA:
-   case BaseTexture::SRGB:
-   case BaseTexture::SRGBA:
-   case BaseTexture::SRGB565:
-   case BaseTexture::RGB_FP16:
-   case BaseTexture::RGB_FP32:
-      return tex.width() >= 64 && tex.height() >= 64 && SelectFormatFor(tex.m_format, tex.IsOpaque(), tex.width(), tex.height()) != bgfx::TextureFormat::Unknown;
-   default:
-      return false;
-   }
+   return IsCompressibleSourceFormat(tex.m_format) && tex.width() >= 64 && tex.height() >= 64
+      && SelectFormatFor(tex.m_format, tex.IsOpaque(), tex.width(), tex.height()) != bgfx::TextureFormat::Unknown;
+}
+
+void TextureCompressor::WarnIfSizeLimitsCompression(const BaseTexture& tex)
+{
+   // Textures that would be compressed (or HDR ones as BC6H instead of RGB9E5F/RG11B10F), except for their size: on D3D11/D3D12/WebGPU,
+   // block-compressed textures need sizes that are multiples of the block size (4x4 for all the formats used here)
+   if (!NeedsBlockAlignedSize() || tex.datac() == nullptr || !IsCompressibleSourceFormat(tex.m_format) || tex.width() < 64 || tex.height() < 64)
+      return;
+   const bgfx::TextureFormat::Enum ideal = SelectFormat(tex.m_format, tex.IsOpaque(), tex.width(), tex.height(), false);
+   const bgfx::TextureFormat::Enum selected = SelectFormat(tex.m_format, tex.IsOpaque(), tex.width(), tex.height(), true);
+   if (ideal == selected || ideal == bgfx::TextureFormat::Unknown)
+      return;
+   m_nSizeLimited++;
+   const bimg::ImageBlockInfo& block = bimg::getBlockInfo(static_cast<bimg::TextureFormat::Enum>(ideal));
+   const uint64_t usedBits = selected == bgfx::TextureFormat::Unknown ? UncompressedPixelSize(tex.m_format) * 8 : bimg::getBitsPerPixel(static_cast<bimg::TextureFormat::Enum>(selected));
+   const uint64_t idealBits = bimg::getBitsPerPixel(static_cast<bimg::TextureFormat::Enum>(ideal));
+   const auto roundToBlock = [](unsigned int v, unsigned int blockSize) { return max(blockSize, (v + blockSize / 2) / blockSize * blockSize); };
+   const bool downscaled = tex.m_realWidth != tex.width() || tex.m_realHeight != tex.height();
+   PLOGW << std::format("Texture '{}' ({}x{}{}) is {} instead of {}: {} needs sizes that are multiples of {}x{} for it, so it uses {}x more GPU memory. {}",
+      tex.GetName(), tex.width(), tex.height(), downscaled ? std::format(", downscaled from {}x{} to the maximum texture size", tex.m_realWidth, tex.m_realHeight) : std::string(),
+      selected == bgfx::TextureFormat::Unknown ? std::string("not compressed") : std::string("stored as ") + GetFormatName(selected), GetFormatName(ideal),
+      bgfx::getRendererName(bgfx::getRendererType()), block.blockWidth, block.blockHeight, usedBits / idealBits,
+      downscaled ? std::string("Resize the image so that its downscaled size is a multiple of the block size, or raise the maximum texture size.")
+                 : std::format("Resize the image (e.g. to {}x{}).", roundToBlock(tex.width(), block.blockWidth), roundToBlock(tex.height(), block.blockHeight)));
 }
 
 const char* TextureCompressor::GetFormatName(bgfx::TextureFormat::Enum format)
@@ -743,6 +791,8 @@ std::shared_ptr<const BaseTexture> TextureCompressor::LoadOrCompress(Texture* im
    std::shared_ptr<const BaseTexture> buffer = LoadCached(image, maxTexDim);
    if (buffer == nullptr)
       buffer = image->GetRawBitmap(resizeOnLowMem, maxTexDim);
+   if (buffer && buffer->m_compressed == nullptr)
+      WarnIfSizeLimitsCompression(*buffer);
    if (buffer && buffer->m_compressed == nullptr && IsSupported(*buffer) && (!isCompressionDiscarded || !isCompressionDiscarded()))
       buffer->m_compressed = CompressToCache(*buffer, buffer->m_resizedOnLowMem ? std::filesystem::path() : GetCacheFile(image, maxTexDim), isCompressionDiscarded);
    // The texture manager holds a loaded texture until it is first drawn, which can be much later or never: once
@@ -761,7 +811,8 @@ std::shared_ptr<const BaseTexture> TextureCompressor::LoadOrCompress(Texture* im
 void TextureCompressor::LogStats() const
 {
    PLOGI << "Texture compression: " << m_nCompressed << " compressed (" << m_compressUs / 1000 << "ms cumulated), " << m_nLoaded << " loaded from cache (" << m_loadUs / 1000
-         << "ms cumulated), GPU memory " << (m_rawBytes / (1024 * 1024)) << "MB uncompressed -> " << (m_compressedBytes / (1024 * 1024)) << "MB compressed";
+         << "ms cumulated), GPU memory " << (m_rawBytes / (1024 * 1024)) << "MB uncompressed -> " << (m_compressedBytes / (1024 * 1024)) << "MB compressed"
+         << (m_nSizeLimited ? ", " + std::to_string(m_nSizeLimited) + " not (fully) compressed as their size is not a multiple of the block size (see the warnings)" : std::string());
 }
 
 void TextureCompressor::CleanCache(const vector<Texture*>& images, const unsigned int maxTexDim) const

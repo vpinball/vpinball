@@ -2,7 +2,7 @@ VP 10.9.0 Changelog
 ------------------------
 
 Main highlighted features, detailed below:
-- VPX is now also available as part of a standalone player, and for a large variety of platforms: Linux, macOS (incl. HiDPI), iOS, Android (13+), Raspberry Pi, Meta Quest, Windows, Web browser (via WebAssembly/WebGPU), ...
+- VPX is now also available as part of a standalone player, and for a large variety of platforms: Linux, macOS (incl. HiDPI), iOS, Android (14+), Raspberry Pi, Meta Quest, Windows, Web browser (via WebAssembly/WebGPU), ...
   The standalone player package includes all components needed to play tables. As it also exists for Windows, it can help remove some sporadic slowdown/stutters (due to VBScript scanning done by the OS, which is non-existant in the standalone build due to libwinevbs usage).
 - Major internal technical update: The BGFX variant is now the default flavor, the DX9 and OpenGL versions are deprecated and should not be used anymore, as these do not feature all of the new improvements.
 - Deep work on gameplay stability and latency has been performed, leading to much improved overall game stability, less latency, better framerates, and nudging.
@@ -25,6 +25,7 @@ FEATURES:
   . themable layout: themes are YAML documents describing the layout as a draw sequence of different media (stills, animations or videos, from the theme or from a
     table media type), markdown text with table placeholders ({title}, {manufacturer}, {year}, {playcount}, ...), the table wheel along a band, and a scrolling table list;
     they are selected per display and managed from the settings, a 'base' theme is bundled, and a layout matching the presentation is generated when no theme applies
+  . theme media elements can also be sounds (e.g. navigation sound effects), text elements can show table or theme images inline (e.g. a '(Logo)' media as the table title), and only the elements marked 'attract: true' are drawn in jukebox mode
   . media types are open-ended: every '(Type)' file name prefix found in a 'medias' folder defines a media slot; the score view uses a single '(ScoreView)' type
   . table media capture for the frontend: videos (H.264 .f4v) or stills (.webp) of the playfield, backglass, score view and topper, written to the table's 'medias' folder,
     for the selected table (table menu, media manager) or for all the missing medias of the catalog at once (settings)
@@ -244,7 +245,7 @@ FEATURES:
   . AltSound: provides alternate sounds for PinMAME emulated tables
   . BAM: headtracking driven by BAM-Tracker for the cabinet 'window' view mode (Windows only)
   . B2S: a newer B2S renderer which supports light fading, better mech animation, but is still far from feature complete, expect more changes!
-  . DMDUtil: supports rendering to physical DMDs (ZeDMD,...)
+  . DMDUtil: supports rendering to physical DMDs (ZeDMD,...), and dumping the DMD frames to a folder for debugging (original, luminance, or as sent to the devices)
   . DOF: a preliminary port of the Direct Output Framework which allows to drive all kinds of physical feedback hardware (lights, shaker, fan,...)
   . FlexDMD: a port of FlexDMD & UltraDMD, which are tools to render and animate DMDs for original/homebrew tables
   . Inspector: opens a local web server that shows dynamic played machine game states
@@ -307,6 +308,9 @@ FEATURES:
 - copy/paste now works between VPX instances, and between the Windows editor and the LiveEditor (through the system clipboard)
 
 - for cabinet users, a new option in the graphics settings allows to enable an automatic window camera fitting at table startup, based on table or screen fitting
+  (changing it in the settings also applies the fit once right away)
+
+- the viewport rotation is now restricted to quarter turns (0/90/180/270) in all view modes, other angles are snapped to the nearest quarter turn
 
 - performance overlay has been improved with better insights and its display state is now persistent
 
@@ -358,6 +362,8 @@ FIXES:
 - fix the playfield side walls under a sloped glass (the ball could escape at the back below the glass)
 
 - fix a duplicate collision at ramp entrances, and plungers with a very low 'Mech Strength' missing the release
+
+- fix a heavy ball sinking through the playfield at a moving plunger tip
 
 - fix a game freeze due to a flipper precision issue
 
@@ -543,7 +549,15 @@ FIXES:
 
 - LiveUI: fix delayed mipmap generation (happens when starting with static rendering, then opening LiveUI) (used for trilinear and anisotropic texture filtering)
 
+- texture compression: GPUs without BC7 that support both S3TC (BC1/BC3) and ASTC now get ASTC 4x4, which looks much better than BC1/BC3
+- textures downscaled to the maximum texture size keep sizes that are multiples of 4 (e.g. 3000x2000 becomes 2048x1364 instead of 2048x1365), so Direct3D 11/12 and WebGPU can compress them
+
 - allow FreeImage to decode PNG with corrupted gamma chunks
+
+- FreeImage now uses libjpeg-turbo (SIMD accelerated): 1.2-1.4x faster loading, and more accurate decoding
+  note that greyscale JPEG textures are now treated as sRGB, like all other image formats (treated as linear RGB before)
+- textures larger than the maximum texture size are downscaled 2-3x faster, and RGBA textures with premultiplied alpha, so the colors of
+  transparent pixels no longer bleed into the edges of the visible ones (fully transparent areas keep their colors)
 
 - BAM headtracking has been re-added as a plugin (Windows only): it is driven by BAM-Tracker and applies to the cabinet 'window' view mode
 
