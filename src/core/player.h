@@ -269,6 +269,8 @@ public:
    MsgPI::MsgPluginManager m_pluginManager;
    VPXPluginAPIImpl m_pluginAPI;
 
+   uint64_t m_playfieldFocusRestoreUntil = 0; // SDL_GetTicks() until which an ancillary window gaining the focus hands it back to the playfield
+
 private:
    bool m_wantsToPlay = true; // If we want the player to play beside the player focus state
    bool m_playing = true; // If the player is actually playing or not
