@@ -44,8 +44,9 @@ The version used for these libraries is defined by the SHA of the head commit in
 ### libserum
 
 - Upstream: https://github.com/PPUC/libserum
+- Original: https://github.com/zesinger/libserum
 - Version: head at 295cba2a752eda790cb53c28a5fd6419897bf395
-- License: GPLv2
+- License: GPLv2 or later
 
 ### libvni
 
