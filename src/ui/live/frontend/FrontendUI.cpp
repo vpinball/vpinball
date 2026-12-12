@@ -2653,6 +2653,13 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
    for (const auto &point : element.band)
       if (point[2] > point[1])
          narrowestBand = std::min(narrowestBand, point[2] - point[1]);
+   const auto wheelMedia = [&element](const TableCatalog::Entry &entry)
+   {
+      for (const string &type : element.sources)
+         if (entry.HasMedia(type))
+            return entry.GetMedia(type);
+      return std::filesystem::path {};
+   };
    const bool wheelInteractive = !m_liveUI.IsInGameUIOpened() && m_tableLoad == nullptr && !IsJukeboxInputSuppressed();
 
    m_wheelDragging = false;
@@ -2745,7 +2752,7 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
          };
 
          const TableCatalog::Entry &entry = *ViewEntry(index);
-         const std::filesystem::path mediaPath = entry.HasMedia(TableCatalog::MediaType::Wheel) ? entry.GetMedia(TableCatalog::MediaType::Wheel) : std::filesystem::path {};
+         const std::filesystem::path mediaPath = wheelMedia(entry);
          const std::shared_ptr<Sampler> image = mediaPath.empty() ? nullptr : m_media->Get(mediaPath, wheelDecodeSize, wheelDecodeSize);
          // The wheel art fades in once decoded; the shared wheel-empty placeholder carries the
          // table name for media-less entries and stands in until the art is fully faded in
@@ -2843,10 +2850,9 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
       if (k >= kMin && k <= kMax)
          continue; // already requested by the draw loop
       const int index = ((m_selected + k) % count + count) % count;
-      const TableCatalog::Entry &e = *ViewEntry(index);
-      if (e.HasMedia(TableCatalog::MediaType::Wheel) && !TableCatalog::IsVideoFile(e.GetMedia(TableCatalog::MediaType::Wheel)))
-         m_media->Get(
-            e.GetMedia(TableCatalog::MediaType::Wheel), wheelDecodeSize, wheelDecodeSize); // Videos open when the cell actually shows; animated images are classified by the decode worker
+      const std::filesystem::path mediaPath = wheelMedia(*ViewEntry(index));
+      if (!mediaPath.empty() && !TableCatalog::IsVideoFile(mediaPath))
+         m_media->Get(mediaPath, wheelDecodeSize, wheelDecodeSize); // Videos open when the cell actually shows; animated images are classified by the decode worker
    }
 }
 

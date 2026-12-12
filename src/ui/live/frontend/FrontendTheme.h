@@ -122,6 +122,7 @@ public:
       float unselectedAlpha = 1.f;
       float rotation = 0.f;
       float pivot = 0.f;
+      vector<string> sources { "Wheel" };
    };
 
    // The table list: a vertical scrolling list of the filtered table titles, the selection

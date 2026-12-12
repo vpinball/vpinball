@@ -342,9 +342,12 @@ The element types are:
     selected cell stays level at the band center, the others follow the circle around the hub
   - `cells`: the number of cells spanning the band, from 1 to 31 (default 7)
   - `unselected-alpha`: opacity of the cells away from the selection, from 0 to 1 (default 1)
+  - `source`: the table media type drawn in the cells, `table-type:<type>` (default
+    `table-type:Wheel`), or a `[table-type:Logo, table-type:Wheel]` list where each table uses
+    the first type it has a media for
 
-  When a table has no wheel media, the `wheel-empty-AR.<img|video>` placeholder (if any) is
-  drawn instead with the table name overlaid
+  When a table has no media of the source types, the `wheel-empty-AR.<img|video>` placeholder
+  (if any) is drawn instead with the table name overlaid
 - `list`: a vertical scrolling list of the table titles, the selection highlighted and kept
   visible, rows clickable for selection. Its fields are `rect` and `font`
 

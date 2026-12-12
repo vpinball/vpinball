@@ -356,6 +356,34 @@ TEST_CASE("FrontendTheme::ParseLayout vertical wheel")
    CHECK(layout.elements[1].wheel.unselectedAlpha == doctest::Approx(1.f));
 }
 
+TEST_CASE("FrontendTheme::ParseLayout wheel source")
+{
+   using VPX::Frontend::FrontendTheme;
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout("elements:\n"
+                                    "  - type: wheel\n"
+                                    "    rect: [0, 0, 1, 0.2]\n"
+                                    "    band: [[0, 0.1, 0.9], [1, 0.1, 0.9]]\n"
+                                    "  - type: wheel\n"
+                                    "    rect: [0, 0, 1, 0.2]\n"
+                                    "    source: table-type:Logo\n"
+                                    "    band: [[0, 0.1, 0.9], [1, 0.1, 0.9]]\n"
+                                    "  - type: wheel\n"
+                                    "    rect: [0, 0, 1, 0.2]\n"
+                                    "    source: [table-type:Logo, table-type:Wheel]\n"
+                                    "    band: [[0, 0.1, 0.9], [1, 0.1, 0.9]]\n"
+                                    "  - type: wheel\n"
+                                    "    rect: [0, 0, 1, 0.2]\n"
+                                    "    source: theme-file:logo.png\n"
+                                    "    band: [[0, 0.1, 0.9], [1, 0.1, 0.9]]\n",
+      layout));
+   REQUIRE(layout.elements.size() == 4);
+   CHECK(layout.elements[0].wheel.sources == std::vector<std::string> { "Wheel" });
+   CHECK(layout.elements[1].wheel.sources == std::vector<std::string> { "Logo" });
+   CHECK(layout.elements[2].wheel.sources == std::vector<std::string> { "Logo", "Wheel" });
+   CHECK(layout.elements[3].wheel.sources == std::vector<std::string> { "Wheel" });
+}
+
 TEST_CASE("FrontendTheme::ExpandTextTemplate")
 {
    using VPX::Frontend::FrontendTheme;
