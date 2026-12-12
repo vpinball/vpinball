@@ -26,13 +26,13 @@ The version used for these libraries is defined by the SHA of the head commit in
 ### libaltsound
 
 - Upstream: https://github.com/vpinball/libaltsound
-- Version: head at d1af7d8f83dbd22885f9ca548413b65ffb5dad3d
+- Version: 0.6.8 (head at ce69a7c370660a0b49bb2857f23142684f3980bc)
 - License: 3-Clause BSD
 
 ### libdmdutil
 
 - Upstream: https://github.com/vpinball/libdmdutil
-- Version: head at 6b8f711a5346cf2e70562872ebc1a57b210906df
+- Version: 0.15.0 (head at 120d0ca20339cc581c435ebfa5a8cee88b1cb522)
 - License: GPLv3+
 
 ### libdof
@@ -45,7 +45,7 @@ The version used for these libraries is defined by the SHA of the head commit in
 
 - Upstream: https://github.com/PPUC/libserum
 - Original: https://github.com/zesinger/libserum
-- Version: head at 295cba2a752eda790cb53c28a5fd6419897bf395
+- Version: 3.0.0 (tag v3.0.0, 244096ecb8fa694befbe139cee3b32934cab79cd)
 - License: GPLv2 or later
 
 ### libvni
