@@ -688,7 +688,9 @@ void FrontendUI::ApplyCatalogScanUpdate(const CatalogScanUpdate &update)
 void FrontendUI::LaunchSession(const Player::PlayMode playMode, const std::filesystem::path &tablePath)
 {
    const TableCatalog::Entry *const entry = tablePath.empty() ? GetSelected() : FindEntry(tablePath);
-   if (entry == nullptr || m_tableLoad)
+   // A completed load hands its table over to a pending switch: a second launch until the switch happens would be
+   // adopted when coming back to the frontend in-place, relaunching the table
+   if (entry == nullptr || m_tableLoad || m_player->HasPendingTableTransition())
       return;
    if (!TableCatalog::TableExists(*entry))
    {
