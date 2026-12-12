@@ -898,6 +898,23 @@ void ScriptPanel::Show()
 
 bool ScriptPanel::IsVisible() const { return m_editor.m_layout.IsHosted(AreaType::Script); }
 
+// The script editor document and cursor live in this shared panel, but the scroll offset is owned by the Dear ImGui
+// child window of the hosting pane: capture the view state before that pane is dropped, and reapply it in the next one.
+void ScriptPanel::OnPaneUnhosted()
+{
+   if (m_teTable == nullptr)
+      return;
+   m_teSavedCursor = m_te.GetMainCursorPosition();
+   m_teSavedTopLine = m_te.VisPos2DocPos(TextEditor::VisPos(m_te.GetFirstVisibleRow(), 0)).line;
+   m_teViewStateValid = true;
+}
+
+void ScriptPanel::OnPaneHosted()
+{
+   if (m_teViewStateValid)
+      m_teRestoreViewState = true;
+}
+
 // Split a command line into arguments, honoring double quotes (e.g. "C:\My Editor\editor.exe" --wait)
 static vector<string> SplitCommandLine(const string &cmd)
 {
@@ -1138,6 +1155,7 @@ void ScriptPanel::RenderPane(const AreaRect &rect, const int leafId)
       // code view of the same table (it writes it on each edit), the external editor file sync, or a script file override.
       // Without this, the next edit here would overwrite the other editor's changes with the stale text
       PinTable *const table = m_editor.m_table;
+      const bool scriptTextChanged = table->m_script_text != m_teSyncedScript;
       if (m_teTable != table)
       {
          m_teTable = table;
@@ -1145,7 +1163,7 @@ void ScriptPanel::RenderPane(const AreaRect &rect, const int leafId)
          m_modelDirty = true;
          m_modelDirtyAt = 0.0;
       }
-      else if (table->m_script_text != m_teSyncedScript)
+      else if (scriptTextChanged)
       {
          LoadScript(table->m_script_text, true);
          ClearErrors(); // diagnostics point at stale positions
@@ -1209,10 +1227,36 @@ void ScriptPanel::RenderPane(const AreaRect &rect, const int leafId)
          else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Slash))
             m_te.ToggleComments();
       }
+      const ImGuiID scriptWindowId = ImGui::GetCurrentWindow()->GetID("##script");
+      if (m_teRestoreViewState)
+      {
+         m_teRestoreViewState = false;
+         m_teViewStateValid = false;
+         if (!scriptTextChanged)
+         {
+            if (m_te.GetMainCursorPosition() != m_teSavedCursor)
+               m_te.SetCursor(m_teSavedCursor);
+            if (ImGuiWindow *const scriptWindow = ImGui::FindWindowByID(scriptWindowId); scriptWindow != nullptr)
+            {
+               ImGui::SetScrollX(scriptWindow, m_teSavedScroll.x);
+               ImGui::SetScrollY(scriptWindow, m_teSavedScroll.y);
+            }
+            else
+               m_te.ScrollToLine(m_teSavedTopLine, TextEditor::Scroll::alignTop);
+         }
+      }
       ImGui::PushFont(m_editor.m_liveUI.GetMonoFont(), m_editor.m_liveUI.GetMonoFont()->LegacySize * m_fontZoom);
       const ImGuiWindowFlags teFlags = wordWrap ? ImGuiWindowFlags_NoMove : (ImGuiWindowFlags_NoMove | ImGuiWindowFlags_HorizontalScrollbar);
       if (m_te.Render("##script", ImVec2(-FLT_MIN, -FLT_MIN), ImGuiChildFlags_None, teFlags))
          m_teEdited = true; // Keyboard edits are reported right away, the change callback catches up with the others
+      if (ImGuiWindow *const scriptWindow = ImGui::FindWindowByID(scriptWindowId); scriptWindow != nullptr)
+      {
+         m_teSavedScroll = scriptWindow->Scroll;
+         if (scriptWindow->ScrollTarget.x < FLT_MAX)
+            m_teSavedScroll.x = scriptWindow->ScrollTarget.x;
+         if (scriptWindow->ScrollTarget.y < FLT_MAX)
+            m_teSavedScroll.y = scriptWindow->ScrollTarget.y;
+      }
       if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
          HighlightOccurrences(m_te.GetWordAtMousePos(ImGui::GetMousePos())); // Under the editor font, as the widget measured it
       ImGui::PopFont();
@@ -1238,9 +1282,15 @@ void ScriptPanel::RenderPane(const AreaRect &rect, const int leafId)
    ImGui::PopStyleVar(2);
 }
 
+ScriptPane::ScriptPane(EditorUI &editor)
+   : EditorAreaView(editor)
+{
+   editor.m_scriptPanel.OnPaneHosted();
+}
+
 void ScriptPane::RenderPane(const AreaRect &rect, const int leafId) { m_editor.m_scriptPanel.RenderPane(rect, leafId); }
 
-void ScriptPane::OnUnhosted() { }
+void ScriptPane::OnUnhosted() { m_editor.m_scriptPanel.OnPaneUnhosted(); }
 
 void ScriptPane::AppendStatusHints(vector<StatusHint> &hints) const
 {

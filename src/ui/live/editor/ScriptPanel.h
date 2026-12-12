@@ -35,6 +35,8 @@ public:
 
    void Update(); // Per frame housekeeping (external editor session, Win32 code view notification)
    void RenderPane(const AreaRect &rect, int leafId); // Renders the script editor inside an area leaf
+   void OnPaneHosted(); // Restores the editor view state captured when its last pane was unhosted
+   void OnPaneUnhosted(); // Captures the editor view state before its pane is dropped
 
    void ShowLine(int line); // Hosts the panel if needed and reveals the given (1-based) script line
 
@@ -63,6 +65,11 @@ private:
    bool m_teCrlf = false; // The table script has CR line ends: written back with CR LF (the widget keeps line feeds only)
    bool m_teLossy = false; // The widget can not hold the script text unchanged: shown read-only so an edit can not rewrite it
    int m_teFocusFrame = -1; // ImGui frame in which the code editor last had the keyboard focus
+   TextEditor::DocPos m_teSavedCursor; // Cursor position captured when the last script pane was unhosted
+   size_t m_teSavedTopLine = 0; // Document line at the top of the captured view (fallback when its scroll target is unavailable)
+   ImVec2 m_teSavedScroll {}; // Last scroll offset rendered by the embedded editor child window
+   bool m_teViewStateValid = false; // A captured editor view state is available for the next hosted pane
+   bool m_teRestoreViewState = false; // Restore the captured state on the first render of a newly hosted pane
    void LoadScript(const string &script, bool keepUndo);
    void SyncScript(PinTable *table);
    void StoreScriptText(PinTable *table, string text);
@@ -141,10 +148,7 @@ private:
 class ScriptPane final : public EditorAreaView
 {
 public:
-   explicit ScriptPane(EditorUI &editor)
-      : EditorAreaView(editor)
-   {
-   }
+   explicit ScriptPane(EditorUI &editor);
    AreaType GetType() const override { return AreaType::Script; }
    void RenderPane(const AreaRect &rect, int leafId) override;
    void OnUnhosted() override;
