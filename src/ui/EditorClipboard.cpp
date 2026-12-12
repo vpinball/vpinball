@@ -7,8 +7,10 @@
 #include "utils/BiffWriter.h"
 #include "utils/fileio.h"
 
+#ifndef _WIN32
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_init.h>
+#endif
 
 namespace VPX
 {
@@ -19,6 +21,89 @@ namespace
    constexpr char partsMimeType[] = "application/x-vpx-parts";
    constexpr char pointMimeType[] = "application/x-vpx-point";
 
+#ifdef _WIN32
+   UINT GetWindowsClipboardFormat(const char *mimeType)
+   {
+      static const UINT partsFormat = RegisterClipboardFormatA(partsMimeType);
+      static const UINT pointFormat = RegisterClipboardFormatA(pointMimeType);
+      return strcmp(mimeType, partsMimeType) == 0 ? partsFormat : pointFormat;
+   }
+
+   BOOL CALLBACK FindThreadWindow(const HWND window, const LPARAM result)
+   {
+      *reinterpret_cast<HWND *>(result) = window;
+      return FALSE;
+   }
+
+   bool OpenClipboardWithRetry()
+   {
+      for (int attempt = 0; attempt < 3; ++attempt)
+      {
+         HWND owner = nullptr;
+         EnumThreadWindows(GetCurrentThreadId(), FindThreadWindow, reinterpret_cast<LPARAM>(&owner));
+         if (OpenClipboard(owner))
+            return true;
+         Sleep(10);
+      }
+      return false;
+   }
+
+   bool OfferClipboardData(const char *mimeType, vector<uint8_t> &&data)
+   {
+      const UINT format = GetWindowsClipboardFormat(mimeType);
+      if ((format == 0) || data.empty() || (data.size() > UINT32_MAX - sizeof(uint32_t)) || !OpenClipboardWithRetry())
+         return false;
+      bool result = false;
+      if (EmptyClipboard())
+      {
+         const SIZE_T memSize = sizeof(uint32_t) + data.size();
+         if (const HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, memSize); mem != nullptr)
+         {
+            if (uint8_t *const bytes = static_cast<uint8_t *>(GlobalLock(mem)); bytes != nullptr)
+            {
+               const uint32_t dataSize = static_cast<uint32_t>(data.size());
+               memcpy(bytes, &dataSize, sizeof(dataSize));
+               memcpy(bytes + sizeof(dataSize), data.data(), data.size());
+               GlobalUnlock(mem);
+               result = SetClipboardData(format, mem) != nullptr;
+            }
+            if (!result)
+               GlobalFree(mem);
+         }
+      }
+      CloseClipboard();
+      return result;
+   }
+
+   bool HasClipboardData(const char *mimeType)
+   {
+      const UINT format = GetWindowsClipboardFormat(mimeType);
+      return (format != 0) && IsClipboardFormatAvailable(format);
+   }
+
+   vector<uint8_t> GetClipboardData(const char *mimeType)
+   {
+      vector<uint8_t> result;
+      const UINT format = GetWindowsClipboardFormat(mimeType);
+      if ((format == 0) || !IsClipboardFormatAvailable(format) || !OpenClipboardWithRetry())
+         return result;
+      if (const HGLOBAL mem = ::GetClipboardData(format); mem != nullptr)
+      {
+         const SIZE_T memSize = GlobalSize(mem);
+         if (const uint8_t *const bytes = static_cast<const uint8_t *>(GlobalLock(mem)); bytes != nullptr)
+         {
+            uint32_t dataSize = 0;
+            if (memSize >= sizeof(dataSize))
+               memcpy(&dataSize, bytes, sizeof(dataSize));
+            if ((dataSize != 0) && (dataSize <= memSize - sizeof(dataSize)))
+               result.assign(bytes + sizeof(dataSize), bytes + sizeof(dataSize) + dataSize);
+            GlobalUnlock(mem);
+         }
+      }
+      CloseClipboard();
+      return result;
+   }
+#else
    const void *SDLCALL ClipboardDataCallback(void *userdata, const char *mimeType, size_t *size)
    {
       const vector<uint8_t> *const data = static_cast<const vector<uint8_t> *>(userdata);
@@ -46,6 +131,8 @@ namespace
       return SDL_SetClipboardData(ClipboardDataCallback, ClipboardCleanupCallback, new vector<uint8_t>(std::move(data)), mimeTypes, 1);
    }
 
+   bool HasClipboardData(const char *mimeType) { return EnsureClipboardAvailable() && SDL_HasClipboardData(mimeType); }
+
    vector<uint8_t> GetClipboardData(const char *mimeType)
    {
       vector<uint8_t> result;
@@ -60,6 +147,7 @@ namespace
       }
       return result;
    }
+#endif
 }
 
 void EditorClipboard::CopyParts(const vector<IEditable *> &parts)
@@ -88,7 +176,7 @@ void EditorClipboard::CopyParts(const vector<IEditable *> &parts)
    OfferClipboardData(partsMimeType, std::move(data));
 }
 
-bool EditorClipboard::HasParts() { return EnsureClipboardAvailable() && SDL_HasClipboardData(partsMimeType); }
+bool EditorClipboard::HasParts() { return HasClipboardData(partsMimeType); }
 
 vector<vector<uint8_t>> EditorClipboard::GetParts()
 {
@@ -124,7 +212,7 @@ void EditorClipboard::CopyPoint(const Vertex3Ds &pos)
    OfferClipboardData(pointMimeType, std::move(data));
 }
 
-bool EditorClipboard::HasPoint() { return EnsureClipboardAvailable() && SDL_HasClipboardData(pointMimeType); }
+bool EditorClipboard::HasPoint() { return HasClipboardData(pointMimeType); }
 
 bool EditorClipboard::GetPoint(Vertex3Ds &pos)
 {

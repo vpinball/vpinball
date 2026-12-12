@@ -9,9 +9,8 @@ class IEditable;
 namespace VPX
 {
 
-// OS clipboard shared by the editors (Win32 editor & live editor), implemented on top of SDL's
-// clipboard support. The editor payloads are offered under dedicated mime types, allowing
-// copy/paste between the two editors as well as between application instances.
+// OS clipboard shared by the editors (Win32 editor & live editor). The editor payloads are offered
+// under dedicated clipboard formats, allowing copy/paste between the editors and application instances.
 class EditorClipboard final
 {
 public:

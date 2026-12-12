@@ -154,6 +154,11 @@ TEST_CASE("DragPoint curve")
       AddPoint(curve, 5.f, 5.f);
 
       VPX::EditorClipboard::CopyPoint(p1->GetVertex());
+#ifdef _WIN32
+      const UINT pointFormat = RegisterClipboardFormatA("application/x-vpx-point");
+      REQUIRE(pointFormat != 0);
+      CHECK(IsClipboardFormatAvailable(pointFormat));
+#endif
       Vertex3Ds pos;
       CHECK(VPX::EditorClipboard::GetPoint(pos));
       p2->SetX(pos.x);
@@ -162,6 +167,18 @@ TEST_CASE("DragPoint curve")
       CHECK(p2->GetX() == 1.f);
       CHECK(p2->GetY() == 2.f);
       CHECK(p2->GetZ() == 3.f);
+   }
+
+   SUBCASE("copied parts are shared through the OS clipboard")
+   {
+      VPX::EditorClipboard::CopyParts({ owner });
+      CHECK(VPX::EditorClipboard::HasParts());
+#ifdef _WIN32
+      const UINT partsFormat = RegisterClipboardFormatA("application/x-vpx-parts");
+      REQUIRE(partsFormat != 0);
+      CHECK(IsClipboardFormatAvailable(partsFormat));
+#endif
+      CHECK(VPX::EditorClipboard::GetParts().size() == 1);
    }
 
    SUBCASE("reverse order keeps the point set and flips winding")
