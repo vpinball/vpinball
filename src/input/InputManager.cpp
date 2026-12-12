@@ -670,29 +670,48 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
    if (deviceId == m_keyboardDeviceId && ImGui::GetIO().WantCaptureKeyboard)
       return;
 
-   // Discard keyboard and mouse presses while editing the table (releases still flow so that no action stays pressed)
-   if (isPressed && (deviceId == m_keyboardDeviceId || deviceId == m_mouseDeviceId) && m_player->m_liveUI->IsEditorUIOpened() && m_player->m_ptable->m_liveBaseTable == nullptr)
-      return;
-
    const bool captureInputOnly = m_player->m_playMode == Player::PlayMode::CaptureAttract;
    const InputAction* captureCancelAction = captureInputOnly && m_exitGameActionId < m_inputActions.size() ? m_inputActions[m_exitGameActionId].get() : nullptr;
 
    uint32_t id = deviceId << 16 | buttonId;
+
+   // Discard keyboard and mouse presses while editing the table (releases still flow so that no action stays pressed),
+   // except for the performance overlay which remains available as it is an application-level diagnostic display
+   InputAction* const perfOverlayAction = m_inputActions[m_perfOverlayActionId].get();
+   const bool filterEditorPress
+      = isPressed && (deviceId == m_keyboardDeviceId || deviceId == m_mouseDeviceId) && m_player->m_liveUI->IsEditorUIOpened() && m_player->m_ptable->m_liveBaseTable == nullptr;
+   if (filterEditorPress)
+   {
+      const auto it = m_buttonMappings.find(id);
+      if (it == m_buttonMappings.end() || std::ranges::none_of(it->second, [perfOverlayAction](const ButtonMapping* mapping) { return mapping->GetMappingHandler() == perfOverlayAction; }))
+         return;
+   }
+
    if (!IsXRMappingInputSuspended(deviceId))
    {
       if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
       {
+         const auto isAllowedMapping
+            = [filterEditorPress, perfOverlayAction](const ButtonMapping* mapping) { return !filterEditorPress || mapping->GetMappingHandler() == perfOverlayAction; };
          // A press completing a chord wins over shorter bindings it also completes (longest binding wins)
-         if (!captureInputOnly && isPressed && std::ranges::any_of(it->second, [](const ButtonMapping* m) { return !m->IsPressed(); }))
-            InputAction::ResolveChordPriority(m_inputActions, id, [](const ButtonMapping&) { return true; });
+         if (!captureInputOnly && isPressed && std::ranges::any_of(it->second, [&isAllowedMapping](const ButtonMapping* m) { return isAllowedMapping(m) && !m->IsPressed(); }))
+         {
+            if (filterEditorPress)
+            {
+               InputAction* editorActions[] = { perfOverlayAction };
+               InputAction::ResolveChordPriority(editorActions, id, [](const ButtonMapping&) { return true; });
+            }
+            else
+               InputAction::ResolveChordPriority(m_inputActions, id, [](const ButtonMapping&) { return true; });
+         }
          for (ButtonMapping* mapping : it->second)
-            if (!captureInputOnly || mapping->GetMappingHandler() == captureCancelAction)
+            if ((!captureInputOnly || mapping->GetMappingHandler() == captureCancelAction) && isAllowedMapping(mapping))
                mapping->SetPressed(isPressed);
       }
    }
 
    // Special handling for keyboard events to trigger custom KeyDown/KeyUp events in the script based on Windows DirectInput key codes
-   if (!captureInputOnly && deviceId == m_keyboardDeviceId)
+   if (!captureInputOnly && deviceId == m_keyboardDeviceId && !filterEditorPress)
    {
       const unsigned char dik = GetDirectInputKeyFromSDLScancode(static_cast<SDL_Scancode>(buttonId));
       if (dik != 0 && (isPressed ? !m_player->m_liveUI->IsInGameUIOpened() : m_scriptKeysDown.test(dik)))
