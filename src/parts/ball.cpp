@@ -424,6 +424,9 @@ void Ball::Render(const unsigned int renderMask)
 
    const vec4 diffuse = convertColor(m_d.m_color, 1.0f);
    m_renderer->m_renderDevice->m_ballShader->SetVector(ShaderUniform::cBase_Alpha, &diffuse);
+   // Ball glow: an emissive tint of the ball (and of its trail), and a halo drawn after the ball (see below)
+   const vec4 ballGlow = m_renderer->GetBallGlow();
+   m_renderer->m_renderDevice->m_ballShader->SetVector(ShaderUniform::ballGlow, &ballGlow);
    // Alpha blending is always enabled: the raycast antialiases the silhouette through the alpha.
    // TODO The antialiased rim pixels also write depth, so a part behind the ball that is drawn after it (transparent ramp,
    // flasher) is rejected on that ~1 pixel ring. Avoiding it needs discarding below 50% coverage (halves the antialiasing)
@@ -513,9 +516,35 @@ void Ball::Render(const unsigned int renderMask)
    // Note that this code must be kept in sync with the ball motion blur code
    ShaderState *ss = m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->GetShaderState();
    Vertex3D_NoTex2 *const quadVerts = static_cast<Vertex3D_NoTex2 *>(m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->GetQuadVertices());
+
+   // Ball glow halo (except in reflection passes, where the ball only keeps its tint): a second impostor quad, covering the ball
+   // scaled by the halo size, blended additively after the opaque parts. It is depth tested, so that parts above the ball hide
+   // the halo, but writes no depth. Its command is updated with the ball position like the one of the ball (see below)
+   ShaderState *ssGlow = nullptr;
+   Vertex3D_NoTex2 *quadVertsGlow = nullptr;
+   float glowSize = 1.f;
+   if (!isReflectionPass && (ballGlow.x > 0.f || ballGlow.y > 0.f || ballGlow.z > 0.f))
+   {
+      glowSize = ballGlow.w;
+      m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+      m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND, RenderState::ONE);
+      m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, RenderState::ONE);
+#if defined(ENABLE_DX9)
+      m_renderer->m_renderDevice->SetRenderState(RenderState::CLIPPLANEENABLE, RenderState::RS_FALSE); // As for the ball: the clip test is performed in the fragment shader
+#endif
+      m_renderer->m_renderDevice->m_ballShader->SetTechnique(ShaderTechnique::RenderBallGlow);
+      m_renderer->m_renderDevice->DrawTexturedQuad(m_renderer->m_renderDevice->m_ballShader, quadVertices, true, -zheight); // Sorted like a transparent mesh at the ball position (see RenderDevice::DrawMesh)
+#if defined(ENABLE_DX9)
+      if (clipPlaneEnabled)
+         m_renderer->m_renderDevice->SetRenderState(RenderState::CLIPPLANEENABLE, RenderState::RS_TRUE);
+#endif
+      ssGlow = m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->GetShaderState();
+      quadVertsGlow = static_cast<Vertex3D_NoTex2 *>(m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->GetQuadVertices());
+   }
+
    AddRef(); // The ball may be destroyed by the script, so we need to hold a ref on it until the end of frame command below releases it
    m_renderer->m_renderDevice->AddBeginOfFrameCmd(
-      [this, rotScale = rot * scale, ss, quadVerts, worldViewInverse, worldViewProj, nEyes, rd = m_renderer->m_renderDevice, scheduleTimestamp = SDL_GetTicksNS() / 1000]()
+      [this, rotScale = rot * scale, ss, quadVerts, ssGlow, quadVertsGlow, glowSize, worldViewInverse, worldViewProj, nEyes, rd = m_renderer->m_renderDevice, scheduleTimestamp = SDL_GetTicksNS() / 1000]()
       {
          // Adjust ball position to latest physics position
          vec3 posl = m_hitBall.m_d.m_pos;
@@ -569,6 +598,39 @@ void Ball::Render(const unsigned int renderMask)
          quadVerts[1] = { xR, yB, z, 0.f, 0.f, 0.f, 0.f, 0.f };
          quadVerts[2] = { xL, yT, z, 0.f, 0.f, 0.f, 0.f, 0.f };
          quadVerts[3] = { xR, yT, z, 0.f, 0.f, 0.f, 0.f, 0.f };
+
+         // Ball glow halo: same rays (the shader raycasts the halo sphere in the unit sphere space of the ball), on a quad
+         // covering the projected bounds of the ball scaled by the halo size
+         if (ssGlow)
+         {
+            ssGlow->SetMatrix(ShaderUniform::orientation, &m3D_fulll.m[0][0]);
+            ssGlow->SetMatrix(ShaderUniform::ballViewToObj, &viewToObj[0].m[0][0], nEyes);
+            xMin = yMin = zMin = FLT_MAX;
+            xMax = yMax = -FLT_MAX;
+            inFront = true;
+            const Matrix3D glowFull = Matrix3D::MatrixScale(glowSize) * m3D_fulll;
+            for (unsigned int eye = 0; eye < nEyes; eye++)
+               inFront &= AccumulateUnitSphereClipBounds(glowFull * worldViewProj[eye], xMin, xMax, yMin, yMax, zMin);
+            if (inFront)
+            {
+               constexpr float padXY = 0.002f;
+               xL = xMin - padXY;
+               xR = xMax + padXY;
+               yB = yMin - padXY;
+               yT = yMax + padXY;
+               z = max(0.f, zMin - 0.001f);
+            }
+            else
+            {
+               xL = yB = -1.f;
+               xR = yT = 1.f;
+               z = 0.f;
+            }
+            quadVertsGlow[0] = { xL, yB, z, 0.f, 0.f, 0.f, 0.f, 0.f };
+            quadVertsGlow[1] = { xR, yB, z, 0.f, 0.f, 0.f, 0.f, 0.f };
+            quadVertsGlow[2] = { xL, yT, z, 0.f, 0.f, 0.f, 0.f, 0.f };
+            quadVertsGlow[3] = { xR, yT, z, 0.f, 0.f, 0.f, 0.f, 0.f };
+         }
       });
    // Release from an end of frame command, as these also run when the frame is discarded (begin of frame commands are then dropped)
    m_renderer->m_renderDevice->AddEndOfFrameCmd(

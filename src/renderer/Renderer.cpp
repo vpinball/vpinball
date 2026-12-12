@@ -267,6 +267,10 @@ void Renderer::ApplyTableSettings()
    m_trailForBalls = m_table->GetSettings().GetPlayer_BallTrail();
    m_ballTrailStrength = m_table->GetSettings().GetPlayer_BallTrailStrength();
    m_ballAntiStretch = m_table->GetSettings().GetPlayer_BallAntiStretch();
+   m_ballGlow = m_table->GetSettings().GetPlayer_BallGlow();
+   m_ballGlowColor = m_table->GetSettings().GetPlayer_BallGlowColor();
+   m_ballGlowStrength = m_table->GetSettings().GetPlayer_BallGlowStrength();
+   m_ballGlowSize = m_table->GetSettings().GetPlayer_BallGlowSize();
    m_ballImage = nullptr;
    m_decalImage = nullptr;
    m_overwriteBallImages = m_table->GetSettings().GetPlayer_OverwriteBallImage();
@@ -515,6 +519,28 @@ void Renderer::SetAnisoFiltering(bool enable)
 }
 
 bool Renderer::IsBallLightingDisabled() const { return m_renderDevice->m_ballShader->GetVector(ShaderUniform::w_h_disableLighting).z != 0.f; }
+
+vec4 Renderer::GetBallGlow() const
+{
+   // sRGB colors, in the order of the Player.BallGlowColor setting
+   static constexpr uint8_t colors[][3] = {
+      { 0x00, 0xFF, 0x40 }, // Green
+      { 0xFF, 0xFF, 0xFF }, // White
+      { 0xFF, 0xE0, 0x00 }, // Yellow
+      { 0xFF, 0x80, 0x00 }, // Orange
+      { 0xFF, 0x20, 0x20 }, // Red
+      { 0xFF, 0x30, 0xE0 }, // Magenta
+      { 0xFF, 0x69, 0xB4 }, // Hot Pink
+      { 0x30, 0x60, 0xFF }, // Blue
+      { 0x00, 0xE0, 0xFF }, // Cyan
+   };
+   const float size = clamp(m_ballGlowSize, 1.f, 3.f);
+   if (!m_ballGlow || m_ballGlowStrength <= 0.f)
+      return vec4(0.f, 0.f, 0.f, size);
+   const uint8_t* const color = colors[clamp(m_ballGlowColor, 0, static_cast<int>(std::size(colors)) - 1)];
+   const float strength = min(m_ballGlowStrength, 4.f);
+   return vec4(strength * InvsRGB8(color[0]), strength * InvsRGB8(color[1]), strength * InvsRGB8(color[2]), size);
+}
 
 void Renderer::DisableBallLighting(bool disableLightingForBalls)
 {
