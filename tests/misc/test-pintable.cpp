@@ -945,9 +945,13 @@ TEST_CASE("PinTable part")
       table->ToggleLock();
       table->SetNonUndoableDirty(SaveDirtyState::Clean);
       table->m_loadedFileChecksum = 1u; // As if loaded locked from a file
+      table->m_numTimesSaved = 7;
+      table->m_customInfo = { { "Key"s, "Value"s }, { "Other"s, "42"s } };
       PinTable* const live = table->CopyForPlay();
       CHECK(live->IsLocked()); // No edition, no debugger on a played locked table
       CHECK(live->TournamentModePossible());
+      CHECK(live->m_numTimesSaved == 7);
+      CHECK(live->m_customInfo == table->m_customInfo);
       table->SetNonUndoableDirty(SaveDirtyState::Dirty); // The file no longer matches the startup table
       CHECK(!live->TournamentModePossible());
       live->Release();

@@ -50,6 +50,9 @@ public:
 
 private:
    void TableProperties(PropertyPane &props);
+   bool TableInfoProperties(PropertyPane &props);
+   void RenderTableInfoTab(PropertyPane &props);
+   bool RenderCustomInfoEditor(PropertyPane &props, PinTable *table);
    void ImageProperties(PropertyPane &props, Texture *image);
    void RenderProbeProperties(PropertyPane &props, RenderProbe *probe);
    void CameraProperties(PropertyPane &props, int bgSet);
@@ -77,10 +80,11 @@ private:
       Image,
       RenderProbe,
       Sound,
-      Font
+      Font,
+      Info
    };
-   // A rail tab: kind selects the icon and the rendered pane. Resource tabs (kind >= Material) are
-   // identified by the resource's name (a reimported or deleted object just falls back to the Item
+   // A rail tab: kind selects the icon and the rendered pane. Resource tabs (Material through Font)
+   // are identified by the resource's name (a reimported or deleted object just falls back to the Item
    // tab) and carry the label of the referencing field for the tooltip
    struct UsedResource
    {
@@ -126,6 +130,7 @@ private:
    bool m_selectLiveTab = true;
    ImGuiID m_prevActiveId = 0; // Item active on the previous frame (a different item taking the interaction ends the undo chain)
    size_t m_editChainRecord = 0; // Undo count just after the current interaction's record was kept (it is still the latest record while equal)
+   int m_customInfoSelected = -1;
 
    // Results of the asynchronous SDL file dialogs used by the resource actions. Since the dialogs are
    // asynchronous, the item selection at the time the action was requested is captured along the way.

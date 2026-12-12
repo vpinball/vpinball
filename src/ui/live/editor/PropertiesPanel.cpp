@@ -155,6 +155,8 @@ void PropertiesPanel::RenderPane(const AreaRect &rect, const int leafId)
          ImGui::SetItemTooltip("Item");
       else if (tab.kind == PaneTab::Collections)
          ImGui::SetItemTooltip("Collections");
+      else if (tab.kind == PaneTab::Info)
+         ImGui::SetItemTooltip("Table Info");
       else
          ImGui::SetItemTooltip("%s: %s (%s)", TabKindName(tab.kind), tab.name.c_str(), tab.role.c_str());
       ImGui::PopStyleColor(4);
@@ -170,6 +172,7 @@ void PropertiesPanel::RenderPane(const AreaRect &rect, const int leafId)
    switch (activeTab->kind)
    {
    case PaneTab::Item: RenderItemTab(props, uniformPartSel); break;
+   case PaneTab::Info: RenderTableInfoTab(props); break;
    case PaneTab::Collections:
       if (editor.IsInspectMode())
          WithStartupLiveTabs(props, [this, &props](bool isLive) { RenderCollectionsTab(props, isLive); });
@@ -250,6 +253,7 @@ const char *PropertiesPanel::TabIcon(const PaneTab tab)
    case PaneTab::RenderProbe: return ICON_LC_VIDEO;
    case PaneTab::Sound: return ICON_LC_DISC;
    case PaneTab::Font: return ICON_LC_TYPE;
+   case PaneTab::Info: return ICON_LC_INFO;
    }
    return ICON_LC_TAG;
 }
@@ -263,6 +267,7 @@ const char *PropertiesPanel::TabKindName(const PaneTab tab)
    case PaneTab::RenderProbe: return "Render Probe";
    case PaneTab::Sound: return "Sound";
    case PaneTab::Font: return "Font";
+   case PaneTab::Info: return "Table Info";
    default: return "Item";
    }
 }
@@ -275,7 +280,10 @@ vector<PropertiesPanel::UsedResource> PropertiesPanel::BuildTabs(const PropertyP
       // The item tab renders the table's properties when nothing is selected, and for a locked
       // table whatever the selection: its resource tabs are the table fields' own references
       if (m_editor.m_selection.GetType() == Selection::S_NONE || m_editor.m_table->IsLocked())
+      {
+         tabs.push_back({ PaneTab::Info, ""s, ""s });
          CollectTableResources(props.GetEditedPart<PinTable>(m_editor.m_table), tabs);
+      }
       return tabs;
    }
    // Only scriptable parts may belong to a collection (membership is persisted by name)
@@ -438,6 +446,7 @@ void PropertiesPanel::CollectTableResources(const PinTable *table, vector<UsedRe
    AddResourceTab(out, PaneTab::Image, table->m_BG_image[2], "FSS Image"s);
    AddResourceTab(out, PaneTab::Image, table->m_imageColorGrade, "Color Grading LUT"s);
    AddResourceTab(out, PaneTab::Image, table->m_envImage, "Environment Image"s);
+   AddResourceTab(out, PaneTab::Image, table->m_screenShot, "Screenshot"s);
 }
 
 void PropertiesPanel::WithStartupLiveTabs(PropertyPane &props, const std::function<void(bool isLive)> &content)
@@ -815,7 +824,7 @@ void PropertiesPanel::LoadSetup(const nlohmann::json &j)
    if (!j.is_object())
       return;
    if (const auto it = j.find("tab"); it != j.end() && it->is_number_integer())
-      m_tab = static_cast<PaneTab>(clamp(it->get<int>(), 0, static_cast<int>(PaneTab::Font)));
+      m_tab = static_cast<PaneTab>(clamp(it->get<int>(), 0, static_cast<int>(PaneTab::Info)));
    if (const auto it = j.find("res"); it != j.end() && it->is_string())
       m_tabResource = it->get<string>();
 }
@@ -854,6 +863,167 @@ void PropertiesPanel::RefreshEditedParts(PropertyPane &props)
          refresh(part);
    else
       refresh(editor.m_selection.GetPart());
+}
+
+void PropertiesPanel::RenderTableInfoTab(PropertyPane &props)
+{
+   if (m_editor.IsInspectMode())
+      props.SetShowStartup(true);
+   PinTable *const displayed = props.GetEditedPart<PinTable>(m_editor.m_table);
+   const bool customModified = TableInfoProperties(props);
+   if (customModified || props.GetModifiedField() > 0)
+      displayed->SetNonUndoableDirty(SaveDirtyState::Dirty);
+}
+
+bool PropertiesPanel::TableInfoProperties(PropertyPane &props)
+{
+   PinTable *const table = props.GetEditedPart<PinTable>(m_editor.m_table);
+   bool customModified = false;
+
+   if (props.BeginSection("Table Information"s))
+   {
+      ImGui::BeginDisabled(table->IsLocked());
+      props.InputString<PinTable>(
+         m_editor.m_table, "Table Name"s, //
+         [](const PinTable *table) { return table->m_tableName; }, //
+         [](PinTable *table, const string &v) { table->m_tableName = v; });
+      props.InputString<PinTable>(
+         m_editor.m_table, "Author"s, //
+         [](const PinTable *table) { return table->m_author; }, //
+         [](PinTable *table, const string &v) { table->m_author = v; });
+      props.InputString<PinTable>(
+         m_editor.m_table, "Version"s, //
+         [](const PinTable *table) { return table->m_version; }, //
+         [](PinTable *table, const string &v) { table->m_version = v; });
+      props.InputString<PinTable>(
+         m_editor.m_table, "Release Date"s, //
+         [](const PinTable *table) { return table->m_releaseDate; }, //
+         [](PinTable *table, const string &v) { table->m_releaseDate = v; });
+      props.InputString<PinTable>(
+         m_editor.m_table, "Author E-Mail"s, //
+         [](const PinTable *table) { return table->m_authorEMail; }, //
+         [](PinTable *table, const string &v) { table->m_authorEMail = v; });
+      props.InputString<PinTable>(
+         m_editor.m_table, "Author Web Site"s, //
+         [](const PinTable *table) { return table->m_webSite; }, //
+         [](PinTable *table, const string &v) { table->m_webSite = v; });
+      props.InputMultilineString<PinTable>(
+         m_editor.m_table, "Short Blurb"s, //
+         [](const PinTable *table) { return table->m_blurb; }, //
+         [](PinTable *table, const string &v) { table->m_blurb = v; }, 3);
+      props.InputMultilineString<PinTable>(
+         m_editor.m_table, "Description"s, //
+         [](const PinTable *table) { return table->m_description; }, //
+         [](PinTable *table, const string &v) { table->m_description = v; }, 6);
+      props.InputMultilineString<PinTable>(
+         m_editor.m_table, "Rules"s, //
+         [](const PinTable *table) { return table->m_rules; }, //
+         [](PinTable *table, const string &v) { table->m_rules = v; }, 6);
+      props.ImageCombo<PinTable>(
+         m_editor.m_table, "Screenshot"s, //
+         [](const PinTable *table) { return table->m_screenShot; }, //
+         [](PinTable *table, const string &v) { table->m_screenShot = v; }, "Table image used as its screenshot by frontends");
+
+      props.PropertyLabel("Last Saved"s);
+      ImGui::TextWrapped("%s Revision %u", table->m_dateSaved.empty() ? "N/A" : table->m_dateSaved.c_str(), table->m_numTimesSaved);
+      ImGui::EndDisabled();
+      props.EndSection();
+   }
+
+   if (props.BeginSection("Custom Info"s))
+   {
+      customModified = RenderCustomInfoEditor(props, table);
+      props.EndSection();
+   }
+
+   return customModified;
+}
+
+bool PropertiesPanel::RenderCustomInfoEditor(PropertyPane &props, PinTable *table)
+{
+   bool modified = false;
+   vector<std::pair<string, string>> &infos = table->m_customInfo;
+   if (infos.empty())
+      m_customInfoSelected = -1;
+   else
+      m_customInfoSelected = clamp(m_customInfoSelected, 0, static_cast<int>(infos.size()) - 1);
+
+   if (infos.empty())
+      ImGui::TextDisabled("No custom info");
+   for (int i = 0; i < static_cast<int>(infos.size()); i++)
+   {
+      ImGui::PushID(i);
+      const string label = infos[i].first.empty() ? "<unnamed>"s : infos[i].first;
+      if (ImGui::Selectable(label.c_str(), i == m_customInfoSelected))
+         m_customInfoSelected = i;
+      if (ImGui::IsItemHovered() && !infos[i].second.empty())
+         ImGui::SetTooltip("%s", infos[i].second.c_str());
+      ImGui::PopID();
+   }
+
+   const auto uniqueName = [&infos](const string &name, const int skip)
+   {
+      string unique = name;
+      int suffix = 1;
+      for (;;)
+      {
+         bool conflict = false;
+         for (int i = 0; i < static_cast<int>(infos.size()); i++)
+            if (i != skip && infos[i].first == unique)
+            {
+               conflict = true;
+               break;
+            }
+         if (!conflict)
+            return unique;
+         unique = name + std::to_string(++suffix);
+      }
+   };
+
+   ImGui::BeginDisabled(table->IsLocked());
+   if (ImGui::Button("Add"))
+   {
+      infos.emplace_back(uniqueName("CustomInfo"s, -1), ""s);
+      m_customInfoSelected = static_cast<int>(infos.size()) - 1;
+      modified = true;
+   }
+   ImGui::SameLine();
+   ImGui::BeginDisabled(m_customInfoSelected < 0);
+   if (ImGui::Button("Delete"))
+   {
+      infos.erase(infos.begin() + m_customInfoSelected);
+      if (infos.empty())
+         m_customInfoSelected = -1;
+      else
+         m_customInfoSelected = min(m_customInfoSelected, static_cast<int>(infos.size()) - 1);
+      modified = true;
+   }
+   ImGui::EndDisabled();
+
+   if (m_customInfoSelected >= 0 && m_customInfoSelected < static_cast<int>(infos.size()))
+   {
+      std::pair<string, string> &info = infos[m_customInfoSelected];
+      ImGui::PushID(m_customInfoSelected);
+      props.PropertyLabel("Name"s);
+      if (ImGui::InputText("##CustomInfoName", &info.first))
+         modified = true;
+      if (ImGui::IsItemDeactivated())
+      {
+         const string unique = uniqueName(info.first, m_customInfoSelected);
+         if (unique != info.first)
+         {
+            info.first = unique;
+            modified = true;
+         }
+      }
+      props.PropertyLabel("Value"s);
+      const float height = ImGui::GetTextLineHeight() * 4.f + ImGui::GetStyle().FramePadding.y * 2.f;
+      if (ImGui::InputTextMultiline("##CustomInfoValue", &info.second, ImVec2(0.f, height), ImGuiInputTextFlags_WordWrap))
+         modified = true;
+      ImGui::PopID();
+   }
+   ImGui::EndDisabled();
+   return modified;
 }
 
 void PropertiesPanel::TableProperties(PropertyPane &props)

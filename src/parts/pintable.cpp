@@ -564,6 +564,8 @@ PinTable* PinTable::CopyForPlay() const
    dst->m_rules = src->m_rules;
    dst->m_screenShot = src->m_screenShot;
    dst->m_dateSaved = src->m_dateSaved;
+   dst->m_numTimesSaved = src->m_numTimesSaved;
+   dst->m_customInfo = src->m_customInfo;
    dst->m_tablelocked = src->m_tablelocked; // Played locked tables stay locked (no edition, no debugger, tournament mode)
 
    dst->m_left = src->m_left;

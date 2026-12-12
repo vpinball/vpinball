@@ -96,6 +96,9 @@ public:
    template <class T>
    void InputString(T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter, const char* tooltip = nullptr);
    template <class T>
+   void InputMultilineString(
+      T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter, int lines, const char* tooltip = nullptr);
+   template <class T>
    void InputResURI(T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter, ResURIKind kind,
       const char* tooltip = nullptr, DisplayFamily displayFamily = DisplayFamily::Any, int semanticType = -1, bool writableOnly = false, int dataFormat = CTLPI_STATE_FORMAT_FLOAT);
    // trailing, when provided, is rendered on the same line after the combo, inside the field column
@@ -617,6 +620,32 @@ inline void PropertyPane::InputString(T* obj, const string& label, const std::fu
    string value = getter(sync.display);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
    if (ImGui::InputText(("##" + label).c_str(), &value))
+   {
+      setter(sync.display, value);
+      for (const CoTarget<T>& target : targets)
+         setter(target.display, value);
+      m_modified = m_modifyFieldId;
+   }
+   ImGui::PopItemFlag();
+   WidgetTooltip(tooltip);
+   EndSyncField(sync, targets, getter, setter, value);
+   ImGui::PopID();
+}
+
+template <class T>
+inline void PropertyPane::InputMultilineString(
+   T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter, const int lines, const char* tooltip)
+{
+   assert(m_inSection);
+   m_modifyFieldId++;
+   PropertyLabel(label, tooltip);
+   const SyncField<T> sync = BeginSyncField(obj);
+   const vector<CoTarget<T>> targets = GetCoTargets(sync, obj);
+   ImGui::PushID(label.c_str());
+   string value = getter(sync.display);
+   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
+   const float height = ImGui::GetTextLineHeight() * lines + ImGui::GetStyle().FramePadding.y * 2.f;
+   if (ImGui::InputTextMultiline(("##" + label).c_str(), &value, ImVec2(0.f, height), ImGuiInputTextFlags_WordWrap))
    {
       setter(sync.display, value);
       for (const CoTarget<T>& target : targets)
