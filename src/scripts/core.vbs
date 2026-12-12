@@ -2009,12 +2009,17 @@ Class cvpmDips
 	End Function
 
 	Private Function ComposeWord(aType)
-		Dim word, ii, v : word = 0
+		Dim word, ii, v
+		If aType = 0 Then word = ReadDipsWord() Else word = 0
 		For ii = 1 To mItemCount
 			If mItemsType(ii) = aType Then
 				v = ReadOptionValue(ii)
 				If mItemsKind(ii) = 0 Then
-					If v <> 0 Then word = word Or mItemsMask(ii)
+					If v <> 0 Then
+						word = word Or mItemsMask(ii)
+					Else
+						word = word And Not mItemsMask(ii)
+					End If
 				Else
 					v = CLng(v)
 					If v < 0 Then v = 0
