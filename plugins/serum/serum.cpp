@@ -48,7 +48,7 @@ static std::minstd_rand std_rand;
 static std::unique_ptr<CtrlItemConsumer<ControllerDef>> controllers;
 static std::unique_ptr<class SerumColorizer> colorizer;
 
-MSGPI_FOLDER_VAL_SETTING(serumPathProp, "SerumPath", "Serum Folder", "Folder that contains one subfolder per ROM with the Serum colorization files (cROMc, cRZ). Used when none is found next to the table", true, "", 1024);
+MSGPI_FOLDER_VAL_SETTING(serumPathProp, "SerumPath", "Serum Folder", "Folder that contains one subfolder per ROM with the Serum colorization file (cROMc). Used when none is found next to the table", true, "", 1024);
 // Serum skips frames it cannot identify. How long to keep showing the last
 // known-good colorized frame before giving up on the unknown run, and how many
 // unknown frames to skip within it, are colorization- and ROM-dependent, so
@@ -743,7 +743,6 @@ private:
 static std::filesystem::path GetColorization(const std::string_view& gameNs, const std::string_view& gameId)
 {
    const std::filesystem::path cromc = PluginStrings::PathFromUTF8(std::format("{}{}", gameId, ".cROMc"));
-   const std::filesystem::path crz = PluginStrings::PathFromUTF8(std::format("{}{}", gameId, ".cRZ"));
    const std::filesystem::path gameNsPath = PluginStrings::PathFromUTF8(gameNs);
    const std::filesystem::path gameIdPath = PluginStrings::PathFromUTF8(gameId);
 
@@ -769,8 +768,6 @@ static std::filesystem::path GetColorization(const std::string_view& gameNs, con
       {
          if (auto path = find_case_insensitive_file_path(base / gameIdPath / cromc); !path.empty())
             return path.parent_path();
-         else if (path = find_case_insensitive_file_path(base / gameIdPath / crz); !path.empty())
-            return path.parent_path();
       }
    }
 
@@ -779,8 +776,6 @@ static std::filesystem::path GetColorization(const std::string_view& gameNs, con
       for (const std::filesystem::path& base : { serumPath / gameNsPath, serumPath })
       {
          if (auto path = find_case_insensitive_file_path(base / gameIdPath / cromc); !path.empty())
-            return path.parent_path();
-         else if (path = find_case_insensitive_file_path(base / gameIdPath / crz); !path.empty())
             return path.parent_path();
       }
 
@@ -832,8 +827,7 @@ static void OnControllerChanged()
          // is the one that matters -- to stand down and take ours instead of
          // matching every frame a second time. Publishing it after the load
          // would mean claiming an unbounded amount of time later: a large
-         // colorization is hundreds of megabytes once read, and a cRZ converted
-         // on the way in takes longer still. The consumer cannot wait for a
+         // colorization is hundreds of megabytes once read. The consumer cannot wait for a
          // signal that may never come, so it would conclude nobody is
          // identifying frames and say so, and every wait long enough to be safe
          // would be too long to be useful.
