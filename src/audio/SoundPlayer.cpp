@@ -31,6 +31,19 @@ static constexpr float kSpatialPlayfieldGain = 0.5f;
 namespace VPX
 {
 
+namespace
+{
+   struct InitializationDoneGuard
+   {
+      explicit InitializationDoneGuard(std::atomic<bool>& done)
+         : done(done)
+      {
+      }
+      ~InitializationDoneGuard() { done.store(true, std::memory_order_release); }
+      std::atomic<bool>& done;
+   };
+} // namespace
+
 std::shared_ptr<progschj::ThreadPool> SoundPlayer::SharedCommandQueue()
 {
    // Only weakly referenced: the pool is destroyed when the last player is
@@ -72,6 +85,7 @@ SoundPlayer::SoundPlayer(const AudioPlayer* audioPlayer, const std::filesystem::
    m_commandQueue->enqueue(
       [this, filename]()
       {
+         InitializationDoneGuard initializationDone { m_initializationDone };
          ma_engine* engine = m_audioPlayer->GetEngine(m_outputTarget);
          if (engine == nullptr)
             return;
@@ -165,6 +179,7 @@ SoundPlayer::SoundPlayer(const AudioPlayer* audioPlayer, Sound* sound, SoundOutT
    m_commandQueue->enqueue(
       [this, sound]()
       {
+         InitializationDoneGuard initializationDone { m_initializationDone };
          ma_engine* engine = m_audioPlayer->GetEngine(m_outputTarget);
          if (engine == nullptr)
             return;
@@ -459,6 +474,8 @@ bool SoundPlayer::IsPlaying() const
    // Any thread: m_sound is only read once initialized on the command thread
    return m_soundReady.load(std::memory_order_acquire) && ma_sound_is_playing(m_sound.get());
 }
+
+bool SoundPlayer::IsAvailableForReuse() const { return m_initializationDone.load(std::memory_order_acquire) && !IsPlaying(); }
 
 void SoundPlayer::SetLooping(const bool loop)
 {

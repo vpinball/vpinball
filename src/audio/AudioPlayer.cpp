@@ -716,22 +716,20 @@ void AudioPlayer::PlaySoundInternal(Sound* sound, float volume, const float rand
             || (playerTarget != target && !(target == SoundOutTypes::SNDOUT_TABLE && playerTarget == SoundOutTypes::SNDOUT_HAPTIC));
       });
 
-   // Until 10.8, implementation would:
-   // - for some reason, 'usesame' would only be processed for wav file:
-   //   - if 'usesame' is true, search for the first player for the given sound and reuse it if any (even is it is playing), create a new one otherwise
-   //   - if 'usesame' is false, always create a new player for the given sound
-   // - if restart is false and selected sound player was already playing, settings would be applied without restarting the sound
-   // - if restart is true, all playing sounds would be stopped and a new one would be started
-
-   if (restart)
-      for (const auto& soundPlayer : players)
-         soundPlayer->Stop();
+   // Sounds can overlap themselves: simultaneous playbacks use distinct players, unless 'usesame' requests reusing one.
+   // Infinite loops are single-voice for every format, as overlapping copies would never end.
+   // 'restart' only applies to a reused player: if true it is played again from the start, if false its settings are applied without restarting it.
+   const bool reusePlayer = useSame || loopcount < 0;
 
    const auto acquirePlayer = [&](const SoundOutTypes playerTarget) -> SoundPlayer*
    {
       for (const auto& soundPlayer : players)
-         if (soundPlayer->GetOutputTarget() == playerTarget && (useSame || restart || !soundPlayer->IsPlaying()))
+         if (soundPlayer->GetOutputTarget() == playerTarget && (reusePlayer || soundPlayer->IsAvailableForReuse()))
+         {
+            if (reusePlayer && restart)
+               soundPlayer->Stop();
             return soundPlayer.get();
+         }
       SoundPlayer* player = SoundPlayer::Create(this, sound, playerTarget);
       if (player == nullptr)
          return nullptr;
@@ -769,6 +767,30 @@ bool AudioPlayer::IsSoundPlaying(const Sound* sound) const
 {
    const auto it = m_soundPlayers.find(const_cast<Sound*>(sound));
    return it != m_soundPlayers.end() && std::ranges::any_of(it->second, [](const auto& player) { return player->IsPlaying(); });
+}
+
+size_t AudioPlayer::GetSoundPlayerCount(const Sound* sound, const SoundOutTypes target) const
+{
+   const auto it = m_soundPlayers.find(const_cast<Sound*>(sound));
+   if (it == m_soundPlayers.end())
+      return 0;
+   size_t count = 0;
+   for (const auto& player : it->second)
+      if (player->GetOutputTarget() == target)
+         ++count;
+   return count;
+}
+
+size_t AudioPlayer::GetPlayingSoundPlayerCount(const Sound* sound, const SoundOutTypes target) const
+{
+   const auto it = m_soundPlayers.find(const_cast<Sound*>(sound));
+   if (it == m_soundPlayers.end())
+      return 0;
+   size_t count = 0;
+   for (const auto& player : it->second)
+      if (player->GetOutputTarget() == target && player->IsPlaying())
+         ++count;
+   return count;
 }
 
 SoundSpec AudioPlayer::GetSoundInformations(const Sound* const sound) const

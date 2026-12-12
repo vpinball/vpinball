@@ -38,7 +38,9 @@ public:
    float GetPosition() const;
    void SetPosition(float pos);
 
-   bool IsPlaying() const;     // Thread safe, false until initialized
+   bool IsPlaying() const; // Thread safe, false until initialized
+   // True once initialization has completed (successfully or not) and playback is not active
+   bool IsAvailableForReuse() const;
    void SetLooping(bool loop); // Endless gapless loop (no end event while looping)
 
    void SetMainVolume(float backglassVolume, float playfieldVolume, float hapticVolume);
@@ -71,6 +73,7 @@ private:
    uint32_t m_sourceSampleRate = 0;          // Sample rate of the file decoded by m_decoder (which outputs the engine rate), 0 without m_decoder
    std::unique_ptr<ma_sound> m_sound;        // Created and initialized on the command thread
    std::atomic<bool> m_soundReady { false }; // Set once m_sound is initialized: guards its reads from other threads
+   std::atomic<bool> m_initializationDone { false }; // Set when the initialization command finishes, successfully or not
    std::unique_ptr<SpatialAudioSource> m_spatialSource;
    std::unique_ptr<vpx_node> m_vpxMixNode;   // Legacy channel mixing node, used when spatial audio is disabled
 

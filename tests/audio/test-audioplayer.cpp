@@ -104,6 +104,26 @@ const vector<uint8_t> opusSine {
    0x92, 0xA4, 0x1B, 0x9F, 0x17, 0x88, 0x5F, 0x60, 0xFE, 0x4F,
 };
 
+void CheckPlayersAfterTwoPlays(const string& path, const vector<uint8_t>& data, const int loopcount, const bool useSame, const size_t expectedPlayers, const size_t expectedPlaying)
+{
+   CAPTURE(path);
+   CAPTURE(loopcount);
+   CAPTURE(useSame);
+   VPX::Sound sound("TestSound", path, data);
+   AudioPlayer player(""s, ""s, SNDCFG_SND3D2CH, SNDCFG_BG2CH, ""s, SNDCFG_SND3D2CH);
+   player.PlaySound(&sound, 0.f, 0.f, 0, 0.f, 0.f, loopcount, useSame, true);
+   player.PlaySound(&sound, 0.f, 0.f, 0, 0.f, 0.f, loopcount, useSame, true);
+   CHECK(player.GetSoundPlayerCount(&sound, SNDOUT_TABLE) == expectedPlayers);
+
+   size_t maxPlaying = player.GetPlayingSoundPlayerCount(&sound, SNDOUT_TABLE);
+   for (int i = 0; i < 100 && maxPlaying < expectedPlaying; ++i)
+   {
+      SDL_Delay(5);
+      maxPlaying = std::max(maxPlaying, player.GetPlayingSoundPlayerCount(&sound, SNDOUT_TABLE));
+   }
+   CHECK(maxPlaying == expectedPlaying);
+}
+
 } // namespace
 
 TEST_CASE("Audio player")
@@ -249,6 +269,44 @@ TEST_CASE("Audio player")
       player.SetMainVolume(0.5f, 0.5f, 0.5f);
       player.PlaySound(&sound, 0.f, 0.f, 0, 0.f, 0.f, 1, false, true);
       player.StopSound(&sound);
+   }
+
+   SUBCASE("sound voice compatibility matrix")
+   {
+      const vector<uint8_t> wav = MakeSineWav(1.f);
+      CheckPlayersAfterTwoPlays("test.wav", wav, 1, false, 2, 2);
+      CheckPlayersAfterTwoPlays("test.wav", wav, 1, true, 1, 1);
+      CheckPlayersAfterTwoPlays("test.wav", wav, -1, false, 1, 1);
+      CheckPlayersAfterTwoPlays("test.opus", opusSine, 10, false, 2, 2);
+      CheckPlayersAfterTwoPlays("test.opus", opusSine, -1, false, 1, 1);
+      CheckPlayersAfterTwoPlays("test.ogg", opusSine, 10, false, 2, 2);
+      CheckPlayersAfterTwoPlays("test.ogg", opusSine, -1, false, 1, 1);
+   }
+
+   SUBCASE("completed sound players are reused")
+   {
+      VPX::Sound sound("TestSound", "test.wav", MakeSineWav(0.25f));
+      AudioPlayer player(""s, ""s, SNDCFG_SND3D2CH, SNDCFG_BG2CH, ""s, SNDCFG_SND3D2CH);
+      player.PlaySound(&sound, 0.f, 0.f, 0, 0.f, 0.f, 1, false, true);
+
+      bool started = false;
+      for (int i = 0; i < 200 && !started; ++i)
+      {
+         SDL_Delay(10);
+         started = player.IsSoundPlaying(&sound);
+      }
+      REQUIRE(started);
+
+      bool ended = false;
+      for (int i = 0; i < 200 && !ended; ++i)
+      {
+         SDL_Delay(10);
+         ended = !player.IsSoundPlaying(&sound);
+      }
+      REQUIRE(ended);
+
+      player.PlaySound(&sound, 0.f, 0.f, 0, 0.f, 0.f, 1, false, true);
+      CHECK(player.GetSoundPlayerCount(&sound, SNDOUT_TABLE) == 1);
    }
 
    SUBCASE("sound player restarts after natural completion")
