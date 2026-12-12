@@ -2389,6 +2389,10 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
             constexpr uint32_t demotionRepairDelay = 3000; // [ms]
             if (!wnd->IsVisible())
             {
+               // Some window managers (e.g. KWin) give the input focus to a newly shown window once it is mapped,
+               // which happens later, when its first frame is presented: the player then hands it back to the playfield
+               if (g_pplayer->m_playfieldWnd->IsFocused())
+                  g_pplayer->m_playfieldFocusRestoreUntil = SDL_GetTicks() + demotionRepairDelay;
                wnd->Show();
                m_ancillaryWndShowTime[window] = SDL_GetTicks();
             }

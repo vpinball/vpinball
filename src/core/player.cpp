@@ -1622,6 +1622,8 @@ void Player::ProcessOSMessages(const bool isInitialized)
       case SDL_EVENT_WINDOW_FOCUS_LOST:
          isPFWnd = (SDL_GetWindowFromID(e.window.windowID) == m_playfieldWnd->GetCore()) || IsVR();
          OnFocusChanged();
+         if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED && !isPFWnd && SDL_GetTicks() < m_playfieldFocusRestoreUntil)
+            m_playfieldWnd->RaiseAndFocus();
          break;
 
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
