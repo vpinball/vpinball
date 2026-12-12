@@ -46,14 +46,37 @@ jobs:
         run: |
           RUN_ID=$(gh run list --repo ${{ github.repository }} --workflow=vpinball.yml --status=success --commit=${{ needs.version.outputs.sha }} --limit=1 --json databaseId -q '.[0].databaseId')
           echo "run_id=${RUN_ID}" >> $GITHUB_OUTPUT
-      - name: Download artifacts
+      - name: Download player artifacts
         uses: actions/download-artifact@v8
         with:
           path: artifacts
-          pattern: VPinballX_*
+          pattern: 'VPinballX-${{ needs.version.outputs.tag }}-{android,ios,linux,macos,rk3588,rpi,wasm,windows}-*'
           run-id: ${{ steps.find-run.outputs.run_id }}
           github-token: ${{ github.token }}
           skip-decompress: true
+      - name: Download legacy Windows artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: 'VPinballX-Legacy_{BGFX,GL}-${{ needs.version.outputs.tag }}-windows-*'
+          run-id: ${{ steps.find-run.outputs.run_id }}
+          github-token: ${{ github.token }}
+          skip-decompress: true
+      - name: Audit downloaded artifacts
+        run: |
+          COUNT=$(find artifacts -type f | wc -l)
+          echo "Selected ${COUNT} release artifacts"
+          find artifacts -type f -printf '%f\n' | sort
+          if [[ "${COUNT}" -eq 0 ]]; then
+            echo "::error::no release artifacts were downloaded"
+            exit 1
+          fi
+          UNEXPECTED=$(find artifacts -type f \( -name 'VPinballX-Legacy_DX9-*' -o -name 'VPinballX-*-dev-third-party-*' \) -print)
+          if [[ -n "${UNEXPECTED}" ]]; then
+            echo "::error::a non-release artifact was downloaded"
+            echo "${UNEXPECTED}"
+            exit 1
+          fi
       - id: create_release
         uses: ncipollo/release-action@v1
         with:

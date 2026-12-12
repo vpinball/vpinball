@@ -3,9 +3,12 @@
 VPX comes in multiple flavors that corresponds to different steps in its long development history.
 The main differences between these flavors are described here.
 
-Beside the graphic backend flavor, VPX is provided as:
-- a full featured editor and player for Windows system
-- a standalone player for all platforms (including Windows), targeted at devices supporting Vulkan (desktop and single-board computer), Metal (Apple devices) or OpenGL ES 3.0 with GLSL 3.0 (mobile and single-board computer).
+
+## Download artifact names
+The cross-platform flvor is the default distribution. Its packages use unqualified names such as `VPinballX-<version>-<platform>-...`. This includes the Windows player as well as macOS, Linux, mobile, single-board-computer, and web packages. This version providees a frontend, player and a full featured editor.
+
+Packages for the legacy Windows editor/application explicitly include a 'Legacy' marker and the renderer name: `VPinballX-Legacy_BGFX-...`, `VPinballX-Legacy_GL-...`, and `VPinballX-Legacy_DX9-...`. The 'legacy' versions are Windows only, providing the legacy editor and using the deprecated Microsoft Visual Basic Script interpreter instead
+of the new one.
 
 
 ## BGFX
