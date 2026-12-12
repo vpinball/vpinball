@@ -435,6 +435,13 @@ void Window::Show(const bool show)
       SDL_HideWindow(m_nwnd);
 }
 
+void Window::Minimize()
+{
+   if (m_isVR)
+      return;
+   SDL_MinimizeWindow(m_nwnd);
+}
+
 bool Window::IsVisible() const
 {
    if (m_isVR)

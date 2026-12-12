@@ -448,12 +448,13 @@ void EditorChrome::RenderMenuBar()
          ImGui::SameLine();
       }
       ImGui::EndDisabled();
+      const float itemSpacing = ImGui::GetStyle().ItemSpacing.x;
       float buttonWidth = 0.f;
       if (editor.IsInspectMode())
-         buttonWidth += IconButtonInkSize(ICON_LC_REPLY).x;
+         buttonWidth += IconButtonInkSize(ICON_LC_REPLY).x + itemSpacing;
+      buttonWidth += IconButtonInkSize(ICON_LC_MINUS).x + itemSpacing;
       buttonWidth += IconButtonInkSize(ICON_LC_X).x;
       // Playtest actions, centered in the free space left between the layout buttons and the close buttons
-      const float itemSpacing = ImGui::GetStyle().ItemSpacing.x;
       const float playDesktopWidth = IconButtonInkSize(ICON_LC_RECTANGLE_HORIZONTAL).x + itemSpacing;
       const float playCabinetWidth = IconButtonInkSize(ICON_LC_RECTANGLE_VERTICAL).x + itemSpacing;
 #ifdef ENABLE_XR
@@ -507,6 +508,10 @@ void EditorChrome::RenderMenuBar()
          if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Get back to player");
       }
+      if (BarIconButtonInk(ICON_LC_MINUS, "##MinimizeWindow"))
+         editor.m_player->m_playfieldWnd->Minimize();
+      if (ImGui::IsItemHovered())
+         ImGui::SetTooltip("Minimize window");
       if (BarIconButtonInk(ICON_LC_X, "##CloseEditor"))
          editor.RequestClose(editor.IsInspectMode() ? Player::CS_STOP_PLAY : Player::CS_CLOSE_APP);
       if (ImGui::IsItemHovered())

@@ -106,6 +106,7 @@ public:
    void SetPixelSize(const int w, const int h); // Performed asynchronously, size will be rounded
    void OnResized(); // To be called when the window manager resized the window
    void Show(const bool show = true);
+   void Minimize();
    bool IsVisible() const;
    bool IsMinimized() const;
    void RaiseAndFocus();
