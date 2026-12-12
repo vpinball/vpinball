@@ -30,7 +30,13 @@ namespace
    constexpr ImU32 kAccentColor = IM_COL32(232, 84, 134, 255); // Selected tab underline / sub-category side bar
    constexpr ImU32 kFocusColor = IM_COL32(110, 180, 255, 255); // Flipper-nav focus ring on the focused element
 
-   ImGuiButtonFlags RowButtonFlags(const Player* player) { return player->IsVR() ? ImGuiButtonFlags_PressedOnClickReleaseAnywhere : ImGuiButtonFlags_None; }
+   ImGuiButtonFlags RowButtonFlags(const Player* player)
+   {
+      ImGuiButtonFlags flags = ImGuiButtonFlags_None;
+      if (player->IsVR())
+         flags |= ImGuiButtonFlags_PressedOnClickReleaseAnywhere;
+      return flags;
+   }
 
    const char* PathIcon(const string& path)
    {
