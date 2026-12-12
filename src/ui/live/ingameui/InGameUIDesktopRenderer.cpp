@@ -135,10 +135,10 @@ void InGameUIDesktopRenderer::BuildTopTabs(vector<DesktopTopTab>& tabs, const st
    tabs.push_back({ "QUIT", "quit", true, 1, 0.85f, [this]()
       {
          m_player->m_liveUI->HideUI();
-         m_player->SetCloseState(m_player->HasStackedTableSession() ? Player::CS_STOP_PLAY
-               : g_isMobile                                         ? Player::CS_CLOSE_CAPTURE_SCREENSHOT
-               : g_isStandalone                                     ? Player::CS_CLOSE_APP
-                                                                    : Player::CS_STOP_PLAY);
+         m_player->SetCloseState((m_player->HasStackedTableSession() || m_player->HasFrontendReturn()) ? Player::CS_STOP_PLAY
+               : g_isMobile                                                                            ? Player::CS_CLOSE_CAPTURE_SCREENSHOT
+               : g_isStandalone                                                                        ? Player::CS_CLOSE_APP
+                                                                                                       : Player::CS_STOP_PLAY);
       } });
 }
 

@@ -154,6 +154,7 @@ public:
    void SetTable(PinTable *table, TableTransition transition, const std::optional<PlayMode> &playModeOverride = std::nullopt);
    bool HasPendingTableTransition() const { return m_pendingTable; }
    bool HasStackedTableSession() const { return !m_tableStack.empty(); }
+   bool HasFrontendReturn() const { return m_frontendReturnTable != nullptr; }
 
    // A table session suspended by a stacked SetTable or carried across a session restart,
    // restored when the newer session ends
