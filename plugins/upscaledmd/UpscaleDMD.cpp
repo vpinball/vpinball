@@ -217,8 +217,8 @@ private:
    
    void ProcessFrame()
    {
-#ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-#if !(defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && defined(_MSC_VER)
+#ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3: static if the build targets it, else checked at runtime (MSVC GL/DX9: SSE2)
+#if !defined(__SSSE3__) && !(defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && defined(_MSC_VER)
       static int ssse3_supported = -1;
       if (ssse3_supported == -1)
       {

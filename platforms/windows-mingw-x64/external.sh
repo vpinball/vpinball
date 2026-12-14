@@ -6,6 +6,11 @@ source ./platforms/config.sh
 
 NUM_PROCS=$(nproc)
 
+# MinGW only builds BGFX, which requires SSE4.2, so all externals target it: CMake and x264 take the flags from the
+# environment, the builds below that set their own flags add them explicitly
+export CFLAGS="${CFLAGS:+${CFLAGS} }-msse4.2"
+export CXXFLAGS="${CXXFLAGS:+${CXXFLAGS} }-msse4.2"
+
 echo "Building external libraries..."
 echo "  SDL_SHA: ${SDL_SHA}"
 echo "  SDL_IMAGE_SHA: ${SDL_IMAGE_SHA}"
@@ -132,8 +137,8 @@ if [ "${FREEIMAGE_EXPECTED_SHA}" != "${FREEIMAGE_FOUND_SHA}" ]; then
       -DARCH=x64 \
       -DBUILD_SHARED=ON \
       -DBUILD_STATIC=OFF \
-      '-DCMAKE_C_FLAGS=-DWIN32_LEAN_AND_MEAN -D__MINGW64_TOOLCHAIN__' \
-      '-DCMAKE_CXX_FLAGS=-DWIN32_LEAN_AND_MEAN' \
+      '-DCMAKE_C_FLAGS=-DWIN32_LEAN_AND_MEAN -D__MINGW64_TOOLCHAIN__ -msse4.2' \
+      '-DCMAKE_CXX_FLAGS=-DWIN32_LEAN_AND_MEAN -msse4.2' \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -181,8 +186,8 @@ if [ "${BGFX_EXPECTED_SHA}" != "${BGFX_FOUND_SHA}" ]; then
 
    # Build shaderc as a host tool (always Release: it only runs at build time to
    # compile the embedded shaders, see src/shaders/bgfx/shaders.cmake). Static
-   # link so the exe runs outside the MSYS2 environment.
-   cmake -S. \
+   # link so the exe runs outside the MSYS2 environment. Host tool: no SSE4.2 flags.
+   env -u CFLAGS -u CXXFLAGS cmake -S. \
       -DBGFX_BUILD_TOOLS=ON \
       -DBGFX_BUILD_TOOLS_SHADER=ON \
       -DBGFX_BUILD_TOOLS_BIN2C=OFF \
@@ -610,6 +615,7 @@ if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
       --disable-debug \
       --disable-avdevice \
       --disable-avfilter \
+      --extra-cflags="-msse4.2" \
       --extra-ldflags="-static" \
       --arch="x86_64" \
       --build-suffix=64
@@ -642,7 +648,7 @@ if [ "${LIBBACKTRACE_EXPECTED_SHA}" != "${LIBBACKTRACE_FOUND_SHA}" ]; then
    ./configure \
       --enable-static \
       --disable-shared \
-      CFLAGS="-g1 -O2"
+      CFLAGS="-g1 -O2 -msse4.2"
    make -j${NUM_PROCS}
    cd ..
 

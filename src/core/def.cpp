@@ -254,7 +254,11 @@ static bool HelperConvertASCII(const char* const __restrict szcstr, const int le
    for (; i+16 <= len; i+=16) // check 16 bytes, then widen to 16 WCHARs per iteration, or break if non-ASCII found
    {
       const __m128i sz16 = _mm_loadu_si128((const __m128i*)(szcstr + i));
+#if defined(_M_ARM64) || defined(__aarch64__)
+      if (vmaxvq_u8(vreinterpretq_u8_m128i(sz16)) >= 0x80) // any byte >= 0x80 -> non-ASCII (an emulated movemask is ~8 instructions)
+#else
       if (_mm_movemask_epi8(sz16) != 0) // test highest bit of each byte, so check for >=0x80 -> non-ASCII
+#endif
          return false;
 #if (WCHAR_T_SIZE == 2) // UTF16
       _mm_storeu_si128((__m128i*)(result + i    ), _mm_unpacklo_epi8(sz16, zero)); // zero-extend 16 bytes -> 2x8 uint16 and store
@@ -354,17 +358,26 @@ wstring MakeWString(const char* const sz, const size_t length)
 static bool HelperIsASCII(const WCHAR* const __restrict wzcstr, const int len)
 {
    int i = 0;
-   const __m128i zero = _mm_setzero_si128();
    // mask/check bits above ASCII range, so if any character is >0x7f, it's non-ASCII
 #if (WCHAR_T_SIZE == 2) // UTF16
+   constexpr int step = 8;
    const __m128i mask = _mm_set1_epi16(~(short)0x7F);
-   for (; i+8 <= len; i+=8)
-      if (_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_and_si128(_mm_loadu_si128((const __m128i*)(wzcstr + i)), mask), zero)) != 0xFFFF)
-         return false; // non-ASCII found
 #else // UTF32
+   constexpr int step = 4;
    const __m128i mask = _mm_set1_epi32(~(int)0x7F);
-   for (; i+4 <= len; i+=4)
+#endif
+#if defined(__SSE4_1__) || defined(_M_ARM64) || defined(__aarch64__) // (ARM: an emulated testz is ~4 instructions, a movemask ~8)
+   for (; i+step <= len; i+=step)
+      if (!_mm_testz_si128(_mm_loadu_si128((const __m128i*)(wzcstr + i)), mask)) // any bit above the ASCII range set?
+         return false; // non-ASCII found
+#else
+   const __m128i zero = _mm_setzero_si128();
+   for (; i+step <= len; i+=step)
+#if (WCHAR_T_SIZE == 2)
+      if (_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_and_si128(_mm_loadu_si128((const __m128i*)(wzcstr + i)), mask), zero)) != 0xFFFF)
+#else
       if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_and_si128(_mm_loadu_si128((const __m128i*)(wzcstr + i)), mask), zero)) != 0xFFFF)
+#endif
          return false; // non-ASCII found
 #endif
    for (; i < len; ++i)

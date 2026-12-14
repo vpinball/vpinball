@@ -149,7 +149,8 @@ fi
 # build bgfx
 #
 
-BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}-001"
+# SSE4.2, as required by the BGFX builds: no /arch:SSE4.2 on x86, the undocumented /d2archSSE42 (see CMakeLists.txt)
+BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}-002"
 BGFX_FOUND_SHA="$([ -f bgfx/cache.txt ] && cat bgfx/cache.txt || echo "")"
 
 if [ "${BGFX_EXPECTED_SHA}" != "${BGFX_FOUND_SHA}" ]; then
@@ -166,7 +167,7 @@ if [ "${BGFX_EXPECTED_SHA}" != "${BGFX_FOUND_SHA}" ]; then
    cd bgfx.cmake
    rm -rf bgfx
    mv ../bgfx-${BGFX_PATCH_SHA} bgfx
-   cmake -G "Visual Studio 18 2026" \
+   CFLAGS="/d2archSSE42" CXXFLAGS="/d2archSSE42" cmake -G "Visual Studio 18 2026" \
       -S. \
       -A Win32 \
       -DBGFX_LIBRARY_TYPE=STATIC \
@@ -265,7 +266,8 @@ fi
 # build openxr
 #
 
-OPENXR_EXPECTED_SHA="${OPENXR_SHA}"
+# BGFX only (XR): SSE4.2, like the BGFX builds (see bgfx)
+OPENXR_EXPECTED_SHA="${OPENXR_SHA}-001"
 OPENXR_FOUND_SHA="$([ -f openxr/cache.txt ] && cat openxr/cache.txt || echo "")"
 
 if [ "${OPENXR_EXPECTED_SHA}" != "${OPENXR_FOUND_SHA}" ]; then
@@ -279,7 +281,7 @@ if [ "${OPENXR_EXPECTED_SHA}" != "${OPENXR_FOUND_SHA}" ]; then
    tar xzf OpenXR-SDK-Source-${OPENXR_SHA}.tar.gz
    mv OpenXR-SDK-Source-${OPENXR_SHA} openxr
    cd openxr
-   cmake \
+   CFLAGS="/d2archSSE42" CXXFLAGS="/d2archSSE42" cmake \
       -G "Visual Studio 18 2026" \
       -A Win32 \
       -DBUILD_WITH_SYSTEM_JSONCPP=OFF \
@@ -556,7 +558,9 @@ fi
 # what happens to be installed on the build machine is never linked in (libcurl was, with FFmpeg 9.1)
 # Windows: native threads, and the MinGW runtime (libgcc, winpthread) and zlib linked statically, so the DLLs only
 # depend on system DLLs
-FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_${X264_SHA}_005"
+# x86: FFmpeg's GCC code assumes a 16 byte aligned stack, MSVC callers only keep 4 bytes, so functions without realignment
+# (e.g. av_opt_set_int) crashed on SSE stack stores (issue #4710): -mstackrealign realigns where needed
+FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_${X264_SHA}_006"
 FFMPEG_FOUND_SHA="$([ -f ffmpeg/cache.txt ] && cat ffmpeg/cache.txt || echo "")"
 
 if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
@@ -593,7 +597,7 @@ if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
          --disable-avdevice \
          --disable-avfilter \
          --arch=\"x86\" \
-         --extra-cflags=\"-m32\" \
+         --extra-cflags=\"-m32 -mstackrealign\" \
          --extra-ldflags=\"-m32 -static\" &&
       make -j$(nproc)
    "

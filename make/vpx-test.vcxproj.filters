@@ -134,6 +134,9 @@
     <ClCompile Include="../../tests/misc/test-tbn-shader.cpp">
       <Filter>misc</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/misc/test-texture-simd.cpp">
+      <Filter>misc</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/parts/test-ball.cpp">
       <Filter>parts</Filter>
     </ClCompile>

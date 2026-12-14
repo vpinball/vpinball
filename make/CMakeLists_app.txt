@@ -206,7 +206,7 @@ if(PLATFORM STREQUAL "windows")
       /Zc:__cplusplus
       /std:c++20
       /Zi
-      $<$<NOT:$<STREQUAL:${ARCH},x64>>:/arch:SSE2>
+      $<$<AND:$<NOT:$<STREQUAL:${ARCH},x64>>,$<NOT:$<STREQUAL:${RENDERER},BGFX>>>:/arch:SSE2>
    )
 
    set(CMAKE_VERBOSE_MAKEFILE ON)
@@ -447,7 +447,6 @@ elseif(PLATFORM STREQUAL "windows-mingw")
    )
 
    target_compile_options(vpinball PUBLIC
-      -msse4.2
       $<$<CONFIG:Release>:-g1>
       $<$<CXX_COMPILER_ID:GNU>:
          -ffast-math
@@ -564,8 +563,6 @@ elseif(PLATFORM STREQUAL "macos")
       __LIBWINEVBS__
       __WINESRC__
       WINE_UNICODE_NATIVE
-
-      "__forceinline=__attribute__((always_inline)) inline"
    )
 
    if(RENDERER STREQUAL "BGFX")
@@ -699,8 +696,6 @@ elseif(PLATFORM STREQUAL "linux")
       __LIBWINEVBS__
       __WINESRC__
       WINE_UNICODE_NATIVE
-
-      "__forceinline=__attribute__((always_inline)) inline"
    )
 
    if(RENDERER STREQUAL "BGFX")
@@ -736,7 +731,7 @@ elseif(PLATFORM STREQUAL "linux")
          -ffast-math
          -ffp-contract=off>
       $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Wno-changes-meaning>
-      $<$<STREQUAL:${ARCH},x64>:-msse4.2>
+      $<$<AND:$<STREQUAL:${ARCH},x64>,$<STREQUAL:${RENDERER},GL>>:-mssse3>
    )
 
    # Disable Tree PTA to avoid GCC slowdown due to extreme inlining
@@ -876,8 +871,6 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
       __LIBWINEVBS__
       __WINESRC__
       WINE_UNICODE_NATIVE
-
-      "__forceinline=__attribute__((always_inline)) inline"
 
       ENABLE_BGFX
       $<$<BOOL:${ENABLE_XR}>:ENABLE_XR>
@@ -1043,8 +1036,6 @@ elseif(PLATFORM STREQUAL "wasm")
       __LIBWINEVBS__
       __WINESRC__
       WINE_UNICODE_NATIVE
-
-      "__forceinline=__attribute__((always_inline)) inline"
 
       ENABLE_BGFX
       $<IF:$<CONFIG:Debug>,BX_CONFIG_DEBUG=1,BX_CONFIG_DEBUG=0>

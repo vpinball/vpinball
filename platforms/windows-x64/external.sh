@@ -149,7 +149,8 @@ fi
 # build bgfx
 #
 
-BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}-003"
+# SSE4.2, as required by the BGFX builds (bgfx.cmake only adds -msse4.2 for GCC/Clang)
+BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}-004"
 BGFX_FOUND_SHA="$([ -f bgfx/cache.txt ] && cat bgfx/cache.txt || echo "")"
 
 if [ "${BGFX_EXPECTED_SHA}" != "${BGFX_FOUND_SHA}" ]; then
@@ -170,7 +171,7 @@ if [ "${BGFX_EXPECTED_SHA}" != "${BGFX_FOUND_SHA}" ]; then
    sed -i.bak 's/set_target_properties(bimg PROPERTIES FOLDER "bgfx")/set_target_properties(bimg PROPERTIES FOLDER "bgfx" OUTPUT_NAME "bimg64")/g' cmake/bimg/bimg.cmake
    sed -i.bak 's/set_target_properties(bimg_encode PROPERTIES FOLDER "bgfx")/set_target_properties(bimg_encode PROPERTIES FOLDER "bgfx" OUTPUT_NAME "bimg_encode64")/g' cmake/bimg/bimg_encode.cmake
    sed -i.bak 's/set_target_properties(bgfx PROPERTIES FOLDER "bgfx")/set_target_properties(bgfx PROPERTIES FOLDER "bgfx" OUTPUT_NAME "bgfx64")/g' cmake/bgfx/bgfx.cmake
-   cmake -G "Visual Studio 18 2026" \
+   CFLAGS="/arch:SSE4.2" CXXFLAGS="/arch:SSE4.2" cmake -G "Visual Studio 18 2026" \
       -S. \
       -DBGFX_LIBRARY_TYPE=STATIC \
       -DBGFX_BUILD_TOOLS=OFF \
@@ -267,7 +268,8 @@ fi
 # build openxr
 #
 
-OPENXR_EXPECTED_SHA="${OPENXR_SHA}"
+# BGFX only (XR): SSE4.2, like the BGFX builds
+OPENXR_EXPECTED_SHA="${OPENXR_SHA}-001"
 OPENXR_FOUND_SHA="$([ -f openxr/cache.txt ] && cat openxr/cache.txt || echo "")"
 
 if [ "${OPENXR_EXPECTED_SHA}" != "${OPENXR_FOUND_SHA}" ]; then
@@ -283,7 +285,7 @@ if [ "${OPENXR_EXPECTED_SHA}" != "${OPENXR_FOUND_SHA}" ]; then
    cd openxr
    sed -i.bak 's/set_target_properties(openxr_loader PROPERTIES FOLDER ${LOADER_FOLDER})/set_target_properties(openxr_loader PROPERTIES FOLDER ${LOADER_FOLDER} OUTPUT_NAME "openxr_loader64")/g' src/loader/CMakeLists.txt
    sed -i.bak 's|\${CMAKE_CURRENT_BINARY_DIR}/$<CONFIGURATION>/openxr_loader|\${CMAKE_CURRENT_BINARY_DIR}/$<CONFIGURATION>/openxr_loader64|g' src/loader/CMakeLists.txt
-   cmake \
+   CFLAGS="/arch:SSE4.2" CXXFLAGS="/arch:SSE4.2" cmake \
       -G "Visual Studio 18 2026" \
       -DBUILD_WITH_SYSTEM_JSONCPP=OFF \
       -DBUILD_TESTS=OFF \
@@ -605,7 +607,8 @@ fi
 #
 
 # MinGW runtime (libgcc, winpthread) linked statically like ffmpeg's, so the DLL only depends on system DLLs
-LIBWINEVBS_EXPECTED_SHA="${LIBWINEVBS_SHA}-002"
+# standalone (BGFX x64) only: SSE4.2, like it
+LIBWINEVBS_EXPECTED_SHA="${LIBWINEVBS_SHA}-003"
 LIBWINEVBS_FOUND_SHA="$([ -f libwinevbs/cache.txt ] && cat libwinevbs/cache.txt || echo "")"
 
 if [ "${LIBWINEVBS_EXPECTED_SHA}" != "${LIBWINEVBS_FOUND_SHA}" ]; then
@@ -628,6 +631,8 @@ if [ "${LIBWINEVBS_EXPECTED_SHA}" != "${LIBWINEVBS_FOUND_SHA}" ]; then
          -DARCH=x64 \
          -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
          -DCMAKE_SHARED_LINKER_FLAGS=-static \
+         -DCMAKE_C_FLAGS=-msse4.2 \
+         -DCMAKE_CXX_FLAGS=-msse4.2 \
          -B build &&
       cmake --build build -- -j$(nproc)
    "

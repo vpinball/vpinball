@@ -127,7 +127,7 @@ std::vector<uint8_t> MakePal()
 
 std::string g_serumLog;
 
-void SerumLog(const char* format, va_list args, const void*)
+void SERUM_CALLBACK SerumLog(const char* format, va_list args, const void*)
 {
    char buf[1024];
    vsnprintf(buf, sizeof(buf), format, args);

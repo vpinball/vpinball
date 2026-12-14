@@ -50,7 +50,7 @@ static const string VBkeyByVal("byval"s); // Lower case, as SureFindNoCase requi
 INT_PTR CALLBACK CVPrefProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
 
-constexpr __forceinline bool IsWhitespace(const char ch) { return (ch == ' ' || ch == 9 /*tab*/); }
+static constexpr __forceinline bool IsWhitespace(const char ch) { return (ch == ' ' || ch == 9 /*tab*/); }
 
 inline void RemovePadding(string& line)
 {

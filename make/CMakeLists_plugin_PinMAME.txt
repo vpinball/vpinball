@@ -35,12 +35,6 @@ set(PINMAME_PLUGIN_SOURCES
 if(BUILD_SHARED)
    add_library(PinMAMEPlugin MODULE ${PINMAME_PLUGIN_SOURCES})
 
-   if(NOT (PLATFORM STREQUAL "windows" OR PLATFORM STREQUAL "windows-mingw"))
-      target_compile_definitions(PinMAMEPlugin PRIVATE
-         "__forceinline=__attribute__((always_inline)) inline"
-      )
-   endif()
-
    target_include_directories(PinMAMEPlugin PUBLIC
       ${CMAKE_SOURCE_DIR}/third-party/include
       plugins
@@ -69,7 +63,7 @@ if(BUILD_SHARED)
             /w44005
             /Zc:__cplusplus
             /std:c++20
-            $<$<NOT:$<STREQUAL:${ARCH},x64>>:/arch:SSE2>
+            $<$<AND:$<NOT:$<STREQUAL:${ARCH},x64>>,$<NOT:$<STREQUAL:${RENDERER},BGFX>>>:/arch:SSE2>
          )
          target_compile_options(PinMAMEPlugin PUBLIC
             $<$<CONFIG:Release>:$<$<COMPILE_LANGUAGE:CXX>:${OPT_COMMON}>>
@@ -154,10 +148,6 @@ if(BUILD_STATIC)
       ${CMAKE_SOURCE_DIR}/third-party/include
       plugins
       plugins/pinmame
-   )
-
-   target_compile_definitions(PinMAMEPlugin PRIVATE
-      "__forceinline=__attribute__((always_inline)) inline"
    )
 
    set_target_properties(PinMAMEPlugin PROPERTIES

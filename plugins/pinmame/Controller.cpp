@@ -24,7 +24,7 @@ namespace PinMAME
 
 // [0..1] scaled to [0..scale], saturated and rounded. LUM32F is specified as [0..1] but
 // nothing stops a producer overshooting, and truncating would bias every shade down
-__forceinline uint8_t saturatedScale(const float v, const float scale) { return (uint8_t)(scale * (v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v) + 0.5f); }
+static __forceinline uint8_t saturatedScale(const float v, const float scale) { return (uint8_t)(scale * (v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v) + 0.5f); }
 
 Controller::Controller(const MsgPluginAPI* api, unsigned int endpointId, const PinmameConfig& config, const std::filesystem::path& memmapPath, const std::filesystem::path& gamedefPath)
    : m_vpmPath(config.vpmPath)

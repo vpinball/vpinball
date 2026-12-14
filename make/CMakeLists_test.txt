@@ -34,7 +34,6 @@ set(VPX_TEST_SOURCES
    tests/input/test-plunger-kalman.cpp
    tests/input/test-scancodes.cpp
    tests/input/test-sensormapping.cpp
-   tests/misc/test-bc6h.cpp
    tests/misc/test-collection.cpp
    tests/misc/test-color.cpp
    tests/misc/test-envmap-precalc.cpp
@@ -45,6 +44,7 @@ set(VPX_TEST_SOURCES
    tests/misc/test-sound.cpp
    tests/misc/test-table-io.cpp
    tests/misc/test-tbn-shader.cpp
+   tests/misc/test-texture-simd.cpp
    tests/parts/test-ball.cpp
    tests/parts/test-bumper.cpp
    tests/parts/test-decal.cpp
@@ -116,6 +116,11 @@ set(VPX_TEST_SOURCES
    tests/vpx-test.cpp
    tests/vpx-test.h
 )
+
+# BGFX only, like the BC6H encoder (VPX_BGFX_SOURCES)
+if(RENDERER STREQUAL "BGFX")
+   list(APPEND VPX_TEST_SOURCES tests/misc/test-bc6h.cpp)
+endif()
 
 # Win32 Editor build (BGFX / GL / DX9)
 
@@ -394,7 +399,6 @@ elseif(PLATFORM STREQUAL "windows-mingw")
    )
 
    target_compile_options(vpx-test PUBLIC
-      -msse4.2
       $<$<CONFIG:Release>:-g1>
       $<$<CXX_COMPILER_ID:GNU>:
          -ffast-math
@@ -508,8 +512,6 @@ elseif(PLATFORM STREQUAL "macos")
       __LIBWINEVBS__
       __WINESRC__
       WINE_UNICODE_NATIVE
-
-      "__forceinline=__attribute__((always_inline)) inline"
    )
 
    if(RENDERER STREQUAL "BGFX")
@@ -616,8 +618,6 @@ elseif(PLATFORM STREQUAL "linux")
       __LIBWINEVBS__
       __WINESRC__
       WINE_UNICODE_NATIVE
-
-      "__forceinline=__attribute__((always_inline)) inline"
    )
 
    if(RENDERER STREQUAL "BGFX")
@@ -652,7 +652,7 @@ elseif(PLATFORM STREQUAL "linux")
          -ffast-math
          -ffp-contract=off>
       $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Wno-changes-meaning>
-      $<$<STREQUAL:${ARCH},x64>:-msse4.2>
+      $<$<AND:$<STREQUAL:${ARCH},x64>,$<STREQUAL:${RENDERER},GL>>:-mssse3>
    )
 
    target_link_directories(vpx-test PUBLIC

@@ -197,7 +197,8 @@ fi
 # build openxr
 #
 
-OPENXR_EXPECTED_SHA="${OPENXR_SHA}"
+# BGFX only (XR): SSE4.2, like the BGFX builds (bgfx gets it from bgfx.cmake)
+OPENXR_EXPECTED_SHA="${OPENXR_SHA}-001"
 OPENXR_FOUND_SHA="$([ -f openxr/cache.txt ] && cat openxr/cache.txt || echo "")"
 
 if [ "${OPENXR_EXPECTED_SHA}" != "${OPENXR_FOUND_SHA}" ]; then
@@ -211,7 +212,7 @@ if [ "${OPENXR_EXPECTED_SHA}" != "${OPENXR_FOUND_SHA}" ]; then
    tar xzf OpenXR-SDK-Source-${OPENXR_SHA}.tar.gz
    mv OpenXR-SDK-Source-${OPENXR_SHA} openxr
    cd openxr
-   cmake \
+   CFLAGS="-msse4.2" CXXFLAGS="-msse4.2" cmake \
       -DBUILD_WITH_SYSTEM_JSONCPP=OFF \
       -DBUILD_TESTS=OFF \
       -DBUILD_API_LAYERS=OFF \

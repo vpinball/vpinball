@@ -63,6 +63,13 @@
 #ifdef __SSSE3__
  #include <tmmintrin.h>
 #endif
+// Only BGFX builds target SSE4.1/4.2 (x86/x64, CMakeLists.txt also defines the macros for MSVC): keep SSE2 fallbacks for GL/DX9
+#ifdef __SSE4_1__
+ #include <smmintrin.h>
+#endif
+#ifdef __SSE4_2__
+ #include <nmmintrin.h>
+#endif
 
 #include <vector>
 using std::vector;

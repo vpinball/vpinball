@@ -70,7 +70,16 @@
     <ClCompile Include="../../tests/input/test-plunger-kalman.cpp" />
     <ClCompile Include="../../tests/input/test-scancodes.cpp" />
     <ClCompile Include="../../tests/input/test-sensormapping.cpp" />
-    <ClCompile Include="../../tests/misc/test-bc6h.cpp" />
+    <ClCompile Include="../../tests/misc/test-bc6h.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug_GL|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release_GL|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug_GL|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release_GL|x64'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="../../tests/misc/test-collection.cpp" />
     <ClCompile Include="../../tests/misc/test-color.cpp" />
     <ClCompile Include="../../tests/misc/test-envmap-precalc.cpp" />
@@ -81,6 +90,7 @@
     <ClCompile Include="../../tests/misc/test-sound.cpp" />
     <ClCompile Include="../../tests/misc/test-table-io.cpp" />
     <ClCompile Include="../../tests/misc/test-tbn-shader.cpp" />
+    <ClCompile Include="../../tests/misc/test-texture-simd.cpp" />
     <ClCompile Include="../../tests/parts/test-ball.cpp" />
     <ClCompile Include="../../tests/parts/test-bumper.cpp" />
     <ClCompile Include="../../tests/parts/test-decal.cpp" />

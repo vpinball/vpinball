@@ -443,6 +443,30 @@ void HitQuadtree::HitTestBall(const HitBall* const pball, CollisionEvent& coll) 
 }
 
 #else // With SSE optimization
+
+// Hit masks of the 4 boxes tested at once: movemask bits on x86, compare vectors on AArch64
+// (an emulated movemask costs 4 NEON instructions, testing a vector for any set lane only one)
+#if defined(_M_ARM64) || defined(__aarch64__)
+typedef uint32x4_t LaneMask;
+static __forceinline LaneMask ToLaneMask(const __m128 cmp) { return vreinterpretq_u32_m128(cmp); }
+static __forceinline LaneMask LaneBitsToMask(const int lanes)
+{
+   #define LANES(x) { ((x) & 1) ? ~0u : 0u, ((x) & 2) ? ~0u : 0u, ((x) & 4) ? ~0u : 0u, ((x) & 8) ? ~0u : 0u }
+   static constexpr uint32_t masks[16][4] = { LANES(0), LANES(1), LANES(2), LANES(3), LANES(4), LANES(5), LANES(6), LANES(7),
+      LANES(8), LANES(9), LANES(10), LANES(11), LANES(12), LANES(13), LANES(14), LANES(15) };
+   #undef LANES
+   return vld1q_u32(masks[lanes]);
+}
+static __forceinline LaneMask AndLanes(const LaneMask a, const LaneMask b) { return vandq_u32(a, b); }
+static __forceinline bool AnyLane(const LaneMask m) { return vmaxvq_u32(m) != 0; }
+#else
+typedef int LaneMask;
+static __forceinline LaneMask ToLaneMask(const __m128 cmp) { return _mm_movemask_ps(cmp); }
+static __forceinline LaneMask LaneBitsToMask(const int lanes) { return lanes; }
+static __forceinline LaneMask AndLanes(const LaneMask a, const LaneMask b) { return a & b; }
+static __forceinline bool AnyLane(const LaneMask m) { return m != 0; }
+#endif
+
 void HitQuadtree::HitTestBall(const HitBall* const pball, CollisionEvent& coll) const
 {
    const HitQuadtreeNode* stack[MAX_LEVEL];
@@ -513,30 +537,24 @@ void HitQuadtree::HitTestBall(const HitBall* const pball, CollisionEvent& coll) 
 
                // comparisons set bits if bounds miss. if all bits are set, there is no collision. otherwise continue comparisons
                // bits set, there is a bounding box collision
-               __m128 cmp = _mm_cmpge_ps(bright, pL[i]);
-               int mask = _mm_movemask_ps(cmp) & lanes;
-               if (mask == 0) continue;
+               LaneMask mask = AndLanes(ToLaneMask(_mm_cmpge_ps(bright, pL[i])), LaneBitsToMask(lanes));
+               if (!AnyLane(mask)) continue;
 
-               cmp = _mm_cmple_ps(bleft, pR[i]);
-               mask &= _mm_movemask_ps(cmp);
-               if (mask == 0) continue;
+               mask = AndLanes(mask, ToLaneMask(_mm_cmple_ps(bleft, pR[i])));
+               if (!AnyLane(mask)) continue;
 
-               cmp = _mm_cmpge_ps(bbottom, pT[i]);
-               mask &= _mm_movemask_ps(cmp);
-               if (mask == 0) continue;
+               mask = AndLanes(mask, ToLaneMask(_mm_cmpge_ps(bbottom, pT[i])));
+               if (!AnyLane(mask)) continue;
 
-               cmp = _mm_cmple_ps(btop, pB[i]);
-               mask &= _mm_movemask_ps(cmp);
-               if (mask == 0) continue;
+               mask = AndLanes(mask, ToLaneMask(_mm_cmple_ps(btop, pB[i])));
+               if (!AnyLane(mask)) continue;
 
                #ifndef DISABLE_ZTEST
-                  cmp = _mm_cmpge_ps(bzhigh, pZl[i]);
-                  mask &= _mm_movemask_ps(cmp);
-                  if (mask == 0) continue;
+                  mask = AndLanes(mask, ToLaneMask(_mm_cmpge_ps(bzhigh, pZl[i])));
+                  if (!AnyLane(mask)) continue;
 
-                  cmp = _mm_cmple_ps(bzlow, pZh[i]);
-                  mask &= _mm_movemask_ps(cmp);
-                  if (mask == 0) continue;
+                  mask = AndLanes(mask, ToLaneMask(_mm_cmple_ps(bzlow, pZh[i])));
+                  if (!AnyLane(mask)) continue;
                #endif
 
                // test actual sphere against box(es)

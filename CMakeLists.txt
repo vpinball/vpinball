@@ -160,6 +160,11 @@ endif()
 
 # Shared by the application and the plugins, so that BUILD_APP=OFF compiles them the same way.
 
+# MSVC's __forceinline for GCC/Clang (also replacing MinGW's own, which is extern gnu_inline, so cannot be static)
+if(NOT MSVC)
+   add_compile_definitions("__forceinline=__attribute__((always_inline)) inline")
+endif()
+
 if(PLATFORM STREQUAL "windows")
    add_compile_options(/Zc:__cplusplus)
    if(ARCH STREQUAL "arm64")
@@ -202,6 +207,52 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
 elseif(PLATFORM STREQUAL "wasm")
    add_compile_options(-pthread -fwasm-exceptions -m64)
    add_link_options(-pthread -fwasm-exceptions -m64)
+endif()
+
+# x86/x64 minimum: BGFX builds require SSE4.2 (bx uses SSE4.1 and POPCNT unconditionally since bgfx.cmake 1.143.9248),
+# so their application, tests and plugins target it. GL/DX9 builds stay on SSE2 (Windows x86: /arch:SSE2, set per target).
+if(RENDERER STREQUAL "BGFX" AND (ARCH STREQUAL "x64" OR ARCH STREQUAL "x86") AND PLATFORM MATCHES "^(windows|windows-mingw|linux|macos)$")
+   if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+      if(ARCH STREQUAL "x64")
+         add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/arch:SSE4.2>)
+      else()
+         # no /arch:SSE4.2 on x86: the undocumented /d2archSSE42 (tested with 19.44, 19.52), after /arch:SSE2 which resets it
+         add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/arch:SSE2> $<$<COMPILE_LANGUAGE:C,CXX>:/d2archSSE42>)
+      endif()
+      # MSVC predefines none of the GCC/Clang __SSE*__ macros (not even with /arch:SSE4.2), which code checks (e.g. imgui's CRC32)
+      add_compile_definitions(__SSE3__=1 __SSSE3__=1 __SSE4_1__=1 __SSE4_2__=1 __POPCNT__=1)
+   else()
+      add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-msse4.2>)
+   endif()
+endif()
+
+# ARM targets, raised as far as their oldest supported device allows (Android mobile, generic Linux: ARMv8.0 default;
+# Apple: clang's defaults, already with CRC32, as iPadOS 18 still runs on the A10, which lacks LSE atomics):
+# - Android with XR (Meta Quest 2 and later, XR2 class): ARMv8.2 with fp16, dot product and RCpc
+# - RK3588 (Cortex-A76 + A55, same ISA): ARMv8.2, tuned for the A76
+# - Raspberry Pi 3 and later (Cortex-A53/A72/A76): ARMv8.0 with CRC32 (optional in ARMv8.0, but all of these have it)
+if(PLATFORM STREQUAL "android" AND ENABLE_XR)
+   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-march=armv8.2-a+fp16+dotprod+rcpc> $<$<COMPILE_LANGUAGE:C,CXX>:-mtune=cortex-a78>)
+elseif(BUILD_RK3588 AND ARCH STREQUAL "aarch64")
+   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-mcpu=cortex-a76>)
+elseif(BUILD_RPI AND ARCH STREQUAL "aarch64")
+   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-march=armv8-a+crc>)
+endif()
+
+# LTO for GCC/Clang Release builds, if supported (MSVC: /GL and /LTCG, set per target).
+# Not for wasm: emscripten's LTO is untested with this build's flags (-fwasm-exceptions, -pthread)
+if(NOT MSVC AND NOT PLATFORM STREQUAL "wasm")
+   include(CheckIPOSupported)
+   check_ipo_supported(RESULT _vpx_lto OUTPUT _vpx_lto_error LANGUAGES C CXX)
+   if(_vpx_lto)
+      set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+      if(PLATFORM STREQUAL "windows-mingw")
+         add_link_options(-Wa,-mbig-obj) # link time objects merge many translation units: lift the COFF section limit
+      endif()
+      message(STATUS "LTO: enabled for Release builds")
+   else()
+      message(STATUS "LTO: not supported by the toolchain: ${_vpx_lto_error}")
+   endif()
 endif()
 
 if(BUILD_APP)

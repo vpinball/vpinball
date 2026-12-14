@@ -129,6 +129,8 @@ FEATURES:
     better nudging, more stable gameplay emulation, as well as a performance boost
   . it supports rendering to multiple outputs (windows)
   . also supports MSAA for anti-aliasing
+  . on x86/x64 (Windows, Linux, macOS), BGFX requires an SSE4.2 capable CPU (Intel Core i 1st gen./Nehalem, AMD Bulldozer/Jaguar or newer).
+    (DX9 and OpenGL variants stay on SSE2, as before)
 
 - input system was rewritten with the following changes:
   . selecting between different input APIs is not needed anymore, as SDL is now used on all platforms (on Windows it supports simultaneously all XInput & DirectInput devices),

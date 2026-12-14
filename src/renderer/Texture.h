@@ -222,6 +222,23 @@ private:
 // Helper functions
 //
 
+#ifdef ENABLE_SSE_OPTIMIZATIONS
+// SSSE3 paths: static if the build targets SSSE3 (BGFX, GCC/Clang builds, ARM through sse2neon), else checked at runtime (MSVC GL/DX9: SSE2)
+#if !defined(__SSSE3__) && defined(_MSC_VER) && !(defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__))
+__forceinline bool HasSSSE3()
+{
+   static const bool ssse3 = [] { int cpuInfo[4]; __cpuid(cpuInfo, 1); return (cpuInfo[2] & (1 << 9)) != 0; }();
+   return ssse3;
+}
+#else
+constexpr bool HasSSSE3() { return true; }
+#endif
+#if defined(_M_ARM64) || defined(__aarch64__)
+// AArch64: RGB <-> RGBA conversions with NEON's (de)interleaving loads/stores instead of emulated SSSE3 shuffles
+#define TEXTURE_NEON_INTERLEAVE
+#endif
+#endif
+
 // Copy and convert from BGRA to RGBA (=swap R and B channels), optionally overwriting alpha (forced to 0xFF if opaque=true).
 // Source and destination buffers must be 4 bytes per pixel
 template<bool opaque>
@@ -240,18 +257,33 @@ inline void copy_bgra_rgba(unsigned int* const __restrict dst, const unsigned in
        dst[o] = tmp;
     }
 
-    const __m128i brMask  = _mm_set1_epi32(0x00FF00FFu);
     const __m128i alphaFF = _mm_set1_epi32(0xFF000000u);
-    for (; o+3 < size; o+=4)
+    if (HasSSSE3())
     {
-       const __m128i srco = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src+o));
-       __m128i ga = _mm_andnot_si128(brMask, srco);    // mask g and a
-       if (opaque)
-          ga = _mm_or_si128(ga, alphaFF);
-       const __m128i br = _mm_and_si128(brMask, srco); // mask b and r
-       // swap b and r, then or g and a back again
-       const __m128i rb = _mm_shufflehi_epi16(_mm_shufflelo_epi16(br, _MM_SHUFFLE(2, 3, 0, 1)), _MM_SHUFFLE(2, 3, 0, 1));
-       _mm_store_si128(reinterpret_cast<__m128i*>(dst+o), _mm_or_si128(ga, rb));
+       // swap bytes 0 and 2 (b and r) of each pixel
+       const __m128i swapBR = _mm_setr_epi8(2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15);
+       for (; o+3 < size; o+=4)
+       {
+          __m128i rgba = _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(src+o)), swapBR);
+          if (opaque)
+             rgba = _mm_or_si128(rgba, alphaFF);
+          _mm_store_si128(reinterpret_cast<__m128i*>(dst+o), rgba);
+       }
+    }
+    else
+    {
+       const __m128i brMask = _mm_set1_epi32(0x00FF00FFu);
+       for (; o+3 < size; o+=4)
+       {
+          const __m128i srco = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src+o));
+          __m128i ga = _mm_andnot_si128(brMask, srco);    // mask g and a
+          if (opaque)
+             ga = _mm_or_si128(ga, alphaFF);
+          const __m128i br = _mm_and_si128(brMask, srco); // mask b and r
+          // swap b and r, then or g and a back again
+          const __m128i rb = _mm_shufflehi_epi16(_mm_shufflelo_epi16(br, _MM_SHUFFLE(2, 3, 0, 1)), _MM_SHUFFLE(2, 3, 0, 1));
+          _mm_store_si128(reinterpret_cast<__m128i*>(dst+o), _mm_or_si128(ga, rb));
+       }
     }
     // leftover writes below
 #else
@@ -273,24 +305,10 @@ inline void copy_bgra_rgba(unsigned int* const __restrict dst, const unsigned in
 template<bool bgr>
 inline void copy_rgba_rgb(unsigned char* const __restrict dst, const unsigned int* const __restrict src, const size_t size)
 {
-#ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-#if !(defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && defined(_MSC_VER)
-    static int ssse3_supported = -1;
-    if (ssse3_supported == -1)
-    {
-       int cpuInfo[4];
-       __cpuid(cpuInfo, 1);
-       ssse3_supported = (cpuInfo[2] & (1 << 9));
-    }
-#else
-    constexpr bool ssse3_supported = true;
-#endif
-#endif
-
     size_t o = 0;
 
 #ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-    if (ssse3_supported)
+    if (HasSSSE3())
     {
        // align output writes
        if (!bgr)
@@ -312,6 +330,14 @@ inline void copy_rgba_rgb(unsigned char* const __restrict dst, const unsigned in
              dst[o*3 + 2] = rgba & 0xFF;
           }
 
+#ifdef TEXTURE_NEON_INTERLEAVE
+       for (; o+15 < size; o+=16)
+       {
+          const uint8x16x4_t c = vld4q_u8(reinterpret_cast<const uint8_t*>(src + o));
+          const uint8x16x3_t d = { { bgr ? c.val[2] : c.val[0], c.val[1], bgr ? c.val[0] : c.val[2] } };
+          vst3q_u8(dst + o*3, d);
+       }
+#else
        // Shuffle masks to extract RGB from RGBA (discard alpha channel)
        const __m128i mask0a = bgr ? _mm_setr_epi8(2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1) : _mm_setr_epi8(0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, -1, -1, -1, -1);
        const __m128i mask0b = bgr ? _mm_setr_epi8(-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 2, 1, 0, 6) : _mm_setr_epi8(-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0, 1, 2, 4);
@@ -333,6 +359,7 @@ inline void copy_rgba_rgb(unsigned char* const __restrict dst, const unsigned in
           _mm_store_si128((__m128i *)(dst + o*3 + 16), _mm_or_si128(_mm_shuffle_epi8(c[1], mask1a), _mm_shuffle_epi8(c[2], mask1b)));
           _mm_store_si128((__m128i *)(dst + o*3 + 32), _mm_or_si128(_mm_shuffle_epi8(c[2], mask2),  _mm_shuffle_epi8(c[3], mask2b)));
        }
+#endif
     }
     else
 #endif
@@ -405,24 +432,10 @@ inline void copy_rgba_rgb(unsigned char* const __restrict dst, const unsigned in
 template<bool bgr>
 inline void copy_rgb_rgba(unsigned int* const __restrict dst, const unsigned char* const __restrict src, const size_t size)
 {
-#ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-#if !(defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && defined(_MSC_VER)
-    static int ssse3_supported = -1;
-    if (ssse3_supported == -1)
-    {
-       int cpuInfo[4];
-       __cpuid(cpuInfo, 1);
-       ssse3_supported = (cpuInfo[2] & (1 << 9));
-    }
-#else
-    constexpr bool ssse3_supported = true;
-#endif
-#endif
-
     size_t o = 0;
 
 #ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-    if (ssse3_supported)
+    if (HasSSSE3())
     {
        // align output writes
        if (!bgr)
@@ -434,6 +447,15 @@ inline void copy_rgb_rgba(unsigned int* const __restrict dst, const unsigned cha
           for (; ((reinterpret_cast<size_t>(dst + o) & 15) != 0) && o < size; ++o)
              dst[o] = (unsigned int)src[o*3 + 2] | ((unsigned int)src[o*3 + 1] << 8) | ((unsigned int)src[o*3] << 16) | (255u << 24);
 
+#ifdef TEXTURE_NEON_INTERLEAVE
+       const uint8x16_t alpha = vdupq_n_u8(255);
+       for (; o+15 < size; o+=16)
+       {
+          const uint8x16x3_t c = vld3q_u8(src + o*3);
+          const uint8x16x4_t d = { { bgr ? c.val[2] : c.val[0], c.val[1], bgr ? c.val[0] : c.val[2], alpha } };
+          vst4q_u8(reinterpret_cast<uint8_t*>(dst + o), d);
+       }
+#else
        const __m128i mask  = bgr ? _mm_setr_epi8(2, 1, 0, -1, 5, 4, 3, -1, 8, 7, 6, -1, 11, 10, 9, -1) : _mm_setr_epi8(0, 1, 2, -1, 3, 4, 5, -1, 6, 7, 8, -1, 9, 10, 11, -1);
        const __m128i alpha = _mm_set1_epi32(0xFF000000u); // alpha set to be 255
        for (; o+15 < size; o+=16)
@@ -444,6 +466,7 @@ inline void copy_rgb_rgba(unsigned int* const __restrict dst, const unsigned cha
           _mm_store_si128((__m128i *)(dst + o +  8), _mm_or_si128(_mm_shuffle_epi8(_mm_alignr_epi8(c[2], c[1],  8), mask), alpha));
           _mm_store_si128((__m128i *)(dst + o + 12), _mm_or_si128(_mm_shuffle_epi8(_mm_alignr_epi8(c[2], c[2],  4), mask), alpha));
        }
+#endif
     }
     else
 #endif
@@ -545,25 +568,21 @@ inline void copy_rgb565_rgba(unsigned int* const __restrict dst, const uint16_t*
 // Source must be 3, and destination buffer 4 uint16s per pixel
 inline void copy_rgb_rgba(uint16_t *const __restrict dst, const uint16_t *const __restrict src, const size_t size)
 {
-#ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-#if !(defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && defined(_MSC_VER)
-    static int ssse3_supported = -1;
-    if (ssse3_supported == -1)
-    {
-       int cpuInfo[4];
-       __cpuid(cpuInfo, 1);
-       ssse3_supported = (cpuInfo[2] & (1 << 9));
-    }
-#else
-    constexpr bool ssse3_supported = true;
-#endif
-#endif
-
     size_t o = 0;
 
 #ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-    if (ssse3_supported)
+    if (HasSSSE3())
     {
+#ifdef TEXTURE_NEON_INTERLEAVE
+       const uint16x8_t alpha = vdupq_n_u16(0x3C00); // = 1.f in fp16
+       const size_t simd_end = size & ~(size_t)7;
+       for (; o < simd_end; o += 8)
+       {
+          const uint16x8x3_t c = vld3q_u16(src + o*3);
+          const uint16x8x4_t d = { { c.val[0], c.val[1], c.val[2], alpha } };
+          vst4q_u16(dst + o*4, d);
+       }
+#else
        // process 8 pixels per iteration (3 loads of 128bits RGB -> 4 stores of 128bits RGBA)
        const __m128i shuf  = _mm_setr_epi8(0, 1, 2, 3, 4, 5, -1, -1, 6, 7, 8, 9, 10, 11, -1, -1);
        const __m128i shuf2 = _mm_setr_epi8(4, 5, 6, 7, 8, 9, -1, -1, 10, 11, 12, 13, 14, 15, -1, -1);
@@ -580,6 +599,7 @@ inline void copy_rgb_rgba(uint16_t *const __restrict dst, const uint16_t *const 
           _mm_storeu_si128((__m128i*)(dst + o*4 + 16), _mm_or_si128(_mm_shuffle_epi8(_mm_alignr_epi8(s2, s1, 8), shuf), alpha));
           _mm_storeu_si128((__m128i*)(dst + o*4 + 24), _mm_or_si128(_mm_shuffle_epi8(s2, shuf2), alpha));
        }
+#endif
     }
 #endif
     for (; o < size; ++o)
@@ -595,25 +615,21 @@ inline void copy_rgb_rgba(uint16_t *const __restrict dst, const uint16_t *const 
 // Source must be 3, and destination buffer 4 floats per pixel
 inline void copy_rgb_rgba(float* const __restrict dst, const float* const __restrict src, const size_t size)
 {
-#ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-#if !(defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && defined(_MSC_VER)
-    static int ssse3_supported = -1;
-    if (ssse3_supported == -1)
-    {
-       int cpuInfo[4];
-       __cpuid(cpuInfo, 1);
-       ssse3_supported = (cpuInfo[2] & (1 << 9));
-    }
-#else
-    constexpr bool ssse3_supported = true;
-#endif
-#endif
-
     size_t o = 0;
 
 #ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-    if (ssse3_supported)
+    if (HasSSSE3())
     {
+#ifdef TEXTURE_NEON_INTERLEAVE
+       const float32x4_t alpha = vdupq_n_f32(1.f);
+       const size_t simd_end = size & ~(size_t)3;
+       for (; o < simd_end; o += 4)
+       {
+          const float32x4x3_t c = vld3q_f32(src + o*3);
+          const float32x4x4_t d = { { c.val[0], c.val[1], c.val[2], alpha } };
+          vst4q_f32(dst + o*4, d);
+       }
+#else
        // process 4 pixels per iteration (3 loads of 128bits RGB -> 4 stores of 128bits RGBA)
        const __m128i mask  = _mm_setr_epi32(0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0);
        const __m128i alpha = _mm_setr_epi32(0, 0, 0, 0x3F800000); // = 1.f in fp32
@@ -629,6 +645,7 @@ inline void copy_rgb_rgba(float* const __restrict dst, const float* const __rest
           _mm_storeu_si128((__m128i*)(dst + o*4 + 8),  _mm_or_si128(_mm_and_si128(_mm_alignr_epi8(s2, s1,  8), mask), alpha));
           _mm_storeu_si128((__m128i*)(dst + o*4 + 12), _mm_or_si128(_mm_srli_si128(s2, 4), alpha));
        }
+#endif
     }
 #endif
     for (; o < size; ++o)
@@ -666,7 +683,11 @@ inline __m128 half3_to_float4(const uint16_t* __restrict const s)
    // Denormal or zero (exponent 0, mantissa m): one more exponent step gives 2^-14 * (1 + m/1024), minus 2^-14 leaves m * 2^-24, exactly (Sterbenz lemma)
    const __m128i isDenorm = _mm_cmplt_epi32(em, _mm_set1_epi32(0x0400));
    const __m128 denorm = _mm_sub_ps(_mm_castsi128_ps(_mm_add_epi32(bits, _mm_set1_epi32(1 << 23))), _mm_set1_ps(1.f / 16384.f));
+#ifdef __SSE4_1__
+   const __m128 f = _mm_blendv_ps(_mm_castsi128_ps(bits), denorm, _mm_castsi128_ps(isDenorm));
+#else
    const __m128 f = _mm_or_ps(_mm_and_ps(_mm_castsi128_ps(isDenorm), denorm), _mm_andnot_ps(_mm_castsi128_ps(isDenorm), _mm_castsi128_ps(bits)));
+#endif
    return _mm_or_ps(f, _mm_castsi128_ps(_mm_slli_epi32(_mm_and_si128(h, _mm_set1_epi32(0x8000)), 16)));
 }
 #endif
@@ -694,24 +715,10 @@ inline void half2float_rgb_rgba(float* const __restrict dst, const uint16_t* con
 // Source and destination buffers must be 3 bytes per pixel
 inline void copy_bgr_rgb(unsigned char *const __restrict dst, const unsigned char *const __restrict src, const size_t size)
 {
-#ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-#if !(defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && defined(_MSC_VER)
-    static int ssse3_supported = -1;
-    if (ssse3_supported == -1)
-    {
-       int cpuInfo[4];
-       __cpuid(cpuInfo, 1);
-       ssse3_supported = (cpuInfo[2] & (1 << 9));
-    }
-#else
-    constexpr bool ssse3_supported = true;
-#endif
-#endif
-
     size_t o = 0;
 
 #ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-    if (ssse3_supported)
+    if (HasSSSE3())
     {
        // align output writes
        for (; ((reinterpret_cast<size_t>(dst + o*3) & 15) != 0) && o < size; ++o)
@@ -721,6 +728,14 @@ inline void copy_bgr_rgb(unsigned char *const __restrict dst, const unsigned cha
           dst[o*3 + 2] = src[o*3 + 0];
        }
 
+#ifdef TEXTURE_NEON_INTERLEAVE
+       for (; o+15 < size; o+=16)
+       {
+          const uint8x16x3_t c = vld3q_u8(src + o*3);
+          const uint8x16x3_t d = { { c.val[2], c.val[1], c.val[0] } };
+          vst3q_u8(dst + o*3, d);
+       }
+#else
        const __m128i mask0a = _mm_setr_epi8(2, 1, 0, 5, 4, 3, 8, 7, 6, 11, 10, 9, 14, 13, 12, -1);
        const __m128i mask0b = _mm_setr_epi8(-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1);
        const __m128i mask1a = _mm_setr_epi8(-1, 15, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1);
@@ -735,6 +750,7 @@ inline void copy_bgr_rgb(unsigned char *const __restrict dst, const unsigned cha
           _mm_store_si128((__m128i *)(dst + o*3 + 16), _mm_or_si128(_mm_or_si128(_mm_shuffle_epi8(c[0], mask1a), _mm_shuffle_epi8(c[1], mask1b)), _mm_shuffle_epi8(c[2], mask1c)));
           _mm_store_si128((__m128i *)(dst + o*3 + 32), _mm_or_si128(_mm_shuffle_epi8(c[1], mask2a), _mm_shuffle_epi8(c[2], mask2b)));
        }
+#endif
     }
 #endif
 
@@ -777,19 +793,28 @@ inline void float2half(uint16_t* const __restrict dst, const float* const __rest
        const __m128 b_notnormal[2] = { _mm_cmpnlt_ps(fabs[0], f32infty), _mm_cmpnlt_ps(fabs[1], f32infty) };
        const __m128 scaled[2] = { _mm_mul_ps(clamped[0], magic), _mm_mul_ps(clamped[1], magic) };
 
+#ifdef __SSE4_1__
+       const __m128 merged[2] = { _mm_blendv_ps(scaled[0], infnancase[0], b_notnormal[0]), _mm_blendv_ps(scaled[1], infnancase[1], b_notnormal[1]) };
+#else
        const __m128 merge1[2] = { _mm_and_ps(b_notnormal[0], infnancase[0]), _mm_and_ps(b_notnormal[1], infnancase[1]) };
        const __m128 merge2[2] = { _mm_andnot_ps(b_notnormal[0], scaled[0]), _mm_andnot_ps(b_notnormal[1], scaled[1]) };
        const __m128 merged[2] = { _mm_or_ps(merge1[0], merge2[0]), _mm_or_ps(merge1[1], merge2[1]) };
+#endif
 
        const __m128i shifted[2] = { _mm_slli_epi32(_mm_castps_si128(merged[0]), 3), _mm_slli_epi32(_mm_castps_si128(merged[1]), 3) };
        __m128i result[2] = { _mm_or_si128(shifted[0], _mm_castps_si128(justsign[0])), _mm_or_si128(shifted[1], _mm_castps_si128(justsign[1])) };
 
+#ifdef __SSE4_1__
+       // the fp16 values are the upper halves of the 32 bit lanes (so packus cannot saturate)
+       _mm_store_si128((__m128i*)(dst+o), _mm_packus_epi32(_mm_srli_epi32(result[0], 16), _mm_srli_epi32(result[1], 16)));
+#else
        result[0] = _mm_shufflelo_epi16(result[0], _MM_SHUFFLE(3, 1, 3, 1));
        result[1] = _mm_shufflelo_epi16(result[1], _MM_SHUFFLE(3, 1, 3, 1));
        result[0] = _mm_shufflehi_epi16(result[0], _MM_SHUFFLE(3, 1, 3, 1));
        result[1] = _mm_shufflehi_epi16(result[1], _MM_SHUFFLE(3, 1, 3, 1));
        const __m128 resultc = _mm_shuffle_ps(_mm_castsi128_ps(result[0]), _mm_castsi128_ps(result[1]), _MM_SHUFFLE(2, 0, 2, 0));
        _mm_store_ps((float*)(dst+o), resultc);
+#endif
     }
     // leftover writes below
 #else
@@ -826,12 +851,17 @@ inline void float2half_noF16MaxInfNaN(uint16_t *const __restrict dst, const floa
        const __m128i shifted[2] = { _mm_slli_epi32(_mm_castps_si128(scaled[0]), 3), _mm_slli_epi32(_mm_castps_si128(scaled[1]), 3) };
        __m128i result[2] = { _mm_or_si128(shifted[0], _mm_castps_si128(justsign[0])), _mm_or_si128(shifted[1], _mm_castps_si128(justsign[1])) };
 
+#ifdef __SSE4_1__
+       // the fp16 values are the upper halves of the 32 bit lanes (so packus cannot saturate)
+       _mm_store_si128((__m128i*)(dst+o), _mm_packus_epi32(_mm_srli_epi32(result[0], 16), _mm_srli_epi32(result[1], 16)));
+#else
        result[0] = _mm_shufflelo_epi16(result[0], _MM_SHUFFLE(3, 1, 3, 1));
        result[1] = _mm_shufflelo_epi16(result[1], _MM_SHUFFLE(3, 1, 3, 1));
        result[0] = _mm_shufflehi_epi16(result[0], _MM_SHUFFLE(3, 1, 3, 1));
        result[1] = _mm_shufflehi_epi16(result[1], _MM_SHUFFLE(3, 1, 3, 1));
        const __m128 finalc = _mm_shuffle_ps(_mm_castsi128_ps(result[0]), _mm_castsi128_ps(result[1]), _MM_SHUFFLE(2, 0, 2, 0));
        _mm_store_ps((float*)(dst+o), finalc);
+#endif
     }
     // leftover writes below
 #else
@@ -865,12 +895,17 @@ inline void float2half_pos_noF16MaxInfNaN(uint16_t *const __restrict dst, const 
        const __m128 scaled[2] = { _mm_mul_ps(srco[0], magic), _mm_mul_ps(srco[1], magic) };
        __m128i result[2] = { _mm_slli_epi32(_mm_castps_si128(scaled[0]), 3), _mm_slli_epi32(_mm_castps_si128(scaled[1]), 3) };
 
+#ifdef __SSE4_1__
+       // the fp16 values are the upper halves of the 32 bit lanes (so packus cannot saturate)
+       _mm_store_si128((__m128i*)(dst+o), _mm_packus_epi32(_mm_srli_epi32(result[0], 16), _mm_srli_epi32(result[1], 16)));
+#else
        result[0] = _mm_shufflelo_epi16(result[0], _MM_SHUFFLE(3, 1, 3, 1));
        result[1] = _mm_shufflelo_epi16(result[1], _MM_SHUFFLE(3, 1, 3, 1));
        result[0] = _mm_shufflehi_epi16(result[0], _MM_SHUFFLE(3, 1, 3, 1));
        result[1] = _mm_shufflehi_epi16(result[1], _MM_SHUFFLE(3, 1, 3, 1));
        const __m128 finalc = _mm_shuffle_ps(_mm_castsi128_ps(result[0]), _mm_castsi128_ps(result[1]), _MM_SHUFFLE(2, 0, 2, 0));
        _mm_store_ps((float*)(dst+o), finalc);
+#endif
     }
     // leftover writes below
 #else
