@@ -239,6 +239,13 @@ elseif(BUILD_RPI AND ARCH STREQUAL "aarch64")
    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-march=armv8-a+crc>)
 endif()
 
+# GCC on AArch64 notes that passing e.g. std::pair<float, float> changed in GCC 10.1 (-Wpsabi): irrelevant, as all of this
+# is built with the same compiler. Also at link time, where LTO generates the code
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND ARCH STREQUAL "aarch64")
+   add_compile_options(-Wno-psabi)
+   add_link_options(-Wno-psabi)
+endif()
+
 # LTO for GCC/Clang Release builds, if supported (MSVC: /GL and /LTCG, set per target).
 # Not for wasm: emscripten's LTO is untested with this build's flags (-fwasm-exceptions, -pthread)
 if(NOT MSVC AND NOT PLATFORM STREQUAL "wasm")

@@ -642,6 +642,11 @@ if(RENDERER STREQUAL "BGFX")
    list(APPEND VPX_SOURCES ${VPX_BGFX_SOURCES})
 endif()
 
+# GCC crashes (internal compiler error, loop if-conversion pass) on VPZFolderWatcher::UpdatePart with LTO: compile it without
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+   set_property(SOURCE src/ui/live/editor/VPZFolderWatcher.cpp APPEND PROPERTY COMPILE_OPTIONS -fno-lto)
+endif()
+
 set(VPX_WINDOWS_SOURCES
    ${VPX_SOURCES}
 
