@@ -39,7 +39,8 @@ static constexpr std::array<int2, 13> aspectRatios {
 
 
 DisplayHomePage::DisplayHomePage()
-   : InGameUIPage("Display Settings"s, ""s, SaveMode::None)
+   : InGameUIPage("Display Settings"s, ""s, SaveMode::Both)
+   , m_uiScale(g_settingsService.GetActiveSettings().GetPlayer_UIScale())
 {
 }
 
@@ -60,6 +61,11 @@ void DisplayHomePage::BuildPage()
 
    m_player->m_liveUI->m_inGameUI.AddPage("settings/display_topper"s, []() { return std::make_unique<DisplaySettingsPage>(VPXWindowId::VPXWINDOW_Topper); });
    AddItem(std::make_unique<InGameUIItem>("Topper Display"s, "Adjust the topper display mode, size and position"s, "settings/display_topper"s));
+
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propPlayer_UIScale, "%3d %%"s, //
+      [this]() { return m_uiScale; }, //
+      [this](int, int v) { m_uiScale = v; }));
 }
 
 
