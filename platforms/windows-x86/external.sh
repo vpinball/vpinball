@@ -149,7 +149,7 @@ fi
 # build bgfx
 #
 
-# SSE4.2, as required by the BGFX builds: no /arch:SSE4.2 on x86, the undocumented /d2archSSE42 (see CMakeLists.txt)
+# SSE4.2, as required by the BGFX builds: no /arch:SSE4.2 on x86, the undocumented -d2archSSE42 (see CMakeLists.txt)
 BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}-002"
 BGFX_FOUND_SHA="$([ -f bgfx/cache.txt ] && cat bgfx/cache.txt || echo "")"
 
@@ -167,7 +167,7 @@ if [ "${BGFX_EXPECTED_SHA}" != "${BGFX_FOUND_SHA}" ]; then
    cd bgfx.cmake
    rm -rf bgfx
    mv ../bgfx-${BGFX_PATCH_SHA} bgfx
-   CFLAGS="/d2archSSE42" CXXFLAGS="/d2archSSE42" cmake -G "Visual Studio 18 2026" \
+   CFLAGS="-d2archSSE42" CXXFLAGS="-d2archSSE42" cmake -G "Visual Studio 18 2026" \
       -S. \
       -A Win32 \
       -DBGFX_LIBRARY_TYPE=STATIC \
@@ -281,7 +281,7 @@ if [ "${OPENXR_EXPECTED_SHA}" != "${OPENXR_FOUND_SHA}" ]; then
    tar xzf OpenXR-SDK-Source-${OPENXR_SHA}.tar.gz
    mv OpenXR-SDK-Source-${OPENXR_SHA} openxr
    cd openxr
-   CFLAGS="/d2archSSE42" CXXFLAGS="/d2archSSE42" cmake \
+   CFLAGS="-d2archSSE42" CXXFLAGS="-d2archSSE42" cmake \
       -G "Visual Studio 18 2026" \
       -A Win32 \
       -DBUILD_WITH_SYSTEM_JSONCPP=OFF \
