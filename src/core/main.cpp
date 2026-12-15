@@ -92,8 +92,10 @@ static void AttachParentConsole()
       if (freopen_s(&reopened, "CONOUT$", "w", stream) != 0)
          return;
       setvbuf(stream, nullptr, _IONBF, 0); // In order with the log
-      // plog::ConsoleAppender writes to the Win32 handle
-      SetStdHandle(stdHandle, reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(stream))));
+      // plog::ColorConsoleAppender writes to the Win32 handle, and reads the console colors to restore after each message:
+      // that needs read access, which the CRT's write only stream handle lacks (its colors would otherwise be e.g. black on black)
+      const HANDLE console = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+      SetStdHandle(stdHandle, console != INVALID_HANDLE_VALUE ? console : reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(stream))));
    };
    if (!outRedirected)
    {
