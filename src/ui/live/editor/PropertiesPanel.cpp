@@ -1656,6 +1656,28 @@ void PropertiesPanel::MaterialProperties(PropertyPane &props, Material *material
       props.EndSection();
    }
 
+   if (props.BeginSection("Physics"s))
+   {
+      props.InputFloat<Material>(
+         material, "Elasticity"s, //
+         [](const Material *material) { return material->m_fElasticity; }, //
+         [](Material *material, float v) { material->m_fElasticity = v; }, PropertyPane::Unit::None, 3);
+      props.InputFloat<Material>(
+         material, "Elasticity Falloff"s, //
+         [](const Material *material) { return material->m_fElasticityFalloff; }, //
+         [](Material *material, float v) { material->m_fElasticityFalloff = v; }, PropertyPane::Unit::None, 3,
+         "Reduce elasticity for faster impacts, as real rubber (0 = constant elasticity, 1 = halved at 1 m/s)");
+      props.InputFloat<Material>(
+         material, "Friction"s, //
+         [](const Material *material) { return material->m_fFriction; }, //
+         [](Material *material, float v) { material->m_fFriction = max(v, 0.f); }, PropertyPane::Unit::None, 3);
+      props.InputFloat<Material>(
+         material, "Scatter Angle"s, //
+         [](const Material *material) { return material->m_fScatterAngle; }, //
+         [](Material *material, float v) { material->m_fScatterAngle = v; }, PropertyPane::Unit::Degree, 3, "Random angle added to the ball's bounce direction");
+      props.EndSection();
+   }
+
    vector<WhereUsedInfo> whereUsed;
    m_editor.m_table->ShowWhereMaterialUsed(whereUsed, material);
    UsersSection(props, whereUsed);
