@@ -67,6 +67,8 @@ public:
    bool m_padTextAlways = false;
    bool m_customImageMode = false;
    bool m_stopInsteadOfPause = false;
+   bool m_gamePaused = false; // paused with the game (its controller), see SetGamePaused
+   bool m_resumeWithGame = false; // it was playing when the game was paused
    int m_paintInterval = 32;
    bool m_safeMode = false;
    float m_labelYScale = 0.f;
@@ -146,6 +148,7 @@ public:
    void Stop(PUPPlaylist* pPlaylist, const std::filesystem::path& szPlayFile);
    void Pause();
    void Resume();
+   void SetGamePaused(bool paused);
    void SetLoop(int state);
    void SetLength(int seconds);
    void SetAsBackGround(int mode);
