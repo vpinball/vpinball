@@ -229,6 +229,9 @@ const Symbol *ScriptPanel::FindDefinition(const std::string &word) const { retur
 
 void ScriptPanel::JumpToLine(const size_t line)
 {
+   // An explicit jump wins over the view captured when the last pane was unhosted (ShowLine hosts the pane only on the next frame)
+   m_teViewStateValid = false;
+   m_teRestoreViewState = false;
    m_te.SetCursor(TextEditor::DocPos(line, 0));
    m_te.ScrollToLine(line, TextEditor::Scroll::alignMiddle);
    m_te.SetFocus();
