@@ -38,6 +38,8 @@ static unsigned int getMachineStateId = 0;
 static unsigned int onAudioCmdId = 0;
 static unsigned int onAudioLegacyCmdId = 0;
 static unsigned int onAudioUpdateId = 0;
+static unsigned int onPauseChgId = 0;
+static uint32_t controllerEndpointId = 0;
 static std::unique_ptr<PinballPlugin::Controller::CtrlItemConsumer<ControllerDef>> controllers;
 static std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<AudioSrcId>> altsoundAudioSrc;
 
@@ -96,6 +98,16 @@ static void OnGameEvent(const unsigned int eventId, void* userData, void* msgDat
       const PinMAMEChildBoardEventMsg* const msg = static_cast<const PinMAMEChildBoardEventMsg*>(msgData);
       AltSoundProcessBoardCommandSrc(msg->boardNo, msg->cmd, static_cast<ALTSOUND_CMD_SRC>(msg->src), msg->legacyBoard != 0, 0);
    }
+}
+
+// The bound controller paused or resumed: what plays pauses and resumes with it, so that music does not run on
+// (or end) while the game stands still.
+static void OnControllerPause(const unsigned int eventId, void* userData, void* msgData)
+{
+   const ControllerPauseMsg* const msg = static_cast<const ControllerPauseMsg*>(msgData);
+   if (msg == nullptr || !isRunning.load(std::memory_order_relaxed) || msg->endpointId != controllerEndpointId)
+      return;
+   AltSoundPause(msg->paused != 0);
 }
 
 static void SetupAltSound()
@@ -182,6 +194,7 @@ static void SetupAltSound()
    AltSoundSetAudioCallback(AudioCallback, nullptr);
    AltSoundSetHardwareGen(static_cast<ALTSOUND_HARDWARE_GEN>(state.hardwareGen));
 
+   controllerEndpointId = controller.endpointId;
    isRunning.store(true, std::memory_order_relaxed);
    altsoundAudioSrc->SetItem(
       { .id = { endpointId, 0 }, .overrideId = { controller.endpointId, 0 }, .name = "AltSound", .desc = "AltSound audio stream", .target = CTLPI_AUDIO_TARGET_BACKGLASS });
@@ -195,6 +208,7 @@ static void StopAltSound()
       return;
 
    isRunning.store(false, std::memory_order_relaxed);
+   controllerEndpointId = 0;
    AltSoundShutdown();
 
    AudioUpdateMsg stopStreamMsg;
@@ -242,6 +256,7 @@ MSGPI_EXPORT void MSGPIAPI AltSoundPluginLoad(const uint32_t sessionId, const Ms
    msgApi->SubscribeMsg(endpointId, onAudioCmdId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_EVT_ON_AUDIO_CMD), OnGameEvent, nullptr);
    msgApi->SubscribeMsg(endpointId, onAudioLegacyCmdId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_EVT_ON_AUDIO_LEGACY_CMD), OnGameEvent, nullptr);
    getMachineStateId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_GET_MACHINE_STATE);
+   msgApi->SubscribeMsg(endpointId, onPauseChgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_ON_PAUSE_CHG_MSG), OnControllerPause, nullptr);
 }
 
 MSGPI_EXPORT void MSGPIAPI AltSoundPluginUnload()
@@ -258,6 +273,8 @@ MSGPI_EXPORT void MSGPIAPI AltSoundPluginUnload()
 
    msgApi->UnsubscribeMsg(onAudioCmdId, OnGameEvent, nullptr);
    msgApi->UnsubscribeMsg(onAudioLegacyCmdId, OnGameEvent, nullptr);
+   msgApi->UnsubscribeMsg(onPauseChgId, OnControllerPause, nullptr);
+   msgApi->ReleaseMsgID(onPauseChgId);
    msgApi->ReleaseMsgID(onAudioUpdateId);
    msgApi->ReleaseMsgID(onAudioCmdId);
    msgApi->ReleaseMsgID(onAudioLegacyCmdId);
