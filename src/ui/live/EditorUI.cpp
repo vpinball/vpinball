@@ -1024,12 +1024,13 @@ void EditorUI::RenderUI()
    // editor-level shortcuts must not fire (and the op's undo record stays the last one)
    const ViewportPane *const modalVp = GetTargetViewport();
    const bool transformModal = modalVp != nullptr && modalVp->m_op.op != 0;
-   // Ctrl+S must work while a widget (e.g. a slider) has keyboard focus; only a text input being edited takes precedence
-   if (m_fileOp == nullptr && !transformModal && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_S, false) && io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
+   const bool scriptEditing = m_scriptPanel.HasKeyboardFocus();
+   // Ctrl+S must work while a widget (e.g. a slider) has keyboard focus; only a text input being edited takes precedence.
+   // The script editor raises WantTextInput for IME but does not use Ctrl+S, so the save shortcut still applies there
+   if (m_fileOp == nullptr && !transformModal && (!io.WantTextInput || scriptEditing) && ImGui::IsKeyPressed(ImGuiKey_S, false) && io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
       SaveTable();
    // Ctrl+Space maximizes / restores the area under the mouse (Blender). Neither this nor Ctrl+F apply while the script code
-   // editor has the focus (it does not raise WantTextInput): there, they open autocomplete and find/replace
-   const bool scriptEditing = m_scriptPanel.HasKeyboardFocus();
+   // editor has the focus: there, they open autocomplete and find/replace
    if (m_fileOp == nullptr && !transformModal && !io.WantTextInput && !scriptEditing && ImGui::IsKeyPressed(ImGuiKey_Space, false) && io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
       ToggleMaximizeArea();
    // Ctrl+F focuses the search field of the outliner under the mouse (or the first hosted one)
