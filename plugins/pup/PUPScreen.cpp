@@ -828,6 +828,27 @@ void PUPScreen::Resume()
    m_pMediaPlayerManager->Resume();
 }
 
+// The game was paused or resumed (its controller's pause, e.g. while the player window has lost the focus):
+// what plays pauses with it, and only what this paused resumes with it, so that a screen the pack paused stays paused.
+void PUPScreen::SetGamePaused(bool paused)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   if (paused == m_gamePaused)
+      return;
+   m_gamePaused = paused;
+   if (paused)
+   {
+      m_resumeWithGame = !m_pMediaPlayerManager->IsPaused();
+      if (m_resumeWithGame)
+         m_pMediaPlayerManager->Pause();
+   }
+   else if (m_resumeWithGame)
+   {
+      m_resumeWithGame = false;
+      m_pMediaPlayerManager->Resume();
+   }
+}
+
 void PUPScreen::SetLoop(int state)
 {
    assert(std::this_thread::get_id() == m_apiThread);

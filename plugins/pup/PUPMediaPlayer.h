@@ -21,6 +21,7 @@ public:
    unsigned int GetLoopCount() const { return m_loopCount.load(); }
    bool IsPlaying();
    void Pause(bool pause);
+   bool IsPaused();
    void Stop();
    void SetVolume(float volume);
    void SetLoop(bool loop, double minLoopDuration = 0.0);

@@ -21,6 +21,7 @@ public:
    bool Play(PUPPlaylist* pPlaylist, const std::filesystem::path& szPlayFile, int volume, int priority, PlayAction action, int length);
    void Pause();
    void Resume();
+   bool IsPaused() { return m_player.IsPaused(); }
    void SetAsBackGround(bool isBackground);
    void SetLoop(bool isLoop);
    void SetLengthFromNow(int seconds);

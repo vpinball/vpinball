@@ -169,6 +169,12 @@ void PUPMediaPlayer::Pause(bool pause)
    });
 }
 
+bool PUPMediaPlayer::IsPaused()
+{
+   std::lock_guard lock(m_mutex);
+   return m_paused;
+}
+
 void PUPMediaPlayer::Stop()
 {
    m_pendingStop++;
