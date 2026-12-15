@@ -307,6 +307,10 @@ TEST_CASE("Audio player")
 
       player.PlaySound(&sound, 0.f, 0.f, 0, 0.f, 0.f, 1, false, true);
       CHECK(player.GetSoundPlayerCount(&sound, SNDOUT_TABLE) == 1);
+
+      // A completed player whose new playback is still queued is not reused: two plays in a row still overlap
+      player.PlaySound(&sound, 0.f, 0.f, 0, 0.f, 0.f, 1, false, true);
+      CHECK(player.GetSoundPlayerCount(&sound, SNDOUT_TABLE) == 2);
    }
 
    SUBCASE("sound player restarts after natural completion")

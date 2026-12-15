@@ -39,7 +39,7 @@ public:
    void SetPosition(float pos);
 
    bool IsPlaying() const; // Thread safe, false until initialized
-   // True once initialization has completed (successfully or not) and playback is not active
+   // True once initialization has completed (successfully or not), with no playback active or queued
    bool IsAvailableForReuse() const;
    void SetLooping(bool loop); // Endless gapless loop (no end event while looping)
 
@@ -74,6 +74,7 @@ private:
    std::unique_ptr<ma_sound> m_sound;        // Created and initialized on the command thread
    std::atomic<bool> m_soundReady { false }; // Set once m_sound is initialized: guards its reads from other threads
    std::atomic<bool> m_initializationDone { false }; // Set when the initialization command finishes, successfully or not
+   std::atomic<int> m_pendingPlays { 0 };    // Play commands queued but not yet run
    std::unique_ptr<SpatialAudioSource> m_spatialSource;
    std::unique_ptr<vpx_node> m_vpxMixNode;   // Legacy channel mixing node, used when spatial audio is disabled
 

@@ -42,6 +42,16 @@ namespace
       ~InitializationDoneGuard() { done.store(true, std::memory_order_release); }
       std::atomic<bool>& done;
    };
+
+   struct PendingPlayGuard
+   {
+      explicit PendingPlayGuard(std::atomic<int>& pending)
+         : pending(pending)
+      {
+      }
+      ~PendingPlayGuard() { pending.fetch_sub(1, std::memory_order_release); }
+      std::atomic<int>& pending;
+   };
 } // namespace
 
 std::shared_ptr<progschj::ThreadPool> SoundPlayer::SharedCommandQueue()
@@ -319,9 +329,12 @@ void SoundPlayer::ApplyVolume()
 void SoundPlayer::Play(
    float volume, const float randompitch, const int pitch, float pan, float frontRearFade, const int loopcount, const bool hasPos, const float posX, const float posY, const float posZ)
 {
+   // Until the command has started the sound, IsPlaying() is still false: the player is not available for another playback meanwhile
+   m_pendingPlays.fetch_add(1, std::memory_order_relaxed);
    m_commandQueue->enqueue(
       [this, volume, randompitch, pitch, pan, frontRearFade, loopcount, hasPos, posX, posY, posZ]()
       {
+         PendingPlayGuard pendingPlay { m_pendingPlays };
          if (m_sound == nullptr)
             return;
 
@@ -475,7 +488,10 @@ bool SoundPlayer::IsPlaying() const
    return m_soundReady.load(std::memory_order_acquire) && ma_sound_is_playing(m_sound.get());
 }
 
-bool SoundPlayer::IsAvailableForReuse() const { return m_initializationDone.load(std::memory_order_acquire) && !IsPlaying(); }
+bool SoundPlayer::IsAvailableForReuse() const
+{
+   return m_initializationDone.load(std::memory_order_acquire) && m_pendingPlays.load(std::memory_order_acquire) == 0 && !IsPlaying();
+}
 
 void SoundPlayer::SetLooping(const bool loop)
 {
