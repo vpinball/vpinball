@@ -171,10 +171,20 @@ public:
    // Output color space of the display renderers (see fs_display.sc)
    enum ColorSpace
    {
-      Linear,         // Linear, at calibrated brightness: in the scene (tonemapped with it), or on a HDR output (desktop backdrop, embedded or HDR window)
-      Tonemapped,     // Linear, tonemapped by the display shader: desktop backdrop or embedded window of a SDR output (skipped by the scene tonemapping)
-      Tonemapped_sRGB // sRGB, tonemapped by the display shader: SDR dedicated windows (backglass, score view, topper), in game UI preview
+      Linear,          // Linear, calibrated: part of the scene (tonemapped with it)
+      Tonemapped,      // Linear, mapped to the SDR white: desktop backdrop or embedded window on a SDR output (skipped by the scene tonemapping)
+      Tonemapped_sRGB, // sRGB, mapped to the SDR white: SDR dedicated windows (backglass, score view, topper), in game UI preview
+      Tonemapped_HDR   // Linear, calibrated up to the display peak: desktop backdrop or embedded window on a HDR output, HDR dedicated windows
    };
+   // Color space and, for the mapped ones, output white (SDR) or peak (HDR) in units of the target (1.0 = SDR white). On the desktop backdrop
+   // and in embedded windows, divided by the exposure that the scene tonemapping applies to them afterwards
+   struct DisplayOutput
+   {
+      ColorSpace colorSpace;
+      float white;
+   };
+   static constexpr DisplayOutput kSceneDisplayOutput { ColorSpace::Linear, 1.f };
+   static constexpr DisplayOutput kSDRWindowDisplayOutput { ColorSpace::Tonemapped_sRGB, 1.f }; // SDR dedicated window or in game UI
    enum SegmentFamily
    {
       Generic,
@@ -210,17 +220,17 @@ public:
    // 'unmirror' flips the display content back in mirror mode so that it stays readable. Only for displays that are scene objects of their
    // own (e.g. flashers): ancillary renderer content is flipped as a whole (see Flasher::Render) and backdrop displays are not mirrored
    void SetupSegmentRenderer(int profile, const bool isBackdrop, const vec3& color, const float brightness, const SegmentFamily family, const SegElementType type, const float* segs,
-      const ColorSpace colorSpace, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness, ITexManCacheable* const glassTex,
+      const DisplayOutput& displayOutput, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness, ITexManCacheable* const glassTex,
       const vec4& glassArea, const vec3& glassAmbient, const bool unmirror = false);
    // 'alpha' is plain opacity, only applied by the legacy DMD renderer. 'addBlendModulate' is the signed 'modulate vs
    // add' factor the other ones have to encode their output with, 0 asking for a plain opaque one instead, and the
    // sign selecting whether the background is amplified or absorbed (see fs_display.sc). The caller is the one setting
    // up the blend state matching it, see Flasher::Render
    void SetupDMDRender(int profile, const bool isBackdrop, const vec3& color, const float brightness, const std::shared_ptr<BaseTexture>& dmd, const float alpha,
-      const float addBlendModulate, const ColorSpace colorSpace, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness,
+      const float addBlendModulate, const DisplayOutput& displayOutput, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness,
       ITexManCacheable* const glassTex, const vec4& glassArea, const vec3& glassAmbient, const bool unmirror = false);
    void SetupCRTRender(int profile, const bool isBackdrop, const vec3& color, const float brightness, const std::shared_ptr<BaseTexture>& crt, const float alpha,
-      const float addBlendModulate, const ColorSpace colorSpace, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness,
+      const float addBlendModulate, const DisplayOutput& displayOutput, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness,
       ITexManCacheable* const glassTex, const vec4& glassArea, const vec3& glassAmbient, const bool unmirror = false);
    void DrawStatics();
    void DrawDynamics(bool onlyBalls);
@@ -411,7 +421,7 @@ public:
    void RenderItem(IEditable* const renderable, bool isNoBackdrop);
 
    VPXRenderContext2D& GetAncillaryRenderContext(
-      VPXWindowId window, float width, float height, bool is2D, bool isOutputLinear, ColorSpace displayColorSpace, float depthbias, const Matrix3D& displayTransform = Matrix3D::MatrixIdentity());
+      VPXWindowId window, float width, float height, bool is2D, bool isOutputLinear, const DisplayOutput& displayOutput, float depthbias, const Matrix3D& displayTransform = Matrix3D::MatrixIdentity());
 
 private:
    void SetSpaceReference(PartGroupData::SpaceReference spaceReference, bool force) { m_activeView->SetSpaceReference(spaceReference, force); }
@@ -463,8 +473,8 @@ private:
    vec4 m_ancillaryContentBounds[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // See GetAncillaryContentBounds
    struct AncillaryRenderSetup
    {
-      bool isOutputLinear;          // Linear output, otherwise sRGB
-      ColorSpace displayColorSpace; // Output of the displays (DMD, CRT, segments)
+      bool isOutputLinear;         // Linear output, otherwise sRGB
+      DisplayOutput displayOutput; // Output of the displays (DMD, CRT, segments)
       float depthbias;
       Matrix3D displayTransform;
       vec4 contentBounds; // Union of the drawn source rectangles, normalized to the source surface (left, top, right, bottom)
@@ -543,9 +553,9 @@ public:
       return true;
 #endif
    }
-   // Desktop backdrop and embedded window displays are drawn into the scene buffer but skipped by the scene tonemapping (see fs_pp_tonemap.sc):
-   // with a SDR output, the display shader tonemaps them, with a HDR output they keep their calibrated brightness (up to the display peak)
-   ColorSpace GetBackdropDisplayColorSpace() const;
+   // Desktop backdrop and embedded window displays are drawn into the scene buffer but skipped by the scene tonemapping (see fs_pp_tonemap.sc),
+   // so the display shader maps them: to the SDR white, or calibrated up to the peak of a HDR output
+   DisplayOutput GetBackdropDisplayOutput() const;
    vec4 m_dmdDotColor[7]; // Base dot color and brightness
    vec4 m_dmdDotProperties[7]; // size, sharpness, rounding, back glow
    vec4 m_dmdUnlitDotColor[7]; // unlit color

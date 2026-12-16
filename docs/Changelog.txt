@@ -9,13 +9,11 @@ CHANGED SINCE THE 10.9.0 BETAS (may need attention when updating!):
   As a result, there are new defaults: DMD 'Dot Brightness' 1 for the plasma profiles (Legacy, Neon Plasma, Generic Plasma) and 2 for the LED ones (was 25),
   segment 'Brightness' 2.5 (was 5; compromise between alphanumeric and numeric displays, and estimate for VFD and LED).
   The DMD 'Unlit Dot Tint' default is now 0x303030 (was 0x404040), matching the ~30:1 lit/unlit contrast of plasma DMDs.
+  Note that colorized (RGB) DMD frames are authored for SDR, so they are not compensated: their white is at the brightness level (the SDR white at 1).
   Values set in betas are kept and may now look far too bright: reset them (empty value in VPinballX.ini or the table .ini), or scale them down (DMD values by ~1/25, segment values by ~1/2).
-- Displays on the desktop backdrop or in their own window (backglass, score view, topper) no longer use a Reinhard tonemapping curve,
-  which compressed DMD shades and segment levels towards white and shifted colored displays towards yellow. DMD and segment levels are now more linear.
-  CRT, LCD and video displays are shown as authored, only clipping what exceeds white (keeping the hue).
-  Using HDR output, displays on the desktop backdrop or in an embedded window skip the curve mapping(s), as do ones within their own/separate window on a HDR display
-  (see experimental Player.HDRAncillaryWindows setting (these were limited to the SDR white before)).
-  Using SDR output, displays in an embedded window now use the same curve as the desktop backdrop ones (they were potentially clipped per channel, shifting colors).
+- Displays on the desktop backdrop, in an embedded window or in their own window (backglass, score view, topper) no longer use a Reinhard tonemapping curve,
+  which compressed DMD shades and segment levels towards white and shifted colored displays towards yellow. All mappings now keep the hue:
+  CRT, LCD and video displays, as well as colorized DMD frames, are shown as authored, only clipping what exceeds white (or the HDR display peak).
 
 ------------------------
 
@@ -178,7 +176,7 @@ FEATURES:
   and shown with their names for a few seconds on the first table start.
   this overlay can be toggled to appear permanently from the in-game menu and the input settings
 
-- add Wide Color Gamut output (a.k.a. HDR display) support (BGFX using DirectX output only):
+- add Wide Color Gamut output (a.k.a. HDR display) support (BGFX only: DirectX 11/12 and Vulkan on Windows, Vulkan on Linux/Wayland, Metal on macOS):
   This comes with an additional video preference option to ignore all tonemappers in order to fully exploit the high dynamic range (its recommended to disable tonemapping, which is the default)
   and an additional global exposure scale multiplier to adapt to the display capabilities
   (note that one should use Windows 11, along with the MS HDR calibration tool for best results with optimal range)
@@ -197,7 +195,7 @@ FEATURES:
 - Additional experimental/WIP HDR options (off by default, applied on player-restart only):
   . 'Color Managed SDR Output' (macOS only) tags SDR output explicitly as sRGB, so that macOS adapts its colors to wide gamut displays
   . 'HDR Ancillary Windows' optionally outputs the backglass, score view and topper windows in the same playfield HDR format
-    when they are on a display in HDR mode, with their content placed at the display SDR white level
+    when they are on a display in HDR mode, with their content placed at the display SDR white level (DMD and segment displays using the HDR headroom above it)
 
 - add 'Where Used' dialog in the Image/Material Manager:
   One of the challenges when creating or modding tables is hunting down all the table objects that reference a particular image/material

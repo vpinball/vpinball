@@ -287,11 +287,15 @@ void Renderer::ApplyTableSettings()
       m_bloomOff = true;
    }
 
+   // Brightness clamped to the setting range, as settings files are not validated (beta values, up to 100 before the calibration to 1.0 = SDR white)
+   const auto clampToRange = [](const VPX::Properties::FloatPropertyDef* prop, float v) { return clamp(v, prop->m_min, prop->m_max); };
+
    // Cache DMD renderer properties
    for (int profile = 0; profile < (int)std::size(m_dmdUseLegacyRenderer); profile++)
    {
       m_dmdUseLegacyRenderer[profile] = m_table->GetSettings().GetDMD_ProfileLegacy(profile); // Only used with BGFX, see IsLegacyDMDRenderer
-      m_dmdDotColor[profile] = convertColor(m_table->GetSettings().GetDMD_ProfileDotTint(profile), m_table->GetSettings().GetDMD_ProfileDotBrightness(profile));
+      m_dmdDotColor[profile] = convertColor(m_table->GetSettings().GetDMD_ProfileDotTint(profile),
+         clampToRange(Settings::GetDMD_ProfileDotBrightness_Property(profile), m_table->GetSettings().GetDMD_ProfileDotBrightness(profile)));
       m_dmdDotProperties[profile].x = m_table->GetSettings().GetDMD_ProfileDotSize(profile);
       m_dmdDotProperties[profile].y = m_table->GetSettings().GetDMD_ProfileDotSharpness(profile);
       m_dmdDotProperties[profile].w = m_table->GetSettings().GetDMD_ProfileDiffuseGlow(profile);
@@ -308,7 +312,8 @@ void Renderer::ApplyTableSettings()
    // Cache Seg display renderer properties
    for (int profile = 0; profile < (int)std::size(m_segColor); profile++)
    {
-      m_segColor[profile] = convertColor(m_table->GetSettings().GetAlpha_ProfileColor(profile), m_table->GetSettings().GetAlpha_ProfileBrightness(profile));
+      m_segColor[profile] = convertColor(m_table->GetSettings().GetAlpha_ProfileColor(profile),
+         clampToRange(Settings::GetAlpha_ProfileBrightness_Property(profile), m_table->GetSettings().GetAlpha_ProfileBrightness(profile)));
       m_segUnlitColor[profile] = convertColor(m_table->GetSettings().GetAlpha_ProfileUnlit(profile), m_table->GetSettings().GetAlpha_ProfileDiffuseGlow(profile));
       // Convert color as settings are sRGB color while shader needs linear RGB color
       m_segColor[profile].x = InvsRGB(m_segColor[profile].x);
@@ -997,7 +1002,8 @@ void Renderer::GetSegSDF(SegDisplayAtlas& atlas, const char* const name) const
 
 // Emitter color (part color times profile tint), scaled for its luminance to equal its brightest channel: the brightness then is the luminance
 // of a lit dot/segment whatever its hue, as the datasheet values it is calibrated on are photometric (the orange neon tint only has a luminance
-// of 0.28: scaling its channels alone gave a 3.6x too dark display). Grays are unchanged, so a dark part color still dims its display
+// of 0.28: scaling its channels alone gave a 3.6x too dark display). Grays are unchanged, so a dark part color still dims its display.
+// A SDR output can not reach these luminances for saturated hues: fs_display.sc undoes this scale there (see EmitterBoost)
 static vec3 GetEmitterColor(const vec3& color, const vec4& tint)
 {
    const vec3 c(color.x * tint.x, color.y * tint.y, color.z * tint.z);
@@ -1083,7 +1089,7 @@ void Renderer::SetupDisplayRenderer(const bool isBackdrop, const Vertex3D_NoTex2
 }
 
 void Renderer::SetupSegmentRenderer(int profile, const bool isBackdrop, const vec3& color, const float brightness, const SegmentFamily family, const SegElementType type, const float* segs,
-   const ColorSpace colorSpace, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness, ITexManCacheable* const glassTex,
+   const DisplayOutput& displayOutput, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness, ITexManCacheable* const glassTex,
    const vec4& glassArea, const vec3& glassAmbient, const bool unmirror)
 {
    SetupDisplayRenderer(isBackdrop, vertices, emitterPad, glassTint, glassRougness, glassTex, glassArea, glassAmbient, unmirror);
@@ -1143,10 +1149,11 @@ void Renderer::SetupSegmentRenderer(int profile, const bool isBackdrop, const ve
       m_segUnlitColor[profile].w); // Diffuse strength
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, m_segUnlitColor[profile].x, m_segUnlitColor[profile].y,
       m_segUnlitColor[profile].z, // Unlit segment color (ambient)
-      static_cast<float>(colorSpace)); // Output color space (see Renderer::ColorSpace)
+      static_cast<float>(displayOutput.colorSpace)); // Output color space (see Renderer::ColorSpace)
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::displayProperties, 0.25f * static_cast<float>(segAtlas.sdf->m_width),
       static_cast<float>(segAtlas.sdf->m_height), // Size in texels of a SDF tile (the texture holds 4 tiles side by side)
-      0.f, 0.f); // Unused
+      displayOutput.white, // Output white (SDR) or peak (HDR), see Renderer::DisplayOutput
+      0.f); // Unused
    m_renderDevice->m_DMDShader->SetFloat4v(ShaderUniform::alphaSegState, segs, 4);
    m_renderDevice->m_DMDShader->SetTexture(ShaderUniform::displayTex, segAtlas.sdf.get(), true, SamplerFilter::SF_TRILINEAR, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP);
    m_renderDevice->m_DMDShader->SetTexture(ShaderUniform::displayCov,
@@ -1155,13 +1162,18 @@ void Renderer::SetupSegmentRenderer(int profile, const bool isBackdrop, const ve
    m_renderDevice->m_DMDShader->SetTechnique(ShaderTechnique::display_Seg_world);
 }
 
-Renderer::ColorSpace Renderer::GetBackdropDisplayColorSpace() const
+Renderer::DisplayOutput Renderer::GetBackdropDisplayOutput() const
 {
-   return (g_pplayer->m_vrDevice == nullptr) && m_renderDevice->m_outputWnd[0]->IsWCGBackBuffer() ? ColorSpace::Linear : ColorSpace::Tonemapped;
+   // Divided by the exposure, applied afterwards by the scene tonemapping (see fs_pp_tonemap.sc). The peak of a HDR output is its headroom
+   const float invExposure = 1.f / max(m_exposure, 0.001f);
+   const VPX::Window* const wnd = m_renderDevice->m_outputWnd[0];
+   if ((g_pplayer->m_vrDevice == nullptr) && wnd->IsWCGBackBuffer())
+      return { ColorSpace::Tonemapped_HDR, wnd->GetHDRHeadRoom() * invExposure };
+   return { ColorSpace::Tonemapped, invExposure };
 }
 
 void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& color, const float brightness, const std::shared_ptr<BaseTexture>& dmd, const float alpha,
-   const float addBlendModulate, const ColorSpace colorSpace, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness,
+   const float addBlendModulate, const DisplayOutput& displayOutput, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness,
    ITexManCacheable* const glassTex, const vec4& glassArea, const vec3& glassAmbient, const bool unmirror)
 {
    // Legacy DMD renderer
@@ -1188,16 +1200,21 @@ void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& co
 
       const float fullBrightness = brightness * m_dmdDotColor[profile].w;
       // Luminance frames take the profile tint, RGB frames carry their own colors (only scaled by the part color)
+      // TODO RGB (colorized) frames are authored for SDR (white = SDR white): not raised by GetEmitterColor, shown as authored and only clipped
+      // like CRT frames (see DisplayClip in fs_display.sc). So a saturated color keeps the luminance of its sRGB value, not the calibrated one of
+      // a luminance frame with the same tint. Both look about the same on a SDR output (where that boost is undone), but in the scene and on a HDR
+      // output, a colorization can make a display darker (up to ~3.6x for the orange neon tint). Raising RGB frames would have to be done per
+      // pixel in the shader, and would no longer show them as authored: decide if wanted
       const vec3 dotColor = dmd->m_format == BaseTexture::BW_FP32 ? GetEmitterColor(color, m_dmdDotColor[profile]) : color;
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vColor_Intensity, dotColor.x * fullBrightness, dotColor.y * fullBrightness,
          dotColor.z * fullBrightness, // Dot color (applied for luminance as well as sRGB frames)
          m_dmdDotProperties[profile].w); // Diffuse strength
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, m_dmdUnlitDotColor[profile].x, m_dmdUnlitDotColor[profile].y,
          m_dmdUnlitDotColor[profile].z, // Unlit dot color (ambient)
-         static_cast<float>(colorSpace)); // Output color space (see Renderer::ColorSpace)
+         static_cast<float>(displayOutput.colorSpace)); // Output color space (see Renderer::ColorSpace)
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vRes_Alpha_time, static_cast<float>(dmd->width()), static_cast<float>(dmd->height()), // DMD size in dots
          addBlendModulate, // Signed 'modulate vs add' factor of the additive blend encoding, 0 selecting the plain opaque output instead (see fs_display.sc)
-         0.f); // Unused
+         displayOutput.white); // Output white (SDR) or peak (HDR), see Renderer::DisplayOutput
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::displayProperties,
          dmd->m_format != BaseTexture::BW_FP32 ? 1.f : 0.f, // luminance or (s)RGB frame source
          0.5f
@@ -1210,7 +1227,7 @@ void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& co
 }
 
 void Renderer::SetupCRTRender(int profile, const bool isBackdrop, const vec3& color, const float brightness, const std::shared_ptr<BaseTexture>& crt, const float alpha,
-   const float addBlendModulate, const ColorSpace colorSpace, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness,
+   const float addBlendModulate, const DisplayOutput& displayOutput, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness,
    ITexManCacheable* const glassTex, const vec4& glassArea, const vec3& glassAmbient, const bool unmirror)
 {
    SetupDisplayRenderer(isBackdrop, vertices, emitterPad, glassTint, glassRougness, glassTex, glassArea, glassAmbient, unmirror);
@@ -1219,10 +1236,10 @@ void Renderer::SetupCRTRender(int profile, const bool isBackdrop, const vec3& co
       color.z * brightness, // CRT tint (applied for luminance as well as sRGB frames)
       1.0f); // Diffuse strength
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, 0.f, 0.f, 0.f, // unused
-      static_cast<float>(colorSpace)); // Output color space (see Renderer::ColorSpace)
+      static_cast<float>(displayOutput.colorSpace)); // Output color space (see Renderer::ColorSpace)
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vRes_Alpha_time, static_cast<float>(crt->width()), static_cast<float>(crt->height()), // CRT size in pixels
       addBlendModulate, // Signed 'modulate vs add' factor of the additive blend encoding, 0 selecting the plain opaque output instead (see fs_display.sc)
-      0.f); // Unused
+      displayOutput.white); // Output white (SDR) or peak (HDR), see Renderer::DisplayOutput
    // Which CRT emulation is picked, depends on the source resolution: Nuance-CRT for a 'modern' high res CRT (only Pinball 2000 for now, at 640px wide),
    // Lottes-CRT for the more ancient low resolution ones (Bally Vidpins, Mr. Games and Gottlieb Caveman are all 256px or less)
    constexpr unsigned int nuanceMinWidth = 384;
@@ -1771,7 +1788,7 @@ void Renderer::DrawMatrixDisplay(VPXRenderContext2D* ctx, VPXDisplayRenderStyle 
 #endif
       g_pplayer->m_renderer->SetupCRTRender(style - VPXDMDStyle_Pixelated, ctx->is2D, vec3(dispTintR, dispTintG, dispTintB), brightness, dTex, alpha,
          0.f, // Never additive, this path draws opaque (blending is disabled above)
-         g_pplayer->m_renderer->m_ancillaryRenderSetup.displayColorSpace, //
+         g_pplayer->m_renderer->m_ancillaryRenderSetup.displayOutput, //
          vertices, vec4(dispPadL, dispPadT, dispPadR, dispPadB), vec3(glassTintR, glassTintG, glassTintB), glassRoughness, gTex.get(),
          vec4(glassAreaX, glassAreaY, glassAreaW, glassAreaH), //
          vec3(glassAmbientR, glassAmbientG, glassAmbientB));
@@ -1780,7 +1797,7 @@ void Renderer::DrawMatrixDisplay(VPXRenderContext2D* ctx, VPXDisplayRenderStyle 
    {
       g_pplayer->m_renderer->SetupDMDRender(style, ctx->is2D, vec3(dispTintR, dispTintG, dispTintB), brightness, dTex, alpha,
          0.f, // Never additive, this path draws opaque (blending is disabled above)
-         g_pplayer->m_renderer->m_ancillaryRenderSetup.displayColorSpace, //
+         g_pplayer->m_renderer->m_ancillaryRenderSetup.displayOutput, //
          vertices, vec4(dispPadL, dispPadT, dispPadR, dispPadB), vec3(glassTintR, glassTintG, glassTintB), glassRoughness, gTex.get(),
          vec4(glassAreaX, glassAreaY, glassAreaW, glassAreaH), //
          vec3(glassAmbientR, glassAmbientG, glassAmbientB));
@@ -1823,7 +1840,7 @@ void Renderer::DrawSegmentDisplay(VPXRenderContext2D* ctx, VPXSegDisplayRenderSt
    };
    static_cast<AncillaryRenderSetup*>(ctx->rendererData)->displayTransform.TransformVertices(vertices, vertices, 4);
    g_pplayer->m_renderer->SetupSegmentRenderer(style, ctx->is2D, vec3(dispTintR, dispTintG, dispTintB), brightness, (Renderer::SegmentFamily)shapeHint, type, state,
-      g_pplayer->m_renderer->m_ancillaryRenderSetup.displayColorSpace, vertices, vec4(dispPadL, dispPadT, dispPadR, dispPadB), vec3(glassTintR, glassTintG, glassTintB),
+      g_pplayer->m_renderer->m_ancillaryRenderSetup.displayOutput, vertices, vec4(dispPadL, dispPadT, dispPadR, dispPadB), vec3(glassTintR, glassTintG, glassTintB),
       glassRoughness, gTex.get(), vec4(glassAreaX, glassAreaY, glassAreaW, glassAreaH), vec3(glassAmbientR, glassAmbientG, glassAmbientB));
    rdl->DrawTexturedQuad(rdl->m_DMDShader, vertices, true, g_pplayer->m_renderer->m_ancillaryRenderSetup.depthbias);
 }
@@ -2255,11 +2272,11 @@ void PrecompAgXTonemap(float out[4])
 
 
 VPXRenderContext2D& Renderer::GetAncillaryRenderContext(
-   VPXWindowId window, float width, float height, bool is2D, bool isOutputLinear, ColorSpace displayColorSpace, float depthbias, const Matrix3D& displayTransform)
+   VPXWindowId window, float width, float height, bool is2D, bool isOutputLinear, const DisplayOutput& displayOutput, float depthbias, const Matrix3D& displayTransform)
 {
    // Ancillary rendering is single threaded, on the main thread, therefore we store render context and state directly in a unique state object owned by the renderer
    m_ancillaryRenderSetup.isOutputLinear = isOutputLinear;
-   m_ancillaryRenderSetup.displayColorSpace = displayColorSpace;
+   m_ancillaryRenderSetup.displayOutput = displayOutput;
    m_ancillaryRenderSetup.depthbias = depthbias;
    m_ancillaryRenderContext.window = window;
    m_ancillaryRenderContext.is2D = is2D;
@@ -2333,12 +2350,13 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
    // A quarter turn swaps what the renderers should lay out for, the projection then rotates it onto the output
    const int rotation = GetAncillaryContentRotation(window, output);
    const bool swapAxes = (rotation % 180) != 0;
-   // Displays follow the output: like the desktop backdrop when embedded, linear in a HDR window, tonemapped sRGB otherwise
-   const ColorSpace displayColorSpace = output.GetMode() == VPX::RenderOutput::OM_EMBEDDED ? GetBackdropDisplayColorSpace()
-      : isOutputLinear                                                                     ? ColorSpace::Linear
-                                                                                           : ColorSpace::Tonemapped_sRGB;
+   // Displays follow the output: like the desktop backdrop when embedded, up to the window's own headroom in a HDR window (no exposure there,
+   // the HDR encoding below maps 1.0 to its SDR white), sRGB otherwise
+   const DisplayOutput displayOutput = output.GetMode() == VPX::RenderOutput::OM_EMBEDDED ? GetBackdropDisplayOutput()
+      : isOutputLinear ? DisplayOutput { ColorSpace::Tonemapped_HDR, output.GetWindow()->GetHDRHeadRoom() }
+                       : kSDRWindowDisplayOutput;
    VPXRenderContext2D& context = GetAncillaryRenderContext(
-      window, static_cast<float>(swapAxes ? m_outputH : m_outputW), static_cast<float>(swapAxes ? m_outputW : m_outputH), true, isOutputLinear, displayColorSpace, 0.f);
+      window, static_cast<float>(swapAxes ? m_outputH : m_outputW), static_cast<float>(swapAxes ? m_outputW : m_outputH), true, isOutputLinear, displayOutput, 0.f);
    for (auto& renderer : ancillaryWndRenderers)
    {
       rendered = renderer.Render(&context, renderer.context);

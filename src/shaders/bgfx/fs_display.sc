@@ -57,35 +57,6 @@ uniform vec4 w_h_height;
 uniform vec4 displayProperties;
 
 
-// Tonemapping of the displays drawn outside of the tonemapped scene on a SDR output (desktop backdrop, embedded or dedicated window, see Renderer::ColorSpace)
-#define MAX_BURST 1000.0
-
-#if defined(CRT)
-// CRT/LCD/video frames are display referred (authored with white at 1.0): shown as is, clipping what exceeds white while keeping the hue
-vec3 DisplayToneMap(vec3 color)
-{
-    return color * (1.0 / max(1.0, max(max(color.r, color.g), color.b)));
-}
-#else
-// DMD and segment levels are emitted light, calibrated like the scene (1.0 = SDR white): linear (like the legacy renderer) up to the knee, so
-// that shades are not crowded towards white, then a shoulder keeping the top levels of brighter displays apart (LED, numeric segments),
-// applied on the brightest channel to keep the hue
-#define DISPLAY_KNEE 0.8         // Linear below this level
-#define DISPLAY_SHOULDER_END 4.0 // Level reaching white
-vec3 DisplayToneMap(vec3 color)
-{
-    // Clamped (to an arbitrary high value) as overflow leads to nan/inf, rendered as black blobs (at least on NVidia hardware)
-    const float m = min(max(max(color.r, color.g), color.b), MAX_BURST);
-    BRANCH if (m <= DISPLAY_KNEE)
-        return color;
-    // Extended Reinhard shoulder: slope 1 at the knee (continuous with the linear part), white at DISPLAY_SHOULDER_END
-    const float t = (m - DISPLAY_KNEE) * (1.0 / (1.0 - DISPLAY_KNEE));
-    const float T = (DISPLAY_SHOULDER_END - DISPLAY_KNEE) / (1.0 - DISPLAY_KNEE);
-    const float f = min(DISPLAY_KNEE + (1.0 - DISPLAY_KNEE) * t * (1.0 + t * (1.0 / (T * T))) / (1.0 + t), 1.0);
-    return color * (f / m);
-}
-#endif
-
 #if defined(TARGET_essl)
 	// Offset to the texel center, as sampling on the texel border can be unstable (invSize = 1 / texture size)
 	#define texFetch(tex, pos, invSize) texNoLod(tex, (vec2(pos) + vec2_splat(0.5)) * invSize)
@@ -102,6 +73,7 @@ vec3 DisplayToneMap(vec3 color)
 #ifdef SEG
 	uniform vec4 alphaSegState[4];
 	#define segTileSize   (displayProperties.xy) // Size in texels of a SDF tile (the texture holds 4 RGBA tiles side by side, each channel being the SDF of a segment)
+	#define displayWhite  (displayProperties.z)  // Output white (SDR) or peak (HDR), see Renderer::DisplayOutput
 
 	SAMPLER2D(displayCov, 2); // Prefiltered version of displayTex: left half holds the sharp coverage, right half the squared SDF (see Renderer::SetupSegmentRenderer)
 #endif
@@ -117,6 +89,7 @@ vec3 DisplayToneMap(vec3 color)
 	uniform vec4 vRes_Alpha_time;
 	#define dmdSize        (vRes_Alpha_time.xy)         // Display size in dots
 	#define addBlendMod    (vRes_Alpha_time.z)          // 0 = plain opaque output, otherwise the 'modulate vs add' factor, negative to absorb instead of amplify, see main()
+	#define displayWhite   (vRes_Alpha_time.w)          // Output white (SDR) or peak (HDR), see Renderer::DisplayOutput
 	#define coloredDMD     (displayProperties.x != 0.0) // Linear luminance or sRGB color
 	#define sdfOffset      (displayProperties.y)        // Offset needed for SDF=0.5 at border decreasing to 0.0: 0.5 * (1.0 + (1.0 / (float(N_SAMPLES) + 0.5)) * dotSize / 2.0)
 	#define dotThreshold   (displayProperties.z)        // Threshold inside SDF (so > 0.5): 0.5 + 0.5 * (0.025 /* Antialiasing */ + dotSize * (1.0 - dotSharpness) /* Darkening around border inside dot */);
@@ -131,6 +104,7 @@ vec3 DisplayToneMap(vec3 color)
 	uniform vec4 vRes_Alpha_time;
 	#define crtSize        (vRes_Alpha_time.xy)   // input display size in pixels
 	#define addBlendMod    (vRes_Alpha_time.z)    // 0 = plain opaque output, otherwise the 'modulate vs add' factor, negative to absorb instead of amplify, see main()
+	#define displayWhite   (vRes_Alpha_time.w)    // Output white (SDR) or peak (HDR), see Renderer::DisplayOutput
 	#define crtMode        (displayProperties.x)  // main render mode (pixelated, smoothed, CRT)
 	// Output size in pixels is evaluated per pixel in main(), see 'outSize' there
 
@@ -218,6 +192,75 @@ vec3 CrtEmitter(const vec2 uv, const vec2 outSize, const vec2 dUvDx, const vec2 
 
 #endif
 
+
+// Tonemapping of the displays drawn outside of the tonemapped scene (desktop backdrop, embedded or dedicated window, see Renderer::ColorSpace)
+// into [0, displayWhite], the output white (SDR) or peak (HDR) in units of the target (see Renderer::DisplayOutput). All keep the hue, as they
+// scale the color by a factor evaluated on its brightest channel
+#define MAX_BURST 1000.0 // Clamp of the brightest channel, as overflow leads to nan/inf, rendered as black blobs (at least on NVidia hardware)
+
+// Display referred content, authored for SDR with white at the SDR white (CRT/LCD/video frames, RGB DMD frames): shown as authored,
+// clipped at the output white or peak
+vec3 DisplayClip(const vec3 color, const float white)
+{
+    return color * (white / max(white, max(max(color.r, color.g), color.b)));
+}
+
+#if defined(CRT)
+vec3 DisplayToneMap(const vec3 color, const float white) { return DisplayClip(color, white); }
+vec3 DisplayToneMapHDR(const vec3 color, const float peak) { return DisplayClip(color, peak); }
+#else
+// Luminance DMD frames and segments are emitted light, calibrated like the scene (1.0 = SDR white): linear up to the knee, then an extended
+// Reinhard shoulder, keeping the shades apart. RGB DMD frames are display referred, so clipped instead (see DisplayClip)
+#define DISPLAY_KNEE 0.8 // Linear below this level, relative to the output white or peak
+
+// Shoulder of x (relative to the output white or peak): slope 1 at the knee, reaching 1 at end (> 1), clamped above
+float DisplayShoulder(const float x, const float end)
+{
+    BRANCH if (x <= DISPLAY_KNEE)
+        return x;
+    const float t = (x - DISPLAY_KNEE) * (1.0 / (1.0 - DISPLAY_KNEE));
+    const float T = (end - DISPLAY_KNEE) * (1.0 / (1.0 - DISPLAY_KNEE));
+    return min(DISPLAY_KNEE + (1.0 - DISPLAY_KNEE) * t * (1.0 + t * (1.0 / (T * T))) / (1.0 + t), 1.0);
+}
+
+// Factor by which GetEmitterColor (Renderer.cpp) raised the lit color for its luminance to be the calibrated brightness: ratio of its brightest
+// channel to its luminance (1 for grays, 3.6 for the orange neon tint). RGB DMD frames are not raised
+float EmitterBoost()
+{
+#if defined(DMD)
+    BRANCH if (coloredDMD)
+        return 1.0;
+#endif
+    const float l = dot(lit, vec3(0.2126, 0.7152, 0.0722)); // Rec. 709 luminance (linear)
+    return l > 1e-6 ? max(max(lit.r, lit.g), lit.b) / l : 1.0;
+}
+
+// SDR (the lit color has its luminance boost undone, see main): shoulder reaching white at 4 times the white, keeping the top levels of brighter displays apart (LED, numeric segments)
+#define DISPLAY_SDR_SHOULDER_END 4.0
+vec3 DisplayToneMap(const vec3 color, const float white)
+{
+#if defined(DMD)
+    BRANCH if (coloredDMD)
+        return DisplayClip(color, white);
+#endif
+    const float m = clamp(max(max(color.r, color.g), color.b), 1e-6, MAX_BURST);
+    return color * (DisplayShoulder(m / white, DISPLAY_SDR_SHOULDER_END) * white / m);
+}
+
+// HDR: calibrated brightness kept if the full level of the display (brightest channel of the lit color) fits under the peak, otherwise the
+// shoulder maps the full level to the peak. Glow above the full level is clipped
+vec3 DisplayToneMapHDR(const vec3 color, const float peak)
+{
+#if defined(DMD)
+    BRANCH if (coloredDMD)
+        return DisplayClip(color, peak);
+#endif
+    const float m = clamp(max(max(color.r, color.g), color.b), 1e-6, MAX_BURST);
+    const float fullLevel = max(max(lit.r, lit.g), lit.b) / peak;
+    const float y = fullLevel <= 1.0 ? min(m / peak, 1.0) : DisplayShoulder(m / peak, fullLevel);
+    return color * (y * peak / m);
+}
+#endif
 
 #if !defined(CLIP)
 	EARLY_DEPTH_STENCIL
@@ -389,20 +432,30 @@ void main()
 
 	#endif
 
+	// SDR output (modes 1 and 2): saturated tints can not reach their calibrated luminance (a sRGB orange only has 0.28 at white), so the boost
+	// of GetEmitterColor is undone on the emitted light only (not on the unlit dots and glass), keeping the shades out of the shoulder
+	vec3 litColor = lit;
+	#if !defined(CRT)
+	BRANCH if (displayOutputMode == 1.0 || displayOutputMode == 2.0)
+		litColor *= 1.0 / EmitterBoost();
+	#endif
+
 	// Shading is a mix of basic shading (just tinted texture ambient if any) and transmitted (tinted emitter ambient + light)
-	vec3 lum = unlitLum * unlit + litLum * lit;
+	vec3 lum = unlitLum * unlit + litLum * litColor;
 	if (hasGlass)
 		lum = mix(lum, glassAmbient, 0.5 * glass.a);
 	lum *= glass.rgb;
 
 	// Convert to output color space
 	vec3 outLum;
-	BRANCH if (displayOutputMode == 0.0) // Linear, part of the scene or on a HDR output
+	BRANCH if (displayOutputMode == 0.0)      // Linear, part of the scene
 		outLum = lum;
+	else BRANCH if (displayOutputMode == 3.0) // Linear, mapped into the HDR headroom: HDR desktop backdrop, embedded or dedicated window
+		outLum = DisplayToneMapHDR(lum, displayWhite);
 	else BRANCH if (displayOutputMode == 1.0) // Tonemapped linear, SDR desktop backdrop or embedded window
-		outLum = DisplayToneMap(lum);
-	else // Tonemapped sRGB, SDR dedicated window
-		outLum = FBGamma(DisplayToneMap(lum));
+		outLum = DisplayToneMap(lum, displayWhite);
+	else // Tonemapped sRGB, SDR dedicated window or in game UI
+		outLum = FBGamma(DisplayToneMap(lum, displayWhite));
 
 #if defined(DMD) || defined(CRT)
 	// Additive blending, encoded exactly like the flasher shader does, see fs_flasher.sc for the full derivation.

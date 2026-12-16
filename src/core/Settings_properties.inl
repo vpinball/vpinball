@@ -147,7 +147,8 @@ PropBool(Player, SSRefl, "Additive Screen Space Reflection"s, "Add global screen
 PropBool(Player, HDRDisableToneMapper, "Disable tonemapping on HDR display"s, "Do not perform tonemapping when rendering on a high dynamic range (HDR) capable monitor/gfxboard/OS"s, true);
 PropFloat(Player, HDRGlobalExposure, "HDR Display Global Exposure"s, "Global exposure scale multiplier for high dynamic range (HDR) capable monitors"s, 0.f, 5.f, 1.f);
 
-// TODO Revisit the defaults here and/or remove completely: once compared on enough displays, consider BT.2390 as the default (keeps the normal brightness range mostly 1:1, unlike the older custom spline)
+// Custom spline stays the default: BT.2390 is more linear (keeps the normal brightness range mostly 1:1), but the spline looked better in all
+// comparisons so far, and the hue preserving variant only helps in rare cases (e.g. very bright saturated lights)
 PropEnum(Player, HDRHighlightMapping, "HDR Highlight Mapping"s,
    "How the brightest parts of the image are fitted into the brightness range of a HDR display ('Disable tonemapping on HDR display' must be enabled).\n"
    "- Custom spline (default): smooth s-curve, but approaches linear with the display peak capability (towards 1000 nits+).\n"
