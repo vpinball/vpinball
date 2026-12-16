@@ -103,17 +103,6 @@ typedef struct RunCmdMsg
    int status; // Must be initialized by the sender to CTLPI_RUN_STATUS_UNSUPPORTED, overwritten by the target with a CTLPI_RUN_STATUS_xxx code
 } RunCmdMsg;
 
-// Broadcasted by a controller when it is paused or resumed (the table script's Controller.Pause, e.g. while
-// the player window has lost the focus). Media plugins bound to this controller (AltSound, ...) pause and resume
-// what they play with it. Message data is a pointer to a ControllerPauseMsg.
-#define CTLPI_ON_PAUSE_CHG_MSG "OnPauseChanged:1"
-
-typedef struct ControllerPauseMsg
-{
-   uint32_t endpointId; // Endpoint of the controller that was paused or resumed
-   int paused;          // Non 0 if paused, 0 if running again
-} ControllerPauseMsg;
-
 
 ///////////////////////////////////////////////////////////////////////////////
 //

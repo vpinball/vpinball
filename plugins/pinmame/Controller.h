@@ -51,7 +51,7 @@ public:
 
    void Run(int32_t hParentWnd = 0, int nMinVersion = 100);
    bool GetRunning() const { return PinmameIsRunning(); }
-   void SetPause(bool pause);
+   void SetPause(bool pause) { PinmamePause(pause); }
    bool GetPause() const { return PinmameIsPaused(); }
    void SetTimeFence(double fenceIns) { PinmameSetTimeFence(fenceIns); }
    void Stop();

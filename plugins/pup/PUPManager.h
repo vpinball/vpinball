@@ -98,8 +98,6 @@ public:
    bool AddScreen(std::shared_ptr<PUPScreen> pScreen);
    bool AddScreen(int screenNum);
    std::shared_ptr<PUPScreen> GetScreen(int screenNum, bool logMissing = false) const;
-   uint32_t GetControllerEndpoint() const { return m_controller.endpointId; }
-   void SetGamePaused(bool paused);
    enum class Layer { Window, Labels };
    void RaiseLayer(PUPScreen* screen, Layer layer);
    void LowerLayer(PUPScreen* screen, Layer layer);
