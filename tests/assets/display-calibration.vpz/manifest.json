@@ -1,0 +1,10 @@
+{
+  "$type": "manifest",
+  "file_format": "vpinball-pack",
+  "file_version": 1,
+  "name": "Display Calibration Test",
+  "author": "",
+  "version": "1.3",
+  "description": "DMD, segment and CRT display renderers on the desktop backdrop and the playfield, with linear test levels",
+  "save_date": "Sun Oct 25 22:15:44 2026"
+}

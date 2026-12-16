@@ -1,0 +1,34 @@
+{
+  "$type": "textbox",
+  "timer_enabled": false,
+  "timer_interval": 100,
+  "ui_locked": false,
+  "ui_visible": true,
+  "legacy_layer": 1,
+  "named_layer": "1",
+  "part_group": "1",
+  "alignment": 1,
+  "back_color": 0,
+  "font_color": 14737632,
+  "font": {
+    "name": "Lucida Sans Unicode",
+    "size": 100000,
+    "weight": 700,
+    "charset": 0,
+    "italic": false,
+    "underline": false,
+    "strikethrough": false
+  },
+  "dmd": false,
+  "intensity_scale": 1.0,
+  "text": "Generic LED, RGB frame (dot matrix)",
+  "transparent": true,
+  "v1": {
+    "x": 670.0,
+    "y": 335.0
+  },
+  "v2": {
+    "x": 992.0,
+    "y": 369.0
+  }
+}
