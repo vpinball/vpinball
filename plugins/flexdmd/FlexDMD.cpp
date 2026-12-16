@@ -10,6 +10,7 @@
 #include "resources/AssetManager.h"
 #include "plugins/ColorSpace.h"
 
+#include <bit>
 #include <format>
 
 #include <SDL3/SDL_timer.h>

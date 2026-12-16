@@ -14,10 +14,14 @@ dst = root / 'tests/assets/display-calibration.vpz'
 if dst.exists():
     shutil.rmtree(dst)
 shutil.copytree(src, dst)
+for path in dst.rglob('*.json'):  # Like the files written below, end with a newline
+    data = path.read_bytes()
+    if not data.endswith(b'\n'):
+        path.write_bytes(data + b'\r\n')
 
 
 def write_json(path, data):
-    path.write_bytes(json.dumps(data, indent=2, ensure_ascii=False).replace('\n', '\r\n').encode('utf-8'))
+    path.write_bytes((json.dumps(data, indent=2, ensure_ascii=False) + '\n').replace('\n', '\r\n').encode('utf-8'))
 
 
 def flasher(x1, y1, x2, y2, backdrop, render_mode, render_style, link='', height=1.0):
