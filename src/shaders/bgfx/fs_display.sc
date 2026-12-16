@@ -58,12 +58,12 @@ uniform vec4 displayProperties;
 
 
 // Basic Reinhard implementation while waiting for full tonemapping support
-#define BURN_HIGHLIGHTS 0.25
+#define BURN_HIGHLIGHTS (1.0 / (25.0 * 25.0))
 #define MAX_BURST 1000.0
 vec3 ReinhardToneMap(vec3 color)
 {
     // The clamping (to an arbitrary high value) prevents overflow leading to nan/inf in turn rendered as black blobs (at least on NVidia hardware)
-    float l = min(dot(color, vec3(0.176204, 0.812985, 0.0108109)), MAX_BURST); // CIE RGB to XYZ, Y row (relative luminance)
+    float l = min(max(max(color.r, color.g), color.b), MAX_BURST);
     return color * ((l * BURN_HIGHLIGHTS + 1.0) / (l + 1.0)); // overflow is handled by bloom
 }
 
