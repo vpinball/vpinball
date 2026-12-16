@@ -672,7 +672,7 @@ void B2SServer::ForwardCall(void* me, int memberIndex, ScriptVariant* pArgs, Scr
    else
       m_controllerProxy.ForwardCall(me, memberIndex, pArgs, pRet);
 
-   if (methodName == "GameName"sv)
+   if (methodName == "GameName"sv && member.nArgs == 1)
    {
       SetB2SName("");
    }
