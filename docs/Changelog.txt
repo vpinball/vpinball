@@ -5,7 +5,7 @@ CHANGED SINCE THE 10.9.0 BETAS (may need attention when updating!):
 
 - DMD and segment display brightness is now physically calibrated like the rest of the scene (1.0 = SDR white, about 200 nits), from display
   datasheets: plasma DMD 50 fL (170 cd/m2), LED DMD 100 fL, plasma digits 100 fL at 1/16 and 210 fL at 1/7 multiplexing.
-  The brightness is the luminance of a lit dot or segment whatever its color (profile tint times part color), so colored displays (like a orange neon one) are also no longer darker than white ones.
+  The brightness is the luminance of a lit dot or segment whatever its color (profile tint times part color), so colored displays (like an orange neon one) are no longer darker than white ones.
   As a result, there are new defaults: DMD 'Dot Brightness' 1 for the plasma profiles (Legacy, Neon Plasma, Generic Plasma) and 2 for the LED ones (was 25),
   segment 'Brightness' 2.5 (was 5; compromise between alphanumeric and numeric displays, and estimate for VFD and LED).
   The DMD 'Unlit Dot Tint' default is now 0x303030 (was 0x404040), matching the ~30:1 lit/unlit contrast of plasma DMDs.
@@ -13,7 +13,8 @@ CHANGED SINCE THE 10.9.0 BETAS (may need attention when updating!):
   Values set in betas are kept and may now look far too bright: reset them (empty value in VPinballX.ini or the table .ini), or scale them down (DMD values by ~1/25, segment values by ~1/2).
 - Displays on the desktop backdrop, in an embedded window or in their own window (backglass, score view, topper) no longer use a Reinhard tonemapping curve,
   which compressed DMD shades and segment levels towards white and shifted colored displays towards yellow. All mappings now keep the hue:
-  CRT, LCD and video displays, as well as colorized DMD frames, are shown as authored, only clipping what exceeds white (or the HDR display peak).
+  CRT, LCD and video displays are shown as authored, only clipping what exceeds white (or the HDR display peak).
+  DMD (also colorized frames) and segment displays are shown at their level while it fits under white (or the peak), otherwise its kept mostly linear with highest levels compressed.
 
 ------------------------
 

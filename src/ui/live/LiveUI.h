@@ -37,6 +37,8 @@ public:
    void Render3D(); // Called to contribute to 3D Scene
    // Called to render the UI overlay onto the current render target, in UI pixel space
    void RenderUI();
+   // SDR white level the UI is placed at on the playfield backbuffer: > 0 for HDR10 (1.0 is 10000 nits), < 0 for scRGB (negated, 1.0 is 80 nits), 0 for SDR
+   float GetSDRWhiteEncoding() const;
 #ifdef ENABLE_XR
    // Called to render the in-scene VR UI (OpenXR only, which requires BGFX): the draw list is
    // rasterized to an offscreen texture which is drawn on the quad VRDevice::UpdateUIPointer

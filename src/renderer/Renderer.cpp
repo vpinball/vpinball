@@ -1003,7 +1003,7 @@ void Renderer::GetSegSDF(SegDisplayAtlas& atlas, const char* const name) const
 // Emitter color (part color times profile tint), scaled for its luminance to equal its brightest channel: the brightness then is the luminance
 // of a lit dot/segment whatever its hue, as the datasheet values it is calibrated on are photometric (the orange neon tint only has a luminance
 // of 0.28: scaling its channels alone gave a 3.6x too dark display). Grays are unchanged, so a dark part color still dims its display.
-// A SDR output can not reach these luminances for saturated hues: fs_display.sc undoes this scale there (see EmitterBoost)
+// A SDR output can not reach these luminances for saturated hues: fs_display.sc undoes this scale there (see EmitterBoost), the brightness then being the level of the brightest channel
 static vec3 GetEmitterColor(const vec3& color, const vec4& tint)
 {
    const vec3 c(color.x * tint.x, color.y * tint.y, color.z * tint.z);
@@ -1200,11 +1200,10 @@ void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& co
 
       const float fullBrightness = brightness * m_dmdDotColor[profile].w;
       // Luminance frames take the profile tint, RGB frames carry their own colors (only scaled by the part color)
-      // TODO RGB (colorized) frames are authored for SDR (white = SDR white): not raised by GetEmitterColor, shown as authored and only clipped
-      // like CRT frames (see DisplayClip in fs_display.sc). So a saturated color keeps the luminance of its sRGB value, not the calibrated one of
-      // a luminance frame with the same tint. Both look about the same on a SDR output (where that boost is undone), but in the scene and on a HDR
-      // output, a colorization can make a display darker (up to ~3.6x for the orange neon tint). Raising RGB frames would have to be done per
-      // pixel in the shader, and would no longer show them as authored: decide if wanted
+      // TODO RGB (colorized) frames are authored for SDR (white = SDR white): not raised by GetEmitterColor, a saturated color keeps the luminance
+      // of its sRGB value, not the calibrated one of a luminance frame with the same tint. Both look about the same on a SDR output (where that
+      // boost is undone), but in the scene and on a HDR output, a colorization can make a display darker (up to ~3.6x for the orange neon tint).
+      // Raising RGB frames would have to be done per pixel in the shader, and would no longer show them as authored: decide if wanted
       const vec3 dotColor = dmd->m_format == BaseTexture::BW_FP32 ? GetEmitterColor(color, m_dmdDotColor[profile]) : color;
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vColor_Intensity, dotColor.x * fullBrightness, dotColor.y * fullBrightness,
          dotColor.z * fullBrightness, // Dot color (applied for luminance as well as sRGB frames)

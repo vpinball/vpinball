@@ -174,7 +174,8 @@ public:
       Linear,          // Linear, calibrated: part of the scene (tonemapped with it)
       Tonemapped,      // Linear, mapped to the SDR white: desktop backdrop or embedded window on a SDR output (skipped by the scene tonemapping)
       Tonemapped_sRGB, // sRGB, mapped to the SDR white: SDR dedicated windows (backglass, score view, topper), in game UI preview
-      Tonemapped_HDR   // Linear, calibrated up to the display peak: desktop backdrop or embedded window on a HDR output, HDR dedicated windows
+      Tonemapped_HDR,  // Linear, calibrated up to the display peak: desktop backdrop or embedded window on a HDR output, HDR dedicated windows
+      Encoded_HDR      // Like Tonemapped_HDR, then encoded like the UI on a HDR backbuffer (see LiveUI::GetSDRWhiteEncoding): in game UI preview
    };
    // Color space and, for the mapped ones, output white (SDR) or peak (HDR) in units of the target (1.0 = SDR white). On the desktop backdrop
    // and in embedded windows, divided by the exposure that the scene tonemapping applies to them afterwards
@@ -184,7 +185,7 @@ public:
       float white;
    };
    static constexpr DisplayOutput kSceneDisplayOutput { ColorSpace::Linear, 1.f };
-   static constexpr DisplayOutput kSDRWindowDisplayOutput { ColorSpace::Tonemapped_sRGB, 1.f }; // SDR dedicated window or in game UI
+   static constexpr DisplayOutput kSDRWindowDisplayOutput { ColorSpace::Tonemapped_sRGB, 1.f }; // SDR dedicated window or SDR in game UI
    enum SegmentFamily
    {
       Generic,

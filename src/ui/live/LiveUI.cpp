@@ -873,21 +873,24 @@ void LiveUI::RenderVRPointer(const Vertex3Ds uiQuadScene[4], const ModelViewProj
 
 #endif
 
-void LiveUI::RenderUI()
+float LiveUI::GetSDRWhiteEncoding() const
 {
-   // SDR white level to place the UI white at (see RenderUIInternal), the white point counting in multiples of 80 nits
-   float sdrWhite = 0.f;
-   if (m_player != nullptr)
+   if (m_player != nullptr) // The white point counts in multiples of 80 nits
    {
       switch (m_player->m_playfieldWnd->GetBackBufferColorSpace())
       {
-      case VPX::BackBufferColorSpace::HDR10_PQ: sdrWhite = m_player->m_playfieldWnd->GetSDRWhitePoint() * (float)(80. / 10000.); break;
-      case VPX::BackBufferColorSpace::SCRGB: sdrWhite = -m_player->m_playfieldWnd->GetSDRWhitePoint(); break;
+      case VPX::BackBufferColorSpace::HDR10_PQ: return m_player->m_playfieldWnd->GetSDRWhitePoint() * (float)(80. / 10000.);
+      case VPX::BackBufferColorSpace::SCRGB: return -m_player->m_playfieldWnd->GetSDRWhitePoint();
       default: break;
       }
    }
+   return 0.f;
+}
+
+void LiveUI::RenderUI()
+{
    ImGui::SetCurrentContext(m_mainContext);
-   RenderUIInternal(sdrWhite, true);
+   RenderUIInternal(GetSDRWhiteEncoding(), true); // UI white placed at the SDR white level (see RenderUIInternal)
 }
 
 #ifdef ENABLE_XR

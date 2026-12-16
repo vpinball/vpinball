@@ -41,6 +41,9 @@ uniform vec4 staticColor_Alpha;
 #define unlit             (staticColor_Alpha.rgb)
 #define displayOutputMode (staticColor_Alpha.w)
 
+uniform vec4 exposure_wcg;
+#define uiSdrWhite        (exposure_wcg.x) // Encoded_HDR only: UI SDR white, > 0 for HDR10 (1.0 is 10000 nits), < 0 for scRGB (negated, 1.0 is 80 nits)
+
 // Base glass properties
 uniform vec4 glassTint_Roughness;
 #define glassTint         (glassTint_Roughness.rgb)
@@ -198,19 +201,13 @@ vec3 CrtEmitter(const vec2 uv, const vec2 outSize, const vec2 dUvDx, const vec2 
 // scale the color by a factor evaluated on its brightest channel
 #define MAX_BURST 1000.0 // Clamp of the brightest channel, as overflow leads to nan/inf, rendered as black blobs (at least on NVidia hardware)
 
-// Display referred content, authored for SDR with white at the SDR white (CRT/LCD/video frames, RGB DMD frames): shown as authored,
-// clipped at the output white or peak
-vec3 DisplayClip(const vec3 color, const float white)
+#if defined(CRT)
+// CRT/LCD/video frames are display referred (authored for SDR, white at the SDR white): shown as authored, clipped at the output white or peak
+vec3 DisplayToneMap(const vec3 color, const float white, const vec3 fullColor /* unused */)
 {
     return color * (white / max(white, max(max(color.r, color.g), color.b)));
 }
-
-#if defined(CRT)
-vec3 DisplayToneMap(const vec3 color, const float white) { return DisplayClip(color, white); }
-vec3 DisplayToneMapHDR(const vec3 color, const float peak) { return DisplayClip(color, peak); }
 #else
-// Luminance DMD frames and segments are emitted light, calibrated like the scene (1.0 = SDR white): linear up to the knee, then an extended
-// Reinhard shoulder, keeping the shades apart. RGB DMD frames are display referred, so clipped instead (see DisplayClip)
 #define DISPLAY_KNEE 0.8 // Linear below this level, relative to the output white or peak
 
 // Shoulder of x (relative to the output white or peak): slope 1 at the knee, reaching 1 at end (> 1), clamped above
@@ -235,30 +232,15 @@ float EmitterBoost()
     return l > 1e-6 ? max(max(lit.r, lit.g), lit.b) / l : 1.0;
 }
 
-// SDR (the lit color has its luminance boost undone, see main): shoulder reaching white at 4 times the white, keeping the top levels of brighter displays apart (LED, numeric segments)
-#define DISPLAY_SDR_SHOULDER_END 4.0
-vec3 DisplayToneMap(const vec3 color, const float white)
+// DMD (luminance and RGB frames) and segments, alike on SDR and HDR: unchanged if the full level of the display (brightest channel of fullColor,
+// the fully lit color, an RGB frame white being at the brightness level) fits under the output white or peak, otherwise linear up to the knee,
+// then an extended Reinhard shoulder mapping the full level to it, so all shades stay apart. Glow above the full level is clipped
+vec3 DisplayToneMap(const vec3 color, const float white, const vec3 fullColor)
 {
-#if defined(DMD)
-    BRANCH if (coloredDMD)
-        return DisplayClip(color, white);
-#endif
     const float m = clamp(max(max(color.r, color.g), color.b), 1e-6, MAX_BURST);
-    return color * (DisplayShoulder(m / white, DISPLAY_SDR_SHOULDER_END) * white / m);
-}
-
-// HDR: calibrated brightness kept if the full level of the display (brightest channel of the lit color) fits under the peak, otherwise the
-// shoulder maps the full level to the peak. Glow above the full level is clipped
-vec3 DisplayToneMapHDR(const vec3 color, const float peak)
-{
-#if defined(DMD)
-    BRANCH if (coloredDMD)
-        return DisplayClip(color, peak);
-#endif
-    const float m = clamp(max(max(color.r, color.g), color.b), 1e-6, MAX_BURST);
-    const float fullLevel = max(max(lit.r, lit.g), lit.b) / peak;
-    const float y = fullLevel <= 1.0 ? min(m / peak, 1.0) : DisplayShoulder(m / peak, fullLevel);
-    return color * (y * peak / m);
+    const float fullLevel = max(max(fullColor.r, fullColor.g), fullColor.b) / white;
+    const float y = fullLevel <= 1.0 ? min(m / white, 1.0) : DisplayShoulder(m / white, fullLevel);
+    return color * (y * white / m);
 }
 #endif
 
@@ -433,7 +415,7 @@ void main()
 	#endif
 
 	// SDR output (modes 1 and 2): saturated tints can not reach their calibrated luminance (a sRGB orange only has 0.28 at white), so the boost
-	// of GetEmitterColor is undone on the emitted light only (not on the unlit dots and glass), keeping the shades out of the shoulder
+	// of GetEmitterColor is undone on the emitted light only (not on the unlit dots and glass), its full level then being the brightness
 	vec3 litColor = lit;
 	#if !defined(CRT)
 	BRANCH if (displayOutputMode == 1.0 || displayOutputMode == 2.0)
@@ -450,12 +432,16 @@ void main()
 	vec3 outLum;
 	BRANCH if (displayOutputMode == 0.0)      // Linear, part of the scene
 		outLum = lum;
-	else BRANCH if (displayOutputMode == 3.0) // Linear, mapped into the HDR headroom: HDR desktop backdrop, embedded or dedicated window
-		outLum = DisplayToneMapHDR(lum, displayWhite);
-	else BRANCH if (displayOutputMode == 1.0) // Tonemapped linear, SDR desktop backdrop or embedded window
-		outLum = DisplayToneMap(lum, displayWhite);
-	else // Tonemapped sRGB, SDR dedicated window or in game UI
-		outLum = FBGamma(DisplayToneMap(lum, displayWhite));
+	else BRANCH if (displayOutputMode == 1.0 || displayOutputMode == 3.0) // Tonemapped linear: desktop backdrop or embedded window (SDR or HDR), HDR dedicated window
+		outLum = DisplayToneMap(lum, displayWhite, litColor);
+	else BRANCH if (displayOutputMode == 2.0) // Tonemapped sRGB, SDR dedicated window or in game UI
+		outLum = FBGamma(DisplayToneMap(lum, displayWhite, litColor));
+	else // Tonemapped, then encoded like the UI on a HDR backbuffer (in game UI preview)
+	{
+		outLum = DisplayToneMap(lum, displayWhite, litColor) * abs(uiSdrWhite);
+		BRANCH if (uiSdrWhite > 0.0)
+			outLum = LinearSRGBToPQBT2020(outLum);
+	}
 
 #if defined(DMD) || defined(CRT)
 	// Additive blending, encoded exactly like the flasher shader does, see fs_flasher.sc for the full derivation.

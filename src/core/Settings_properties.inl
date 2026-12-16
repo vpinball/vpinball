@@ -826,9 +826,10 @@ PropEnumDyn(TableOverride, ToneMapper, "Tonemapper"s, "Colors too bright to be d
 
 // DMD Display profiles
 
-// Dot Brightness is the luminance of a fully lit dot whatever its color (see GetEmitterColor in Renderer.cpp), calibrated like the scene
-// (1.0 = SDR white, about 200 nits, which the HDR output maps to the SDR white level), from datasheets: 1 for plasma DMDs (Dale APD-128G032: 50 fL / 170 cd/m2 minimum), 2 for LED DMDs (Vishay LED modules:
-// 100 fL minimum). Unlit dots at 0x303030 (0.03 linear) give the over 30:1 lit/unlit contrast of the plasma DMD datasheet.
+// Dot Brightness is the luminance of a fully lit dot whatever its color (see GetEmitterColor in Renderer.cpp; on a SDR output, which can not
+// reach it for saturated colors, the level of its brightest channel), calibrated like the scene (1.0 = SDR white, about 200 nits, which the
+// HDR output maps to the SDR white level), from datasheets: 1 for plasma DMDs (Dale APD-128G032: 50 fL / 170 cd/m2 minimum), 2 for LED DMDs
+// (Vishay LED modules: 100 fL minimum). Unlit dots at 0x303030 (0.03 linear) give the over 30:1 lit/unlit contrast of the plasma DMD datasheet.
 // The legacy renderer ignores these (its brightness is the flasher intensity): the Legacy profile only uses them when it is disabled
 
 // Legacy
