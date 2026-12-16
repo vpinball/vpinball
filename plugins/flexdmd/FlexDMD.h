@@ -135,6 +135,7 @@ private:
    static SegDisplayFrame GetSegState(void* callContext);
    static DisplayFrame GetRenderFrame(void* callContext);
    uint8_t* UpdateRGBFrame();
+   void UpdateColoredGrayFrame();
    uint8_t* UpdateLum8Frame();
    float* UpdateLumFP32Frame();
 
