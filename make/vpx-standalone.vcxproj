@@ -45,6 +45,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/core/generated/vpinball_standalone_i_proxy.cpp" />
+    <ClInclude Include="$(SolutionDir)/../../src/core/generated/vpinball_standalone_i.h" />
     <ClCompile Include="$(SolutionDir)/../../src/core/main.cpp" />
     <ResourceCompile Include="$(SolutionDir)/../../src/core/vpversion.rc" />
   </ItemGroup>

@@ -451,13 +451,13 @@ float* FlexDMD::UpdateLumFP32Frame()
    m_lumFP32FrameDirty = false;
    SDL_Surface* surf = m_pSurface->GetSurface();
    SDL_LockSurface(surf);
-   const uint8_t* __restrict pixels = static_cast<const uint8_t*>(surf->pixels);
    float* __restrict dst = m_lumFP32Frame;
-   const int hw = m_height * m_width;
-   for (int o = 0; o < hw; ++o,pixels += 3)
+   for (int y = 0; y < m_height; ++y)
    {
-      // CTLPI_DISPLAY_FORMAT_LUM32F is a linear luminance (via VPX's BW_FP32, which the display shaders use as-is), and the Rec.709 weights only yield a luminance on linear values
-      *dst++ = VPXColorSpace::SRGBToLuminance(pixels[0], pixels[1], pixels[2]);
+      const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+      for (int x = 0; x < m_width; ++x, src += 3)
+         // CTLPI_DISPLAY_FORMAT_LUM32F is a linear luminance (via VPX's BW_FP32, which the display shaders use as-is), and the Rec.709 weights only yield a luminance on linear values
+         *dst++ = VPXColorSpace::SRGBToLuminance(src[0], src[1], src[2]);
    }
    SDL_UnlockSurface(surf);
    return m_lumFP32Frame;
@@ -506,16 +506,18 @@ void FlexDMD::UpdateColoredGrayFrame()
    }
    SDL_Surface* surf = m_pSurface->GetSurface();
    SDL_LockSurface(surf);
-   const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels);
    uint8_t* __restrict dst = m_rgbFrame;
-   const int hw = m_height * m_width;
-   for (int o = 0; o < hw; ++o, src += 3, dst += 3)
+   for (int y = 0; y < m_height; ++y)
    {
-      const int v = min(static_cast<int>(0.2126f * src[0] + 0.7152f * src[1] + 0.0722f * src[2]), 255);
-      const uint8_t* const c = palette[v >> shift];
-      dst[0] = c[0];
-      dst[1] = c[1];
-      dst[2] = c[2];
+      const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+      for (int x = 0; x < m_width; ++x, src += 3, dst += 3)
+      {
+         const int v = min(static_cast<int>(0.2126f * (float)src[0] + 0.7152f * (float)src[1] + 0.0722f * (float)src[2]), 255);
+         const uint8_t* const c = palette[v >> shift];
+         dst[0] = c[0];
+         dst[1] = c[1];
+         dst[2] = c[2];
+      }
    }
    SDL_UnlockSurface(surf);
 }
@@ -531,7 +533,13 @@ uint8_t* FlexDMD::UpdateRGBFrame()
    m_rgbFrameDirty = false;
    SDL_Surface* surf = m_pSurface->GetSurface();
    SDL_LockSurface(surf);
-   memcpy(m_rgbFrame, static_cast<uint8_t*>(surf->pixels), m_width * m_height * 3);
+   // Surface rows are padded by SDL (pitch), and the frame ones are not
+   const size_t rowSize = static_cast<size_t>(m_width) * 3;
+   if (static_cast<size_t>(surf->pitch) == rowSize)
+      memcpy(m_rgbFrame, surf->pixels, rowSize * m_height);
+   else
+      for (int y = 0; y < m_height; ++y)
+         memcpy(m_rgbFrame + y * rowSize, static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch, rowSize);
    SDL_UnlockSurface(surf);
    return m_rgbFrame;
 }
@@ -547,16 +555,21 @@ void FlexDMD::UpdateRGBAFrame()
    m_rgbaFrameDirty = false;
    SDL_Surface* surf = m_pSurface->GetSurface();
    SDL_LockSurface(surf);
-   const uint8_t* __restrict pixels = static_cast<const uint8_t*>(surf->pixels);
+   // A pixel read as a little endian 32 bit word, with its 4th byte masked out, is RGB(r, g, b). The last pixel of a row is
+   // assembled from its 3 bytes instead, as this read would overrun the end of the last row
+   static_assert(std::endian::native == std::endian::little);
    uint32_t* __restrict dst = m_rgbaFrame.data();
-   const int hw = m_height * m_width;
-   for (int o = 0; o < hw; ++o,pixels+=3)
+   for (int y = 0; m_width > 0 && y < m_height; ++y)
+   {
+      const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+      for (int x = 1; x < m_width; ++x, src += 3)
       {
-         const uint8_t r = pixels[0];
-         const uint8_t g = pixels[1];
-         const uint8_t b = pixels[2];
-         *dst++ = RGB(r, g, b);
+         uint32_t rgbx;
+         memcpy(&rgbx, src, sizeof(rgbx));
+         *dst++ = rgbx & 0x00FFFFFFu;
       }
+      *dst++ = RGB(src[0], src[1], src[2]);
+   }
    SDL_UnlockSurface(surf);
 }
 

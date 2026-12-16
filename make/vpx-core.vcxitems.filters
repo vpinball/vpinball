@@ -2597,10 +2597,25 @@
     <ClInclude Include="$(SolutionDir)/../../third-party/include/forsyth.h">
       <Filter>third-party</Filter>
     </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/mINI/ini.h">
+      <Filter>third-party</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/miniz/miniz.h">
+      <Filter>third-party</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/qoi/qoi.h">
+      <Filter>third-party</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/unordered_dense.h">
+      <Filter>third-party</Filter>
+    </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../third-party/include/hid-report-parser/hid_report_parser.h">
       <Filter>third-party\hid</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../third-party/include/imgui/imgui_internal.h">
+      <Filter>third-party\imgui</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/imgui_markdown/imgui_markdown.h">
       <Filter>third-party\imgui</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../third-party/include/imgui/imconfig.h">
@@ -2664,6 +2679,27 @@
       <Filter>third-party\Win32xx</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_appcore.h">
+      <Filter>third-party\Win32xx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_criticalsection.h">
+      <Filter>third-party\Win32xx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_hglobal.h">
+      <Filter>third-party\Win32xx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_menumetrics.h">
+      <Filter>third-party\Win32xx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_messagepump.h">
+      <Filter>third-party\Win32xx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_messagepump0.h">
+      <Filter>third-party\Win32xx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_setup.h">
+      <Filter>third-party\Win32xx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_thread.h">
       <Filter>third-party\Win32xx</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_appcore0.h">
