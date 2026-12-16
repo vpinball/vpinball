@@ -241,6 +241,25 @@ AssetSrc* AssetManager::ResolveSrc(const string& src, AssetSrc* pBaseSrc)
    return pAssetSrc;
 }
 
+static SDL_Surface* NormalizeSurface(SDL_Surface* pSurface)
+{
+   if (pSurface == nullptr || pSurface->format == SDL_PIXELFORMAT_ABGR8888)
+      return pSurface;
+   SDL_Surface* const pConverted = SDL_ConvertSurface(pSurface, SDL_PIXELFORMAT_ABGR8888);
+   if (pConverted == nullptr)
+      return pSurface;
+   SDL_DestroySurface(pSurface);
+   return pConverted;
+}
+
+static IMG_Animation* NormalizeAnimation(IMG_Animation* pAnimation)
+{
+   if (pAnimation != nullptr)
+      for (int i = 0; i < pAnimation->count; i++)
+         pAnimation->frames[i] = NormalizeSurface(pAnimation->frames[i]);
+   return pAnimation;
+}
+
 // TODO: .webp images fail to load: SDL_image is built without WebP (SDLIMAGE_WEBP=OFF in platforms/*/external.sh). Tables made for
 // the C# FlexDMD do not use WebP (.NET could not load it either), but new content may
 void* AssetManager::Open(AssetSrc* pSrc)
@@ -255,9 +274,9 @@ void* AssetManager::Open(AssetSrc* pSrc)
            if (pSrc->GetAssetType() == AssetType_BMFont)
               pAsset = BitmapFont::Create(path);
            else if (pSrc->GetAssetType() != AssetType_GIF)
-              pAsset = IMG_Load(PluginStrings::PathToUTF8(path).c_str());
+              pAsset = NormalizeSurface(IMG_Load(PluginStrings::PathToUTF8(path).c_str()));
            else
-              pAsset = IMG_LoadAnimation(PluginStrings::PathToUTF8(path).c_str());
+              pAsset = NormalizeAnimation(IMG_LoadAnimation(PluginStrings::PathToUTF8(path).c_str()));
         }
       }
       break;
@@ -277,9 +296,9 @@ void* AssetManager::Open(AssetSrc* pSrc)
             if (pSrc->GetAssetType() == AssetType_BMFont)
                pAsset = BitmapFont::Create(path);
             else if (pSrc->GetAssetType() != AssetType_GIF)
-               pAsset = IMG_Load(PluginStrings::PathToUTF8(path).c_str());
+               pAsset = NormalizeSurface(IMG_Load(PluginStrings::PathToUTF8(path).c_str()));
             else
-               pAsset = IMG_LoadAnimation(PluginStrings::PathToUTF8(path).c_str());
+               pAsset = NormalizeAnimation(IMG_LoadAnimation(PluginStrings::PathToUTF8(path).c_str()));
          }
       }
       break;
@@ -299,9 +318,9 @@ void* AssetManager::Open(AssetSrc* pSrc)
             {
                SDL_IOStream* rwops = SDL_IOFromConstMem(data.second, data.first);
                if (pSrc->GetAssetType() != AssetType_GIF)
-                  pAsset = IMG_Load_IO(rwops, false);
+                  pAsset = NormalizeSurface(IMG_Load_IO(rwops, false));
                else
-                  pAsset = IMG_LoadAnimation_IO(rwops, false);
+                  pAsset = NormalizeAnimation(IMG_LoadAnimation_IO(rwops, false));
                SDL_CloseIO(rwops);
                delete[] data.second;
             }
