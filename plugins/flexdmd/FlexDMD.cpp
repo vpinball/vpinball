@@ -203,18 +203,9 @@ void FlexDMD::AdvertiseDisplay()
       {
          // Allocate the advertised frame backing store, so that requests always return a valid frame
          std::lock_guard renderLock(m_renderMutex);
-         if (GetRenderMode() == RenderMode_DMD_RGB)
-         {
-            if (m_rgbFrame == nullptr)
-               m_rgbFrame = new uint8_t[m_width * m_height * 3]();
-            m_callContexts.emplace_back(this, 0, m_rgbFrame);
-         }
-         else
-         {
-            if (m_lumFP32Frame == nullptr)
-               m_lumFP32Frame = new float[m_width * m_height]();
-            m_callContexts.emplace_back(this, 0, m_lumFP32Frame);
-         }
+         if (m_rgbFrame == nullptr)
+            m_rgbFrame = new uint8_t[m_width * m_height * 3]();
+         m_callContexts.emplace_back(this, 0, m_rgbFrame);
       }
       m_dmdProvider.SetItem({ //
          .id = { .endpointId = m_endpointId, .resId = GetId() << 8 },
@@ -222,7 +213,7 @@ void FlexDMD::AdvertiseDisplay()
          .width = static_cast<unsigned int>(m_width),
          .height = static_cast<unsigned int>(m_height),
          .callContext = &m_callContexts[0],
-         .frameFormat = GetRenderMode() == RenderMode_DMD_RGB ? CTLPI_DISPLAY_FORMAT_SRGB888 : CTLPI_DISPLAY_FORMAT_LUM32F,
+         .frameFormat = CTLPI_DISPLAY_FORMAT_SRGB888,
          .GetRenderFrame = GetRenderFrame });
       StartRenderThread();
       return;
@@ -398,7 +389,7 @@ void FlexDMD::RenderLoop()
             if (m_renderMode == RenderMode_DMD_RGB)
                UpdateRGBFrame();
             else if ((m_renderMode == RenderMode_DMD_GRAY_2) || (m_renderMode == RenderMode_DMD_GRAY_4))
-               UpdateLumFP32Frame();
+               UpdateColoredGrayFrame();
          }
       }
       requestLock.lock();
@@ -493,6 +484,40 @@ void FlexDMD::UpdateLumFrame()
    if (m_renderMode == RenderMode_DMD_GRAY_4)
       for (int o = 0; o < m_height*m_width; o++)
          *dst++ = lum16[(*src++) >> 4];
+}
+
+void FlexDMD::UpdateColoredGrayFrame()
+{
+   if ((m_rgbFrame != nullptr) && !m_rgbFrameDirty)
+      return;
+   if (m_rgbFrame == nullptr)
+      m_rgbFrame = new uint8_t[m_width * m_height * 3];
+   if (m_pSurface == nullptr)
+      return;
+   m_rgbFrameDirty = false;
+   const int shift = m_renderMode == RenderMode_DMD_GRAY_2 ? 6 : 4;
+   const int maxLevel = 255 >> shift;
+   uint8_t palette[16][3];
+   for (int i = 0; i <= maxLevel; i++)
+   {
+      palette[i][0] = static_cast<uint8_t>((m_dmdColor & 0xFF) * i / maxLevel);
+      palette[i][1] = static_cast<uint8_t>(((m_dmdColor >> 8) & 0xFF) * i / maxLevel);
+      palette[i][2] = static_cast<uint8_t>(((m_dmdColor >> 16) & 0xFF) * i / maxLevel);
+   }
+   SDL_Surface* surf = m_pSurface->GetSurface();
+   SDL_LockSurface(surf);
+   const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels);
+   uint8_t* __restrict dst = m_rgbFrame;
+   const int hw = m_height * m_width;
+   for (int o = 0; o < hw; ++o, src += 3, dst += 3)
+   {
+      const int v = min(static_cast<int>(0.2126f * src[0] + 0.7152f * src[1] + 0.0722f * src[2]), 255);
+      const uint8_t* const c = palette[v >> shift];
+      dst[0] = c[0];
+      dst[1] = c[1];
+      dst[2] = c[2];
+   }
+   SDL_UnlockSurface(surf);
 }
 
 uint8_t* FlexDMD::UpdateRGBFrame()
