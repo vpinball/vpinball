@@ -286,6 +286,7 @@ if [ "${LIBDMDUTIL_EXPECTED_SHA}" != "${LIBDMDUTIL_FOUND_SHA}" ]; then
       -DPLATFORM=ios-simulator \
       -DARCH=arm64 \
       -DBUILD_SHARED=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -DENABLE_SERUM=OFF \
       -DENABLE_VNI=OFF \
@@ -323,6 +324,7 @@ if [ "${LIBSERUM_EXPECTED_SHA}" != "${LIBSERUM_FOUND_SHA}" ]; then
       -DARCH=arm64 \
       -DBUILD_SHARED=OFF \
       -DBUILD_STATIC=ON \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -356,6 +358,7 @@ if [ "${LIBPUPDMD_EXPECTED_SHA}" != "${LIBPUPDMD_FOUND_SHA}" ]; then
       -DARCH=arm64 \
       -DBUILD_SHARED=OFF \
       -DBUILD_STATIC=ON \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -390,6 +393,7 @@ if [ "${LIBVNI_EXPECTED_SHA}" != "${LIBVNI_FOUND_SHA}" ]; then
       -DARCH=arm64 \
       -DBUILD_SHARED=OFF \
       -DBUILD_STATIC=ON \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -422,6 +426,7 @@ if [ "${LIBALTSOUND_EXPECTED_SHA}" != "${LIBALTSOUND_FOUND_SHA}" ]; then
       -DPLATFORM=ios-simulator \
       -DARCH=arm64 \
       -DBUILD_SHARED=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -455,6 +460,7 @@ if [ "${LIBDOF_EXPECTED_SHA}" != "${LIBDOF_FOUND_SHA}" ]; then
       -DPLATFORM=ios-simulator \
       -DARCH=arm64 \
       -DBUILD_SHARED=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -567,6 +573,7 @@ if [ "${LIBWINEVBS_EXPECTED_SHA}" != "${LIBWINEVBS_FOUND_SHA}" ]; then
       -DPLATFORM=ios-simulator \
       -DARCH=arm64 \
       -DBUILD_SHARED=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}

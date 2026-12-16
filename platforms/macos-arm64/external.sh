@@ -313,6 +313,7 @@ if [ "${LIBDMDUTIL_EXPECTED_SHA}" != "${LIBDMDUTIL_FOUND_SHA}" ]; then
       -DPLATFORM=macos \
       -DARCH=arm64 \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -DENABLE_SERUM=OFF \
       -DENABLE_VNI=OFF \
@@ -350,6 +351,7 @@ if [ "${LIBSERUM_EXPECTED_SHA}" != "${LIBSERUM_FOUND_SHA}" ]; then
       -DARCH=arm64 \
       -DBUILD_SHARED=ON \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -383,6 +385,7 @@ if [ "${LIBPUPDMD_EXPECTED_SHA}" != "${LIBPUPDMD_FOUND_SHA}" ]; then
       -DARCH=arm64 \
       -DBUILD_SHARED=ON \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -417,6 +420,7 @@ if [ "${LIBVNI_EXPECTED_SHA}" != "${LIBVNI_FOUND_SHA}" ]; then
       -DARCH=arm64 \
       -DBUILD_SHARED=ON \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -449,6 +453,7 @@ if [ "${LIBALTSOUND_EXPECTED_SHA}" != "${LIBALTSOUND_FOUND_SHA}" ]; then
       -DPLATFORM=macos \
       -DARCH=arm64 \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -482,6 +487,7 @@ if [ "${LIBDOF_EXPECTED_SHA}" != "${LIBDOF_FOUND_SHA}" ]; then
       -DPLATFORM=macos \
       -DARCH=arm64 \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -513,6 +519,7 @@ if [ "${LIBWINEVBS_EXPECTED_SHA}" != "${LIBWINEVBS_FOUND_SHA}" ]; then
    cmake \
       -DPLATFORM=macos \
       -DARCH=arm64 \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -548,7 +555,9 @@ if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
       --enable-static \
       --enable-pic \
       --disable-cli \
-      --disable-opencl
+      --disable-opencl \
+      --extra-cflags="-mmacosx-version-min=14.0" \
+      --extra-ldflags="-mmacosx-version-min=14.0"
    make -j${NUM_PROCS}
    make install
    cd ..
@@ -601,7 +610,9 @@ if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
       --prefix=. \
       --libdir=@rpath \
       --arch=arm64 \
-      --cc='clang -arch arm64'
+      --cc='clang -arch arm64' \
+      --extra-cflags="-mmacosx-version-min=14.0" \
+      --extra-ldflags="-mmacosx-version-min=14.0"
    make -j${NUM_PROCS}
    cd ..
 
