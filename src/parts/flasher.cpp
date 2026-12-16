@@ -1300,6 +1300,8 @@ void Flasher::Render(const unsigned int renderMask)
          // Vertices are emitted in (0,0) -> (1,1). We must scale & rotate around center then translate to fit flasher's position
          Matrix3D transform;
          VPXRenderContext2D *context;
+         // Displays of the embedded window are output like the DMD/Display/AlphaSeg modes: linear in the scene, as backdrop displays on the desktop backdrop
+         const Renderer::ColorSpace displayColorSpace = m_desktopBackdrop ? m_renderer->GetBackdropDisplayColorSpace() : Renderer::Linear;
          if (m_desktopBackdrop)
          {
             const float sx = static_cast<float>(m_renderer->m_renderDevice->GetCurrentRenderTarget()->GetWidth()) / static_cast<float>(EDITOR_BG_WIDTH);
@@ -1309,7 +1311,7 @@ void Flasher::Render(const unsigned int renderMask)
             transform = Matrix3D::MatrixTranslate(-0.5f, -0.5f, 0.f) * Matrix3D::MatrixScale(w, h, 0.f) //
                * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotZ)) // Desktop backdrop must be rendered with z=0, so no X and y rotation nor height, and a z scale at 0
                * Matrix3D::MatrixTranslate(m_curve.GetMinBound().x * sx + 0.5f * w, m_curve.GetMinBound().y * sy + 0.5f * h, 0.f); //
-            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, depthBias - pos.z, transform);
+            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, displayColorSpace, depthBias - pos.z, transform);
             context->outWidth = w;
             context->outHeight = h;
          }
@@ -1328,7 +1330,7 @@ void Flasher::Render(const unsigned int renderMask)
             }
             transform = Matrix3D::MatrixTranslate(-0.5f, -0.5f, 0.f) * Matrix3D::MatrixScale(flipX * width, flipY * height, 0.f) * rotation //
                * Matrix3D::MatrixTranslate(m_curve.GetMinBound().x + 0.5f * width, m_curve.GetMinBound().y + 0.5f * height, m_d.m_height);
-            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, depthBias - pos.z, transform);
+            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, displayColorSpace, depthBias - pos.z, transform);
             context->outWidth = width;
             context->outHeight = height;
          }

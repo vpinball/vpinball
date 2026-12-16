@@ -171,9 +171,9 @@ public:
    // Output color space of the display renderers (see fs_display.sc)
    enum ColorSpace
    {
-      Linear,         // Linear, at calibrated brightness: drawn in the scene (tonemapped with it), or on the desktop backdrop of a HDR output
-      Tonemapped,     // Linear, tonemapped by the display shader: desktop backdrop of a SDR output (the scene tonemapping skips it)
-      Tonemapped_sRGB // sRGB, tonemapped by the display shader: dedicated windows (backglass, score view, topper), always composed in SDR
+      Linear,         // Linear, at calibrated brightness: in the scene (tonemapped with it), or on a HDR output (desktop backdrop, embedded or HDR window)
+      Tonemapped,     // Linear, tonemapped by the display shader: desktop backdrop or embedded window of a SDR output (skipped by the scene tonemapping)
+      Tonemapped_sRGB // sRGB, tonemapped by the display shader: SDR dedicated windows (backglass, score view, topper), in game UI preview
    };
    enum SegmentFamily
    {
@@ -411,7 +411,7 @@ public:
    void RenderItem(IEditable* const renderable, bool isNoBackdrop);
 
    VPXRenderContext2D& GetAncillaryRenderContext(
-      VPXWindowId window, float width, float height, bool is2D, bool isOutputLinear, float depthbias, const Matrix3D& displayTransform = Matrix3D::MatrixIdentity());
+      VPXWindowId window, float width, float height, bool is2D, bool isOutputLinear, ColorSpace displayColorSpace, float depthbias, const Matrix3D& displayTransform = Matrix3D::MatrixIdentity());
 
 private:
    void SetSpaceReference(PartGroupData::SpaceReference spaceReference, bool force) { m_activeView->SetSpaceReference(spaceReference, force); }
@@ -451,8 +451,7 @@ private:
    void ClearEmbeddedAncillaryWindow(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT);
    void DrawEmbeddedQuad(RenderTarget* outputRT, int x, int y, int w, int h, float r, float g, float b);
    void RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT, const vector<AncillaryRendererDef>& ancillaryWndRenderers);
-   std::unique_ptr<RenderTarget> m_ancillaryWndHdrRT[VPXWindowId::VPXWINDOW_Topper + 1];
-   std::unique_ptr<RenderTarget> m_ancillaryWndSdrRT[VPXWindowId::VPXWINDOW_Topper + 1]; // sRGB composition of OM_WINDOW outputs with a HDR backbuffer, converted to it afterwards
+   std::unique_ptr<RenderTarget> m_ancillaryWndHdrRT[VPXWindowId::VPXWINDOW_Topper + 1]; // Linear composition of OM_WINDOW outputs with a HDR backbuffer, converted to it afterwards
    std::unique_ptr<RenderTarget> m_captureAncillaryRT[VPXWindowId::VPXWINDOW_Topper + 1]; // OM_CAPTURE targets, owned for the whole capture session
    std::unique_ptr<RenderTarget> m_capturePlayfieldRT; // Offscreen playfield output for media captures
    std::atomic<bool> m_ancillaryWndRendered[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // Whether a renderer claimed the window on the last frame
@@ -464,7 +463,8 @@ private:
    vec4 m_ancillaryContentBounds[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // See GetAncillaryContentBounds
    struct AncillaryRenderSetup
    {
-      bool isOutputLinear;
+      bool isOutputLinear;          // Linear output, otherwise sRGB
+      ColorSpace displayColorSpace; // Output of the displays (DMD, CRT, segments)
       float depthbias;
       Matrix3D displayTransform;
       vec4 contentBounds; // Union of the drawn source rectangles, normalized to the source surface (left, top, right, bottom)
@@ -543,8 +543,8 @@ public:
       return true;
 #endif
    }
-   // Desktop backdrop displays are drawn into the scene buffer but skipped by the scene tonemapping (see fs_pp_tonemap.sc): with a SDR output,
-   // the display shader tonemaps them, with a HDR output they keep their calibrated brightness (up to the display peak)
+   // Desktop backdrop and embedded window displays are drawn into the scene buffer but skipped by the scene tonemapping (see fs_pp_tonemap.sc):
+   // with a SDR output, the display shader tonemaps them, with a HDR output they keep their calibrated brightness (up to the display peak)
    ColorSpace GetBackdropDisplayColorSpace() const;
    vec4 m_dmdDotColor[7]; // Base dot color and brightness
    vec4 m_dmdDotProperties[7]; // size, sharpness, rounding, back glow

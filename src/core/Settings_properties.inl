@@ -180,7 +180,7 @@ PropBool(Player, ColorManagedSDR, "Color Managed SDR Output (experimental)"s,
    "Applied when the player is restarted (e.g. on next table launch)."s, false);
 PropBool(Player, HDRAncillaryWindows, "HDR Ancillary Windows (experimental)"s,
    "When the backglass, score view or topper windows are on a HDR display, output them in the same HDR format as the playfield (HDR10 or scRGB), "
-   "with their content (images, videos, DMD) placed at the display's SDR white level (brightness of regular desktop content). "
+   "with their content (images, videos) placed at the display's SDR white level (brightness of regular desktop content), DMD and segment displays using the HDR headroom above it. "
    "Without, these are output as SDR and the operating system converts them. Needs the playfield to be running in HDR.\n"
    "Applied when the player is restarted (e.g. on next table launch)."s, false);
 
@@ -825,8 +825,8 @@ PropEnumDyn(TableOverride, ToneMapper, "Tonemapper"s, "Colors too bright to be d
 
 // DMD Display profiles
 
-// Dot Brightness is the luminance of a fully lit dot, calibrated like the scene (1.0 = SDR white, about 200 nits, which the HDR output maps to
-// the SDR white level), from datasheets: 1 for plasma DMDs (Dale APD-128G032: 50 fL / 170 cd/m2 minimum), 2 for LED DMDs (Vishay LED modules:
+// Dot Brightness is the luminance of a fully lit dot whatever its color (see GetEmitterColor in Renderer.cpp), calibrated like the scene
+// (1.0 = SDR white, about 200 nits, which the HDR output maps to the SDR white level), from datasheets: 1 for plasma DMDs (Dale APD-128G032: 50 fL / 170 cd/m2 minimum), 2 for LED DMDs (Vishay LED modules:
 // 100 fL minimum). Unlit dots at 0x303030 (0.03 linear) give the over 30:1 lit/unlit contrast of the plasma DMD datasheet.
 // The legacy renderer ignores these (its brightness is the flasher intensity): the Legacy profile only uses them when it is disabled
 

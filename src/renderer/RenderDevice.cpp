@@ -2689,7 +2689,7 @@ void RenderDevice::AddWindow(VPX::Window* wnd)
    // By default, ancillary windows are SDR. SelectBackBufferFormat may still reuse the RGB10A2 format of a HDR10 backbuffer on the same
    // display, which is then a 10 bit sRGB swapchain, matching the direct sRGB composition of ancillary windows (see Renderer::RenderAncillaryWindow).
    // With the experimental Player.HDRAncillaryWindows, a window on a display in HDR mode uses the main window HDR colorspace instead, and
-   // Renderer::RenderAncillaryWindow converts its sRGB composition to it. The requested colorspace and the one reported to the window
+   // Renderer::RenderAncillaryWindow converts its linear composition to it. The requested colorspace and the one reported to the window
    // (SetBackBuffer) must always match. Note: the HDR caps are those of the main window surface: under Vulkan, a window on another display
    // may not support its colorspace, which BGFX silently replaces by sRGB (see the Vulkan note in RenderThread).
    bgfx::TextureFormat::Enum hdrFormat = bgfx::TextureFormat::Count;

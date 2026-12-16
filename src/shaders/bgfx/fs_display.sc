@@ -57,7 +57,7 @@ uniform vec4 w_h_height;
 uniform vec4 displayProperties;
 
 
-// Tonemapping of the displays drawn outside of the tonemapped scene (SDR desktop backdrop, dedicated windows, see Renderer::ColorSpace)
+// Tonemapping of the displays drawn outside of the tonemapped scene on a SDR output (desktop backdrop, embedded or dedicated window, see Renderer::ColorSpace)
 #define MAX_BURST 1000.0
 
 #if defined(CRT)
@@ -397,11 +397,11 @@ void main()
 
 	// Convert to output color space
 	vec3 outLum;
-	BRANCH if (displayOutputMode == 0.0) // Linear, part of the scene or HDR desktop backdrop
+	BRANCH if (displayOutputMode == 0.0) // Linear, part of the scene or on a HDR output
 		outLum = lum;
-	else BRANCH if (displayOutputMode == 1.0) // Tonemapped linear, SDR desktop backdrop
+	else BRANCH if (displayOutputMode == 1.0) // Tonemapped linear, SDR desktop backdrop or embedded window
 		outLum = DisplayToneMap(lum);
-	else // Tonemapped sRGB, dedicated window
+	else // Tonemapped sRGB, SDR dedicated window
 		outLum = FBGamma(DisplayToneMap(lum));
 
 #if defined(DMD) || defined(CRT)
