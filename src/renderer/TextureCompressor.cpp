@@ -37,7 +37,7 @@ namespace
       uint32_t width = 0;
       uint32_t height = 0;
       uint32_t numMips = 0;
-      uint64_t dataSize = 0; // Size of the uncompressed texture data
+      uint64_t dataSize = 0;   // Size of the uncompressed texture data
       uint64_t packedSize = 0; // Size of the deflated data stored in the file
    };
 
@@ -429,12 +429,12 @@ void TextureCompressor::WarnIfSizeLimitsCompression(const BaseTexture& tex)
    const uint64_t idealBits = bimg::getBitsPerPixel(static_cast<bimg::TextureFormat::Enum>(ideal));
    const auto roundToBlock = [](unsigned int v, unsigned int blockSize) { return max(blockSize, (v + blockSize / 2) / blockSize * blockSize); };
    const bool downscaled = tex.m_realWidth != tex.width() || tex.m_realHeight != tex.height();
-   PLOGW << std::format("Texture '{}' ({}x{}{}) is {} instead of {}: {} needs sizes that are multiples of {}x{} for it, so it uses {}x more GPU memory. {}",
+   PLOGW << std::format("Texture '{}' ({}x{}{}) is {} (instead of {}): {} needs the size to be a multiple of {}x{} (as-is results in {}x more GPU memory). {}",
       tex.GetName(), tex.width(), tex.height(), downscaled ? std::format(", downscaled from {}x{} to the maximum texture size", tex.m_realWidth, tex.m_realHeight) : std::string(),
       selected == bgfx::TextureFormat::Unknown ? std::string("not compressed") : std::string("stored as ") + GetFormatName(selected), GetFormatName(ideal),
       bgfx::getRendererName(bgfx::getRendererType()), block.blockWidth, block.blockHeight, usedBits / idealBits,
-      downscaled ? std::string("Resize the image so that its downscaled size is a multiple of the block size, or raise the maximum texture size.")
-                 : std::format("Resize the image (e.g. to {}x{}).", roundToBlock(tex.width(), block.blockWidth), roundToBlock(tex.height(), block.blockHeight)));
+      downscaled ? std::string("Downscaled size should be a multiple of the block size, or change the maximum-texture-size setting.")
+                 : std::format("Resize image (e.g. {}x{}).", roundToBlock(tex.width(), block.blockWidth), roundToBlock(tex.height(), block.blockHeight)));
 }
 
 const char* TextureCompressor::GetFormatName(bgfx::TextureFormat::Enum format)
