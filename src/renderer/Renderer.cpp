@@ -1133,7 +1133,7 @@ void Renderer::SetupSegmentRenderer(int profile, const bool isBackdrop, const ve
       m_segUnlitColor[profile].w); // Diffuse strength
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, m_segUnlitColor[profile].x, m_segUnlitColor[profile].y,
       m_segUnlitColor[profile].z, // Unlit segment color (ambient)
-      static_cast<float>(colorSpace)); // Output colorspace (3D render is linear, backdrop is tonemapped but needs sRGB conversion, dedicated window is tonemapped sRGB)
+      static_cast<float>(colorSpace)); // Output color space (see Renderer::ColorSpace)
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::displayProperties, 0.25f * static_cast<float>(segAtlas.sdf->m_width),
       static_cast<float>(segAtlas.sdf->m_height), // Size in texels of a SDF tile (the texture holds 4 tiles side by side)
       0.f, 0.f); // Unused
@@ -1143,6 +1143,11 @@ void Renderer::SetupSegmentRenderer(int profile, const bool isBackdrop, const ve
       segAtlas.cov != nullptr ? segAtlas.cov.get() : segAtlas.sdf.get(), // Fallback to the raw SDF (downscaling loses some coverage)
       true, SamplerFilter::SF_ANISOTROPIC, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP);
    m_renderDevice->m_DMDShader->SetTechnique(ShaderTechnique::display_Seg_world);
+}
+
+Renderer::ColorSpace Renderer::GetBackdropDisplayColorSpace() const
+{
+   return (g_pplayer->m_vrDevice == nullptr) && m_renderDevice->m_outputWnd[0]->IsWCGBackBuffer() ? ColorSpace::Linear : ColorSpace::Tonemapped;
 }
 
 void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& color, const float brightness, const std::shared_ptr<BaseTexture>& dmd, const float alpha,
@@ -1179,7 +1184,7 @@ void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& co
          m_dmdDotProperties[profile].w); // Diffuse strength
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, m_dmdUnlitDotColor[profile].x, m_dmdUnlitDotColor[profile].y,
          m_dmdUnlitDotColor[profile].z, // Unlit dot color (ambient)
-         static_cast<float>(colorSpace)); // Output colorspace (3D render is linear, backdrop is tonemapped but needs sRGB conversion, dedicated window is tonemapped sRGB)
+         static_cast<float>(colorSpace)); // Output color space (see Renderer::ColorSpace)
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vRes_Alpha_time, static_cast<float>(dmd->width()), static_cast<float>(dmd->height()), // DMD size in dots
          addBlendModulate, // Signed 'modulate vs add' factor of the additive blend encoding, 0 selecting the plain opaque output instead (see fs_display.sc)
          0.f); // Unused
@@ -1204,7 +1209,7 @@ void Renderer::SetupCRTRender(int profile, const bool isBackdrop, const vec3& co
       color.z * brightness, // CRT tint (applied for luminance as well as sRGB frames)
       1.0f); // Diffuse strength
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, 0.f, 0.f, 0.f, // unused
-      static_cast<float>(colorSpace)); // Output colorspace (3D render is linear, backdrop is tonemapped but needs sRGB conversion, dedicated window is tonemapped sRGB)
+      static_cast<float>(colorSpace)); // Output color space (see Renderer::ColorSpace)
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vRes_Alpha_time, static_cast<float>(crt->width()), static_cast<float>(crt->height()), // CRT size in pixels
       addBlendModulate, // Signed 'modulate vs add' factor of the additive blend encoding, 0 selecting the plain opaque output instead (see fs_display.sc)
       0.f); // Unused
@@ -1756,7 +1761,7 @@ void Renderer::DrawMatrixDisplay(VPXRenderContext2D* ctx, VPXDisplayRenderStyle 
 #endif
       g_pplayer->m_renderer->SetupCRTRender(style - VPXDMDStyle_Pixelated, ctx->is2D, vec3(dispTintR, dispTintG, dispTintB), brightness, dTex, alpha,
          0.f, // Never additive, this path draws opaque (blending is disabled above)
-         isLinearOutput ? Renderer::ColorSpace::Linear : Renderer::ColorSpace::Reinhard_sRGB, //
+         isLinearOutput ? Renderer::ColorSpace::Linear : Renderer::ColorSpace::Tonemapped_sRGB, //
          vertices, vec4(dispPadL, dispPadT, dispPadR, dispPadB), vec3(glassTintR, glassTintG, glassTintB), glassRoughness, gTex.get(),
          vec4(glassAreaX, glassAreaY, glassAreaW, glassAreaH), //
          vec3(glassAmbientR, glassAmbientG, glassAmbientB));
@@ -1765,7 +1770,7 @@ void Renderer::DrawMatrixDisplay(VPXRenderContext2D* ctx, VPXDisplayRenderStyle 
    {
       g_pplayer->m_renderer->SetupDMDRender(style, ctx->is2D, vec3(dispTintR, dispTintG, dispTintB), brightness, dTex, alpha,
          0.f, // Never additive, this path draws opaque (blending is disabled above)
-         isLinearOutput ? Renderer::ColorSpace::Linear : Renderer::ColorSpace::Reinhard_sRGB, //
+         isLinearOutput ? Renderer::ColorSpace::Linear : Renderer::ColorSpace::Tonemapped_sRGB, //
          vertices, vec4(dispPadL, dispPadT, dispPadR, dispPadB), vec3(glassTintR, glassTintG, glassTintB), glassRoughness, gTex.get(),
          vec4(glassAreaX, glassAreaY, glassAreaW, glassAreaH), //
          vec3(glassAmbientR, glassAmbientG, glassAmbientB));
@@ -1808,7 +1813,7 @@ void Renderer::DrawSegmentDisplay(VPXRenderContext2D* ctx, VPXSegDisplayRenderSt
    };
    static_cast<AncillaryRenderSetup*>(ctx->rendererData)->displayTransform.TransformVertices(vertices, vertices, 4);
    g_pplayer->m_renderer->SetupSegmentRenderer(style, ctx->is2D, vec3(dispTintR, dispTintG, dispTintB), brightness, (Renderer::SegmentFamily)shapeHint, type, state,
-      isLinearOutput ? Renderer::ColorSpace::Linear : Renderer::ColorSpace::Reinhard_sRGB, vertices, vec4(dispPadL, dispPadT, dispPadR, dispPadB), vec3(glassTintR, glassTintG, glassTintB),
+      isLinearOutput ? Renderer::ColorSpace::Linear : Renderer::ColorSpace::Tonemapped_sRGB, vertices, vec4(dispPadL, dispPadT, dispPadR, dispPadB), vec3(glassTintR, glassTintG, glassTintB),
       glassRoughness, gTex.get(), vec4(glassAreaX, glassAreaY, glassAreaW, glassAreaH), vec3(glassAmbientR, glassAmbientG, glassAmbientB));
    rdl->DrawTexturedQuad(rdl->m_DMDShader, vertices, true, g_pplayer->m_renderer->m_ancillaryRenderSetup.depthbias);
 }

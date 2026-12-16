@@ -316,7 +316,7 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
 
    if (m_selectedProfile < 7)
    {
-      m_player->m_renderer->SetupDMDRender(m_selectedProfile, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, m_dmdTexture, 1.0f, 0.f, Renderer::Reinhard, nullptr, vec4(0.f, 0.f, 0.f, 0.f),
+      m_player->m_renderer->SetupDMDRender(m_selectedProfile, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, m_dmdTexture, 1.0f, 0.f, Renderer::Tonemapped, nullptr, vec4(0.f, 0.f, 0.f, 0.f),
          vec3(1.f, 1.f, 1.f), 0.f, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
    }
    else
@@ -354,7 +354,7 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
          type = SegElementType::CTLPI_SEG_LAYOUT_7C;
          break;
       }
-      g_pplayer->m_renderer->SetupSegmentRenderer(m_selectedProfile - 7, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, family, type, frame, Renderer::Reinhard, nullptr,
+      g_pplayer->m_renderer->SetupSegmentRenderer(m_selectedProfile - 7, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, family, type, frame, Renderer::Tonemapped, nullptr,
          vec4(0.f, 0.f, 0.f, 0.f), vec3(1.f, 1.f, 1.f), 0.f, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
    }
 

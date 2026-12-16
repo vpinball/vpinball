@@ -57,15 +57,34 @@ uniform vec4 w_h_height;
 uniform vec4 displayProperties;
 
 
-// Basic Reinhard implementation while waiting for full tonemapping support
-#define BURN_HIGHLIGHTS (1.0 / (25.0 * 25.0))
+// Tonemapping of the displays drawn outside of the tonemapped scene (SDR desktop backdrop, dedicated windows, see Renderer::ColorSpace)
 #define MAX_BURST 1000.0
-vec3 ReinhardToneMap(vec3 color)
+
+#if defined(CRT)
+// CRT/LCD/video frames are display referred (authored with white at 1.0): shown as is, clipping what exceeds white while keeping the hue
+vec3 DisplayToneMap(vec3 color)
 {
-    // The clamping (to an arbitrary high value) prevents overflow leading to nan/inf in turn rendered as black blobs (at least on NVidia hardware)
-    float l = min(max(max(color.r, color.g), color.b), MAX_BURST);
-    return color * ((l * BURN_HIGHLIGHTS + 1.0) / (l + 1.0)); // overflow is handled by bloom
+    return color * (1.0 / max(1.0, max(max(color.r, color.g), color.b)));
 }
+#else
+// DMD and segment levels are emitted light, calibrated like the scene (1.0 = SDR white): linear (like the legacy renderer) up to the knee, so
+// that shades are not crowded towards white, then a shoulder keeping the top levels of brighter displays apart (LED, numeric segments),
+// applied on the brightest channel to keep the hue
+#define DISPLAY_KNEE 0.8         // Linear below this level
+#define DISPLAY_SHOULDER_END 4.0 // Level reaching white
+vec3 DisplayToneMap(vec3 color)
+{
+    // Clamped (to an arbitrary high value) as overflow leads to nan/inf, rendered as black blobs (at least on NVidia hardware)
+    const float m = min(max(max(color.r, color.g), color.b), MAX_BURST);
+    BRANCH if (m <= DISPLAY_KNEE)
+        return color;
+    // Extended Reinhard shoulder: slope 1 at the knee (continuous with the linear part), white at DISPLAY_SHOULDER_END
+    const float t = (m - DISPLAY_KNEE) * (1.0 / (1.0 - DISPLAY_KNEE));
+    const float T = (DISPLAY_SHOULDER_END - DISPLAY_KNEE) / (1.0 - DISPLAY_KNEE);
+    const float f = min(DISPLAY_KNEE + (1.0 - DISPLAY_KNEE) * t * (1.0 + t * (1.0 / (T * T))) / (1.0 + t), 1.0);
+    return color * (f / m);
+}
+#endif
 
 #if defined(TARGET_essl)
 	// Offset to the texel center, as sampling on the texel border can be unstable (invSize = 1 / texture size)
@@ -378,12 +397,12 @@ void main()
 
 	// Convert to output color space
 	vec3 outLum;
-	BRANCH if (displayOutputMode == 0.0) // No tonemap, linear Color space
+	BRANCH if (displayOutputMode == 0.0) // Linear, part of the scene or HDR desktop backdrop
 		outLum = lum;
-	else BRANCH if (displayOutputMode == 1.0) // Reinhard tonemapping, linear colorspace
-		outLum = ReinhardToneMap(lum);
-	else // Reinhard tonemapping, sRGB colorspace
-		outLum = FBGamma(ReinhardToneMap(lum));
+	else BRANCH if (displayOutputMode == 1.0) // Tonemapped linear, SDR desktop backdrop
+		outLum = DisplayToneMap(lum);
+	else // Tonemapped sRGB, dedicated window
+		outLum = FBGamma(DisplayToneMap(lum));
 
 #if defined(DMD) || defined(CRT)
 	// Additive blending, encoded exactly like the flasher shader does, see fs_flasher.sc for the full derivation.

@@ -824,59 +824,65 @@ PropFloatDyn(TableOverride, Exposure, "Camera Exposure"s, "Overall brightness sc
 PropEnumDyn(TableOverride, ToneMapper, "Tonemapper"s, "Colors too bright to be displayed by low dynamic range monitors need to be mapped into a normalized range. Different mappers come at different tradeoffs, depending on each table's setup/lighting."s, int, 0, "Reinhard"s, "AgX"s, "Filmic"s, "Neutral"s);
 
 // DMD Display profiles
+
+// Dot Brightness is the luminance of a fully lit dot, calibrated like the scene (1.0 = SDR white, about 200 nits, which the HDR output maps to
+// the SDR white level), from datasheets: 1 for plasma DMDs (Dale APD-128G032: 50 fL / 170 cd/m2 minimum), 2 for LED DMDs (Vishay LED modules:
+// 100 fL minimum). Unlit dots at 0x303030 (0.03 linear) give the over 30:1 lit/unlit contrast of the plasma DMD datasheet.
+// The legacy renderer ignores these (its brightness is the flasher intensity): the Legacy profile only uses them when it is disabled
+
 // Legacy
 PropBool(DMD, Profile1Legacy, "Legacy Renderer"s, "Use legacy DMD renderer (which ignores the dot size, sharpness, glow and unlit dot color). Other backends than BGFX always use it"s, true);
 PropInt(DMD, Profile1DotTint, "Dot Tint"s, "Color of lit dots"s, 0x000000, 0xFFFFFF, 0x2D52FF);
-PropInt(DMD, Profile1UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(DMD, Profile1DotBrightness, "Dot Brightness"s, "Dot brightness level"s, 0.001f, 100.f, 25.f);
+PropInt(DMD, Profile1UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x303030);
+PropFloat(DMD, Profile1DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 10.f, 1.f);
 PropFloat(DMD, Profile1DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.75f);
 PropFloat(DMD, Profile1DotSharpness, "Dot Sharpness"s, "Sharpness of the dots (from round to squares)"s, 0.f, 1.f, 0.90f);
 PropFloat(DMD, Profile1DiffuseGlow, "DMD Diffuse Glow"s, "Glow of dots on the back of the DMD (between dots, against glass)"s, 0.f, 10.f, 0.1f);
 // Classic Neon plasma DMD
 PropBool(DMD, Profile2Legacy, "Legacy Renderer"s, "Use legacy DMD renderer (which ignores the dot size, sharpness, glow and unlit dot color). Other backends than BGFX always use it"s, false);
 PropInt(DMD, Profile2DotTint, "Dot Tint"s, "Color of lit dots"s, 0x000000, 0xFFFFFF, 0x2D52FF);
-PropInt(DMD, Profile2UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(DMD, Profile2DotBrightness, "Dot Brightness"s, "Dot brightness level"s, 0.001f, 100.f, 25.f);
+PropInt(DMD, Profile2UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x303030);
+PropFloat(DMD, Profile2DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 10.f, 1.f);
 PropFloat(DMD, Profile2DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.6f);
 PropFloat(DMD, Profile2DotSharpness, "Dot Sharpness"s, "Sharpness of the dots (from round to squares)"s, 0.f, 1.f, 0.90f);
 PropFloat(DMD, Profile2DiffuseGlow, "DMD Diffuse Glow"s, "Glow of dots on the back of the DMD (between dots, against glass)"s, 0.f, 10.f, 0.1f);
 // Red Led DMD (used after RoHS regulation entry into force)
 PropBool(DMD, Profile3Legacy, "Legacy Renderer"s, "Use legacy DMD renderer (which ignores the dot size, sharpness, glow and unlit dot color). Other backends than BGFX always use it"s, false);
 PropInt(DMD, Profile3DotTint, "Dot Tint"s, "Color of lit dots"s, 0x000000, 0xFFFFFF, 0x1523FF);
-PropInt(DMD, Profile3UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(DMD, Profile3DotBrightness, "Dot Brightness"s, "Dot brightness level"s, 0.001f, 100.f, 25.f);
+PropInt(DMD, Profile3UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x303030);
+PropFloat(DMD, Profile3DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.f);
 PropFloat(DMD, Profile3DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.75f);
 PropFloat(DMD, Profile3DotSharpness, "Dot Sharpness"s, "Sharpness of the dots (from round to squares)"s, 0.f, 1.f, 0.90f);
 PropFloat(DMD, Profile3DiffuseGlow, "DMD Diffuse Glow"s, "Glow of dots on the back of the DMD (between dots, against glass)"s, 0.f, 10.f, 0.1f);
 // Green Led
 PropBool(DMD, Profile4Legacy, "Legacy Renderer"s, "Use legacy DMD renderer (which ignores the dot size, sharpness, glow and unlit dot color). Other backends than BGFX always use it"s, false);
 PropInt(DMD, Profile4DotTint, "Dot Tint"s, "Color of lit dots"s, 0x000000, 0xFFFFFF, 0x23FF15);
-PropInt(DMD, Profile4UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(DMD, Profile4DotBrightness, "Dot Brightness"s, "Dot brightness level"s, 0.001f, 100.f, 25.f);
+PropInt(DMD, Profile4UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x303030);
+PropFloat(DMD, Profile4DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.f);
 PropFloat(DMD, Profile4DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.75f);
 PropFloat(DMD, Profile4DotSharpness, "Dot Sharpness"s, "Sharpness of the dots (from round to squares)"s, 0.f, 1.f, 0.90f);
 PropFloat(DMD, Profile4DiffuseGlow, "DMD Diffuse Glow"s, "Glow of dots on the back of the DMD (between dots, against glass)"s, 0.f, 10.f, 0.1f);
 // Yellow Led
 PropBool(DMD, Profile5Legacy, "Legacy Renderer"s, "Use legacy DMD renderer (which ignores the dot size, sharpness, glow and unlit dot color). Other backends than BGFX always use it"s, false);
 PropInt(DMD, Profile5DotTint, "Dot Tint"s, "Color of lit dots"s, 0x000000, 0xFFFFFF, 0x23FFFF);
-PropInt(DMD, Profile5UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(DMD, Profile5DotBrightness, "Dot Brightness"s, "Dot brightness level"s, 0.001f, 100.f, 25.f);
+PropInt(DMD, Profile5UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x303030);
+PropFloat(DMD, Profile5DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.f);
 PropFloat(DMD, Profile5DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.75f);
 PropFloat(DMD, Profile5DotSharpness, "Dot Sharpness"s, "Sharpness of the dots (from round to squares)"s, 0.f, 1.f, 0.90f);
 PropFloat(DMD, Profile5DiffuseGlow, "DMD Diffuse Glow"s, "Glow of dots on the back of the DMD (between dots, against glass)"s, 0.f, 10.f, 0.1f);
 // Generic Plasma
 PropBool(DMD, Profile6Legacy, "Legacy Renderer"s, "Use legacy DMD renderer (which ignores the dot size, sharpness, glow and unlit dot color). Other backends than BGFX always use it"s, false);
 PropInt(DMD, Profile6DotTint, "Dot Tint"s, "Color of lit dots"s, 0x000000, 0xFFFFFF, 0xFFFFFF);
-PropInt(DMD, Profile6UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(DMD, Profile6DotBrightness, "Dot Brightness"s, "Dot brightness level"s, 0.001f, 100.f, 25.f);
+PropInt(DMD, Profile6UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x303030);
+PropFloat(DMD, Profile6DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 10.f, 1.f);
 PropFloat(DMD, Profile6DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.6f);
 PropFloat(DMD, Profile6DotSharpness, "Dot Sharpness"s, "Sharpness of the dots (from round to squares)"s, 0.f, 1.f, 0.90f);
 PropFloat(DMD, Profile6DiffuseGlow, "DMD Diffuse Glow"s, "Glow of dots on the back of the DMD (between dots, against glass)"s, 0.f, 10.f, 0.1f);
 // Generic Led
 PropBool(DMD, Profile7Legacy, "Legacy Renderer"s, "Use legacy DMD renderer (which ignores the dot size, sharpness, glow and unlit dot color). Other backends than BGFX always use it"s, false);
 PropInt(DMD, Profile7DotTint, "Dot Tint"s, "Color of lit dots"s, 0x000000, 0xFFFFFF, 0xFFFFFF);
-PropInt(DMD, Profile7UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(DMD, Profile7DotBrightness, "Dot Brightness"s, "Dot brightness level"s, 0.001f, 100.f, 25.f);
+PropInt(DMD, Profile7UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0x000000, 0xFFFFFF, 0x303030);
+PropFloat(DMD, Profile7DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.f);
 PropFloat(DMD, Profile7DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.75f);
 PropFloat(DMD, Profile7DotSharpness, "Dot Sharpness"s, "Sharpness of the dots (from round to squares)"s, 0.f, 1.f, 0.90f);
 PropFloat(DMD, Profile7DiffuseGlow, "DMD Diffuse Glow"s, "Glow of dots on the back of the DMD (between dots, against glass)"s, 0.f, 10.f, 0.1f);
@@ -897,45 +903,49 @@ PropArray(DMD, ProfileDiffuseGlow, float, Float, Float, m_propDMD_Profile1Diffus
    m_propDMD_Profile5DiffuseGlow, m_propDMD_Profile6DiffuseGlow, m_propDMD_Profile7DiffuseGlow);
 
 // Alphanumeric Segment Display profiles
+
+// Brightness is the luminance of a fully lit segment, calibrated like the DMD ones. Multiplexed plasma digits (Babcock DI07700) give about 1.7
+// at 1/16 duty (16 character alphanumeric displays, 100 fL / 340 cd/m2 typical) and 3.6 at 1/7 (6/7 digit numeric displays, 210 fL / 720 cd/m2):
+// 2.5 is a compromise, as a profile covers both. No datasheet was found for VFD and LED segments, which use the same value
 // Neon Plasma
 PropInt(Alpha, Profile1Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x001E96FF); // 0x002D52FF
 PropInt(Alpha, Profile1Unlit, "Unlit Color"s, "Color of unlit segments"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(Alpha, Profile1Brightness, "Brightness"s, "Brightness level"s, 0.001f, 100.f, 5.f);
+PropFloat(Alpha, Profile1Brightness, "Brightness"s, "Brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.5f);
 PropFloat(Alpha, Profile1DiffuseGlow, "Diffuse Glow"s, "Glow of segments on the back of the display (between segments, against glass)"s, 0.f, 10.f, 1.f);
 // VFD Blueish
 PropInt(Alpha, Profile2Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x00FFEF3F); // 0x00FFEFBF
 PropInt(Alpha, Profile2Unlit, "Unlit Color"s, "Color of unlit segments"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(Alpha, Profile2Brightness, "Brightness"s, "Brightness level"s, 0.001f, 100.f, 5.f);
+PropFloat(Alpha, Profile2Brightness, "Brightness"s, "Brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.5f);
 PropFloat(Alpha, Profile2DiffuseGlow, "Diffuse Glow"s, "Glow of segments on the back of the display (between segments, against glass)"s, 0.f, 10.f, 1.f);
 // VFD Greenish
 PropInt(Alpha, Profile3Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x00ECFF48);
 PropInt(Alpha, Profile3Unlit, "Unlit Color"s, "Color of unlit segments"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(Alpha, Profile3Brightness, "Brightness"s, "Brightness level"s, 0.001f, 100.f, 5.f);
+PropFloat(Alpha, Profile3Brightness, "Brightness"s, "Brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.5f);
 PropFloat(Alpha, Profile3DiffuseGlow, "Diffuse Glow"s, "Glow of segments on the back of the display (between segments, against glass)"s, 0.f, 10.f, 1.f);
 // Red Led
 PropInt(Alpha, Profile4Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x001523FF);
 PropInt(Alpha, Profile4Unlit, "Unlit Color"s, "Color of unlit segments"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(Alpha, Profile4Brightness, "Brightness"s, "Brightness level"s, 0.001f, 100.f, 5.f);
+PropFloat(Alpha, Profile4Brightness, "Brightness"s, "Brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.5f);
 PropFloat(Alpha, Profile4DiffuseGlow, "Diffuse Glow"s, "Glow of segments on the back of the display (between segments, against glass)"s, 0.f, 10.f, 1.f);
 // Green Led
 PropInt(Alpha, Profile5Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x0023FF15);
 PropInt(Alpha, Profile5Unlit, "Unlit Color"s, "Color of unlit segments"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(Alpha, Profile5Brightness, "Brightness"s, "Brightness level"s, 0.001f, 100.f, 5.f);
+PropFloat(Alpha, Profile5Brightness, "Brightness"s, "Brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.5f);
 PropFloat(Alpha, Profile5DiffuseGlow, "Diffuse Glow"s, "Glow of segments on the back of the display (between segments, against glass)"s, 0.f, 10.f, 1.f);
 // Yellow Led
 PropInt(Alpha, Profile6Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x0023FFFF);
 PropInt(Alpha, Profile6Unlit, "Unlit Color"s, "Color of unlit segments"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(Alpha, Profile6Brightness, "Brightness"s, "Brightness level"s, 0.001f, 100.f, 5.f);
+PropFloat(Alpha, Profile6Brightness, "Brightness"s, "Brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.5f);
 PropFloat(Alpha, Profile6DiffuseGlow, "Diffuse Glow"s, "Glow of segments on the back of the display (between segments, against glass)"s, 0.f, 10.f, 1.f);
 // Generic Plasma
 PropInt(Alpha, Profile7Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x00FFFFFF);
 PropInt(Alpha, Profile7Unlit, "Unlit Color"s, "Color of unlit segments"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(Alpha, Profile7Brightness, "Brightness"s, "Brightness level"s, 0.001f, 100.f, 5.f);
+PropFloat(Alpha, Profile7Brightness, "Brightness"s, "Brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.5f);
 PropFloat(Alpha, Profile7DiffuseGlow, "Diffuse Glow"s, "Glow of segments on the back of the display (between segments, against glass)"s, 0.f, 10.f, 1.f);
 // Generic Led
 PropInt(Alpha, Profile8Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x00FFFFFF);
 PropInt(Alpha, Profile8Unlit, "Unlit Color"s, "Color of unlit segments"s, 0x000000, 0xFFFFFF, 0x404040);
-PropFloat(Alpha, Profile8Brightness, "Brightness"s, "Brightness level"s, 0.001f, 100.f, 5.f);
+PropFloat(Alpha, Profile8Brightness, "Brightness"s, "Brightness level (1 = SDR white)"s, 0.001f, 10.f, 2.5f);
 PropFloat(Alpha, Profile8DiffuseGlow, "Diffuse Glow"s, "Glow of segments on the back of the display (between segments, against glass)"s, 0.f, 10.f, 1.f);
 // Array access
 PropArray(Alpha, ProfileColor, int, Int, Int, m_propAlpha_Profile1Color, m_propAlpha_Profile2Color, m_propAlpha_Profile3Color, m_propAlpha_Profile4Color, m_propAlpha_Profile5Color,

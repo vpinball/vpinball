@@ -168,11 +168,12 @@ public:
    void Render3DScene(); // Records the passes of a full frame rendering the 3D scene to the output backbuffer
    void RenderUIScene(); // Records a frame containing only the LiveUI (used while the initial table content is being loaded)
 
+   // Output color space of the display renderers (see fs_display.sc)
    enum ColorSpace
    {
-      Linear,
-      Reinhard,
-      Reinhard_sRGB
+      Linear,         // Linear, at calibrated brightness: drawn in the scene (tonemapped with it), or on the desktop backdrop of a HDR output
+      Tonemapped,     // Linear, tonemapped by the display shader: desktop backdrop of a SDR output (the scene tonemapping skips it)
+      Tonemapped_sRGB // sRGB, tonemapped by the display shader: dedicated windows (backglass, score view, topper), always composed in SDR
    };
    enum SegmentFamily
    {
@@ -542,6 +543,9 @@ public:
       return true;
 #endif
    }
+   // Desktop backdrop displays are drawn into the scene buffer but skipped by the scene tonemapping (see fs_pp_tonemap.sc): with a SDR output,
+   // the display shader tonemaps them, with a HDR output they keep their calibrated brightness (up to the display peak)
+   ColorSpace GetBackdropDisplayColorSpace() const;
    vec4 m_dmdDotColor[7]; // Base dot color and brightness
    vec4 m_dmdDotProperties[7]; // size, sharpness, rounding, back glow
    vec4 m_dmdUnlitDotColor[7]; // unlit color
