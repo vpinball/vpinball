@@ -6,6 +6,7 @@
 #include "math/matrix.h"
 #include "renderer/RenderCommand.h"
 #include "renderer/Renderer.h"
+#include "ui/live/LiveUI.h"
 #include "utils/color.h"
 
 
@@ -314,10 +315,18 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
    const float width = rect.z;
    const float height = rect.w;
 
-   // Drawn into the UI, which holds sRGB values on a SDR backbuffer (a HDR one would need the encoding of fs_imgui.sc, so the preview is wrong there)
+   // Drawn into the UI: sRGB on a SDR backbuffer (or the VR UI panel), otherwise mapped into the playfield headroom and encoded like the UI
+#ifdef ENABLE_BGFX
+   const float sdrWhite = m_player->m_vrDevice == nullptr ? m_player->m_liveUI->GetSDRWhiteEncoding() : 0.f;
+   m_player->m_renderer->m_renderDevice->m_DMDShader->SetVector(ShaderUniform::exposure_wcg, sdrWhite, 0.f, 0.f, 0.f);
+#else
+   constexpr float sdrWhite = 0.f; // No HDR backbuffer
+#endif
+   const Renderer::DisplayOutput displayOutput
+      = sdrWhite != 0.f ? Renderer::DisplayOutput { Renderer::Encoded_HDR, m_player->m_playfieldWnd->GetHDRHeadRoom() } : Renderer::kSDRWindowDisplayOutput;
    if (m_selectedProfile < 7)
    {
-      m_player->m_renderer->SetupDMDRender(m_selectedProfile, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, m_dmdTexture, 1.0f, 0.f, Renderer::kSDRWindowDisplayOutput, nullptr, vec4(0.f, 0.f, 0.f, 0.f),
+      m_player->m_renderer->SetupDMDRender(m_selectedProfile, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, m_dmdTexture, 1.0f, 0.f, displayOutput, nullptr, vec4(0.f, 0.f, 0.f, 0.f),
          vec3(1.f, 1.f, 1.f), 0.f, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
    }
    else
@@ -355,7 +364,7 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
          type = SegElementType::CTLPI_SEG_LAYOUT_7C;
          break;
       }
-      g_pplayer->m_renderer->SetupSegmentRenderer(m_selectedProfile - 7, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, family, type, frame, Renderer::kSDRWindowDisplayOutput, nullptr,
+      g_pplayer->m_renderer->SetupSegmentRenderer(m_selectedProfile - 7, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, family, type, frame, displayOutput, nullptr,
          vec4(0.f, 0.f, 0.f, 0.f), vec3(1.f, 1.f, 1.f), 0.f, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
    }
 
