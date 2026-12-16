@@ -781,12 +781,6 @@ int PUPManager::RenderDisplays(VPXRenderContext2D* ctx, int target)
    return n;
 }
 
-void PUPManager::SetGamePaused(bool paused)
-{
-   for (const auto& [key, screen] : m_screenMap)
-      screen->SetGamePaused(paused);
-}
-
 void PUPManager::Tick()
 {
    const double gameTime = m_vpxApi ? m_vpxApi->GetGameTime() : 0.0;

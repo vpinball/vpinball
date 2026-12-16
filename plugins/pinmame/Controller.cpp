@@ -341,19 +341,6 @@ void Controller::Run(int32_t hParentWnd, int nMinVersion)
    }
 }
 
-void Controller::SetPause(bool pause)
-{
-   const bool wasPaused = GetPause();
-   PinmamePause(pause);
-   if (wasPaused == pause)
-      return;
-   // Tell the media plugins bound to this controller (AltSound pauses what it plays)
-   const unsigned int onPauseChgId = m_msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_ON_PAUSE_CHG_MSG);
-   ControllerPauseMsg msg { .endpointId = m_endpointId, .paused = pause ? 1 : 0 };
-   m_msgApi->BroadcastMsg(m_endpointId, onPauseChgId, &msg);
-   m_msgApi->ReleaseMsgID(onPauseChgId);
-}
-
 void Controller::Stop()
 {
    PinmameSetTimeFence(0.0);

@@ -53,7 +53,6 @@ static unsigned int onControllersChangedId;
 static unsigned int getControllersId;
 static string currentGameId;
 static unsigned int onGameEndId;
-static unsigned int onPauseChgId;
 
 // The pup manager holds the overall state. It may be automatically created due to a PinMAME start event, or explicitely created
 // through script interface. The script interface gives access to this context even when it has been created due to PinMAME.
@@ -249,19 +248,6 @@ static void OnControllersChanged(const unsigned int eventId, void* userData, voi
    }
 }
 
-// The controller paused or resumed the game: the videos and their sound pause with it. A table that made PuP
-// itself from its script has no controller bound: it follows the table's controller then.
-static void OnControllerPause(const unsigned int eventId, void* userData, void* msgData)
-{
-   const ControllerPauseMsg* const msg = static_cast<const ControllerPauseMsg*>(msgData);
-   if (msg == nullptr || !pupManager)
-      return;
-   const uint32_t bound = pupManager->GetControllerEndpoint();
-   if (bound != 0 && bound != msg->endpointId)
-      return;
-   pupManager->SetGamePaused(msg->paused != 0);
-}
-
 void OnGameEnd(const unsigned int eventId, void* userData, void* eventData)
 {
    pupManager->Unload();
@@ -330,7 +316,6 @@ MSGPI_EXPORT void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPlug
    getControllersId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_CONTROLLERS_GET_MSG);
    msgApi->SubscribeMsg(endpointId, onControllersChangedId, OnControllersChanged, nullptr);
    OnControllersChanged(onControllersChangedId, nullptr, nullptr);
-   msgApi->SubscribeMsg(endpointId, onPauseChgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_ON_PAUSE_CHG_MSG), OnControllerPause, nullptr);
 }
 
 MSGPI_EXPORT void MSGPIAPI PUPPluginUnload()
@@ -345,8 +330,6 @@ MSGPI_EXPORT void MSGPIAPI PUPPluginUnload()
    msgApi->UnsubscribeMsg(onGameEndId, OnGameEnd, nullptr);
    msgApi->ReleaseMsgID(onGameEndId);
    msgApi->UnsubscribeMsg(onControllersChangedId, OnControllersChanged, nullptr);
-   msgApi->UnsubscribeMsg(onPauseChgId, OnControllerPause, nullptr);
-   msgApi->ReleaseMsgID(onPauseChgId);
    msgApi->ReleaseMsgID(onControllersChangedId);
    msgApi->ReleaseMsgID(getControllersId);
 
