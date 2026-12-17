@@ -204,6 +204,7 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
    // Apply the (eventually per table overridden) keyboard nudge settings to the input live state
    host.m_pininput.m_nudgeHandler->SetKeyboardNudgeMode(static_cast<VPX::Physics::NudgeHandler::KeyboardNudgeMode>(host.m_ptable->GetSettings().GetPlayer_KeyboardNudgeMode()));
    host.m_pininput.m_nudgeHandler->SetKeyboardNudgeStrength(host.m_ptable->GetSettings().GetPlayer_KeyboardNudgeStrength());
+   host.m_liveUI->SetPlumbOverlayEnabled(host.m_ptable->GetSettings().GetPlayer_PlumbOverlay());
 
    Ball::ResetBallIDCounter();
 }

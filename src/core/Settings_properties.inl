@@ -299,6 +299,7 @@ PropBool(Input, RawKeyboard, "Raw Keyboard Input"s, "Windows-only: read the keyb
 
 // Plumb settings
 PropBool(Player, SimulatedPlumb, "Plumb Simulation"s, "Enable/Disable mechanical Tilt plumb simulation"s, true);
+PropBool(Player, PlumbOverlay, "Plumb Overlay"s, "Display the mechanical Tilt plumb position indicator"s, true);
 PropFloat(Player, PlumbDamping, "Plumb Damping"s, "Adjust plumb damping (how fast the plumb gets back to rest)"s, 0.f, 2.f, 0.2f);
 PropFloat(Player, PlumbThresholdAngle, "Plumb Threshold"s, "Define threshold angle at which a Tilt is triggered"s, 0.15f, 15.f, 4.f);
 

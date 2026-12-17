@@ -31,6 +31,10 @@ TEST_CASE("Settings")
       settings.SetPlayer_DisableAO(true, false);
       CHECK(settings.GetPlayer_DisableAO() == true);
 
+      CHECK(settings.GetPlayer_PlumbOverlay() == true);
+      settings.SetPlayer_PlumbOverlay(false, false);
+      CHECK(settings.GetPlayer_PlumbOverlay() == false);
+
       settings.SetPlayer_BallTrailStrength(0.75f, false);
       CHECK(settings.GetPlayer_BallTrailStrength() == doctest::Approx(0.75f));
 
@@ -103,6 +107,7 @@ TEST_CASE("Settings")
          settings.SetIniPath(iniPath);
          CHECK(settings.GetIniPath() == iniPath);
          settings.SetPlayer_PlayfieldWidth(1234, false);
+         settings.SetPlayer_PlumbOverlay(false, false);
          settings.SetPlayer_BallImage("custom-ball.png"s, false);
          settings.SetFrontend_LastTable("D:/Tables/Example Table.vpx"s, false);
          settings.SetFrontend_JukeboxIdleDelay(90, false);
@@ -120,6 +125,7 @@ TEST_CASE("Settings")
       loaded.SetIniPath(iniPath);
       CHECK(loaded.Load(false));
       CHECK(loaded.GetPlayer_PlayfieldWidth() == 1234);
+      CHECK(loaded.GetPlayer_PlumbOverlay() == false);
       CHECK(loaded.GetPlayer_BallImage() == "custom-ball.png");
       CHECK(loaded.GetFrontend_LastTable() == "D:/Tables/Example Table.vpx");
       CHECK(loaded.GetFrontend_JukeboxIdleDelay() == 90);

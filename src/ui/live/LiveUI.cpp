@@ -68,7 +68,8 @@ LiveUI::LiveUI(RenderDevice *const rd)
    , m_renderer(m_player->m_renderer)
 {
    m_pininput = &(m_player->m_pininput);
-   
+   m_plumbOverlay.SetEnabled(g_settingsService.GetActiveSettings().GetPlayer_PlumbOverlay());
+
    IMGUI_CHECKVERSION();
    m_mainContext = ImGui::CreateContext();
    ImGuiIO &io = ImGui::GetIO();

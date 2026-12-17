@@ -99,6 +99,11 @@ void NudgeSettingsPage::BuildPage()
 
    if (m_player->m_physics->m_plumbHandler.IsPlumbSimulated())
    {
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propPlayer_PlumbOverlay, //
+         [this]() { return m_player->m_liveUI->IsPlumbOverlayEnabled(); }, //
+         [this](bool v) { m_player->m_liveUI->SetPlumbOverlayEnabled(v); }));
+
       AddItem(std::make_unique<InGameUIItem>(
          Settings::m_propPlayer_PlumbDamping, 100.f, "%4.1f %%"s, //
          [this]() { return m_player->m_physics->m_plumbHandler.GetPlumbDamping(); }, //

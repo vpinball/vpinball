@@ -74,7 +74,10 @@ public:
 
    void ToggleFPS() { m_perfUI.NextPerfMode(); }
    bool IsShowingFPSDetails() const { return m_perfUI.GetPerfMode() != PerfUI::PerfMode::PM_DISABLED; }
-   
+
+   bool IsPlumbOverlayEnabled() const { return m_plumbOverlay.IsEnabled(); }
+   void SetPlumbOverlayEnabled(bool enabled) { m_plumbOverlay.SetEnabled(enabled); }
+
    void ShowTouchOverlay(bool show) { m_showTouchOverlay = show; }
    bool IsTouchOverlayEnabled() const { return m_showTouchOverlay; }
    // Show the touch overlay for a while, then fade it out, even if not enabled (presents the touch controls on first launches)
