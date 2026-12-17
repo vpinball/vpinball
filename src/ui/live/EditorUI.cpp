@@ -1443,6 +1443,22 @@ void EditorUI::DeselectPartsInGroup(const PartGroup *group)
    OutlinerPanel::m_anchor.reset();
 }
 
+void EditorUI::SetPartsVisibilityInGroup(const PartGroup *group, const bool visible)
+{
+   bool changed = false;
+   for (const auto &uiPart : m_editables)
+   {
+      IEditable *const editable = uiPart->GetEditable();
+      if (editable->GetItemType() != eItemPartGroup && editable->IsChild(group) && editable->IsUIVisible(false) != visible)
+      {
+         editable->SetUIVisible(visible);
+         changed = true;
+      }
+   }
+   if (changed)
+      m_table->SetNonUndoableDirty(SaveDirtyState::Dirty);
+}
+
 bool EditorUI::CanMovePartToGroup(const IEditable *editable, const PartGroup *group)
 {
    // A part can not be moved to itself, and a group can not be moved to itself or one of its descendants

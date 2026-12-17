@@ -433,6 +433,11 @@ void OutlinerPanel::RenderPartContextMenu(const std::shared_ptr<EditorUIPart> &p
    if (isGroup)
    {
       PartGroup *const group = static_cast<PartGroup *>(editable);
+      if (ImGui::MenuItem(ICON_LC_EYE " Show All Objects", nullptr, false, canEdit))
+         editor.SetPartsVisibilityInGroup(group, true);
+      if (ImGui::MenuItem(ICON_LC_EYE_OFF " Hide All Objects", nullptr, false, canEdit))
+         editor.SetPartsVisibilityInGroup(group, false);
+      ImGui::Separator();
       if (ImGui::MenuItem(ICON_LC_MOUSE_POINTER_2 " Select Objects"))
          editor.SelectPartsInGroup(group);
       if (ImGui::MenuItem(ICON_LC_X " Deselect Objects"))
