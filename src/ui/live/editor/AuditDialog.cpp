@@ -259,17 +259,19 @@ void AuditDialog::Render()
       ImGui::TextColored(style.color, "%s %s", style.icon, GetAuditSeverityName(item->severity));
       ImGui::SameLine();
       ImGui::TextDisabled("·  %s", GetAuditItemSubject(*item).c_str());
-      ImGui::PushTextWrapPos(0.f);
-      ImGui::TextUnformatted(item->details.c_str());
-      ImGui::PopTextWrapPos();
 
-      ImGui::Spacing();
       EditorUI &editor = m_editor;
       const bool canFix = item->fix != nullptr && !editor.m_table->IsLocked() && !editor.IsInspectMode();
       if (item->fix != nullptr)
       {
+         const string fixLabel = ICON_LC_ZAP " " + item->fixLabel;
+         const float fixWidth = ImGui::CalcTextSize(fixLabel.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.f;
+         ImGui::SameLine();
+         const float rightX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - fixWidth;
+         if (rightX > ImGui::GetCursorPosX())
+            ImGui::SetCursorPosX(rightX);
          ImGui::BeginDisabled(!canFix);
-         const bool applyFix = ImGui::Button((ICON_LC_ZAP " " + item->fixLabel).c_str());
+         const bool applyFix = ImGui::Button(fixLabel.c_str());
          ImGui::EndDisabled();
          if (applyFix)
          {
@@ -280,9 +282,13 @@ void AuditDialog::Render()
          }
          if (!canFix && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", editor.m_table->IsLocked() ? "The table is locked" : "Fixes are not available while inspecting a live table");
-         if (item->part != nullptr || item->scriptLine >= 0)
-            ImGui::SameLine();
       }
+
+      ImGui::PushTextWrapPos(0.f);
+      ImGui::TextUnformatted(item->details.c_str());
+      ImGui::PopTextWrapPos();
+
+      ImGui::Spacing();
       if (item->part != nullptr && item->part->GetItemType() != eItemTable && ImGui::Button(ICON_LC_VIDEO " Frame part"))
          RevealSubject(*item);
       else if (item->scriptLine >= 0 && ImGui::Button(ICON_LC_CODE_XML " Go to script line"))
