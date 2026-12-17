@@ -26,7 +26,8 @@ void TextWithEllipsis(const string& text, float maxWidth);
 // applies the captured mapping.
 void RenderInputActionPopup(Player* player, InGameUIPage& page);
 
-// A tab of the desktop chrome's top bar (letter-spaced label)
+// A tab of the desktop chrome's top bar (optional leading icon, then the
+// letter-spaced label)
 struct DesktopTopTab
 {
    string label;
@@ -35,6 +36,7 @@ struct DesktopTopTab
    int line = 0; // Line the tab sits on when the bar folds to two lines
    float scale = 1.f; // Text scale within the tab font size
    std::function<void()> activate;
+   const char* icon = nullptr; // Optional leading Lucide icon, drawn with the base font
 };
 
 // Whether the top bar folds to two lines: always on portrait frames, otherwise

@@ -90,12 +90,13 @@ InGameUIDesktopRenderer::InGameUIDesktopRenderer(InGameUI& owner)
 
 void InGameUIDesktopRenderer::OnUIOpened()
 {
-   // Each UI session starts its flipper navigation on the top-level header.
+   // Each UI session starts its flipper navigation at the deepest level: the
+   // items of the page the user opened. Upper levels are reached by moving back.
    // Track the initial path so the render-time navigation-change handling does
-   // not immediately move this initial focus down to the page items.
+   // not reset this initial focus.
    const auto& history = m_inGameUI.GetNavigationHistory();
    m_lastNavPath = history.empty() ? ""s : history.back();
-   m_navLevel = NavLevel::TopTabs;
+   m_navLevel = NavLevel::PageItems;
    m_navTabIndex = -1; // Syncs to the selected group at next render
    m_navRailIndex = -1;
    m_navWasActive = m_inGameUI.IsFlipperNav();
@@ -103,7 +104,7 @@ void InGameUIDesktopRenderer::OnUIOpened()
 
 void InGameUIDesktopRenderer::BuildTopTabs(vector<DesktopTopTab>& tabs, const string& rootPath, const std::function<string(const string&)>& firstPathOf)
 {
-   tabs.push_back({ "GAME", "game", false, 1, 1.f, [this]() { m_player->m_liveUI->HideUI(); } });
+   tabs.push_back({ "BACK", "game", false, 1, 1.f, [this]() { m_player->m_liveUI->HideUI(); }, ICON_LC_CIRCLE_ARROW_LEFT });
    tabs.push_back({ "TABLE", "table", false, 0, 1.f, [this, rootPath]()
       {
          m_selectedGroup = "table";
@@ -324,7 +325,7 @@ void InGameUIDesktopRenderer::RenderPages(const vector<InGameUIPage*>& pages, fl
    }
    // Portrait frames always fold the bar to two lines; on landscape it folds
    // when the tab labels don't fit. First line: the left-justified categories;
-   // second line: Game (left) and About/Quit (right), in the secondary style
+   // second line: Back (left) and About/Quit (right), in the secondary style
    const bool twoLineTabs = showNav && DesktopTopBarFolds(m_player, tabs, uiSize.x, portraitFrame);
    const float topBarH = showNav ? DesktopTopBarHeight(m_player, twoLineTabs) : 0.f;
    const float hintH = showNav ? DesktopHintBarHeight(m_player) : 0.f;
@@ -429,7 +430,7 @@ void InGameUIDesktopRenderer::RenderPages(const vector<InGameUIPage*>& pages, fl
       // Top bar: darker band with letter-spaced uppercase categories, underlined
       // when selected — Table/Settings/Plugins left, About/Quit on the right.
       // Folded to two lines on portrait frames or on overflow: categories on the
-      // first line, Game (left) and About/Quit (right) on the second
+      // first line, Back (left) and About/Quit (right) on the second
       // The rail is empty for a group reduced to a single page (no rows are
       // rendered): activating the tab must then descend straight to the items,
       // the empty rail level being skipped by the render-time normalization
@@ -778,15 +779,14 @@ void InGameUIDesktopRenderer::EnsureNavSelection(InGameUIPage& page, int directi
 }
 
 // First navigation press while the focus is not shown: engages flipper
-// navigation at the top header and normalizes the item selection
+// navigation at the deepest level (the items of the page the user is on) and
+// normalizes the item selection
 void InGameUIDesktopRenderer::EngageNav(InGameUIPage* page, int direction)
 {
    m_navWasActive = true;
-   // Keyboard/controller navigation starts at the top of the navigation
-   // hierarchy; pages without navigation chrome normalize this back to their
-   // item level during rendering.
-   m_navLevel = NavLevel::TopTabs;
-   m_navTabIndex = -1; // Syncs to the selected group at next render
+   m_navLevel = NavLevel::PageItems;
+   m_navTabIndex = -1; // Syncs to the selected group when navigation climbs to it
+   m_navRailIndex = -1; // Syncs to the selected entry when navigation climbs to it
    if (page != nullptr)
       EnsureNavSelection(*page, direction);
 }
@@ -915,8 +915,8 @@ bool InGameUIDesktopRenderer::OnUIReleaseAdjust(InGameUIPage* page)
    return true;
 }
 
-// Back moves the focus up a level; at the top tab level it navigates back in
-// the page history (or closes the UI on the root page)
+// Back moves the focus up a level; the top tab level is the topmost UI level,
+// so backing out of it closes the UI instead of rewinding the page history
 bool InGameUIDesktopRenderer::OnUINavigateBack(InGameUIPage* page)
 {
    if (StartupWizardPage* const wizard = dynamic_cast<StartupWizardPage*>(page))
@@ -924,21 +924,14 @@ bool InGameUIDesktopRenderer::OnUINavigateBack(InGameUIPage* page)
       wizard->BackOrCancel();
       return true;
    }
-   if (m_modalActive || !m_navWasActive)
-      return false; // A modal pane owns its input; mouse mode navigates the history directly
+   if (m_modalActive)
+      return false; // A modal pane owns its input
    if (m_navEntries.empty())
       return false; // No navigation chrome: no levels to climb, navigate the history directly
+   m_navWasActive = true;
    switch (m_navLevel)
    {
    case NavLevel::PageItems:
-      // On sub-pages the rail only offers a Back row: apply it right away (go
-      // back one page) and land the rail focus on the row that led there
-      if (!m_navRailRows.empty() && m_navRailRows.front().isBack)
-      {
-         m_inGameUI.NavigateBack();
-         const auto& history = m_inGameUI.GetNavigationHistory();
-         m_lastNavPath = history.empty() ? ""s : history.back();
-      }
       m_navLevel = NavLevel::SideRail;
       m_navRailIndex = -1; // Resyncs on the row of the shown page
       return true;
@@ -946,7 +939,7 @@ bool InGameUIDesktopRenderer::OnUINavigateBack(InGameUIPage* page)
       m_navLevel = NavLevel::TopTabs;
       m_navTabIndex = -1;
       return true;
-   case NavLevel::TopTabs: return false;
+   case NavLevel::TopTabs: m_player->m_liveUI->HideUI(); return true;
    }
    return false;
 }
