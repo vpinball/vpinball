@@ -227,7 +227,7 @@ void EditorUI::Close()
    m_renderer->DisableStaticPrePass(false);
    m_renderer->SetShadeMode(Renderer::ShadeMode::Default);
    m_renderer->GetPrimaryView()->SetRenderScene(true); // The primary view renders the scene again once the editor areas are gone
-   if (!m_player->IsPlaying(false))
+   if (!m_player->IsPlaying())
       m_player->SetPlayState(true); // Resume the play session suspended while editing
 }
 

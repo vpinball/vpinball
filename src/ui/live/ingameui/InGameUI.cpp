@@ -173,7 +173,7 @@ void InGameUI::Close()
    // Closing the loading page does not end a UI session: the startup owns the play state, and no option was edited
    if (m_player->m_isLoading)
       return;
-   if (!m_player->IsPlaying(false))
+   if (!m_player->IsPlaying())
       m_player->SetPlayState(true);
    m_player->m_ptable->FireOptionEvent(PinTable::OptionEventType::EndOfEdit);
 }
@@ -209,7 +209,7 @@ void InGameUI::Update()
    if (const InGameUIPage *const activePage = GetActivePage(); activePage && activePage->IsActive())
    {
       // Only pause player if balls are moving to keep attract mode if possible
-      if (m_player->IsPlaying(false))
+      if (m_player->IsPlaying())
       {
          if (activePage->IsPlayerPauseAllowed())
          {

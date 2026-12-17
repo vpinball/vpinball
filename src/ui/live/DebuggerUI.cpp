@@ -111,7 +111,7 @@ void DebuggerUI::Update()
    if (ImGui::Begin("Debugger", &open))
    {
       // Play controls (replicates the push-like play/pause/step buttons of the former dialog)
-      const bool isPlaying = player->IsPlaying(false);
+      const bool isPlaying = player->IsPlaying();
       const bool isStepping = player->m_pauseTimeTarget > 0;
       if (ImGui::RadioButton(ICON_LC_PLAY " Play", isPlaying && !isStepping))
          player->SetPlayState(true);
