@@ -5,6 +5,7 @@
 
 #include "core/player.h"
 #include "ui/live/frontend/FrontendUI.h"
+#include "ui/live/IconsLucide.h"
 #include "ui/live/ingameui/InGameUI.h"
 #include "ui/live/LiveUI.h"
 
@@ -14,9 +15,8 @@ namespace VPX::Frontend
 
 void FrontendDesktopRenderer::BuildTopTabs(vector<InGameUI::DesktopTopTab> &tabs, const string &rootPath, const std::function<string(const string &)> &firstPathOf)
 {
-   // GAMES stands in for GAME: it closes the UI back to the table catalog (the
-   // frontend's base view) as GAME closes it back to play
-   tabs.push_back({ "GAMES", "games", false, 1, 1.f, [this]() { m_player->m_liveUI->HideUI(); } });
+   // BACK closes the UI to the table catalog (the frontend's base view)
+   tabs.push_back({ "BACK", "games", false, 1, 1.f, [this]() { m_player->m_liveUI->HideUI(); }, ICON_LC_CIRCLE_ARROW_LEFT });
    const string tablePath = firstPathOf("table");
    if (!tablePath.empty())
       tabs.push_back({ "TABLE", "table", false, 0, 1.f, [this, tablePath]()

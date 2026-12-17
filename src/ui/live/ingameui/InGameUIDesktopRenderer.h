@@ -47,7 +47,7 @@ protected:
    // The top bar's tabs, in left-to-right order (right-justified ones laid out
    // from the right edge, rightmost first): the same order drives flipper
    // navigation. Category tabs navigate to the group's first navigation entry;
-   // action tabs run a callback instead (GAME hides the UI, QUIT closes).
+   // action tabs run a callback instead (BACK hides the UI, QUIT closes).
    // firstPathOf(group) resolves a group's first entry path, "" when unknown.
    virtual void BuildTopTabs(vector<DesktopTopTab>& tabs, const string& rootPath, const std::function<string(const string&)>& firstPathOf);
 
@@ -102,7 +102,7 @@ private:
    // left to right), the left rail (cycled top to bottom), and the page items
    // with their bottom action buttons (cycled top to bottom). UI up/down moves
    // the focus within a level, UI left/right selects or adjusts the focused
-   // element, and back moves up a level (the last level goes back in history).
+   // element, and back moves up a level (the top level closes the UI).
    enum class NavLevel
    {
       TopTabs,

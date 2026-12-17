@@ -336,8 +336,16 @@ void InGameUI::OnUINavigateBack()
    if (ImGui::IsAnyItemActive())
       return;
 
-   if (!m_renderer->OnUINavigateBack(GetActivePage()))
-      NavigateBack();
+   const bool wasFlipperNav = m_useFlipperNav;
+   m_useFlipperNav = true;
+   if (m_renderer->OnUINavigateBack(GetActivePage()))
+   {
+      if (m_player->ShouldHideDesktopCursor())
+         SDL_HideCursor();
+      return;
+   }
+   m_useFlipperNav = wasFlipperNav;
+   NavigateBack();
 }
 
 void InGameUI::HandlePageInput()

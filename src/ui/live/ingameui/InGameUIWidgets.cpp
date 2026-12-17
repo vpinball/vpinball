@@ -14,6 +14,25 @@
 namespace VPX::InGameUI
 {
 
+namespace
+{
+
+   // Width of a top-bar tab's content: the optional leading icon (scaled like the
+   // tab text), its gap, then the letter-spaced label
+   float DesktopTopTabWidth(ImFont* const tabFont, const float fontSize, const DesktopTopTab& tab, const float tracking, const float iconGap)
+   {
+      float width = SpacedTextWidth(tabFont, fontSize, tab.label.c_str(), tracking);
+      if (tab.icon != nullptr && tab.icon[0] != '\0')
+      {
+         const ImVec4 ink = TextInkBounds(tab.icon);
+         const float iconScale = fontSize / ImGui::GetFontSize();
+         width += (ink.z - ink.x) * iconScale + iconGap;
+      }
+      return width;
+   }
+
+}
+
 void RenderToggle(Player* player, const string& label, const ImVec2& size, bool& v)
 {
    ImVec2 p = ImGui::GetCursorScreenPos();
@@ -118,9 +137,10 @@ bool DesktopTopBarFolds(Player* player, const vector<DesktopTopTab>& tabs, const
    const float tabSize = ImGui::GetFontSize() * 1.6f;
    const float tracking = tabSize * 0.30f;
    const float tabGap = 56.f * dpi;
+   const float iconGap = 12.f * dpi;
    float leftW = 28.f * dpi, rightW = 28.f * dpi;
    for (const DesktopTopTab& tab : tabs)
-      (tab.right ? rightW : leftW) += SpacedTextWidth(tabFont, tabSize * tab.scale, tab.label.c_str(), tracking) + tabGap;
+      (tab.right ? rightW : leftW) += DesktopTopTabWidth(tabFont, tabSize * tab.scale, tab, tracking, iconGap) + tabGap;
    return leftW + rightW - tabGap > width;
 }
 
@@ -138,6 +158,7 @@ void RenderDesktopTopBar(
    const float tabSize = ImGui::GetFontSize() * 1.6f;
    const float tracking = tabSize * 0.30f;
    const float tabGap = 56.f * dpi;
+   const float iconGap = 12.f * dpi;
    const float tabLineH = ImGui::GetFrameHeight() + 16.f * dpi;
    const float topBarH = DesktopTopBarHeight(player, folded);
 
@@ -159,7 +180,7 @@ void RenderDesktopTopBar(
       // On the folded bar, each tab renders on its assigned line at the secondary style
       const int line = folded ? tab.line : 0;
       const float size = tabSize * (folded && line == 1 ? 0.85f : tab.scale);
-      const float w = SpacedTextWidth(tabFont, size, tab.label.c_str(), tracking);
+      const float w = DesktopTopTabWidth(tabFont, size, tab, tracking, iconGap);
       const float lineY = pos.y + line * tabLineH;
       const float lineH = folded ? tabLineH : topBarH;
       const float x = tab.right ? (tabXRight[line] -= w, tabXRight[line]) : tabX[line];
@@ -168,7 +189,18 @@ void RenderDesktopTopBar(
       const bool hovered = ImGui::IsItemHovered();
       const bool selected = selectedGroup == tab.group;
       const float textY = lineY + (lineH - size) * 0.5f;
-      DrawSpacedText(drawList, tabFont, size, ImVec2(x, textY), tracking, ImGui::GetColorU32(selected || hovered || i == focused ? ImGuiCol_Text : ImGuiCol_TextDisabled), tab.label.c_str());
+      const ImU32 textCol = ImGui::GetColorU32(selected || hovered || i == focused ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+      float labelX = x;
+      if (tab.icon != nullptr && tab.icon[0] != '\0')
+      {
+         const ImVec4 ink = TextInkBounds(tab.icon);
+         const float iconScale = size / ImGui::GetFontSize();
+         const float iconW = (ink.z - ink.x) * iconScale;
+         const float iconH = (ink.w - ink.y) * iconScale;
+         drawList->AddText(ImGui::GetFont(), size, ImVec2(x - ink.x * iconScale, lineY + (lineH - iconH) * 0.5f - ink.y * iconScale), textCol, tab.icon);
+         labelX += iconW + iconGap;
+      }
+      DrawSpacedText(drawList, tabFont, size, ImVec2(labelX, textY), tracking, textCol, tab.label.c_str());
       if (selected)
          drawList->AddLine(ImVec2(x, textY + size + 5.f * dpi), ImVec2(x + w, textY + size + 5.f * dpi), ImGui::GetColorU32(IM_COL32(51, 153, 255, 255)), 2.f * dpi);
       if (i == focused)
@@ -178,7 +210,7 @@ void RenderDesktopTopBar(
          tabXRight[line] -= tabGap;
       else
          tabX[line] += w + tabGap;
-      // A thin vertical bar sets the first tab (back to the game) apart — only on
+      // A thin vertical bar sets the first tab (the return action) apart — only on
       // the single-line bar; in two-line mode it is already set apart on its own
       // line and the bar would float mid-line
       if (i == 0 && !folded)
