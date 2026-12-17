@@ -3974,7 +3974,23 @@ void EditorUI::RenderSplitters()
    // Divider strips between the areas (Blender: drag to resize, right click for the area options). They are
    // small windows created after the panes, kept above them, and give way to any open popup
    const float dpi = m_liveUI.GetDPI();
-   const bool interactive = CanUseAreaTools() && m_areaModal == AreaModalKind::None && !m_areaDrag.active;
+   const ImVec2 mouse = ImGui::GetMousePos();
+   const ImGuiContext &g = *ImGui::GetCurrentContext();
+   bool overFloatingWindow = false;
+   for (int i = g.Windows.Size - 1; i >= 0; --i)
+   {
+      const ImGuiWindow *const window = g.Windows[i];
+      if (!window->WasActive || window->Hidden || window->RootWindow != window || (window->Flags & ImGuiWindowFlags_NoMouseInputs) != 0)
+         continue;
+      if (!window->OuterRectClipped.Contains(mouse))
+         continue;
+      const char *const windowName = window->Name;
+      if (strncmp(windowName, "##Split", 7) == 0 || strncmp(windowName, "##Corner", 8) == 0)
+         continue;
+      overFloatingWindow = strncmp(windowName, "##Pane", 6) != 0;
+      break;
+   }
+   const bool interactive = CanUseAreaTools() && m_areaModal == AreaModalKind::None && !m_areaDrag.active && !overFloatingWindow;
    const bool raiseNow = ShouldRaiseAreaWindows();
    // A seam line is drawn only between areas that are not the 3D view: the panes have no border of their own, while the
    // render fills the viewport area
@@ -3998,7 +4014,7 @@ void EditorUI::RenderSplitters()
       if (raiseNow)
          ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
       ImGui::InvisibleButton("##grab", ImVec2(s.grab.Width(), s.grab.Height()));
-      const bool hovered = ImGui::IsItemHovered() || m_splitDragNode == s.nodeId;
+      const bool hovered = (interactive && ImGui::IsItemHovered()) || m_splitDragNode == s.nodeId;
       if (hovered)
          ImGui::SetMouseCursor(s.axis == SplitAxis::Vertical ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
       ImDrawList *const dl = ImGui::GetWindowDrawList();
@@ -4009,12 +4025,12 @@ void EditorUI::RenderSplitters()
          dl->AddLine(a, b, EditorTheme::Border, 1.f);
       if (hovered)
          dl->AddLine(a, b, EditorTheme::Accent, 2.f);
-      if (ImGui::IsItemActivated())
+      if (interactive && ImGui::IsItemActivated())
       {
          m_splitDragNode = s.nodeId;
          m_splitDragPos = s.pos;
       }
-      if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+      if (interactive && ImGui::IsItemClicked(ImGuiMouseButton_Right))
       {
          m_edgeMenuRequest = true;
          m_edgeMenuPos = ImGui::GetMousePos();
