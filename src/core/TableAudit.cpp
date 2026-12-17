@@ -299,8 +299,8 @@ int LossyWebPQuality(const uint8_t *data, const size_t size)
 // Re-encodes an image's file data to WebP (LDR) or EXR (HDR). Returns the new data, or nothing with the reason in 'failure'. The
 // result must be smaller than the current data and, unless lossy as listed below, decode to exactly the same pixels:
 // - WebP: lossless (a 16 bit per channel source reduced to 8 bit first, as VPX renders it), or lossy for a lossy source (JPEG,
-//   JPEG 2000, JPEG XR) at LossyWebPQuality. FreeImage leaves libwebp's 'exact' mode off, so a lossless encode may change the
-//   color of fully transparent pixels (seen through filtering at alpha edges): the comparison rejects it.
+//   JPEG 2000, JPEG XR) at LossyWebPQuality. The bundled FreeImage encodes lossless WebP in libwebp's 'exact' mode, keeping
+//   the color of fully transparent pixels (seen through filtering at alpha edges); the comparison rejects any encoder that doesn't.
 // - EXR (PIZ compression): half floats from a 32 bit float source (lower precision accepted) unless a value would be clamped to the
 //   half float range, else 32 bit floats, exactly.
 vector<uint8_t> EncodeImage(const Texture &image, const FREE_IMAGE_FORMAT format, string &failure)
