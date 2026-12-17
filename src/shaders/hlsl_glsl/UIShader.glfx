@@ -32,6 +32,7 @@ uniform float4 clip_plane;
 
 uniform float4 staticColor_Alpha;
 #define isSRGBTexture (staticColor_Alpha.y != 0.0) // Sampling decodes sRGB to linear (table images)
+#define isLinearFB    (staticColor_Alpha.z != 0.0) // Target expects linear values (embedded ancillary outputs)
 
 ////vs_liveui_main
 void main()
@@ -54,6 +55,9 @@ void main()
    BRANCH if (isSRGBTexture)
       color.rgb = FBGamma(color.rgb);
    color *= color0;
+   // Embedded ancillary outputs composite into the linear scene buffer: decode ImGui's sRGB
+   BRANCH if (isLinearFB)
+      color.rgb = InvGamma(color.rgb);
 }
 
 

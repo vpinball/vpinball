@@ -1982,7 +1982,7 @@ int Renderer::GetEmbeddedOutputRotation()
 }
 
 RenderTarget* Renderer::SetupAncillaryRenderTarget(
-   VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT, int& outputX, int& outputY, int& outputW, int& outputH, bool& isOutputLinear)
+   VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT, int& outputX, int& outputY, int& outputW, int& outputH, bool& isOutputLinear, Matrix3D* outputTransform)
 {
    assert(VPXWindowId::VPXWINDOW_Backglass <= window && window <= VPXWindowId::VPXWINDOW_Topper);
    static std::array<string, 3> renderPassNames = { "Backglass Render"s, "ScoreView Render"s, "Topper Render"s };
@@ -2067,6 +2067,8 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
          = Matrix3D::MatrixTranslate(-0.5f, -0.5f, 0.f) * Matrix3D::MatrixRotateZ(ANGTORAD(static_cast<float>(rotation))) * Matrix3D::MatrixTranslate(0.5f, 0.5f, 0.f) * matOutput;
    else
       matWorldViewProj[0] = matOutput;
+   if (outputTransform != nullptr)
+      *outputTransform = matWorldViewProj[0];
    const int eyes = m_stereo3D != StereoMode::STEREO_OFF ? 2 : 1;
    if (eyes > 1)
       matWorldViewProj[1] = matWorldViewProj[0];
@@ -2428,8 +2430,9 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
 
    bool isOutputLinear;
    int m_outputX, m_outputY, m_outputW, m_outputH;
+   Matrix3D outputTransform;
    RenderDevice* const rd = m_renderDevice;
-   RenderTarget* outputRT = SetupAncillaryRenderTarget(window, output, embedRT, m_outputX, m_outputY, m_outputW, m_outputH, isOutputLinear);
+   RenderTarget* outputRT = SetupAncillaryRenderTarget(window, output, embedRT, m_outputX, m_outputY, m_outputW, m_outputH, isOutputLinear, &outputTransform);
    if (outputRT == nullptr)
       return;
 
@@ -2487,20 +2490,12 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
    else
       ResetAncillaryContentBounds(window);
 
-   // Highlight the display selected in the in game UI with a colored frame, drawn on top of the window content.
+   // Highlight the display selected in the in game UI with a test card, drawn on top of the window content.
    // This also shows the display when nothing is rendered (e.g. ScoreView without a matching display source)
    m_ancillaryWndAdjusted[window] = isAdjusted;
    if (isAdjusted)
-   {
-      constexpr int border = 10;
-      constexpr float fr = 0.f, fg = 1.f, fb = 0.2f;
-      rd->ResetRenderState();
-      rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
-      DrawEmbeddedQuad(outputRT, m_outputX, m_outputY, m_outputW, border, fr, fg, fb); // Top
-      DrawEmbeddedQuad(outputRT, m_outputX, m_outputY + m_outputH - border, m_outputW, border, fr, fg, fb); // Bottom
-      DrawEmbeddedQuad(outputRT, m_outputX, m_outputY + border, border, m_outputH - 2 * border, fr, fg, fb); // Left
-      DrawEmbeddedQuad(outputRT, m_outputX + m_outputW - border, m_outputY + border, border, m_outputH - 2 * border, fr, fg, fb); // Right
-   }
+      g_pplayer->m_liveUI->RenderAncillaryOverlay(
+         window, static_cast<float>(swapAxes ? m_outputH : m_outputW), static_cast<float>(swapAxes ? m_outputW : m_outputH), outputTransform, isOutputLinear);
 
    if (output.GetMode() == VPX::RenderOutput::OM_WINDOW)
    {

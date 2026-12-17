@@ -10,7 +10,7 @@ uniform vec4 clip_plane; // Not a plane for UI, but reuse the existing uniform
 
 uniform vec4 staticColor_Alpha;
 #define isSRGBTexture (staticColor_Alpha.y != 0.0) // Texture is decoded from sRGB when sampled (table images)
-#define isLinearFB    (staticColor_Alpha.z != 0.0) // Target expects linear values (in-scene VR UI, drawn on the linear XR projection surface)
+#define isLinearFB    (staticColor_Alpha.z != 0.0) // Target expects linear values (in-scene VR UI, embedded/HDR ancillary composition)
 #define forceOpaque   (staticColor_Alpha.x != 0.0) // Keep the composited surface opaque (in-scene VR UI)
 #define sdrWhite       staticColor_Alpha.a // SDR white level: > 0 for a HDR10 backbuffer (1.0 is 10000 nits), < 0 for scRGB (negated, 1.0 is 80 nits), 0 for sRGB
 

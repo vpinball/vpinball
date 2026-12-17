@@ -8,6 +8,7 @@
 #include "renderer/Renderer.h"
 #include "renderer/VRDevice.h"
 #include "ui/live/LiveUI.h"
+#include "ui/live/ImGuiHelpers.h"
 #include "ui/live/frontend/FrontendUI.h"
 #include "ui/live/ingameui/InGameUI.h"
 
@@ -29,52 +30,6 @@ namespace
       case VPXWindowId::VPXWINDOW_Backglass: return "Backglass";
       case VPXWindowId::VPXWINDOW_ScoreView: return "Score View";
       default: return "Topper";
-      }
-   }
-
-   ImVec2 FitInside(const ImVec2& pos, const ImVec2& size, float aspect)
-   {
-      const float scale = std::min(size.x / aspect, size.y);
-      const ImVec2 fitted(aspect * scale, scale);
-      return ImVec2(pos.x + (size.x - fitted.x) * 0.5f, pos.y + (size.y - fitted.y) * 0.5f);
-   }
-
-   void DrawAspectFrame(ImDrawList* dl, const ImVec2& pos, const ImVec2& size, float aspect, ImU32 color, const char* label, int labelCorner)
-   {
-      const ImVec2 framePos = FitInside(pos, size, aspect);
-      const float scale = std::min(size.x / aspect, size.y);
-      const ImVec2 frameSize(aspect * scale, scale);
-      if (frameSize.x < 8.f || frameSize.y < 8.f)
-         return;
-      dl->AddRect(framePos, framePos + frameSize, color, 0.f, 0, 2.f);
-      ImFont* const font = ImGui::GetFont();
-      const float fontSize = std::min(ImGui::GetFontSize() * 0.9f, std::max(10.f, frameSize.y * 0.16f));
-      const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, label);
-      ImVec2 textPos;
-      if (labelCorner == 0) // top left
-         textPos = framePos + ImVec2(5.f, 4.f);
-      else if (labelCorner == 1) // bottom right
-         textPos = framePos + frameSize - textSize - ImVec2(5.f, 4.f);
-      else // centered
-         textPos = framePos + (frameSize - textSize) * 0.5f;
-      dl->AddText(font, fontSize, textPos, color, label);
-   }
-
-   void DrawOutputTestCard(ImDrawList* dl, const ImVec2& pos, const ImVec2& size, bool enabled)
-   {
-      dl->AddRectFilled(pos, pos + size, IM_COL32(0, 0, 0, 255));
-      dl->AddRect(pos, pos + size, IM_COL32(0, 220, 0, enabled ? 255 : 110), 0.f, 0, 2.5f);
-      const int alpha = enabled ? 255 : 90;
-      DrawAspectFrame(dl, pos, size, 4.f / 3.f, IM_COL32(255, 220, 0, alpha), "4:3 Backglass", 0);
-      DrawAspectFrame(dl, pos, size, 16.f / 9.f, IM_COL32(255, 40, 40, alpha), "16:9 Video", 1);
-      DrawAspectFrame(dl, pos, size, 4.f, IM_COL32(0, 230, 255, alpha), "4:1 DMD", 2);
-      if (!enabled)
-      {
-         const char* text = "Output disabled";
-         const float fontSize = ImGui::GetFontSize();
-         const ImVec2 textSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.f, text);
-         dl->AddRectFilled(pos + (size - textSize) * 0.5f - ImVec2(6.f, 4.f), pos + (size + textSize) * 0.5f + ImVec2(6.f, 4.f), IM_COL32(0, 0, 0, 190));
-         dl->AddText(ImGui::GetFont(), fontSize, pos + (size - textSize) * 0.5f, IM_COL32(255, 255, 255, 220), text);
       }
    }
 
@@ -735,7 +690,7 @@ void StartupWizardPage::RenderOutputPreview(VPXWindowId output, const ImVec4& re
    {
       const ImVec2 playfieldSize = outputDisplaySize(VPXWindowId::VPXWINDOW_Playfield);
       const float playfieldAspect = playfieldSize.x / playfieldSize.y;
-      const ImVec2 containerPos = FitInside(panePos, paneSize, playfieldAspect);
+      const ImVec2 containerPos = FitRectInside(panePos, paneSize, playfieldAspect);
       const float scale = std::min(paneSize.x / playfieldAspect, paneSize.y);
       const ImVec2 containerSize(playfieldAspect * scale, scale);
       dl->AddRectFilled(containerPos, containerPos + containerSize, IM_COL32(24, 24, 30, 255));
@@ -753,7 +708,7 @@ void StartupWizardPage::RenderOutputPreview(VPXWindowId output, const ImVec4& re
 
    const ImVec2 outputSizePixels = outputDisplaySize(output);
    const float outputAspect = outputSizePixels.x / outputSizePixels.y;
-   const ImVec2 outputPos = FitInside(panePos, paneSize, outputAspect);
+   const ImVec2 outputPos = FitRectInside(panePos, paneSize, outputAspect);
    const float scale = std::min(paneSize.x / outputAspect, paneSize.y);
    const ImVec2 outputSize(outputAspect * scale, scale);
    DrawOutputTestCard(dl, outputPos, outputSize, mode != VPX::RenderOutput::OM_DISABLED);

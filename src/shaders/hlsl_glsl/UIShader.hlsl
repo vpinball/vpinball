@@ -6,6 +6,9 @@ uniform float4x4 matWorldView : WORLDVIEWPROJ;
 
 uniform float4 clip_plane;
 
+uniform float4 staticColor_Alpha;
+#define isLinearFB (staticColor_Alpha.z != 0.0) // Target expects linear values (embedded ancillary outputs)
+
 texture Texture0; // base texture
 
 sampler2D tex_base_color : TEXUNIT0 = sampler_state // base texture
@@ -39,7 +42,11 @@ float4 ps_liveui_main(const in VS_OUTPUT_2D IN)
 {
    if (IN.clipPos.x < clip_plane.x || IN.clipPos.y < clip_plane.y || IN.clipPos.x > clip_plane.z || IN.clipPos.y > clip_plane.w)
       discard;
-   return tex2D(tex_base_color, IN.tex0) * IN.color;
+   float4 color = tex2D(tex_base_color, IN.tex0) * IN.color;
+   // Embedded ancillary outputs composite into the linear scene buffer: decode ImGui's sRGB
+   BRANCH if (isLinearFB)
+      color.rgb = InvGamma(color.rgb);
+   return color;
 }
 
 //

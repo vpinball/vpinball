@@ -19,6 +19,7 @@
 #include "renderer/Texture.h"
 #include "renderer/VRDevice.h"
 #include "ui/CaptureProgressScreen.h"
+#include "ui/live/ImGuiHelpers.h"
 
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_sdl3.h"
@@ -132,6 +133,14 @@ LiveUI::LiveUI(RenderDevice *const rd)
    overlayIO.IniFilename = nullptr;
    overlayIO.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
    SetupImGuiStyle(false);
+
+   m_ancillaryContext = ImGui::CreateContext(io.Fonts);
+   ImGui::SetCurrentContext(m_ancillaryContext);
+   ImGuiIO &ancillaryIO = ImGui::GetIO();
+   ancillaryIO.IniFilename = nullptr;
+   ancillaryIO.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+   SetupImGuiStyle(false);
+
    ImGui::SetCurrentContext(m_mainContext);
 
    NewFrame();
@@ -158,7 +167,7 @@ LiveUI::~LiveUI()
    HideUI();
    if (m_mainContext != nullptr)
    {
-      // Both contexts are mid frame (each render restarts its frame for the next one)
+      // The main and overlay contexts are mid frame (each render restarts their frame for the next one)
       ImGui::SetCurrentContext(m_overlayContext);
       ImGui::EndFrame();
       ImGui::SetCurrentContext(m_mainContext);
@@ -175,9 +184,11 @@ LiveUI::~LiveUI()
 
       ImGui_ImplSDL3_Shutdown();
 
-      // The overlay context shares the main context's font atlas: it must be destroyed first
+      // The ancillary and overlay contexts share the main context's font atlas: they must be destroyed first
+      ImGui::DestroyContext(m_ancillaryContext);
       ImGui::DestroyContext(m_overlayContext);
       ImGui::DestroyContext(m_mainContext);
+      m_ancillaryContext = nullptr;
       m_overlayContext = nullptr;
       m_mainContext = nullptr;
    }
@@ -887,6 +898,60 @@ float LiveUI::GetSDRWhiteEncoding() const
    return 0.f;
 }
 
+void LiveUI::RenderAncillaryOverlay(VPXWindowId window, const float width, const float height, const Matrix3D &outputTransform, const bool linearOutput)
+{
+   assert(VPXWindowId::VPXWINDOW_Backglass <= window && window <= VPXWindowId::VPXWINDOW_Topper);
+   if (m_player == nullptr || m_player->GetCloseState() != Player::CS_PLAYING || m_rd->GetCurrentPass() == nullptr || width <= 0.f || height <= 0.f)
+      return;
+
+   ImGuiContextScope scope(m_ancillaryContext);
+   ImGuiIO &io = ImGui::GetIO();
+   io.DeltaTime = m_mainContext->IO.DeltaTime;
+   io.DisplaySize = ImVec2(width, height);
+   io.DisplayFramebufferScale = ImVec2(1.f, 1.f);
+   io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+   ImGui::NewFrame();
+
+   ImDrawList *const drawList = ImGui::GetBackgroundDrawList();
+   const ImVec2 pos(0.f, 0.f);
+   const ImVec2 size(width, height);
+   const float cardScale = clamp(min(width, height) / 540.f, 0.75f, 2.5f);
+   DrawOutputTestCard(drawList, pos, size, true, cardScale, 32);
+
+   if (width >= 96.f && height >= 40.f)
+   {
+      const char *outputName = window == VPXWindowId::VPXWINDOW_Backglass ? "Backglass" : window == VPXWindowId::VPXWINDOW_ScoreView ? "Score View" : "Topper";
+      ImFont *const font = m_overlayBoldFont != nullptr ? m_overlayBoldFont : ImGui::GetFont();
+      float fontSize = font->LegacySize * cardScale;
+      ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, outputName);
+      const float maxWidth = width * 0.82f;
+      if (textSize.x > maxWidth)
+      {
+         fontSize *= maxWidth / textSize.x;
+         textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, outputName);
+      }
+      if (fontSize >= 6.f)
+      {
+         const ImVec2 textPos(pos.x + (width - textSize.x) * 0.5f, pos.y + 5.f * cardScale);
+         const ImVec2 padding(5.f * cardScale, 2.5f * cardScale);
+         drawList->AddRectFilled(textPos - padding, textPos + textSize + padding, IM_COL32(0, 0, 0, 170), 3.f * cardScale);
+         drawList->AddText(font, fontSize, textPos, IM_COL32(255, 255, 255, 235), outputName);
+      }
+   }
+
+   ImGui::EndFrame();
+   ImGui::Render();
+   ImDrawData *const drawData = ImGui::GetDrawData();
+   UpdateImGuiTextures(drawData);
+
+   // The transform is the ancillary content projection (including its rotation), prefixed
+   // with the mapping from the overlay's pixel layout space onto its normalized source square
+   const Matrix3D uiTransform = Matrix3D::MatrixScale(1.f / width, 1.f / height, 1.f) * outputTransform;
+
+   bool hasContent = false;
+   EmitDrawListsOrtho(drawData, 0.f, -kOverlayDepthShift, hasContent, m_ancillaryUIPool[window], &uiTransform, linearOutput);
+}
+
 void LiveUI::RenderUI()
 {
    ImGui::SetCurrentContext(m_mainContext);
@@ -1206,11 +1271,9 @@ float LiveUI::EmitDrawListCommands(ImDrawData *const draw_data, vec4 uiParams, c
          {
             m_rd->m_uiShader->SetVector(ShaderUniform::clip_plane, cmd->ClipRect.x, cmd->ClipRect.y, cmd->ClipRect.z, cmd->ClipRect.w);
             m_rd->m_uiShader->SetTexture(ShaderUniform::tex_base_color, cmd->GetTexID(), m_player->IsVR() ? SamplerFilter::SF_ANISOTROPIC : SamplerFilter::SF_BILINEAR);
-#if !defined(ENABLE_DX9) // DX9 samples raw values (see UIShader.hlsl)
             // ImGui works in sRGB: the shader re-encodes textures that sampling decodes (table images)
             uiParams.y = (cmd->GetTexID() != nullptr && cmd->GetTexID()->IsSRGB()) ? 1.f : 0.f;
             m_rd->m_uiShader->SetVector(ShaderUniform::staticColor_Alpha, &uiParams);
-#endif
 #if defined(ENABLE_BGFX)
             m_rd->DrawTransientMesh(m_rd->m_uiShader, true, depthSort, geo, RenderDevice::TRIANGLELIST, cmd->IdxOffset, cmd->ElemCount);
 #else
@@ -1223,29 +1286,37 @@ float LiveUI::EmitDrawListCommands(ImDrawData *const draw_data, vec4 uiParams, c
    return depthSort;
 }
 
-float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhite, const float depthStart, bool &hasContent, UIGeometryPool &pool)
+float LiveUI::EmitDrawListsOrtho(
+   ImDrawData *const draw_data, const float sdrWhite, const float depthStart, bool &hasContent, UIGeometryPool &pool, const Matrix3D *uiTransform, const bool linearOutput)
 {
    const ImGuiIO &io = ImGui::GetIO();
-   const Matrix3D matRotate = Matrix3D::MatrixRotateZ(static_cast<float>(m_rotate * (M_PI / 2.0)));
-   Matrix3D matTranslate;
-   switch (m_rotate)
-   {
-   case 0: matTranslate = Matrix3D::MatrixIdentity(); break;
-   case 1: matTranslate = Matrix3D::MatrixTranslate(io.DisplaySize.y, 0, 0); break;
-   case 2: matTranslate = Matrix3D::MatrixTranslate(io.DisplaySize.x, io.DisplaySize.y, 0); break;
-   case 3: matTranslate = Matrix3D::MatrixTranslate(0, io.DisplaySize.x, 0); break;
-   default: assert(false); return depthStart;
-   }
-   const float right = (m_rotate == 1 || m_rotate == 3) ? io.DisplaySize.y : io.DisplaySize.x;
-   const float bottom = (m_rotate == 1 || m_rotate == 3) ? io.DisplaySize.x : io.DisplaySize.y;
-   // Orthographic mapping of the UI pixel space onto the rasterization target
    Matrix3D matView[2];
-   matView[0] = matRotate * matTranslate * Matrix3D::MatrixOrthoOffCenterRH(0.f, right, bottom, 0.f, 0.f, 1.f);
+   if (uiTransform != nullptr)
+   {
+      matView[0] = *uiTransform;
+   }
+   else
+   {
+      const Matrix3D matRotate = Matrix3D::MatrixRotateZ(static_cast<float>(m_rotate * (M_PI / 2.0)));
+      Matrix3D matTranslate;
+      switch (m_rotate)
+      {
+      case 0: matTranslate = Matrix3D::MatrixIdentity(); break;
+      case 1: matTranslate = Matrix3D::MatrixTranslate(io.DisplaySize.y, 0, 0); break;
+      case 2: matTranslate = Matrix3D::MatrixTranslate(io.DisplaySize.x, io.DisplaySize.y, 0); break;
+      case 3: matTranslate = Matrix3D::MatrixTranslate(0, io.DisplaySize.x, 0); break;
+      default: assert(false); return depthStart;
+      }
+      const float right = (m_rotate == 1 || m_rotate == 3) ? io.DisplaySize.y : io.DisplaySize.x;
+      const float bottom = (m_rotate == 1 || m_rotate == 3) ? io.DisplaySize.x : io.DisplaySize.y;
+      // Orthographic mapping of the UI pixel space onto the rasterization target
+      matView[0] = matRotate * matTranslate * Matrix3D::MatrixOrthoOffCenterRH(0.f, right, bottom, 0.f, 0.f, 1.f);
+   }
    if (m_rd->m_nEyes == 2)
       matView[1] = matView[0];
    m_rd->m_uiShader->SetMatrix(ShaderUniform::matWorldView, &matView[0], m_rd->m_nEyes);
-   // UI shader parameters: y = texture is sRGB decoded (set per draw, unused on DX9), w = HDR white level (BGFX)
-   vec4 uiParams(0.f, 0.f, 0.f, sdrWhite);
+   // UI shader parameters: y = texture is sRGB decoded (set per draw), z = output linear values, w = HDR white level (BGFX)
+   vec4 uiParams(0.f, 0.f, linearOutput ? 1.f : 0.f, sdrWhite);
    m_rd->ResetRenderState();
    m_rd->SetRenderState(RenderState::COLORWRITEENABLE, RenderState::RGBMASK_RGBA);
    m_rd->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_TRUE);
