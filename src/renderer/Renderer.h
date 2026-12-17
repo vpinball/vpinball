@@ -535,6 +535,7 @@ private:
    {
       std::unique_ptr<Texture> sdf; // segment SDF texture (for magnified rendering)
       std::unique_ptr<Texture> cov; // prefiltered coverage (for minified rendering)
+      float haloGain = 1.f; // Glow normalization, see Renderer.cpp GetSegHaloGain
    };
    SegDisplayAtlas m_segDisplay[5][9];
    void GetSegSDF(SegDisplayAtlas& atlas, const char* const name) const;
@@ -542,6 +543,7 @@ private:
 public:
    vec4 m_segColor[8]; // Base seg color and brightness
    vec4 m_segUnlitColor[8]; // unlit color and back glow
+   float m_segColorFade[8]; // Alpha.ProfileNColorFade, see Renderer.cpp GetDisplayLevel
 
    // DMD rendering
    bool m_dmdUseLegacyRenderer[7];
@@ -560,6 +562,7 @@ public:
    vec4 m_dmdDotColor[7]; // Base dot color and brightness
    vec4 m_dmdDotProperties[7]; // size, sharpness, rounding, back glow
    vec4 m_dmdUnlitDotColor[7]; // unlit color
+   float m_dmdColorFade[7]; // DMD.ProfileNColorFade, see Renderer.cpp GetDisplayLevel
 };
 
 // Tonemapping parameter helpers shared by the scene tonemapper (RenderView) and the ancillary window HDR output path (Renderer)

@@ -48,6 +48,15 @@ void DisplayProfileSettingsPage::BuildPage()
       [this](float, float v) { m_previewBrightness = v; },
       [](Settings&) { /* UI state, not persisted */ }, //
       [](float, Settings&, bool) { /* UI state, not persisted */ }));
+
+   // The glow (Diffuse Glow) is only seen through rough glass, which the displays have when their part or overlay sets one
+   AddItem(std::make_unique<InGameUIItem>(
+      VPX::Properties::FloatPropertyDef(""s, ""s, "Preview Glass Roughness"s, "Adjust the glass roughness of the preview, to see the glow of the dots or segments (Diffuse Glow)."s, false, 0.f, 1.f, 0.05f, 0.f), 1.f, "%4.2f"s, //
+      [this]() { return m_previewGlassRoughness; }, // Live
+      [this](const Settings&) { return m_previewGlassRoughness; }, // Stored
+      [this](float, float v) { m_previewGlassRoughness = v; },
+      [](Settings&) { /* UI state, not persisted */ }, //
+      [](float, Settings&, bool) { /* UI state, not persisted */ }));
 }
 
 void DisplayProfileSettingsPage::BuildDMDPage()
@@ -80,6 +89,13 @@ void DisplayProfileSettingsPage::BuildDMDPage()
       Settings::m_propDMD_ProfileDiffuseGlow[profile], 1.f, "%4.1f"s, //
       [this, profile]() { return m_player->m_renderer->m_dmdDotProperties[profile].w; }, //
       [this, profile](float, float v) { m_player->m_renderer->m_dmdDotProperties[profile].w = v; }));
+
+#if defined(ENABLE_BGFX) // Only used by the BGFX display shader (see Renderer.cpp GetDisplayLevel)
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propDMD_ProfileColorFade[profile], 1.f, "%4.2f"s, //
+      [this, profile]() { return m_player->m_renderer->m_dmdColorFade[profile]; }, //
+      [this, profile](float, float v) { m_player->m_renderer->m_dmdColorFade[profile] = v; }));
+#endif
 
    // TODO it would be nice to implement a pincab friendly color picker
    m_srgbLit.r = static_cast<int>(sRGB(m_player->m_renderer->m_dmdDotColor[profile].x) * 255.f);
@@ -177,6 +193,11 @@ void DisplayProfileSettingsPage::BuildAlphaPage()
       Settings::m_propAlpha_ProfileDiffuseGlow[profile], 1.f, "%4.1f"s, //
       [this, profile]() { return m_player->m_renderer->m_segUnlitColor[profile].w; }, //
       [this, profile](float, float v) { m_player->m_renderer->m_segUnlitColor[profile].w = v; }));
+
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propAlpha_ProfileColorFade[profile], 1.f, "%4.2f"s, //
+      [this, profile]() { return m_player->m_renderer->m_segColorFade[profile]; }, //
+      [this, profile](float, float v) { m_player->m_renderer->m_segColorFade[profile] = v; }));
 
    // TODO it would be nice to implement a pincab friendly color picker
    m_srgbLit.r = static_cast<int>(sRGB(m_player->m_renderer->m_segColor[profile].x) * 255.f);
@@ -327,7 +348,7 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
    if (m_selectedProfile < 7)
    {
       m_player->m_renderer->SetupDMDRender(m_selectedProfile, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, m_dmdTexture, 1.0f, 0.f, displayOutput, nullptr, vec4(0.f, 0.f, 0.f, 0.f),
-         vec3(1.f, 1.f, 1.f), 0.f, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
+         vec3(1.f, 1.f, 1.f), m_previewGlassRoughness, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
    }
    else
    {
@@ -365,7 +386,7 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
          break;
       }
       g_pplayer->m_renderer->SetupSegmentRenderer(m_selectedProfile - 7, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, family, type, frame, displayOutput, nullptr,
-         vec4(0.f, 0.f, 0.f, 0.f), vec3(1.f, 1.f, 1.f), 0.f, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
+         vec4(0.f, 0.f, 0.f, 0.f), vec3(1.f, 1.f, 1.f), m_previewGlassRoughness, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
    }
 
    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();

@@ -22,6 +22,7 @@ private:
 
    int m_selectedProfile = 0;
    float m_previewBrightness = 1.f;
+   float m_previewGlassRoughness = 0.f;
    std::shared_ptr<BaseTexture> m_dmdTexture;
    struct Particle
    {

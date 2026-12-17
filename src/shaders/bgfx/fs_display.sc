@@ -77,6 +77,7 @@ uniform vec4 displayProperties;
 	uniform vec4 alphaSegState[4];
 	#define segTileSize   (displayProperties.xy) // Size in texels of a SDF tile (the texture holds 4 RGBA tiles side by side, each channel being the SDF of a segment)
 	#define displayWhite  (displayProperties.z)  // Output white (SDR) or peak (HDR), see Renderer::DisplayOutput
+	#define fullLevelY    (displayProperties.w)  // Luminance of a fully lit segment relative to the output white or peak, see DisplayToneMap
 
 	SAMPLER2D(displayCov, 2); // Prefiltered version of displayTex: left half holds the sharp coverage, right half the squared SDF (see Renderer::SetupSegmentRenderer)
 #endif
@@ -95,7 +96,8 @@ uniform vec4 displayProperties;
 	#define displayWhite   (vRes_Alpha_time.w)          // Output white (SDR) or peak (HDR), see Renderer::DisplayOutput
 	#define coloredDMD     (displayProperties.x != 0.0) // Linear luminance or sRGB color
 	#define sdfOffset      (displayProperties.y)        // Offset needed for SDF=0.5 at border decreasing to 0.0: 0.5 * (1.0 + (1.0 / (float(N_SAMPLES) + 0.5)) * dotSize / 2.0)
-	#define dotThreshold   (displayProperties.z)        // Threshold inside SDF (so > 0.5): 0.5 + 0.5 * (0.025 /* Antialiasing */ + dotSize * (1.0 - dotSharpness) /* Darkening around border inside dot */);
+	#define dotThreshold   (displayProperties.z)        // Threshold inside SDF (so >= 0.5): 0.5 + 0.5 * dotSize * (1.0 - dotSharpness), darkening the dot from its border inward (antialiasing is added by thr below)
+	#define fullLevelY     (displayProperties.w)        // Luminance of a fully lit dot relative to the output white or peak, see DisplayToneMap
 #endif
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -197,50 +199,58 @@ vec3 CrtEmitter(const vec2 uv, const vec2 outSize, const vec2 dUvDx, const vec2 
 
 
 // Tonemapping of the displays drawn outside of the tonemapped scene (desktop backdrop, embedded or dedicated window, see Renderer::ColorSpace)
-// into [0, displayWhite], the output white (SDR) or peak (HDR) in units of the target (see Renderer::DisplayOutput). All keep the hue, as they
-// scale the color by a factor evaluated on its brightest channel
+// into [0, displayWhite], the output white (SDR) or peak (HDR) in units of the target (see Renderer::DisplayOutput)
 #define MAX_BURST 1000.0 // Clamp of the brightest channel, as overflow leads to nan/inf, rendered as black blobs (at least on NVidia hardware)
 
 #if defined(CRT)
-// CRT/LCD/video frames are display referred (authored for SDR, white at the SDR white): shown as authored, clipped at the output white or peak
-vec3 DisplayToneMap(const vec3 color, const float white, const vec3 fullColor /* unused */)
+// CRT/LCD/video frames are display referred (authored for SDR, white at the SDR white): shown as authored, clipped at the output white or
+// peak, keeping the hue
+vec3 DisplayToneMap(const vec3 color, const float white)
 {
     return color * (white / max(white, max(max(color.r, color.g), color.b)));
 }
 #else
-#define DISPLAY_KNEE 0.8 // Linear below this level, relative to the output white or peak
-
-// Shoulder of x (relative to the output white or peak): slope 1 at the knee, reaching 1 at end (> 1), clamped above
-float DisplayShoulder(const float x, const float end)
+// DMD (luminance and RGB frames) and segments, alike on SDR and HDR, mapped like the ACES 2.0 output transform: lightness, then gamut.
+// The emitted light is first scaled on the CPU, all shades alike (see Renderer.cpp GetDisplayLevel), so the brightest channel of the full
+// level may exceed what the output shows when brightness is traded for color (Color Fade). Colors the output can show are then kept as
+// they are. The others have their light above the full level (dot and segment profiles, glow) clipped to it, keeping the hue, then fade
+// toward white at constant Oklab lightness and hue: only the shades the output can not show in their color lose saturation, the brighter
+// the more
+vec3 DisplayToneMap(const vec3 color, const float white)
 {
-    BRANCH if (x <= DISPLAY_KNEE)
-        return x;
-    const float t = (x - DISPLAY_KNEE) * (1.0 / (1.0 - DISPLAY_KNEE));
-    const float T = (end - DISPLAY_KNEE) * (1.0 / (1.0 - DISPLAY_KNEE));
-    return min(DISPLAY_KNEE + (1.0 - DISPLAY_KNEE) * t * (1.0 + t * (1.0 / (T * T))) / (1.0 + t), 1.0);
-}
-
-// Factor by which GetEmitterColor (Renderer.cpp) raised the lit color for its luminance to be the calibrated brightness: ratio of its brightest
-// channel to its luminance (1 for grays, 3.6 for the orange neon tint). RGB DMD frames are not raised
-float EmitterBoost()
-{
-#if defined(DMD)
-    BRANCH if (coloredDMD)
-        return 1.0;
-#endif
-    const float l = dot(lit, vec3(0.2126, 0.7152, 0.0722)); // Rec. 709 luminance (linear)
-    return l > 1e-6 ? max(max(lit.r, lit.g), lit.b) / l : 1.0;
-}
-
-// DMD (luminance and RGB frames) and segments, alike on SDR and HDR: unchanged if the full level of the display (brightest channel of fullColor,
-// the fully lit color, an RGB frame white being at the brightness level) fits under the output white or peak, otherwise linear up to the knee,
-// then an extended Reinhard shoulder mapping the full level to it, so all shades stay apart. Glow above the full level is clipped
-vec3 DisplayToneMap(const vec3 color, const float white, const vec3 fullColor)
-{
-    const float m = clamp(max(max(color.r, color.g), color.b), 1e-6, MAX_BURST);
-    const float fullLevel = max(max(fullColor.r, fullColor.g), fullColor.b) / white;
-    const float y = fullLevel <= 1.0 ? min(m / white, 1.0) : DisplayShoulder(m / white, fullLevel);
-    return color * (y * white / m);
+    vec3 c = min(color, vec3_splat(MAX_BURST)) * (1.0 / white); // Relative to the output white or peak
+    BRANCH if (max(max(c.r, c.g), c.b) <= 1.0)
+        return c * white;
+    const float y = dot(c, vec3(0.2126, 0.7152, 0.0722)); // Rec. 709 luminance (linear)
+    c *= (y > fullLevelY && fullLevelY > 0.0) ? fullLevelY / y : 1.0;
+    // Oklab (Bjoern Ottosson, 2020) lightness and chroma, as the cube roots of the LMS cone responses (c is never negative here)
+    const vec3 lms_ = pow(vec3(dot(c, vec3(0.4122214708, 0.5363325363, 0.0514459929)), dot(c, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
+        dot(c, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3_splat(1.0 / 3.0));
+    const float L = min(dot(lms_, vec3(0.2104542553, 0.7936177850, -0.0040720468)), 1.0); // At most white
+    const vec2 ab = vec2(dot(lms_, vec3(1.9779984951, -2.4285922050, 0.4505937099)), dot(lms_, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+    // Back to LMS, the chroma scaled by t: lms_(t) = L + t * k
+    const vec3 k = vec3(dot(ab, vec2(0.3963377774, 0.2158037573)), dot(ab, vec2(-0.1055613458, -0.0638541728)), dot(ab, vec2(-0.0894841775, -1.2914855480)));
+    // Largest chroma scale that the output can show (bisection: 7 steps keep the chroma within 1/128, always in the gamut)
+    float lo = 0.0;
+    float hi = 1.0;
+    UNROLL for (int i = 0; i < 7; ++i)
+    {
+        const float t = 0.5 * (lo + hi);
+        const vec3 q = vec3_splat(L) + t * k;
+        const vec3 lms = q * q * q;
+        const vec3 p = vec3(dot(lms, vec3(4.0767416621, -3.3077115913, 0.2309699292)), dot(lms, vec3(-1.2684380046, 2.6097574011, -0.3413193965)),
+            dot(lms, vec3(-0.0041960863, -0.7034186147, 1.7076127010)));
+        const bool inGamut = max(max(p.r, p.g), p.b) <= 1.0 && min(min(p.r, p.g), p.b) >= 0.0;
+        lo = inGamut ? t : lo;
+        hi = inGamut ? hi : t;
+    }
+    // TODO HDR outputs: this is the Rec.709 gamut, while HDR displays usually cover about P3 (HDR10 encodes BT.2020). Testing against the
+    // display gamut (P3, or the primaries reported by the system) would keep bright saturated colors more saturated (an sRGB red can be about
+    // 1.2x brighter on a P3 panel)
+    const vec3 q = vec3_splat(L) + lo * k;
+    const vec3 lms = q * q * q;
+    return clamp(vec3(dot(lms, vec3(4.0767416621, -3.3077115913, 0.2309699292)), dot(lms, vec3(-1.2684380046, 2.6097574011, -0.3413193965)),
+        dot(lms, vec3(-0.0041960863, -0.7034186147, 1.7076127010))), 0.0, 1.0) * white;
 }
 #endif
 
@@ -317,7 +327,7 @@ void main()
 				// directly. The lower bound is the fixed width used before, reached as soon as it is magnified
 				vec4 aa = vec4_splat(max(0.5 * sdfTexPerPx / 32.0, 0.025));
 				sharp = smoothstep(vec4_splat(0.5) - aa, vec4_splat(0.5) + aa, sdf);
-				diffuse = diffuseStrength * sdf * sdf; // Magic formula to simulate light dispersion at maximum glass roughness
+				diffuse = diffuseStrength * sdf * sdf; // Light dispersion at maximum glass roughness, normalized to the segment light (see Renderer.cpp GetSegHaloGain)
 			}
 			vec4 light = mix(sharp, diffuse, roughness);
 			//unlitLum4 += light;
@@ -349,7 +359,7 @@ void main()
 					// SDF is 0.5 at dot border, increasing inside, linearly decreasing to 0 outside
 					float sdf = clamp(sdfOffset - length(dotRelativePos - vec2(x,y)) * (0.5 / (float(N_SAMPLES) + 0.5)), 0.0, 1.0);
 					float sharp = smoothstep(minThr, maxThr, sdf); // Compute dot lighting contribution (0 outside of this dot)
-					float diffuse = diffuseStrength * sdf * sdf; // Magic formula to evaluate light dispersion at maximum glass roughness
+					float diffuse = diffuseStrength * sdf * sdf; // Light dispersion at maximum glass roughness, normalized to the dot light (see Renderer.cpp GetDotHaloGain)
 					float light = mix(sharp, diffuse, roughness);
 					unlitLum += light;
 					if (coloredDMD) // RGB data (maybe sRGB, but this is handled by the hardware sampler)
@@ -414,16 +424,8 @@ void main()
 
 	#endif
 
-	// SDR output (modes 1 and 2): saturated tints can not reach their calibrated luminance (a sRGB orange only has 0.28 at white), so the boost
-	// of GetEmitterColor is undone on the emitted light only (not on the unlit dots and glass), its full level then being the brightness
-	vec3 litColor = lit;
-	#if !defined(CRT)
-	BRANCH if (displayOutputMode == 1.0 || displayOutputMode == 2.0)
-		litColor *= 1.0 / EmitterBoost();
-	#endif
-
 	// Shading is a mix of basic shading (just tinted texture ambient if any) and transmitted (tinted emitter ambient + light)
-	vec3 lum = unlitLum * unlit + litLum * litColor;
+	vec3 lum = unlitLum * unlit + litLum * lit;
 	if (hasGlass)
 		lum = mix(lum, glassAmbient, 0.5 * glass.a);
 	lum *= glass.rgb;
@@ -433,12 +435,12 @@ void main()
 	BRANCH if (displayOutputMode == 0.0)      // Linear, part of the scene
 		outLum = lum;
 	else BRANCH if (displayOutputMode == 1.0 || displayOutputMode == 3.0) // Tonemapped linear: desktop backdrop or embedded window (SDR or HDR), HDR dedicated window
-		outLum = DisplayToneMap(lum, displayWhite, litColor);
+		outLum = DisplayToneMap(lum, displayWhite);
 	else BRANCH if (displayOutputMode == 2.0) // Tonemapped sRGB, SDR dedicated window or in game UI
-		outLum = FBGamma(DisplayToneMap(lum, displayWhite, litColor));
+		outLum = FBGamma(DisplayToneMap(lum, displayWhite));
 	else // Tonemapped, then encoded like the UI on a HDR backbuffer (in game UI preview)
 	{
-		outLum = DisplayToneMap(lum, displayWhite, litColor) * abs(uiSdrWhite);
+		outLum = DisplayToneMap(lum, displayWhite) * abs(uiSdrWhite);
 		BRANCH if (uiSdrWhite > 0.0)
 			outLum = LinearSRGBToPQBT2020(outLum);
 	}

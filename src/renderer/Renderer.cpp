@@ -299,6 +299,7 @@ void Renderer::ApplyTableSettings()
       m_dmdDotProperties[profile].x = m_table->GetSettings().GetDMD_ProfileDotSize(profile);
       m_dmdDotProperties[profile].y = m_table->GetSettings().GetDMD_ProfileDotSharpness(profile);
       m_dmdDotProperties[profile].w = m_table->GetSettings().GetDMD_ProfileDiffuseGlow(profile);
+      m_dmdColorFade[profile] = clampToRange(Settings::GetDMD_ProfileColorFade_Property(profile), m_table->GetSettings().GetDMD_ProfileColorFade(profile));
       m_dmdUnlitDotColor[profile] = convertColor(m_table->GetSettings().GetDMD_ProfileUnlitDotColor(profile), 1.f);
       // Convert color as settings are sRGB color while shader needs linear RGB color
       m_dmdDotColor[profile].x = InvsRGB(m_dmdDotColor[profile].x);
@@ -315,6 +316,7 @@ void Renderer::ApplyTableSettings()
       m_segColor[profile] = convertColor(m_table->GetSettings().GetAlpha_ProfileColor(profile),
          clampToRange(Settings::GetAlpha_ProfileBrightness_Property(profile), m_table->GetSettings().GetAlpha_ProfileBrightness(profile)));
       m_segUnlitColor[profile] = convertColor(m_table->GetSettings().GetAlpha_ProfileUnlit(profile), m_table->GetSettings().GetAlpha_ProfileDiffuseGlow(profile));
+      m_segColorFade[profile] = clampToRange(Settings::GetAlpha_ProfileColorFade_Property(profile), m_table->GetSettings().GetAlpha_ProfileColorFade(profile));
       // Convert color as settings are sRGB color while shader needs linear RGB color
       m_segColor[profile].x = InvsRGB(m_segColor[profile].x);
       m_segColor[profile].y = InvsRGB(m_segColor[profile].y);
@@ -978,6 +980,27 @@ void Renderer::UpdateStereoShaderState()
    }
 }
 
+// Sharp coverage of the segments of a SDF atlas (smoothstep of their SDF around 0.5) relative to their glow (fs_display.sc: Diffuse Glow * SDF^2,
+// seen through rough glass), over the whole atlas: the glow is scaled by it to carry the light of the segments, as the glass only spreads it
+// (the segments of an atlas share a stroke width, so one ratio fits them all)
+static float GetSegHaloGain(const Texture* const sdf)
+{
+   const std::shared_ptr<const BaseTexture> bmp = sdf->GetRawBitmap(false, 0);
+   if (bmp == nullptr || (bmp->m_format != BaseTexture::RGBA && bmp->m_format != BaseTexture::SRGBA)) // Sampled as linear RGBA (4 segments per texel)
+      return 1.f;
+   const uint8_t* const data = static_cast<const uint8_t*>(bmp->datac());
+   const size_t n = static_cast<size_t>(bmp->width()) * bmp->height() * 4;
+   double sharp = 0., halo = 0.;
+   for (size_t i = 0; i < n; i++)
+   {
+      const float d = static_cast<float>(data[i]) * (float)(1.0 / 255.0);
+      const float t = clamp((d - 0.475f) * (float)(1. / 0.05), 0.f, 1.f); // Magnified antialiasing of fs_display.sc
+      sharp += t * t * (3.f - 2.f * t);
+      halo += d * d;
+   }
+   return halo > 0. ? static_cast<float>(sharp / halo) : 1.f;
+}
+
 // Loads a segment SDF atlas together with its pre-integrated coverage atlas '<name>-cov.webp' (generated offline
 // alongside the SDF atlases by tools/alphaseg/extract-segs.py and expected to be in sync with them: the left
 // half holds the sharp segment coverage, the right half the squared SDF for glass light dispersion). Box filtered
@@ -991,6 +1014,7 @@ void Renderer::GetSegSDF(SegDisplayAtlas& atlas, const char* const name) const
    atlas.sdf.reset(Texture::CreateFromFile(path, false));
    if (atlas.sdf == nullptr)
       return;
+   atlas.haloGain = GetSegHaloGain(atlas.sdf.get());
    atlas.cov.reset(Texture::CreateFromFile(path.parent_path() / (path.stem().string() + "-cov.webp"), false));
    if (atlas.cov != nullptr)
    {
@@ -1003,13 +1027,94 @@ void Renderer::GetSegSDF(SegDisplayAtlas& atlas, const char* const name) const
 // Emitter color (part color times profile tint), scaled for its luminance to equal its brightest channel: the brightness then is the luminance
 // of a lit dot/segment whatever its hue, as the datasheet values it is calibrated on are photometric (the orange neon tint only has a luminance
 // of 0.28: scaling its channels alone gave a 3.6x too dark display). Grays are unchanged, so a dark part color still dims its display.
-// A SDR output can not reach these luminances for saturated hues: fs_display.sc undoes this scale there (see EmitterBoost), the brightness then being the level of the brightest channel
+// Outputs that can not reach these luminances in saturated hues (like SDR) trade color for brightness, see GetDisplayLevel
 static vec3 GetEmitterColor(const vec3& color, const vec4& tint)
 {
    const vec3 c(color.x * tint.x, color.y * tint.y, color.z * tint.z);
    const float luminance = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z; // Rec. 709 (linear)
    const float scale = luminance > 1e-6f ? max(max(c.x, c.y), c.z) / luminance : 0.f;
    return vec3(c.x * scale, c.y * scale, c.z * scale);
+}
+
+// Scale of the emitted light of a DMD or segment display drawn outside of the scene (see fs_display.sc DisplayToneMap), all shades alike.
+// The display color (hue), its shades (duty cycle levels, told apart by their ratios) and its calibrated brightness can not all be kept when
+// the output can not reach that brightness in that color (a saturated orange reaches 0.28 of the SDR white luminance, the neon plasma
+// calibration is 1.0). So the calibrated full level is kept while the output shows it in the exact color. Above the most the exact color
+// reaches, the lightness (cube root of the luminance, as perceived) rolls off toward the output white at the fade rate (profile Color Fade),
+// trading saturation for brightness: the brightness setting then acts up to white. 0 keeps the exact color.
+// fullColor is the fully lit color through the glass tint (so that a tinted glass still dims where the output can show it, without wasting
+// the output range where it can not), white the output white or peak (see DisplayOutput)
+static float GetDisplayLevel(const vec3& fullColor, const float white, const float fade)
+{
+   const float fullY = max(0.2126f * fullColor.x + 0.7152f * fullColor.y + 0.0722f * fullColor.z, 1e-6f); // Rec. 709 luminance (linear)
+   const float fullMax = max(max(fullColor.x, fullColor.y), fullColor.z);
+   const float exactY = fullY * min(1.f, white / max(fullMax, 1e-6f)); // Most luminance the output shows in the exact full color
+   if (exactY >= fullY)
+      return 1.f;
+   const float exactL = cbrtf(exactY / white);
+   const float headL = max(1.f - exactL, 1e-4f); // Lightness left between the exact color maximum and white
+   const float l = exactL + headL * (1.f - expf(-fade * (cbrtf(fullY / white) - exactL) / headL)); // Slope fade at the exact color maximum, reaching white asymptotically
+   return white * l * l * l / fullY;
+}
+
+// Light emitted by a dot as fs_display.sc renders it, relative to a uniform dot of the same diameter (size, relative to the dot pitch), which
+// the brightness is calibrated for: the shader darkens the dot from its border inward to the sharpness threshold (smoothstep of its SDF, see
+// the DMD part of fs_display.sc), so it emits less (0.575 at Dot Sharpness 0.9, whatever the size). Radial integral of that profile, for a
+// large display (no antialiasing widening, which roughly keeps the emitted light anyway)
+static float GetDotEmission(const float size, const float sharpness)
+{
+   constexpr float nSamples = 2.f; // N_SAMPLES of fs_display.sc
+   const float radius = 0.5f * size;
+   if (radius <= 0.f)
+      return 1.f;
+   const float sdfOffset = 0.5f * (1.f + (1.f / (nSamples + 0.5f)) * size / 2.f); // As set for the shader, see Renderer::SetupDMDRender
+   const float threshold = 0.5f + 0.5f * (size * (1.f - sharpness));
+   constexpr int steps = 64;
+   float sum = 0.f;
+   for (int i = 0; i < steps; i++)
+   {
+      const float r = (static_cast<float>(i) + 0.5f) * (radius / static_cast<float>(steps));
+      const float t = clamp((sdfOffset - r * (0.5f / (nSamples + 0.5f)) - 0.5f) / max(threshold - 0.5f, 1e-6f), 0.f, 1.f);
+      sum += t * t * (3.f - 2.f * t) * r;
+   }
+   return 2.f * sum * (radius / static_cast<float>(steps)) / (radius * radius); // Profile integral over the area of the uniform dot (pi cancels out)
+}
+
+// Light of a dot as rendered relative to its glow (fs_display.sc: Diffuse Glow * SDF^2 over the 5x5 dots around it, seen through rough glass):
+// the glow is scaled by it to carry the light of the dot, as the glass only spreads it
+static float GetDotHaloGain(const float size, const float sharpness)
+{
+   constexpr float nSamples = 2.f; // N_SAMPLES of fs_display.sc
+   const float radius = 0.5f * size;
+   const float sdfOffset = 0.5f * (1.f + (1.f / (nSamples + 0.5f)) * size / 2.f); // As set for the shader, see Renderer::SetupDMDRender
+   constexpr int steps = 40; // Over a quadrant of the 5x5 dots
+   constexpr float halfWidth = nSamples + 0.5f;
+   float sum = 0.f;
+   for (int j = 0; j < steps; j++)
+      for (int i = 0; i < steps; i++)
+      {
+         const float x = (static_cast<float>(i) + 0.5f) * (halfWidth / static_cast<float>(steps));
+         const float y = (static_cast<float>(j) + 0.5f) * (halfWidth / static_cast<float>(steps));
+         const float r = sqrtf(x * x + y * y);
+         const float sdf = clamp(sdfOffset - r * (0.5f / (nSamples + 0.5f)), 0.f, 1.f);
+         sum += sdf * sdf;
+      }
+   const float cell = halfWidth / static_cast<float>(steps);
+   const float halo = 4.f * sum * cell * cell;
+   const float dot = GetDotEmission(size, sharpness) * (float)M_PI * radius * radius;
+   return halo > 0.f ? dot / halo : 1.f;
+}
+
+// Emitted light (scaled by GetDisplayLevel outside of the scene) and luminance of a fully lit dot or segment (emitted over unlit light,
+// through the glass tint) relative to the output white or peak, for the light above it to be clipped (see fs_display.sc DisplayToneMap)
+static vec4 GetDisplayLitColor(const vec3& lit, const vec3& unlit, const vec3& glassTint, const Renderer::DisplayOutput& displayOutput, const float fade)
+{
+   if (displayOutput.colorSpace == Renderer::ColorSpace::Linear) // Part of the scene, mapped by its tonemapping
+      return vec4(lit.x, lit.y, lit.z, 0.f);
+   const float level = GetDisplayLevel(vec3(lit.x * glassTint.x, lit.y * glassTint.y, lit.z * glassTint.z), displayOutput.white, fade);
+   const vec3 c(lit.x * level, lit.y * level, lit.z * level);
+   const float fullY = 0.2126f * (c.x + unlit.x) * glassTint.x + 0.7152f * (c.y + unlit.y) * glassTint.y + 0.0722f * (c.z + unlit.z) * glassTint.z;
+   return vec4(c.x, c.y, c.z, fullY / displayOutput.white);
 }
 
 // World space position derivatives of a display quad along its u and v coordinates (tangent, bitangent)
@@ -1145,15 +1250,17 @@ void Renderer::SetupSegmentRenderer(int profile, const bool isBackdrop, const ve
 
    const float fullBrightness = brightness * m_segColor[profile].w;
    const vec3 segColor = GetEmitterColor(color, m_segColor[profile]);
-   m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vColor_Intensity, segColor.x * fullBrightness, segColor.y * fullBrightness, segColor.z * fullBrightness, // Lit segment color
-      m_segUnlitColor[profile].w); // Diffuse strength
+   const vec4 lit = GetDisplayLitColor(vec3(segColor.x * fullBrightness, segColor.y * fullBrightness, segColor.z * fullBrightness),
+      vec3(m_segUnlitColor[profile].x, m_segUnlitColor[profile].y, m_segUnlitColor[profile].z), glassTint, displayOutput, m_segColorFade[profile]);
+   m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vColor_Intensity, lit.x, lit.y, lit.z, // Lit segment color
+      m_segUnlitColor[profile].w * segAtlas.haloGain); // Diffuse strength, the glow carrying the light of the segments (see GetSegHaloGain)
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, m_segUnlitColor[profile].x, m_segUnlitColor[profile].y,
       m_segUnlitColor[profile].z, // Unlit segment color (ambient)
       static_cast<float>(displayOutput.colorSpace)); // Output color space (see Renderer::ColorSpace)
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::displayProperties, 0.25f * static_cast<float>(segAtlas.sdf->m_width),
       static_cast<float>(segAtlas.sdf->m_height), // Size in texels of a SDF tile (the texture holds 4 tiles side by side)
       displayOutput.white, // Output white (SDR) or peak (HDR), see Renderer::DisplayOutput
-      0.f); // Unused
+      lit.w); // Luminance of a fully lit segment relative to the output white or peak (see GetDisplayLitColor)
    m_renderDevice->m_DMDShader->SetFloat4v(ShaderUniform::alphaSegState, segs, 4);
    m_renderDevice->m_DMDShader->SetTexture(ShaderUniform::displayTex, segAtlas.sdf.get(), true, SamplerFilter::SF_TRILINEAR, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP);
    m_renderDevice->m_DMDShader->SetTexture(ShaderUniform::displayCov,
@@ -1198,18 +1305,23 @@ void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& co
    {
       SetupDisplayRenderer(isBackdrop, vertices, emitterPad, glassTint, glassRougness, glassTex, glassArea, glassAmbient, unmirror);
 
-      const float fullBrightness = brightness * m_dmdDotColor[profile].w;
+      // The dot shading darkens the dot border: lit and unlit dots are raised to emit the light of the uniform dots they are calibrated for
+      // (capped, as a very low Dot Sharpness leaves little light)
+      const float dotGain = 1.f / max(GetDotEmission(m_dmdDotProperties[profile].x, m_dmdDotProperties[profile].y), 0.01f);
+      const float fullBrightness = brightness * m_dmdDotColor[profile].w * dotGain;
+      const vec3 unlitColor(m_dmdUnlitDotColor[profile].x * dotGain, m_dmdUnlitDotColor[profile].y * dotGain, m_dmdUnlitDotColor[profile].z * dotGain);
       // Luminance frames take the profile tint, RGB frames carry their own colors (only scaled by the part color)
       // TODO RGB (colorized) frames are authored for SDR (white = SDR white): not raised by GetEmitterColor, a saturated color keeps the luminance
-      // of its sRGB value, not the calibrated one of a luminance frame with the same tint. Both look about the same on a SDR output (where that
-      // boost is undone), but in the scene and on a HDR output, a colorization can make a display darker (up to ~3.6x for the orange neon tint).
-      // Raising RGB frames would have to be done per pixel in the shader, and would no longer show them as authored: decide if wanted
+      // of its sRGB value, not the calibrated one of a luminance frame with the same tint. Both look about the same on a SDR output at Color
+      // Fade 0 (see GetDisplayLevel), but in the scene and on a HDR output, a colorization can make a display darker (up to ~3.6x for the
+      // orange neon tint). Raising RGB frames would have to be done per pixel in the shader, and would no longer show them as authored:
+      // decide if wanted
       const vec3 dotColor = dmd->m_format == BaseTexture::BW_FP32 ? GetEmitterColor(color, m_dmdDotColor[profile]) : color;
-      m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vColor_Intensity, dotColor.x * fullBrightness, dotColor.y * fullBrightness,
-         dotColor.z * fullBrightness, // Dot color (applied for luminance as well as sRGB frames)
-         m_dmdDotProperties[profile].w); // Diffuse strength
-      m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, m_dmdUnlitDotColor[profile].x, m_dmdUnlitDotColor[profile].y,
-         m_dmdUnlitDotColor[profile].z, // Unlit dot color (ambient)
+      const vec4 lit = GetDisplayLitColor(vec3(dotColor.x * fullBrightness, dotColor.y * fullBrightness, dotColor.z * fullBrightness), unlitColor, glassTint,
+         displayOutput, m_dmdColorFade[profile]);
+      m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vColor_Intensity, lit.x, lit.y, lit.z, // Dot color (applied for luminance as well as sRGB frames)
+         m_dmdDotProperties[profile].w * GetDotHaloGain(m_dmdDotProperties[profile].x, m_dmdDotProperties[profile].y)); // Diffuse strength, the glow carrying the light of the dots
+      m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, unlitColor.x, unlitColor.y, unlitColor.z, // Unlit dot color (ambient)
          static_cast<float>(displayOutput.colorSpace)); // Output color space (see Renderer::ColorSpace)
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vRes_Alpha_time, static_cast<float>(dmd->width()), static_cast<float>(dmd->height()), // DMD size in dots
          addBlendModulate, // Signed 'modulate vs add' factor of the additive blend encoding, 0 selecting the plain opaque output instead (see fs_display.sc)
@@ -1219,7 +1331,7 @@ void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& co
          0.5f
             * (1.0f + (1.0f / (2.0f /*N_SAMPLES*/ + 0.5f)) * m_dmdDotProperties[profile].x / 2.0f), // Internal SDF offset to obtain 0.5 at dot border, increasing inside, decreasing outside
          0.5f + 0.5f * (m_dmdDotProperties[profile].x * (1.0f - m_dmdDotProperties[profile].y) /* Dot border darkening */), // Dot internal SDF threshold
-         0.f); // Unused
+         lit.w); // Luminance of a fully lit dot relative to the output white or peak (see GetDisplayLitColor)
       m_renderDevice->m_DMDShader->SetTexture(ShaderUniform::displayTex, dmd.get());
       m_renderDevice->m_DMDShader->SetTechnique(ShaderTechnique::display_DMD_world);
    }

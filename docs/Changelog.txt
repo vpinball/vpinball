@@ -6,7 +6,7 @@ CHANGED SINCE THE 10.9.0 BETAS (may need attention when updating!):
 - DMD and segment display brightness is now physically calibrated like the rest of the scene (1.0 = SDR white, about 200 nits), from display
   datasheets: plasma DMD 50 fL (170 cd/m2), LED DMD 100 fL, plasma digits 100 fL at 1/16 and 210 fL at 1/7 multiplexing.
   The brightness is the luminance of a lit dot or segment whatever its color (profile tint times part color), so colored displays (like an orange neon one) are no longer darker than white ones.
-  As a result, there are new defaults: DMD 'Dot Brightness' 1 for the plasma profiles (Legacy, Neon Plasma, Generic Plasma) and 2 for the LED ones (was 25),
+  As a result, there are new defaults: DMD 'Dot Brightness' 0.85 for the plasma profiles (Legacy, Neon Plasma, Generic Plasma) and 2 for the LED ones (was 25),
   segment 'Brightness' 2.5 (was 5; compromise between alphanumeric and numeric displays, and estimate for VFD and LED).
   The DMD 'Unlit Dot Tint' default is now 0x303030 (was 0x404040), matching the ~30:1 lit/unlit contrast of plasma DMDs.
   Note that colorized (RGB) DMD frames are authored for SDR, so they are not compensated: their white is at the brightness level (the SDR white at 1).
@@ -14,7 +14,11 @@ CHANGED SINCE THE 10.9.0 BETAS (may need attention when updating!):
 - Displays on the desktop backdrop, in an embedded window or in their own window (backglass, score view, topper) no longer use a Reinhard tonemapping curve,
   which compressed DMD shades and segment levels towards white and shifted colored displays towards yellow. All mappings now keep the hue:
   CRT, LCD and video displays are shown as authored, only clipping what exceeds white (or the HDR display peak).
-  DMD (also colorized frames) and segment displays are shown at their level while it fits under white (or the peak), otherwise its kept mostly linear with highest levels compressed.
+  DMD (also colorized frames) and segment displays are shown at their level if the output can show it, otherwise all levels are scaled alike (keeping the shades apart).
+  A new 'Color Fade' profile setting sets a rate to fade towards white if the output (SDR or HDR) is not able to match the maximum brightness: 0 keeps the exact color.
+  DMD dots are raised to emit the light of the uniform dots their brightness is calibrated for (the rendered dots are darkened at their border by 'Dot Sharpness').
+  The glow seen through rough glass ('Diffuse Glow') now carries exactly the light of the dots or segments, 1 meaning that the glass only spreads it
+  (before, it depended on the dot size and the segment shapes: segment glows emitted up to 1.5x the segment light). The DMD default is now 2 (was 0.1).
 
 ------------------------
 
