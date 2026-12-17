@@ -35,6 +35,11 @@ and so on. When a media type has both a still image and an animated media, the a
 selected. Decoding starts when the media becomes visible and is
 paused when it scrolls out of view; sessions that stay unused are closed.
 
+Ancillary outputs configured as embedded in the playfield are not composited while browsing the
+frontend, since the frontend owns the playfield window. They can still be configured from the display
+settings, where a test card previews their area, and become active when playing a table. Separate
+ancillary windows keep showing their media while browsing.
+
 Media types whose names begin with `Audio` are sound medias and accept an audio file (`.mp3`,
 `.ogg`, `.opus`, `.wav`, `.flac`), played on the backglass sound device at the backglass volume
 scaled by `Frontend.TableAudioVolume`. With `Frontend.TableAudio` enabled, the selected table's

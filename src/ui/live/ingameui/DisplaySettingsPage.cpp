@@ -142,7 +142,7 @@ void DisplaySettingsPage::StartFitToContent(bool enabled)
    if (enabled)
    {
       const VPX::RenderOutput& output = GetOutput(m_wndId);
-      if (output.GetMode() == VPX::RenderOutput::OM_EMBEDDED)
+      if (output.GetMode() == VPX::RenderOutput::OM_EMBEDDED && m_player->m_playMode != Player::PlayMode::Frontend)
          m_fitToContent = output.GetWidth() >= m_player->m_playfieldWnd->GetWidth() && output.GetHeight() >= m_player->m_playfieldWnd->GetHeight();
       else if (output.GetMode() == VPX::RenderOutput::OM_WINDOW)
       {
@@ -270,6 +270,9 @@ void DisplaySettingsPage::BuildPage()
       GetOutput(m_wndId).GetWindow()->SetFocusable(true);
 
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Output setup"s));
+   if (m_player->m_playMode == Player::PlayMode::Frontend && GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_EMBEDDED)
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info,
+         "Embedded outputs are hidden while browsing the frontend so they do not cover the table wheel. This page shows a test card preview of the configured area; the output becomes active when playing a table."s));
    if (isSingleView)
    { // For mobile and builds without multiple viewport support, only disabled/embedded mode are supported
       AddItem(std::make_unique<InGameUIItem>(
