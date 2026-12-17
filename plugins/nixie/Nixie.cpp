@@ -53,7 +53,6 @@ void Nixie::Load(const std::filesystem::path& path)
       {
          if (!entry.is_directory() && lowerCase(entry.path().extension()) == ".nix")
          {
-            std::ifstream ifs(entry.path());
             Parse(entry.path());
          }
       }
