@@ -1281,56 +1281,12 @@ bool Player::ShowStats() const
 
 bool Player::ShouldHideDesktopCursor() const { return !IsVR() || (m_renderer && m_renderer->NeedsDesktopSceneRender()); }
 
-void Player::OnFocusChanged()
-{
-   // A lost focus event happens during player destruction when the main window is destroyed
-   if (m_closing == CS_CLOSED)
-      return;
-
-   SetPlayState(m_wantsToPlay, m_pauseTimeTarget == 0 ? 0 : max(1u, m_pauseTimeTarget - min(m_pauseTimeTarget, m_time_msec)));
-
-   if (m_playfieldWnd->IsFocused())
-   {
-      PLOGI << "Playfield window gained focus";
-   }
-   else
-   {
-#ifdef _MSC_VER
-      HWND foregroundWnd = GetForegroundWindow();
-      if (foregroundWnd)
-      {
-         string focusedWnd = "undefined"s;
-         DWORD foregroundProcessId;
-         const DWORD foregroundThreadId = GetWindowThreadProcessId(foregroundWnd, &foregroundProcessId);
-         char tmp[MAXSTRING];
-         if (foregroundProcessId)
-         {
-            HANDLE foregroundProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION /* PROCESS_QUERY_INFORMATION | PROCESS_VM_READ */, FALSE, foregroundProcessId);
-            if (foregroundProcess)
-            {
-               if (GetProcessImageFileName(foregroundProcess, tmp, std::size(tmp)))
-                  focusedWnd = tmp;
-            }
-         }
-         GetWindowText(foregroundWnd, tmp, std::size(tmp));
-         PLOGI << "Playfield window lost focus to window with title: '" << tmp << "' created by application: " << focusedWnd;
-      }
-      else
-      {
-         PLOGI << "Playfield window lost focus.";
-      }
-#else
-      PLOGI << "Playfield window lost focus.";
-#endif
-   }
-}
-
 void Player::SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseMs)
 {
    m_wantsToPlay = isPlaying;
    m_pauseTimeTarget = (!isPlaying || delayBeforePauseMs == 0.f) ? 0 : (m_time_msec + delayBeforePauseMs);
 
-   const bool willPlay = IsPlaying(m_playfieldWnd->IsVisible());
+   const bool willPlay = IsPlaying();
    if (m_playing != willPlay)
    {
       m_playing = willPlay;
@@ -1616,12 +1572,6 @@ void Player::ProcessOSMessages(const bool isInitialized)
       case SDL_EVENT_DROP_FILE:
          if (m_playMode == PlayMode::Frontend && e.drop.data)
             VPX::Frontend::FrontendUI::OpenTableFile(PathFromUTF8(e.drop.data));
-         break;
-
-      case SDL_EVENT_WINDOW_FOCUS_GAINED:
-      case SDL_EVENT_WINDOW_FOCUS_LOST:
-         isPFWnd = (SDL_GetWindowFromID(e.window.windowID) == m_playfieldWnd->GetCore()) || IsVR();
-         OnFocusChanged();
          break;
 
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:

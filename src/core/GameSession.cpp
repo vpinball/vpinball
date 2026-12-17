@@ -524,7 +524,7 @@ void GameSession::StartScript(Player &host)
    host.m_ptable->FireOptionEvent(PinTable::OptionEventType::Initialized);
 
    if (m_detectScriptHang)
-      m_scriptInterpreter->StartHangWatch([this, &host]() { return host.IsPlaying(false); });
+      m_scriptInterpreter->StartHangWatch([this, &host]() { return host.IsPlaying(); });
 }
 
 void GameSession::CompleteSession(Player &host)
