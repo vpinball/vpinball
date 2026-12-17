@@ -1151,7 +1151,7 @@ void Renderer::SetupDisplayRenderer(const bool isBackdrop, const Vertex3D_NoTex2
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::glassTint_Roughness, glassTint.x, glassTint.y, glassTint.z, // Glass tint
       glassRougness); // Glass roughness (high roughness leads to emitted light 'glowing' on glass)
    m_renderDevice->m_DMDShader->SetVector(ShaderUniform::w_h_height, glassAmbient.x * 2.f, glassAmbient.y * 2.f,
-      glassAmbient.z * 2.f, // Glass ambient color (only used when there is a glass texture)
+      glassAmbient.z * 2.f, // Room light reflected by the dirt of the glass texture (only used with one): luminance of a white surface under it, see fs_display.sc
       glassTex != nullptr ? 1.f : 0.f); // Apply glass texture or just uniform glass shading
    if (glassTex)
       m_renderDevice->m_DMDShader->SetTexture(ShaderUniform::displayGlass, glassTex);

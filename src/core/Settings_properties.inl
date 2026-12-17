@@ -850,7 +850,7 @@ PropInt(DMD, Profile1UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0
 PropFloat(DMD, Profile1DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 25.f, 0.85f);
 PropFloat(DMD, Profile1DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.5f); // As the Neon plasma one
 PropFloat(DMD, Profile1DotSharpness, "Dot Sharpness"s, "Sharpness of the dot border (lower values darken the dot from its border inward)"s, 0.f, 1.f, 0.90f);
-PropFloat(DMD, Profile1DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 2.f);
+PropFloat(DMD, Profile1DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 1.f);
 PropFloat(DMD, Profile1ColorFade, "Color Fade"s, "Saturated colors can trade color for white if the output can not show the brightness of that color: 0 keeps exact colors (brightness above it has no effect), otherwise fade brightest shades toward white"s, 0.f, 1.f, 0.75f);
 // Classic Neon plasma DMD: Dale/Vishay APD-128G032, DC discharge in a neon based gas mixture, "neon orange". No chromaticity is published: it is
 // expected between pure neon red (lamps: xy 0.662,0.326, 613 nm) and amber (xy 0.572,0.418, 591 nm). 255,82,45 is 603 nm (xy 0.576,0.354),
@@ -861,7 +861,7 @@ PropInt(DMD, Profile2UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0
 PropFloat(DMD, Profile2DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 25.f, 0.85f);
 PropFloat(DMD, Profile2DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.5f); // Dot diameter relative to the pitch: 1.27 mm on 2.54 mm (APD-128G032)
 PropFloat(DMD, Profile2DotSharpness, "Dot Sharpness"s, "Sharpness of the dot border (lower values darken the dot from its border inward)"s, 0.f, 1.f, 0.90f);
-PropFloat(DMD, Profile2DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 2.f);
+PropFloat(DMD, Profile2DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 1.f);
 PropFloat(DMD, Profile2ColorFade, "Color Fade"s, "Saturated colors can trade color for white if the output can not show the brightness of that color: 0 keeps exact colors (brightness above it has no effect), otherwise fade brightest shades toward white"s, 0.f, 1.f, 0.75f);
 // Red Led DMD (used after RoHS regulation entry into force): AlInGaP red LEDs are 620-632 nm dominant, deeper than the sRGB red primary
 // (612 nm). Constant hue gives the primary with some blue (255,0,41 for 625 nm), 255,0,16 stays nearer the primary (former 255,35,21: 610 nm)
@@ -871,7 +871,7 @@ PropInt(DMD, Profile3UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0
 PropFloat(DMD, Profile3DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 25.f, 2.f);
 PropFloat(DMD, Profile3DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.5f); // Same area as the 1.6 x 0.8 mm LEDs on 2.54 mm (Vishay LEE-128G032)
 PropFloat(DMD, Profile3DotSharpness, "Dot Sharpness"s, "Sharpness of the dot border (lower values darken the dot from its border inward)"s, 0.f, 1.f, 0.90f);
-PropFloat(DMD, Profile3DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 2.f);
+PropFloat(DMD, Profile3DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 1.f);
 PropFloat(DMD, Profile3ColorFade, "Color Fade"s, "Saturated colors can trade color for white if the output can not show the brightness of that color: 0 keeps exact colors (brightness above it has no effect), otherwise fade brightest shades toward white"s, 0.f, 1.f, 0.75f);
 // Green Led: InGaN green LEDs are 520-525 nm dominant (GaP ones 565-570 nm), outside sRGB: 21,255,35 is about the sRGB green primary (549 nm),
 // which sRGB can not get much closer to
@@ -881,7 +881,7 @@ PropInt(DMD, Profile4UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0
 PropFloat(DMD, Profile4DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 25.f, 2.f);
 PropFloat(DMD, Profile4DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.5f); // Same area as the 1.6 x 0.8 mm LEDs on 2.54 mm (Vishay LEE-128G032)
 PropFloat(DMD, Profile4DotSharpness, "Dot Sharpness"s, "Sharpness of the dot border (lower values darken the dot from its border inward)"s, 0.f, 1.f, 0.90f);
-PropFloat(DMD, Profile4DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 2.f);
+PropFloat(DMD, Profile4DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 1.f);
 PropFloat(DMD, Profile4ColorFade, "Color Fade"s, "Saturated colors can trade color for white if the output can not show the brightness of that color: 0 keeps exact colors (brightness above it has no effect), otherwise fade brightest shades toward white"s, 0.f, 1.f, 0.75f);
 // Yellow Led: AlInGaP yellow LEDs are 585-592 nm dominant (255,158,0 to 255,132,0 in sRGB at constant hue): 255,170,0 is about 583 nm
 // (former 255,255,35: 570 nm, the yellow green LED class)
@@ -891,7 +891,7 @@ PropInt(DMD, Profile5UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0
 PropFloat(DMD, Profile5DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 25.f, 2.f);
 PropFloat(DMD, Profile5DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.5f); // Same area as the 1.6 x 0.8 mm LEDs on 2.54 mm (Vishay LEE-128G032)
 PropFloat(DMD, Profile5DotSharpness, "Dot Sharpness"s, "Sharpness of the dot border (lower values darken the dot from its border inward)"s, 0.f, 1.f, 0.90f);
-PropFloat(DMD, Profile5DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 2.f);
+PropFloat(DMD, Profile5DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 1.f);
 PropFloat(DMD, Profile5ColorFade, "Color Fade"s, "Saturated colors can trade color for white if the output can not show the brightness of that color: 0 keeps exact colors (brightness above it has no effect), otherwise fade brightest shades toward white"s, 0.f, 1.f, 0.75f);
 // Generic Plasma (white: the color comes from the part)
 PropBool(DMD, Profile6Legacy, "Legacy Renderer"s, "Use legacy DMD renderer (which ignores the dot size, sharpness, glow and unlit dot color). Other backends than BGFX always use it"s, false);
@@ -900,7 +900,7 @@ PropInt(DMD, Profile6UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0
 PropFloat(DMD, Profile6DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 25.f, 0.85f);
 PropFloat(DMD, Profile6DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.5f); // Dot diameter relative to the pitch: 1.27 mm on 2.54 mm (APD-128G032)
 PropFloat(DMD, Profile6DotSharpness, "Dot Sharpness"s, "Sharpness of the dot border (lower values darken the dot from its border inward)"s, 0.f, 1.f, 0.90f);
-PropFloat(DMD, Profile6DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 2.f);
+PropFloat(DMD, Profile6DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 1.f);
 PropFloat(DMD, Profile6ColorFade, "Color Fade"s, "Saturated colors can trade color for white if the output can not show the brightness of that color: 0 keeps exact colors (brightness above it has no effect), otherwise fade brightest shades toward white"s, 0.f, 1.f, 0.75f);
 // Generic Led (white: the color comes from the part)
 PropBool(DMD, Profile7Legacy, "Legacy Renderer"s, "Use legacy DMD renderer (which ignores the dot size, sharpness, glow and unlit dot color). Other backends than BGFX always use it"s, false);
@@ -909,7 +909,7 @@ PropInt(DMD, Profile7UnlitDotColor, "Unlit Dot Tint"s, "Color of unlit dots"s, 0
 PropFloat(DMD, Profile7DotBrightness, "Dot Brightness"s, "Dot brightness level (1 = SDR white)"s, 0.001f, 25.f, 2.f);
 PropFloat(DMD, Profile7DotSize, "Dot Size"s, "Dot size"s, 0.001f, 1.f, 0.5f); // Same area as the 1.6 x 0.8 mm LEDs on 2.54 mm (Vishay LEE-128G032)
 PropFloat(DMD, Profile7DotSharpness, "Dot Sharpness"s, "Sharpness of the dot border (lower values darken the dot from its border inward)"s, 0.f, 1.f, 0.90f);
-PropFloat(DMD, Profile7DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 2.f);
+PropFloat(DMD, Profile7DiffuseGlow, "DMD Diffuse Glow"s, "Light of the glow around the dots, relative to the light of the dots (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 1.f);
 PropFloat(DMD, Profile7ColorFade, "Color Fade"s, "Saturated colors can trade color for white if the output can not show the brightness of that color: 0 keeps exact colors (brightness above it has no effect), otherwise fade brightest shades toward white"s, 0.f, 1.f, 0.75f);
 // Array access
 PropArray(DMD, ProfileLegacy, bool, Int, Int, m_propDMD_Profile1Legacy, m_propDMD_Profile2Legacy, m_propDMD_Profile3Legacy, m_propDMD_Profile4Legacy, m_propDMD_Profile5Legacy,

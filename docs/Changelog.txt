@@ -18,7 +18,7 @@ CHANGED SINCE THE 10.9.0 BETAS (may need attention when updating!):
   A new 'Color Fade' profile setting sets a rate to fade towards white if the output (SDR or HDR) is not able to match the maximum brightness: 0 keeps the exact color.
   DMD dots are raised to emit the light of the uniform dots their brightness is calibrated for (the rendered dots are darkened at their border by 'Dot Sharpness').
   The glow seen through rough glass ('Diffuse Glow') now carries exactly the light of the dots or segments, 1 meaning that the glass only spreads it
-  (before, it depended on the dot size and the segment shapes: segment glows emitted up to 1.5x the segment light). The DMD default is now 2 (was 0.1).
+  (before, it depended on the dot size and the segment shapes: segment glows emitted up to 1.5x the segment light). The DMD default is now 1 (was 0.1, about the same).
 
 ------------------------
 

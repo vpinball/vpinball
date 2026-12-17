@@ -11,7 +11,7 @@
 			Style: Neon Plasma
 			Size: [128, 32]
 			Glass:
-				Roughness: 0.1
+				Roughness: 0.24
 				Image:     ./Glass-Dirty-1.webp
 				Area:      [0,0,1024,256]
-				Ambient:   [0.4,0.4,0.4]
+				Ambient:   [0.25,0.25,0.25]

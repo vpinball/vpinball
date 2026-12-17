@@ -14,8 +14,8 @@
 				#Tint:      [0.030,0.250,0.500]
 				Roughness: 0.15
 				Image:     ./Glass-Dirty-1.webp
-				Ambient:   [0.4,0.4,0.4]
-		
+				Ambient:   [0.25,0.25,0.25]
+
 		- SegDisplay:
 			Rect: [178,0,102.5,32]
 			Src: ctrl://default/seg?id=1
@@ -24,8 +24,8 @@
 				#Tint:      [0.030,0.250,0.500]
 				Roughness: 0.15
 				Image:     ./Glass-Dirty-1.webp
-				Ambient:   [0.4,0.4,0.4]
-		
+				Ambient:   [0.25,0.25,0.25]
+
 		- SegDisplay:
 			Rect: [0,26,102.5,32]
 			Src: ctrl://default/seg?id=2
@@ -34,8 +34,8 @@
 				#Tint:      [0.030,0.250,0.500]
 				Roughness: 0.15
 				Image:     ./Glass-Dirty-1.webp
-				Ambient:   [0.4,0.4,0.4]
-		
+				Ambient:   [0.25,0.25,0.25]
+
 		- SegDisplay:
 			Rect: [178,26,102.5,32]
 			Src: ctrl://default/seg?id=3
@@ -44,7 +44,7 @@
 				#Tint:      [0.030,0.250,0.500]
 				Roughness: 0.15
 				Image:     ./Glass-Dirty-1.webp
-				Ambient:   [0.4,0.4,0.4]
+				Ambient:   [0.25,0.25,0.25]
 
 		- SegDisplay:
 			Rect: [107,50,54,24]
@@ -54,7 +54,7 @@
 				#Tint:      [0.030,0.250,0.500]
 				Roughness: 0.15
 				Image:     ./Glass-Dirty-1.webp
-				Ambient:   [0.4,0.4,0.4]
+				Ambient:   [0.25,0.25,0.25]
 
 		- SegDisplay:
 			Rect: [140,50,54,24]
@@ -64,5 +64,4 @@
 				#Tint:      [0.030,0.250,0.500]
 				Roughness: 0.15
 				Image:     ./Glass-Dirty-1.webp
-				Ambient:   [0.4,0.4,0.4]
-		
+				Ambient:   [0.25,0.25,0.25]

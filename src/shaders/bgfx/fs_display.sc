@@ -52,7 +52,7 @@ uniform vec4 glassTint_Roughness;
 // Textured glass
 SAMPLER2D(displayGlass, 1); // Glass over display texture (usually dirt and scratches, optionally tinting)
 uniform vec4 w_h_height;
-#define glassAmbient      (w_h_height.rgb)
+#define glassAmbient      (w_h_height.rgb) // Room light reflected by the dirt of the glass image (its alpha), see main()
 #define hasGlass          (w_h_height.w != 0.0)
 #define glassUv           v_texcoord0
 
@@ -205,7 +205,7 @@ vec3 CrtEmitter(const vec2 uv, const vec2 outSize, const vec2 dUvDx, const vec2 
 #if defined(CRT)
 // CRT/LCD/video frames are display referred (authored for SDR, white at the SDR white): shown as authored, clipped at the output white or
 // peak, keeping the hue
-vec3 DisplayToneMap(const vec3 color, const float white)
+vec3 DisplayToneMap(const vec3 color, const float white, const float reflectedY /* unused */)
 {
     return color * (white / max(white, max(max(color.r, color.g), color.b)));
 }
@@ -216,13 +216,15 @@ vec3 DisplayToneMap(const vec3 color, const float white)
 // they are. The others have their light above the full level (dot and segment profiles, glow) clipped to it, keeping the hue, then fade
 // toward white at constant Oklab lightness and hue: only the shades the output can not show in their color lose saturation, the brighter
 // the more
-vec3 DisplayToneMap(const vec3 color, const float white)
+// reflectedY is the luminance of the room light reflected by the glass dirt, added to the full level for the clip
+vec3 DisplayToneMap(const vec3 color, const float white, const float reflectedY)
 {
     vec3 c = min(color, vec3_splat(MAX_BURST)) * (1.0 / white); // Relative to the output white or peak
     BRANCH if (max(max(c.r, c.g), c.b) <= 1.0)
         return c * white;
     const float y = dot(c, vec3(0.2126, 0.7152, 0.0722)); // Rec. 709 luminance (linear)
-    c *= (y > fullLevelY && fullLevelY > 0.0) ? fullLevelY / y : 1.0;
+    const float maxY = fullLevelY + reflectedY * (1.0 / white);
+    c *= (y > maxY && maxY > 0.0) ? maxY / y : 1.0;
     // Oklab (Bjoern Ottosson, 2020) lightness and chroma, as the cube roots of the LMS cone responses (c is never negative here)
     const vec3 lms_ = pow(vec3(dot(c, vec3(0.4122214708, 0.5363325363, 0.0514459929)), dot(c, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
         dot(c, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3_splat(1.0 / 3.0));
@@ -424,23 +426,24 @@ void main()
 
 	#endif
 
-	// Shading is a mix of basic shading (just tinted texture ambient if any) and transmitted (tinted emitter ambient + light)
-	vec3 lum = unlitLum * unlit + litLum * lit;
-	if (hasGlass)
-		lum = mix(lum, glassAmbient, 0.5 * glass.a);
-	lum *= glass.rgb;
+	// Emitted and unlit light transmitted by the glass (its tint and image color), plus the room light reflected by the dirt of the glass image:
+	// glassAmbient is the luminance of a white surface under the room light (doubled on the CPU, so the layout value times the dirt alpha)
+	vec3 lum = (unlitLum * unlit + litLum * lit) * glass.rgb;
+	const vec3 reflected = hasGlass ? glassAmbient * (0.5 * glass.a) : vec3_splat(0.0);
+	lum += reflected;
+	const float reflectedY = dot(reflected, vec3(0.2126, 0.7152, 0.0722));
 
 	// Convert to output color space
 	vec3 outLum;
 	BRANCH if (displayOutputMode == 0.0)      // Linear, part of the scene
 		outLum = lum;
 	else BRANCH if (displayOutputMode == 1.0 || displayOutputMode == 3.0) // Tonemapped linear: desktop backdrop or embedded window (SDR or HDR), HDR dedicated window
-		outLum = DisplayToneMap(lum, displayWhite);
+		outLum = DisplayToneMap(lum, displayWhite, reflectedY);
 	else BRANCH if (displayOutputMode == 2.0) // Tonemapped sRGB, SDR dedicated window or in game UI
-		outLum = FBGamma(DisplayToneMap(lum, displayWhite));
+		outLum = FBGamma(DisplayToneMap(lum, displayWhite, reflectedY));
 	else // Tonemapped, then encoded like the UI on a HDR backbuffer (in game UI preview)
 	{
-		outLum = DisplayToneMap(lum, displayWhite) * abs(uiSdrWhite);
+		outLum = DisplayToneMap(lum, displayWhite, reflectedY) * abs(uiSdrWhite);
 		BRANCH if (uiSdrWhite > 0.0)
 			outLum = LinearSRGBToPQBT2020(outLum);
 	}

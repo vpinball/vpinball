@@ -16,8 +16,8 @@
 				Roughness: 0.15
 				Image:     ./Glass-Dirty-1.webp
 				Area:      [0,32,990,100]
-				Ambient:   [0.4,0.4,0.4]
-		
+				Ambient:   [0.25,0.25,0.25]
+
 		- SegDisplay:
 			Rect: [0,6.2,49.5,5]
 			Src: ctrl://default/seg?id=1
@@ -27,4 +27,4 @@
 				Roughness: 0.15
 				Image:     ./Glass-Dirty-1.webp
 				Area:      [0,132,990,100]
-				Ambient:   [0.4,0.4,0.4]
+				Ambient:   [0.25,0.25,0.25]
