@@ -182,8 +182,8 @@ void SurfaceUIPart::UpdatePropertyPane(PropertyPane& props)
          [](Surface* surf, float v) { surf->m_d.m_threshold = v; }, PropertyPane::Unit::None, 2, "Minimum ball speed needed to trigger this part's hit event");
       props.InputFloat<Surface>(
          m_part, "Slingshot Force"s, //
-         [](const Surface* surf) { return surf->m_d.m_slingshotforce; }, //
-         [](Surface* surf, float v) { surf->m_d.m_slingshotforce = v; }, PropertyPane::Unit::None, 2, "Force of the kick applied to the ball by slingshot segments");
+         [](const Surface* surf) { return surf->GetSlingshotStrength(); }, //
+         [](Surface* surf, float v) { surf->SetSlingshotStrength(v); }, PropertyPane::Unit::None, 2, "Force of the kick applied to the ball by slingshot segments");
       props.InputFloat<Surface>(
          m_part, "Slingshot Threshold"s, //
          [](const Surface* surf) { return surf->m_d.m_slingshot_threshold; }, //
