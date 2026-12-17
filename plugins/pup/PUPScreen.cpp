@@ -771,6 +771,9 @@ void PUPScreen::Play(PUPPlaylist* pPlaylist, const std::filesystem::path& szPlay
 
    case PUPPlaylist::Function::Overlays:
    case PUPPlaylist::Function::Alphas:
+      if (szPlayFile.empty())
+         break;
+
       // PinUP routes both through assignAlphaFramePNG: the file becomes the pBackground
       // label's image, stretched over the label canvas, so it follows pBackground's
       // visibility (pDMDSetHUD, hidehudplay) and sits below the other labels.
