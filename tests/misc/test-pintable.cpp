@@ -630,7 +630,7 @@ TEST_CASE("PinTable part")
          CHECK(image->GetFileSize() == png.size());
       }
 
-      // Colors under fully transparent pixels would be altered by the lossless encoder: the image is kept as is
+      // Colors under fully transparent pixels are kept by the lossless encoder (exact mode): the re-encode applies
       {
          const vector<uint8_t> png = makePng(true, true);
          image->SetFromFileData("auditimg.png", png);
@@ -641,9 +641,9 @@ TEST_CASE("PinTable part")
          undo.EndUndo();
          undo.Discard();
          REQUIRE(fix->fixFailure != nullptr);
-         CHECK(fix->fixFailure->find("alter pixels") != string::npos);
-         CHECK(image->GetFilePath().extension() == ".png");
-         CHECK(image->GetFileSize() == png.size());
+         CHECK(fix->fixFailure->empty());
+         CHECK(image->GetFilePath().extension() == ".webp");
+         CHECK(decode(image->GetFileRaw(), image->GetFileSize()) == decode(png.data(), png.size()));
       }
 
       // A JPEG is offered a lossy re-encode, at its quality estimated from its quantization tables
@@ -982,6 +982,7 @@ TEST_CASE("PinTable part")
       CHECK(!table->TournamentModePossible());
       table->m_overridePhysics = 0;
       Flipper* const flipper = static_cast<Flipper*>(EditableRegistry::CreateAndInit(eItemFlipper, table, 400.f, 1500.f));
+      flipper->SetName("Flipper1"); // AddPart registers the script name (and asserts it is set)
       table->AddPart(flipper);
       CHECK(table->TournamentModePossible());
       flipper->m_d.m_OverridePhysics = 2;
