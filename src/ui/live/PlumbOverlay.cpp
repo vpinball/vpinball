@@ -12,7 +12,7 @@ void PlumbOverlay::Update()
 {
    const Player *m_player = g_pplayer;
 
-   if (!m_player->m_physics->m_plumbHandler.IsPlumbSimulated())
+   if (!m_enabled || !m_player->m_physics->m_plumbHandler.IsPlumbSimulated())
       return;
 
    const bool isInNudgeSettings = m_player->m_liveUI->m_inGameUI.IsOpened("settings/nudge"s);
