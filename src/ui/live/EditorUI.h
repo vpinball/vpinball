@@ -181,6 +181,7 @@ private:
    void TogglePartSelection(const std::shared_ptr<EditorUIPart> &part);
    void SelectPartsInGroup(const PartGroup *group);
    void DeselectPartsInGroup(const PartGroup *group); // Remove the group's content (recursive) from the multi selection
+   void SetPartsVisibilityInGroup(const PartGroup *group, bool visible); // Set the UI visibility of the group's content (recursive)
    // Move all selected parts/groups to the given group (nullptr = root, part groups only), re-expressing
    // their transforms when the target's reference space differs (see LayerSpaceChangeOp::RequestMove).
    // Returns false when the move waits for the user's confirmation of lossy space conversions.
