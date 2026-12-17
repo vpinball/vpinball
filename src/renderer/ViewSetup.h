@@ -35,14 +35,14 @@ public:
       const std::function<void(string)>& glassNotification);
 
    float GetRealToVirtualScale(const PinTable* const table) const;
-   float GetRotation(const StereoMode mode, const int viewportWidth, const int viewportHeight) const;
-   float GetRotation(const int viewportWidth, const int viewportHeight) const;
-   float GetRotation(const float viewportAspect) const;
+   float GetRotation(const StereoMode mode, const int viewportWidth, const int viewportHeight, const bool applyDisplayRotation) const;
+   float GetRotation(const int viewportWidth, const int viewportHeight, const bool applyDisplayRotation) const;
+   float GetRotation(const float viewportAspect, const bool applyDisplayRotation) const;
    static float NormalizeViewportRotation(float rotation);
 
    static int2 GetUnsquashedViewport(const StereoMode mode, const int viewportWidth, const int viewportHeight);
 
-   void ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, ModelViewProj& mvp) const;
+   void ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, const bool applyDisplayRotation, ModelViewProj& mvp) const;
 
    void DebugLog() const;
 

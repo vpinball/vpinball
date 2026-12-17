@@ -396,14 +396,15 @@ void RenderView::EnsureLayout()
 #endif
    // A view outputting to a sub-rect of its target (editor panes) is framed on its own aspect, not the display's
    const float aspect = GetDisplayAspectRatio();
-   const float outputRotation = viewSetup.GetRotation(aspect);
+   const bool applyDisplayRotation = mode == BG_FULLSCREEN;
+   const float outputRotation = viewSetup.GetRotation(aspect, applyDisplayRotation);
    int outputWidth, outputHeight;
    GetOutputAreaSize(outputWidth, outputHeight);
-   assert(fabsf(outputRotation - viewSetup.GetRotation(outputWidth, outputHeight)) < 0.001f);
+   assert(fabsf(outputRotation - viewSetup.GetRotation(outputWidth, outputHeight, applyDisplayRotation)) < 0.001f);
    m_outputOrientation = static_cast<int>(roundf(outputRotation / 90.f)) % 4;
    if (m_outputOrientation < 0)
       m_outputOrientation += 4;
-   viewSetup.ComputeMVP(r->m_table, aspect, stereo, m_mvp);
+   viewSetup.ComputeMVP(r->m_table, aspect, stereo, applyDisplayRotation, m_mvp);
    for (unsigned int eye = 0; eye < m_mvp.m_nEyes; eye++)
       m_isStaticPrepassDirty |= !(m_mvp.GetView(eye) == m_initialMVP.GetView(eye)) || !(m_mvp.GetProj(eye) == m_initialMVP.GetProj(eye));
    m_initialMVP = m_mvp;
