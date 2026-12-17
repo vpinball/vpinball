@@ -336,15 +336,15 @@ void InGameUI::OnUINavigateBack()
    if (ImGui::IsAnyItemActive())
       return;
 
-   const bool wasFlipperNav = m_useFlipperNav;
-   m_useFlipperNav = true;
+   // Back is a plain navigation request: it must not engage flipper navigation by
+   // itself. Renderers with multi-level focus navigation only consume it when
+   // flipper navigation is already active; otherwise the history is navigated directly
    if (m_renderer->OnUINavigateBack(GetActivePage()))
    {
       if (m_player->ShouldHideDesktopCursor())
          SDL_HideCursor();
       return;
    }
-   m_useFlipperNav = wasFlipperNav;
    NavigateBack();
 }
 
