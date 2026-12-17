@@ -49,14 +49,17 @@ void DisplayProfileSettingsPage::BuildPage()
       [](Settings&) { /* UI state, not persisted */ }, //
       [](float, Settings&, bool) { /* UI state, not persisted */ }));
 
-   // The glow (Diffuse Glow) is only seen through rough glass, which the displays have when their part or overlay sets one
-   AddItem(std::make_unique<InGameUIItem>(
-      VPX::Properties::FloatPropertyDef(""s, ""s, "Preview Glass Roughness"s, "Adjust the glass roughness of the preview, to see the glow of the dots or segments (Diffuse Glow)."s, false, 0.f, 1.f, 0.05f, 0.f), 1.f, "%4.2f"s, //
-      [this]() { return m_previewGlassRoughness; }, // Live
-      [this](const Settings&) { return m_previewGlassRoughness; }, // Stored
-      [this](float, float v) { m_previewGlassRoughness = v; },
-      [](Settings&) { /* UI state, not persisted */ }, //
-      [](float, Settings&, bool) { /* UI state, not persisted */ }));
+   // The glow (Diffuse Glow) is only seen through rough glass, which the displays have when their part or overlay sets one (not with the legacy DMD renderer)
+   if (m_selectedProfile >= 7 || !m_player->m_renderer->IsLegacyDMDRenderer(m_selectedProfile))
+   {
+      AddItem(std::make_unique<InGameUIItem>(
+         VPX::Properties::FloatPropertyDef(""s, ""s, "Preview Glass Roughness"s, "Adjust the glass roughness of the preview, to see the glow of the dots or segments (Diffuse Glow)."s, false, 0.f, 1.f, 0.05f, 0.f), 1.f, "%4.2f"s, //
+         [this]() { return m_previewGlassRoughness; }, // Live
+         [this](const Settings&) { return m_previewGlassRoughness; }, // Stored
+         [this](float, float v) { m_previewGlassRoughness = v; },
+         [](Settings&) { /* UI state, not persisted */ }, //
+         [](float, Settings&, bool) { /* UI state, not persisted */ }));
+   }
 }
 
 void DisplayProfileSettingsPage::BuildDMDPage()
@@ -64,11 +67,20 @@ void DisplayProfileSettingsPage::BuildDMDPage()
    const int profile = m_selectedProfile;
 
 #if defined(ENABLE_BGFX) // Other backends always use the legacy renderer (see Renderer::IsLegacyDMDRenderer)
-   AddItem(std::make_unique<InGameUIItem>( //
-      Settings::m_propDMD_ProfileLegacy[profile], //
-      [this, profile]() { return m_player->m_renderer->m_dmdUseLegacyRenderer[profile]; }, //
-      [this, profile](bool v) { m_player->m_renderer->m_dmdUseLegacyRenderer[profile] = v; }));
+   if (profile == 0) // Only the Legacy profile can use the legacy renderer
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propDMD_Profile1Legacy, //
+         [this]() { return m_player->m_renderer->m_dmdUseLegacyRenderer; }, //
+         [this](bool v)
+         {
+            m_player->m_renderer->m_dmdUseLegacyRenderer = v;
+            RequestRebuild(); // Shows or hides the settings below
+         }));
 #endif
+
+   // The legacy renderer uses none of the settings below, only the color and intensity of the part (see Renderer::SetupDMDRender)
+   if (m_player->m_renderer->IsLegacyDMDRenderer(profile))
+      return;
 
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propDMD_ProfileDotBrightness[profile], 1.f, "%4.1f"s, //

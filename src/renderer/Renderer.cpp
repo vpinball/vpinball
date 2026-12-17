@@ -291,9 +291,9 @@ void Renderer::ApplyTableSettings()
    const auto clampToRange = [](const VPX::Properties::FloatPropertyDef* prop, float v) { return clamp(v, prop->m_min, prop->m_max); };
 
    // Cache DMD renderer properties
-   for (int profile = 0; profile < (int)std::size(m_dmdUseLegacyRenderer); profile++)
+   m_dmdUseLegacyRenderer = m_table->GetSettings().GetDMD_Profile1Legacy(); // Only used with BGFX, see IsLegacyDMDRenderer
+   for (int profile = 0; profile < (int)std::size(m_dmdDotColor); profile++)
    {
-      m_dmdUseLegacyRenderer[profile] = m_table->GetSettings().GetDMD_ProfileLegacy(profile); // Only used with BGFX, see IsLegacyDMDRenderer
       m_dmdDotColor[profile] = convertColor(m_table->GetSettings().GetDMD_ProfileDotTint(profile),
          clampToRange(Settings::GetDMD_ProfileDotBrightness_Property(profile), m_table->GetSettings().GetDMD_ProfileDotBrightness(profile)));
       m_dmdDotProperties[profile].x = m_table->GetSettings().GetDMD_ProfileDotSize(profile);

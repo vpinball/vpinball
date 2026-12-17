@@ -595,7 +595,7 @@ bool Flasher::CanAbsorbBlend() const
    case FlasherData::EXT_RENDER: return false;
    case FlasherData::DMD:
       #if defined(ENABLE_BGFX)
-         return !m_ptable->GetSettings().GetDMD_ProfileLegacy(clamp(m_d.m_renderStyle, 0, 6));
+         return clamp(m_d.m_renderStyle, 0, 6) != 0 || !m_ptable->GetSettings().GetDMD_Profile1Legacy(); // Only the Legacy profile can use the legacy renderer
       #else
          return false; // The legacy renderer is the only one available outside of BGFX, see Renderer::IsLegacyDMDRenderer
       #endif
@@ -976,11 +976,31 @@ void Flasher::UpdateAnimation(const float diff_time_msec)
 {
 }
 
+// Tables showing the DMD on a textbox or an unlinked DMD flasher were made for VPinMAME, whose script interface (Controller.RawDmdPixels, see
+// core.vbs) lifts the unlit dots of 4 shade DMDs to its dmd_perc0 setting (20% by default, see core_dmd_send_vpm in PinMAME). libpinmame
+// frames have them at 0, so with the legacy renderer, which has no unlit dots of its own, they are lifted like that (the dot renderer draws
+// its own, which a lift would add to). 4 shade DMDs have 2 bitplane identify frames (16 shade ones were never lifted), and sources overriding
+// another display (e.g. AlphaDMD) are not PinMAME DMDs (same test as HasLegacyUnlitLift in the PinMAME plugin, which does this for scripts).
+// The frame is a linear luminance: it is raised from the lift at 0 to unchanged at the 1/3 shade, brighter shades are kept
+void Flasher::AddLegacyUnlitDots(const DisplaySrcId& source, BaseTexture* const frame)
+{
+   if (source.frameFormat != CTLPI_DISPLAY_FORMAT_LUM32F || source.identifyFormat != CTLPI_DISPLAY_ID_FORMAT_BITPLANE2 || source.overrideId.id != 0
+      || frame == nullptr || frame->m_format != BaseTexture::BW_FP32)
+      return;
+   const float lift = InvsRGBPercent(20); // VPinMAME default dmd_perc0
+   float *const __restrict data = static_cast<float *>(frame->data());
+   const size_t size = static_cast<size_t>(frame->width()) * frame->height();
+   for (size_t i = 0; i < size; ++i)
+      if (data[i] < (float)(1.0 / 3.0))
+         data[i] = lift + data[i] * (1.f - 3.f * lift);
+}
+
 // Uploads a display frame into m_renderFrame, unless it already holds it (BaseTexture::Update copies the
 // whole frame and marks the texture dirty, which forces a GPU re-upload)
-void Flasher::UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayState& display)
+void Flasher::UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayState& display, const bool legacyUnlitDots)
 {
-   if (m_hasUploadedFrame && (m_renderFrame != nullptr) && (display.state.frameId == m_uploadedFrameId) && (*display.source == m_uploadedSrc))
+   if (m_hasUploadedFrame && (m_renderFrame != nullptr) && (display.state.frameId == m_uploadedFrameId) && (*display.source == m_uploadedSrc)
+      && (legacyUnlitDots == m_uploadedLegacyUnlitDots))
       return;
 
    BaseTexture::Update(m_renderFrame, display.source->width, display.source->height,
@@ -988,9 +1008,12 @@ void Flasher::UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayStat
       : display.source->frameFormat == CTLPI_DISPLAY_FORMAT_SRGB565 ? BaseTexture::SRGB565
                                                                     : BaseTexture::SRGB,
       display.state.frame);
+   if (legacyUnlitDots)
+      AddLegacyUnlitDots(*display.source, m_renderFrame.get());
 
    m_uploadedSrc = *display.source;
    m_uploadedFrameId = display.state.frameId;
+   m_uploadedLegacyUnlitDots = legacyUnlitDots;
    m_hasUploadedFrame = true;
 }
 
@@ -1212,12 +1235,13 @@ void Flasher::Render(const unsigned int renderMask)
             // DMD rendering, so reject video screens even when the link names one explicitly -
             // Display mode below is the intended way to show these
             PinballPlugin::ResURIResolver::DisplayState dmd { nullptr };
-            if (!m_d.m_imageSrcLink.empty())
+            const bool isLinked = !m_d.m_imageSrcLink.empty(); // Linking a display is newer: only unlinked flashers can be from VPinMAME tables
+            if (isLinked)
                dmd = g_pplayer->m_resURIResolver.GetDisplayState(m_d.m_imageSrcLink);
             if (dmd.state.frame == nullptr)
                dmd = g_pplayer->m_resURIResolver.GetDisplayState(PinballPlugin::ResURIResolver::DefaultDmdUri);
             if (dmd.state.frame != nullptr)
-               UploadRenderFrame(dmd);
+               UploadRenderFrame(dmd, !isLinked && m_renderer->IsLegacyDMDRenderer(clamp(m_d.m_renderStyle, 0, 6))); // See AddLegacyUnlitDots
          }
          if (m_renderFrame != nullptr)
          {
@@ -1239,7 +1263,7 @@ void Flasher::Render(const unsigned int renderMask)
 #if defined(ENABLE_BGFX) // just to avoid a crash
          if (const PinballPlugin::ResURIResolver::DisplayState display = g_pplayer->m_resURIResolver.GetDisplayState(m_d.m_imageSrcLink); display.state.frame != nullptr)
          {
-            UploadRenderFrame(display);
+            UploadRenderFrame(display, false);
             Texture *const glass = m_ptable->GetImage(m_d.m_szImageA);
             const float addModulate = SetupDisplayBlend(true);
             m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, depthWrite);

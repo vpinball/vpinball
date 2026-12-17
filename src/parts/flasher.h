@@ -184,8 +184,11 @@ public:
 public:
    void InitShape(const float x, const float y);
 
+   // Lifts the unlit dots of a 4 shade PinMAME DMD frame like VPinMAME (for the legacy DMD renderer), see flasher.cpp
+   static void AddLegacyUnlitDots(const DisplaySrcId& source, BaseTexture* const frame);
+
 private:
-   void UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayState& display);
+   void UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayState& display, const bool legacyUnlitDots);
 
    unsigned int m_numVertices = 0;
    int m_numPolys = 0;
@@ -211,6 +214,7 @@ private:
    // Identity of the frame last uploaded to m_renderFrame, avoid a full copy plus a GPU re-upload per flasher per frame
    DisplaySrcId m_uploadedSrc {};
    unsigned int m_uploadedFrameId = 0;
+   bool m_uploadedLegacyUnlitDots = false; // If m_renderFrame was uploaded with AddLegacyUnlitDots
    bool m_hasUploadedFrame = false;
 
    Light *m_lightmap = nullptr;

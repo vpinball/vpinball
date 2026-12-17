@@ -546,12 +546,12 @@ public:
    float m_segColorFade[8]; // Alpha.ProfileNColorFade, see Renderer.cpp GetDisplayLevel
 
    // DMD rendering
-   bool m_dmdUseLegacyRenderer[7];
+   bool m_dmdUseLegacyRenderer = true; // DMD.Profile1Legacy: only the Legacy profile can use the legacy renderer, which ignores all profile settings
    // The legacy DMD renderer is the only one available outside of BGFX, whatever the profile setting says
    bool IsLegacyDMDRenderer(const int profile) const
    {
 #if defined(ENABLE_BGFX)
-      return m_dmdUseLegacyRenderer[profile];
+      return profile == 0 && m_dmdUseLegacyRenderer;
 #else
       return true;
 #endif

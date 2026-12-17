@@ -26,6 +26,20 @@ namespace PinMAME
 // nothing stops a producer overshooting, and truncating would bias every shade down
 static __forceinline uint8_t saturatedScale(const float v, const float scale) { return (uint8_t)(scale * (v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v) + 0.5f); }
 
+// VPinMAME (see core_dmd_send_vpm) lifts the unlit dots of 4 shade DMDs to dmd_perc0 (20 by default) and interpolates the PWM shades up to
+// dmd_perc33 from there, while 16 shade DMDs keep them at 0. 4 shade DMDs have 2 bitplane identify frames, and sources overriding a display
+// (e.g. AlphaDMD) are not PinMAME DMDs. Scripts reading the raw pixels get that lift whatever renders them, like with VPinMAME (VPX does the
+// same for textboxes and DMD flashers, but only for its legacy renderer, see Flasher::AddLegacyUnlitDots)
+static bool HasLegacyUnlitLift(const DisplaySrcId& src)
+{
+   return src.frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F && src.identifyFormat == CTLPI_DISPLAY_ID_FORMAT_BITPLANE2 && src.overrideId.id == 0;
+}
+static __forceinline float legacyPercent(const float lum) // [0..1] luminance to VPinMAME's [0..1] percentage, at its default levels
+{
+   const float v = lum < 0.0f ? 0.0f : lum > 1.0f ? 1.0f : lum;
+   return v < (float)(1.0 / 3.0) ? 0.20f + v * (3.f * 0.13f) : v;
+}
+
 Controller::Controller(const MsgPluginAPI* api, unsigned int endpointId, const PinmameConfig& config, const std::filesystem::path& memmapPath, const std::filesystem::path& gamedefPath)
    : m_vpmPath(config.vpmPath)
    , m_memmapPath(memmapPath)
@@ -894,10 +908,14 @@ std::vector<uint8_t> Controller::GetRawDmdPixels()
       // of this file does: it reproduces VPinMAME's legacy default dmd_perc0/33/66 curve, which sends
       // the PWM duty cycles 0, 1/3, 2/3, 1 out as 0, 33, 67, 100 (see core_dmd_send_vpm).
       // Consumers decode that with an sRGB EOTF, so encoding here too would brighten every mid
-      // shade (61 and 84 instead of 33 and 67). The one thing VPinMAME does differently though is to
-      // lift an unlit dot to dmd_perc0, 20 by default, which this side has no setting for
-      for (int i = 0; i < size; i++)
-         pixels[i] = saturatedScale(framef[i], 100.f);
+      // shade (61 and 84 instead of 33 and 67). The unlit dots of 4 shade DMDs are lifted like VPinMAME
+      // does (see HasLegacyUnlitLift)
+      if (HasLegacyUnlitLift(m_defaultDmd))
+         for (int i = 0; i < size; i++)
+            pixels[i] = saturatedScale(legacyPercent(framef[i]), 100.f);
+      else
+         for (int i = 0; i < size; i++)
+            pixels[i] = saturatedScale(framef[i], 100.f);
    }
    else if (m_defaultDmd.frameFormat == CTLPI_DISPLAY_FORMAT_SRGB888)
    {
@@ -923,10 +941,20 @@ std::vector<uint32_t> Controller::GetRawDmdColoredPixels()
    {
       pixels.resize(size);
       const float* const __restrict framef = static_cast<const float*>(frame.frame);
+      const bool lift = HasLegacyUnlitLift(m_defaultDmd);
+      // TODO implement original PinMAME / VPinMAME coloring
+      if (lift)
+      {
       for (int i = 0; i < size; i++)
       {
-         // TODO implement original PinMAME / VPinMAME coloring
-
+         // Scaled, not sRGB encoded, for the same reason as GetRawDmdPixels above: VPinMAME emits tint * perc/100 per component
+         const uint32_t lum = saturatedScale(legacyPercent(framef[i]), 255.f);
+         pixels[i] = (lum << 16) | (lum << 8) | lum;
+      }
+      }
+      else
+      for (int i = 0; i < size; i++)
+      {
          // Scaled, not sRGB encoded, for the same reason as GetRawDmdPixels above: VPinMAME emits tint * perc/100 per component
          const uint32_t lum = saturatedScale(framef[i], 255.f);
          pixels[i] = (lum << 16) | (lum << 8) | lum;

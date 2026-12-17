@@ -5,6 +5,7 @@
 
 #include "core/VPApp.h"
 #include "parts/Collection.h"
+#include "parts/flasher.h"
 #include "physics/collideex.h"
 #include "physics/PhysicsEngine.h"
 #include "renderer/RenderCommand.h"
@@ -288,15 +289,19 @@ void Textbox::Render(const unsigned int renderMask)
          return;
 
       m_renderer->UpdateDesktopBackdropShaderMatrix(true, false, true);
-      if (!m_hasUploadedFrame || (m_texture == nullptr) || (dmd.state.frameId != m_uploadedFrameId) || (*dmd.source != m_uploadedSrc))
+      const bool legacyUnlitDots = m_renderer->IsLegacyDMDRenderer(0); // See Flasher::AddLegacyUnlitDots
+      if (!m_hasUploadedFrame || (m_texture == nullptr) || (dmd.state.frameId != m_uploadedFrameId) || (*dmd.source != m_uploadedSrc) || (legacyUnlitDots != m_uploadedLegacyUnlitDots))
       {
          BaseTexture::Update(m_texture, dmd.source->width, dmd.source->height,
                  dmd.source->frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F  ? BaseTexture::BW_FP32
                : dmd.source->frameFormat == CTLPI_DISPLAY_FORMAT_SRGB565 ? BaseTexture::SRGB565
                                                                          : BaseTexture::SRGB,
             dmd.state.frame);
+         if (legacyUnlitDots)
+            Flasher::AddLegacyUnlitDots(*dmd.source, m_texture.get());
          m_uploadedSrc = *dmd.source;
          m_uploadedFrameId = dmd.state.frameId;
+         m_uploadedLegacyUnlitDots = legacyUnlitDots;
          m_hasUploadedFrame = true;
       }
       // DMD support for textbox is for backward compatibility only, so only use compatibility style #0

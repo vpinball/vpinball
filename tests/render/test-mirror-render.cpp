@@ -40,8 +40,7 @@ static void CaptureDisplays(const string& screenshotPath, const bool mirror, Dis
    ResetVPX();
    Settings& settings = g_settingsService.GetAppSettings();
    settings.SetPlayer_Mirror(mirror, false);
-   settings.SetDMD_ProfileLegacy(0, true, false);
-   settings.SetDMD_ProfileLegacy(1, false, false);
+   settings.SetDMD_Profile1Legacy(true, false); // Profile 0 renders with the legacy renderer, the others always with the dot renderer
    for (int y = 0; y < patternHeight; y++)
       for (int x = 0; x < patternWidth; x++)
          pattern[y * patternWidth + x] = x < 2 ? 0xFFFFFFFFu : x < patternWidth / 2 ? 0xFF0000FFu : 0xFF00FF00u; // ABGR: white, red, green

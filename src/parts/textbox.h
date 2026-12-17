@@ -94,6 +94,7 @@ private:
    // Identity of the frame last uploaded to m_texture when the textbox is used as a DMD, to avoid a full copy plus a GPU re-upload every frame
    DisplaySrcId m_uploadedSrc {};
    unsigned int m_uploadedFrameId = 0;
+   bool m_uploadedLegacyUnlitDots = false; // If m_texture was uploaded with Flasher::AddLegacyUnlitDots
    bool m_hasUploadedFrame = false;
    TTF_Font* LoadFont();
    TTF_Font* m_pFont = nullptr; // Lazily loaded by LoadFont, kept for the play session
