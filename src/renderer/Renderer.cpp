@@ -2128,6 +2128,15 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
 // Pages of the in game UI adjusting the displays, indexed by VPXWindowId
 static const string s_displaySettingsPages[] = { "settings/display_playfield"s, "settings/display_backglass"s, "settings/display_scoreview"s, "settings/display_topper"s };
 
+// The frontend renders on the playfield window: embedded ancillary panes would
+// overlay the wheel — only actual ancillary windows are kept for its media. The
+// configured output mode is preserved so it can be edited and applies to play
+// sessions; embedded content is only suppressed while the frontend runs.
+static bool IsEmbeddedOutputSuppressedInFrontend(const VPX::RenderOutput& output)
+{
+   return output.GetMode() == VPX::RenderOutput::OM_EMBEDDED && g_pplayer != nullptr && g_pplayer->m_playMode == Player::PlayMode::Frontend;
+}
+
 void Renderer::DrawEmbeddedQuad(RenderTarget* outputRT, int x, int y, int w, int h, float r, float g, float b)
 {
    Vertex3D_NoTex2 vertices[4] = { { 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 1.f, 1.f }, //
@@ -2156,6 +2165,10 @@ void Renderer::DrawEmbeddedQuad(RenderTarget* outputRT, int x, int y, int w, int
 void Renderer::ClearEmbeddedAncillaryWindow(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT)
 {
    if (output.GetMode() != VPX::RenderOutput::OM_EMBEDDED)
+      return;
+
+   const bool isAdjusted = g_pplayer->m_liveUI->m_inGameUI.IsOpened(s_displaySettingsPages[window]);
+   if (IsEmbeddedOutputSuppressedInFrontend(output) && !isAdjusted)
       return;
 
    // No renderer claimed this window on the last frame: leave the playfield visible
@@ -2406,6 +2419,15 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
 {
    const bool isAdjusted = g_pplayer->m_liveUI->m_inGameUI.IsOpened(s_displaySettingsPages[window]);
    const bool wasAdjusted = m_ancillaryWndAdjusted[window];
+   const bool suppressEmbeddedContent = IsEmbeddedOutputSuppressedInFrontend(output);
+
+   if (suppressEmbeddedContent && !isAdjusted)
+   {
+      m_ancillaryWndRendered[window].store(false, std::memory_order_relaxed);
+      m_ancillaryWndAdjusted[window] = false;
+      ResetAncillaryContentBounds(window);
+      return;
+   }
 
    if (output.GetMode() == VPX::RenderOutput::OM_WINDOW && !m_activeView->IsMirror())
    {
@@ -2471,11 +2493,14 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
                        : kSDRWindowDisplayOutput;
    VPXRenderContext2D& context = GetAncillaryRenderContext(
       window, static_cast<float>(swapAxes ? m_outputH : m_outputW), static_cast<float>(swapAxes ? m_outputW : m_outputH), true, isOutputLinear, displayOutput, 0.f);
-   for (auto& renderer : ancillaryWndRenderers)
+   if (!suppressEmbeddedContent)
    {
-      rendered = renderer.Render(&context, renderer.context);
-      if (rendered)
-         break;
+      for (auto& renderer : ancillaryWndRenderers)
+      {
+         rendered = renderer.Render(&context, renderer.context);
+         if (rendered)
+            break;
+      }
    }
    m_ancillaryWndRendered[window].store(rendered, std::memory_order_relaxed);
 
