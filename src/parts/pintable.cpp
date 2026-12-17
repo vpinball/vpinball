@@ -3766,7 +3766,13 @@ void PinTable::LoadScriptOverride(const std::filesystem::path& scriptPath)
 void PinTable::SetLoadDefaults()
 {
    for (unsigned int i = 0; i < NUM_BG_SETS; ++i)
+   {
+      mViewSetups[i] = ViewSetup();
       m_BG_image[i].clear();
+   }
+   // Missing cabinet and FSS setups are inherited from the desktop setup after loading.
+   for (unsigned int i = 1; i < NUM_BG_SETS; ++i)
+      mViewSetups[i].mFOV = FLT_MAX;
    m_imageColorGrade.clear();
    m_ballImage.clear();
    m_ballSphericalMapping = true;

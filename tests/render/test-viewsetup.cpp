@@ -27,7 +27,8 @@ TEST_CASE("ViewSetup viewport rotation")
       ViewSetup viewSetup;
       viewSetup.mMode = VLM_CAMERA;
       viewSetup.mViewportRotation = 45.f;
-      CHECK(viewSetup.GetRotation(100, 100) == 90.f);
+      CHECK(viewSetup.GetRotation(100, 100, false) == 90.f);
+      CHECK(viewSetup.GetRotation(100, 100, true) == 90.f);
    }
 
    SUBCASE("window mode composes display and user rotations")
@@ -36,13 +37,32 @@ TEST_CASE("ViewSetup viewport rotation")
       viewSetup.mMode = VLM_WINDOW;
 
       viewSetup.mViewportRotation = 0.f;
-      CHECK(viewSetup.GetRotation(1920, 1080) == 270.f);
-      CHECK(viewSetup.GetRotation(1080, 1920) == 0.f);
-      CHECK(viewSetup.GetRotation(1920.f / 1080.f) == viewSetup.GetRotation(1920, 1080));
-      CHECK(viewSetup.GetRotation(1080.f / 1920.f) == viewSetup.GetRotation(1080, 1920));
+      CHECK(viewSetup.GetRotation(1920, 1080, true) == 270.f);
+      CHECK(viewSetup.GetRotation(1080, 1920, true) == 0.f);
+      CHECK(viewSetup.GetRotation(1920.f / 1080.f, true) == viewSetup.GetRotation(1920, 1080, true));
+      CHECK(viewSetup.GetRotation(1080.f / 1920.f, true) == viewSetup.GetRotation(1080, 1920, true));
 
       viewSetup.mViewportRotation = 90.f;
-      CHECK(viewSetup.GetRotation(1920, 1080) == 0.f);
-      CHECK(viewSetup.GetRotation(1080, 1920) == 90.f);
+      CHECK(viewSetup.GetRotation(1920, 1080, true) == 0.f);
+      CHECK(viewSetup.GetRotation(1080, 1920, true) == 90.f);
+   }
+
+   SUBCASE("cabinet camera mode uses automatic orientation for default rotation only")
+   {
+      ViewSetup viewSetup;
+      viewSetup.mMode = VLM_CAMERA;
+
+      viewSetup.mViewportRotation = 0.f;
+      CHECK(viewSetup.GetRotation(1920, 1080, true) == 270.f);
+      CHECK(viewSetup.GetRotation(1080, 1920, true) == 0.f);
+      CHECK(viewSetup.GetRotation(1920, 1080, false) == 0.f);
+
+      viewSetup.mViewportRotation = 90.f;
+      CHECK(viewSetup.GetRotation(1920, 1080, true) == 90.f);
+      CHECK(viewSetup.GetRotation(1080, 1920, true) == 90.f);
+
+      viewSetup.mMode = VLM_LEGACY;
+      viewSetup.mViewportRotation = 0.f;
+      CHECK(viewSetup.GetRotation(1920, 1080, true) == 270.f);
    }
 }

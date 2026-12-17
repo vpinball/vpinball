@@ -125,7 +125,7 @@ void ViewSetup::SetWindowAutofit(const PinTable* const table, const vec3& player
       for (int i = 0; i < 20; i++)
       {
          mViewVOfs = 0.5f * (posMin + posMax);
-         ComputeMVP(table, aspect, false, mvp);
+         ComputeMVP(table, aspect, false, true, mvp);
          Vertex3Ds bottomFlipper(table->m_right * 0.5f, bottomY, 0.f);
          mvp.GetModelViewProj(0).MultiplyVector(bottomFlipper);
          Vertex3Ds backTop(table->m_right * 0.5f, table->m_top, mWindowTopZOfs);
@@ -296,18 +296,24 @@ int2 ViewSetup::GetUnsquashedViewport(const StereoMode mode, const int viewportW
    }
 }
 
-float ViewSetup::GetRotation(const StereoMode mode, const int viewportWidth, const int viewportHeight) const
+float ViewSetup::GetRotation(const StereoMode mode, const int viewportWidth, const int viewportHeight, const bool applyDisplayRotation) const
 {
    const int2 size = GetUnsquashedViewport(mode, viewportWidth, viewportHeight);
-   return GetRotation(size.x, size.y);
+   return GetRotation(size.x, size.y, applyDisplayRotation);
 }
 
-float ViewSetup::GetRotation(const int viewportWidth, const int viewportHeight) const { return GetRotation(static_cast<float>(viewportWidth) / static_cast<float>(viewportHeight)); }
+float ViewSetup::GetRotation(const int viewportWidth, const int viewportHeight, const bool applyDisplayRotation) const
+{
+   return GetRotation(static_cast<float>(viewportWidth) / static_cast<float>(viewportHeight), applyDisplayRotation);
+}
 
-float ViewSetup::GetRotation(const float viewportAspect) const
+float ViewSetup::GetRotation(const float viewportAspect, const bool applyDisplayRotation) const
 {
    const float rotation = NormalizeViewportRotation(mViewportRotation);
-   if (mMode == VLM_WINDOW)
+   // Window mode rotation is an offset to the display orientation. For backward compatibility,
+   // Legacy/Camera rotations keep their historical absolute meaning, except for the default 0°
+   // value of cabinet views which means automatic orientation (as most tables never defined one).
+   if (mMode == VLM_WINDOW || (applyDisplayRotation && rotation == 0.f))
       return static_cast<float>((static_cast<int>(rotation) + (viewportAspect < 1.f ? 0 : 270)) % 360);
    return rotation;
 }
@@ -337,7 +343,7 @@ float ViewSetup::GetRealToVirtualScale(const PinTable* const table) const
       return 1.f;
 }
 
-void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, ModelViewProj& mvp) const
+void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, const bool applyDisplayRotation, ModelViewProj& mvp) const
 {
    const float FOV = (mFOV < 1.0f) ? 1.0f : mFOV; // Can't have a real zero FOV, but this will look almost the same
    const bool isLegacy = mMode == VLM_LEGACY;
@@ -349,8 +355,9 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
    const float realToVirtual = GetRealToVirtualScale(table);
 
    // Viewport rotation is restricted to quarter turns. Window mode adds the display rotation compensation
-   // derived from the output aspect (landscape rasters hold a 270° rotated logical view).
-   const float rotationDegrees = GetRotation(aspect);
+   // derived from the output aspect (landscape rasters hold a 270° rotated logical view). Cabinet
+   // Legacy/Camera views apply the same compensation when their rotation is the default (unconfigured) one.
+   const float rotationDegrees = GetRotation(aspect, applyDisplayRotation);
    const int quadrant = static_cast<int>(rotationDegrees) / 90;
    const float rotation = ANGTORAD(rotationDegrees);
 
