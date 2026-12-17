@@ -37,6 +37,8 @@ public:
    void Render3D(); // Called to contribute to 3D Scene
    // Called to render the UI overlay onto the current render target, in UI pixel space
    void RenderUI();
+   // Called to render the display adjustment overlay onto an ancillary output region of the current render target
+   void RenderAncillaryOverlay(VPXWindowId window, float width, float height, const Matrix3D &outputTransform, bool linearOutput);
    // SDR white level the UI is placed at on the playfield backbuffer: > 0 for HDR10 (1.0 is 10000 nits), < 0 for scRGB (negated, 1.0 is 80 nits), 0 for SDR
    float GetSDRWhiteEncoding() const;
 #ifdef ENABLE_XR
@@ -126,6 +128,8 @@ private:
    // Outside of the scoped overlay build/rasterize blocks, the main context is always the current one.
    ImGuiContext *m_mainContext = nullptr;
    ImGuiContext *m_overlayContext = nullptr;
+   // Display adjustment overlays are recorded into ancillary render passes, outside of the main/overlay frame lifecycle
+   ImGuiContext *m_ancillaryContext = nullptr;
 
    void NewFrame();
    void NewOverlayFrame();
@@ -147,7 +151,8 @@ private:
    // the staticColor_Alpha shader uniform (its y component is overridden per command for sRGB textures)
    float EmitDrawListCommands(ImDrawData *const drawData, vec4 uiParams, const float depthStart, bool &hasContent, UIGeometryPool &pool);
    // Rasterizes ImGui draw lists orthogonally onto the current render target (display space UI path)
-   float EmitDrawListsOrtho(ImDrawData *const drawData, const float sdrWhite, const float depthStart, bool &hasContent, UIGeometryPool &pool);
+   float EmitDrawListsOrtho(ImDrawData *const drawData, const float sdrWhite, const float depthStart, bool &hasContent, UIGeometryPool &pool, const Matrix3D *uiTransform = nullptr,
+      const bool linearOutput = false);
    // Applies pending ImGui texture creates/updates/destroys (shared font atlas: the first layer to
    // process a frame's updates clears them, the other one sees nothing to do)
    void UpdateImGuiTextures(ImDrawData *const drawData);
@@ -167,6 +172,7 @@ private:
 
    UIGeometryPool m_mainUIPool;
    UIGeometryPool m_overlayUIPool;
+   UIGeometryPool m_ancillaryUIPool[VPXWindowId::VPXWINDOW_Topper + 1];
 #ifdef ENABLE_XR
    std::unique_ptr<RenderTarget> m_uiPanelTarget; // VR: offscreen, mipmapped rasterization of the UI draw list (RenderUI world-space path)
    std::shared_ptr<UIListGeometry> m_uiPanelQuad; // VR: quad drawing m_uiPanelTarget in world space

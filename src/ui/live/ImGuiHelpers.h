@@ -142,3 +142,51 @@ inline void DrawCenteredSpacedText(ImDrawList *const drawList, ImFont *const fon
 {
    DrawSpacedText(drawList, font, fontSize, ImVec2(center.x - SpacedTextWidth(font, fontSize, text, tracking) * 0.5f, center.y), tracking, col, text);
 }
+
+inline ImVec2 FitRectInside(const ImVec2 &pos, const ImVec2 &size, const float aspect)
+{
+   const float scale = ImMin(size.x / aspect, size.y);
+   const ImVec2 fitted(aspect * scale, scale);
+   return ImVec2(pos.x + (size.x - fitted.x) * 0.5f, pos.y + (size.y - fitted.y) * 0.5f);
+}
+
+inline void DrawOutputAspectFrame(
+   ImDrawList *const dl, const ImVec2 &pos, const ImVec2 &size, const float aspect, const ImU32 color, const char *const label, const int labelCorner, const float scale = 1.f)
+{
+   const ImVec2 framePos = FitRectInside(pos, size, aspect);
+   const float frameScale = ImMin(size.x / aspect, size.y);
+   const ImVec2 frameSize(aspect * frameScale, frameScale);
+   if (frameSize.x < 8.f || frameSize.y < 8.f)
+      return;
+   dl->AddRect(framePos, framePos + frameSize, color, 0.f, 0, 2.f * scale);
+   ImFont *const font = ImGui::GetFont();
+   const float fontSize = ImMin(ImGui::GetFontSize() * 0.9f * scale, ImMax(10.f * scale, frameSize.y * 0.16f));
+   const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, label);
+   ImVec2 textPos;
+   if (labelCorner == 0) // top left
+      textPos = framePos + ImVec2(5.f * scale, 4.f * scale);
+   else if (labelCorner == 1) // bottom right
+      textPos = framePos + frameSize - textSize - ImVec2(5.f * scale, 4.f * scale);
+   else // centered
+      textPos = framePos + (frameSize - textSize) * 0.5f;
+   dl->AddText(font, fontSize, textPos, color, label);
+}
+
+inline void DrawOutputTestCard(ImDrawList *const dl, const ImVec2 &pos, const ImVec2 &size, const bool enabled, const float scale = 1.f, const int backgroundAlpha = 255)
+{
+   if (backgroundAlpha > 0)
+      dl->AddRectFilled(pos, pos + size, IM_COL32(0, 0, 0, backgroundAlpha));
+   dl->AddRect(pos, pos + size, IM_COL32(0, 220, 0, enabled ? 255 : 110), 0.f, 0, 2.5f * scale);
+   const int alpha = enabled ? 255 : 90;
+   DrawOutputAspectFrame(dl, pos, size, 4.f / 3.f, IM_COL32(255, 220, 0, alpha), "4:3 Backglass", 0, scale);
+   DrawOutputAspectFrame(dl, pos, size, 16.f / 9.f, IM_COL32(255, 40, 40, alpha), "16:9 Video", 1, scale);
+   DrawOutputAspectFrame(dl, pos, size, 4.f, IM_COL32(0, 230, 255, alpha), "4:1 DMD", 2, scale);
+   if (!enabled)
+   {
+      const char *text = "Output disabled";
+      const float fontSize = ImGui::GetFontSize() * scale;
+      const ImVec2 textSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.f, text);
+      dl->AddRectFilled(pos + (size - textSize) * 0.5f - ImVec2(6.f * scale, 4.f * scale), pos + (size + textSize) * 0.5f + ImVec2(6.f * scale, 4.f * scale), IM_COL32(0, 0, 0, 190));
+      dl->AddText(ImGui::GetFont(), fontSize, pos + (size - textSize) * 0.5f, IM_COL32(255, 255, 255, 220), text);
+   }
+}
