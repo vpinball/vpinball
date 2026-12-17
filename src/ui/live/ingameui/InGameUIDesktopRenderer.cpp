@@ -928,6 +928,11 @@ bool InGameUIDesktopRenderer::OnUINavigateBack(InGameUIPage* page)
       return false; // A modal pane owns its input
    if (m_navEntries.empty())
       return false; // No navigation chrome: no levels to climb, navigate the history directly
+   // Climbing the focus levels only applies once flipper navigation is engaged:
+   // outside of it (mouse/touch driven session), back navigates the history
+   // directly instead of turning the focus highlight on without navigating
+   if (!m_inGameUI.IsFlipperNav())
+      return false;
    m_navWasActive = true;
    switch (m_navLevel)
    {
