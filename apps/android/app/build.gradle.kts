@@ -68,7 +68,7 @@ android {
 
     defaultConfig {
         applicationId = "org.vpinball.vpinball_bgfx"
-        minSdk = 34
+        minSdk = 33
         targetSdk = 36
         versionCode = versionCodeValue
         versionName = versionNameValue
