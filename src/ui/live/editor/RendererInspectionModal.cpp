@@ -121,7 +121,7 @@ void RendererInspectionModal::Render()
             const vec3 camTarget = pos - dir * vp->m_camDistance;
             const float halfH = vp->m_perspectiveCam ? vp->m_camDistance * tanf(0.5f * ANGTORAD(m_editor.m_navFovY)) : vp->m_camDistance;
             const ImVec2 drag = io.MouseDelta;
-            const vec3 offset = right * (drag.x * 2.f * halfH / io.DisplaySize.y) + up * (-drag.y * 2.f * halfH / io.DisplaySize.y);
+            const vec3 offset = right * (-drag.x * 2.f * halfH / io.DisplaySize.y) + up * (drag.y * 2.f * halfH / io.DisplaySize.y);
             vp->m_camView = Matrix3D::MatrixLookAtRH(pos + offset, camTarget + offset, up);
          }
          if (io.MouseWheel != 0.f)
