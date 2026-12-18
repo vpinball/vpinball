@@ -134,6 +134,8 @@ private:
    std::vector<CallContext> m_callContexts;
    static SegDisplayFrame GetSegState(void* callContext);
    static DisplayFrame GetRenderFrame(void* callContext);
+   static DisplayFrame GetIdentifyFrame(void* callContext);
+   void UpdateIdentifyFrame();
    uint8_t* UpdateRGBFrame();
    void UpdateColoredGrayFrame();
    uint8_t* UpdateLum8Frame();
@@ -148,6 +150,7 @@ private:
       delete[] m_lumFP32Frame; m_lumFP32Frame = nullptr;
       m_rgbaFrame.clear();
       m_lumFrame.clear();
+      m_idFrame.clear();
    }
 
    VPXPluginAPI* m_vpxApi = nullptr;
@@ -169,6 +172,9 @@ private:
    void UpdateLumFrame();
    std::vector<uint8_t> m_lumFrame;
    bool m_lumFrameDirty = true;
+
+   std::vector<uint8_t> m_idFrame;
+   bool m_idFrameDirty = true;
 
    string m_szGameName;
    uint64_t m_lastRenderTick = 0;

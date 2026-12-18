@@ -1002,6 +1002,8 @@ int PUPManager::ProcessDmdFrame(const DisplaySrcId& src, const uint8_t* frame)
       // This boils down to a 2x2 box filter in this case (256(or lower) x 64 -> 128 x 32), also no border checking needed then
       // (which is also the same thing that PinMAME used internally to drive PinDMDs and the like for 256x64)
       // (for the 192x64 case, only every 2nd pixel was filtered there in order to also output 128x32, while this routine here outputs a centered 96x32 image)
+      // For 4 bit frames, the box filter averages the RGB channels (rounded to bytes) and the luminance is rounded half to even,
+      // validated against the Nightmare Before Christmas Pup pack captures (FlexDMD, 256x64 RGB)
       const unsigned int ofsX = (128 - (src.width / 2)) / 2;
       for (unsigned int y = 0; y < 32; y++)
       {
@@ -1027,11 +1029,20 @@ int PUPManager::ProcessDmdFrame(const DisplaySrcId& src, const uint8_t* frame)
 #else
             const unsigned int px = x * 2;
             const unsigned int py = y * (2 * src.width);
-            uint32_t lum = frame[py + px];
-            lum += frame[py + px + 1];
-            lum += frame[py + px + src.width];
-            lum += frame[py + px + src.width + 1];
-            m_idFrame[y * 128 + ofsX + x] = (uint8_t)((lum + 2) >> 2);
+            const uint8_t quad[4] = { frame[py + px], frame[py + px + 1], frame[py + px + src.width], frame[py + px + src.width + 1] };
+            if (src.identifyFormat == CTLPI_DISPLAY_ID_FORMAT_BITPLANE4)
+            {
+               unsigned int r = 0, g = 0;
+               for (const uint8_t v : quad)
+               {
+                  r += std::min(34u * v, 255u);
+                  g += 34u * v > 255u ? 34u * v - 255u : 0u;
+               }
+               const double l = (static_cast<double>((r + 2) >> 2) / 255.0 + static_cast<double>((g + 2) >> 2) / 255.0) / 2.0;
+               m_idFrame[y * 128 + ofsX + x] = static_cast<uint8_t>(std::nearbyint(l * 15.0));
+            }
+            else
+               m_idFrame[y * 128 + ofsX + x] = static_cast<uint8_t>((quad[0] + quad[1] + quad[2] + quad[3] + 2) >> 2);
 #endif
          }
       }
