@@ -334,8 +334,12 @@ int StackTrace::GetSymbolInfo(Address address, char* symbol, int maxSymbolLen)
 	{
 		char moduleName[MAXSTRING + 1];
 		GetFileFromPath(moduleInfo.ImageName, moduleName, std::size(moduleName)-1);
-		const int moduleLen = (int)strnlen_s(moduleName,std::size(moduleName));
-		strncpy_s(symbol, maxSymbolLen, moduleName);
+		int moduleLen = (int)strnlen_s(moduleName,std::size(moduleName));
+		// Truncate silently: this runs inside crash handling where the output buffer is nearly
+		// exhausted by earlier frames, and asserting here would mask the original crash.
+		moduleLen = clamp(moduleLen, 0, maxSymbolLen - 1);
+		memcpy(symbol, moduleName, moduleLen);
+		symbol[moduleLen] = '\0';
 		symbol += moduleLen;
 		charsAdded += moduleLen;
 		maxSymbolLen -= moduleLen;
