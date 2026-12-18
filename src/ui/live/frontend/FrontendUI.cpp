@@ -422,10 +422,7 @@ void FrontendUI::LoadPersistedCatalog(const bool restoreResumeSelection)
       m_navViewDirty = true;
       UpdateNavView();
       if (SelectPathInView(*m_resumeTablePath))
-      {
          m_wheelPos = static_cast<float>(m_selected);
-         ClearResumeTablePath();
-      }
    }
    m_catalogCacheLoadAttempted = true;
 }
@@ -636,7 +633,12 @@ void FrontendUI::PollCatalogScan()
    for (const CatalogScanUpdate &update : coalesced)
       ApplyCatalogScanUpdate(update);
    if (complete)
+   {
+      // A filesystem event during the scan is settled by the follow-up scan it schedules.
+      if (m_catalogWatchDirtySince == 0)
+         ClearResumeTablePath();
       m_catalogScan.reset();
+   }
 }
 
 void FrontendUI::AdoptCatalog(TableCatalog &&catalog, const bool restoreResumeSelection)
@@ -650,12 +652,10 @@ void FrontendUI::AdoptCatalog(TableCatalog &&catalog, const bool restoreResumeSe
 
    m_navViewDirty = true;
    UpdateNavView();
-   const bool found = SelectPathInView(wanted);
+   SelectPathInView(wanted);
    m_wheelPos = static_cast<float>(m_selected);
-   // A startup cache is only a snapshot: when it does not contain the resume target yet, keep the
-   // path so the incremental scan can still select the table if it appears in a later batch.
-   if (restoreResumeSelection && found)
-      ClearResumeTablePath();
+   // A startup cache is only a snapshot: the scan may temporarily invalidate the metadata making
+   // the resume target visible, so keep its path until the scan has finished settling.
 }
 
 void FrontendUI::ApplyCatalogScanUpdate(const CatalogScanUpdate &update)
@@ -679,9 +679,10 @@ void FrontendUI::ApplyCatalogScanUpdate(const CatalogScanUpdate &update)
    // The resumed table may appear in any incremental batch. Keep looking until it is found, or
    // until the complete path reconciliation proves that it is not in the catalog anymore. A table
    // merely hidden by the active filter is still in the catalog: it keeps its remembered path.
-   if (!wanted.empty() && !found && update.type == CatalogScanUpdate::Type::Reconcile && FindEntry(wanted) == nullptr)
+   const bool missingTargetCanBeDropped = !found && CanDropMissingNavTarget(update.type == CatalogScanUpdate::Type::Reconcile, !wanted.empty() && FindEntry(wanted) != nullptr);
+   if (!wanted.empty() && missingTargetCanBeDropped)
       RememberTablePath(ViewEntry(m_selected) != nullptr ? ViewEntry(m_selected)->tablePath : std::filesystem::path());
-   if (restoringResumeSelection && (found || update.type == CatalogScanUpdate::Type::Reconcile))
+   if (restoringResumeSelection && missingTargetCanBeDropped)
       ClearResumeTablePath();
 }
 
@@ -1260,6 +1261,7 @@ void FrontendUI::SetSelectedIndex(const int index, const bool userInitiated)
    m_selected = index;
    if (userInitiated)
    {
+      ClearResumeTablePath();
       m_navigationDirty = true;
       m_lastWheelNavigationAt = FrontendTimeMs();
       if (diff < 0)
