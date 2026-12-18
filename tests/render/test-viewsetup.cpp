@@ -25,7 +25,7 @@ TEST_CASE("ViewSetup viewport rotation")
    SUBCASE("camera mode applies quarter turns")
    {
       ViewSetup viewSetup;
-      viewSetup.mMode = VLM_CAMERA;
+      viewSetup.mMode = ViewLayoutMode::Camera;
       viewSetup.mViewportRotation = 45.f;
       CHECK(viewSetup.GetRotation(100, 100, false) == 90.f);
       CHECK(viewSetup.GetRotation(100, 100, true) == 90.f);
@@ -34,7 +34,7 @@ TEST_CASE("ViewSetup viewport rotation")
    SUBCASE("window mode composes display and user rotations")
    {
       ViewSetup viewSetup;
-      viewSetup.mMode = VLM_WINDOW;
+      viewSetup.mMode = ViewLayoutMode::Window;
 
       viewSetup.mViewportRotation = 0.f;
       CHECK(viewSetup.GetRotation(1920, 1080, true) == 270.f);
@@ -50,7 +50,7 @@ TEST_CASE("ViewSetup viewport rotation")
    SUBCASE("cabinet camera mode uses automatic orientation for default rotation only")
    {
       ViewSetup viewSetup;
-      viewSetup.mMode = VLM_CAMERA;
+      viewSetup.mMode = ViewLayoutMode::Camera;
 
       viewSetup.mViewportRotation = 0.f;
       CHECK(viewSetup.GetRotation(1920, 1080, true) == 270.f);
@@ -61,7 +61,7 @@ TEST_CASE("ViewSetup viewport rotation")
       CHECK(viewSetup.GetRotation(1920, 1080, true) == 90.f);
       CHECK(viewSetup.GetRotation(1080, 1920, true) == 90.f);
 
-      viewSetup.mMode = VLM_LEGACY;
+      viewSetup.mMode = ViewLayoutMode::Legacy;
       viewSetup.mViewportRotation = 0.f;
       CHECK(viewSetup.GetRotation(1920, 1080, true) == 270.f);
    }

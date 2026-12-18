@@ -47,7 +47,7 @@ void CabinetSettingsPage::ResetToDefaults()
 {
    InGameUIPage::ResetToDefaults();
 
-   if (ViewSetup& viewSetup = GetCurrentViewSetup(); viewSetup.mMode == VLM_WINDOW)
+   if (ViewSetup& viewSetup = GetCurrentViewSetup(); viewSetup.mMode == ViewLayoutMode::Window)
    {
       const PinTable* table = m_player->m_ptable;
       const float screenInclination = table->GetSettings().GetPlayer_ScreenInclination();
@@ -157,7 +157,7 @@ void CabinetSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
 {
    InGameUIPage::CollectPanes(panes);
 
-   if ((m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN) && (m_player->m_ptable->GetViewSetup().mMode == VLM_WINDOW))
+   if ((m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet) && (m_player->m_ptable->GetViewSetup().mMode == ViewLayoutMode::Window))
    {
       InGameUIPane pane;
       pane.id = "cabinet"s;

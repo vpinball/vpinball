@@ -1141,9 +1141,9 @@ void ViewportPane::RenderPane(const AreaRect& rect, const int leafId)
          ViewSetupID mode;
          const char* label;
       } viewModes[] = {
-         { BG_DESKTOP, "Desktop" },
-         { BG_FSS, "FSS" },
-         { BG_FULLSCREEN, "Cabinet" },
+         { ViewSetupID::Desktop, "Desktop" },
+         { ViewSetupID::FullSingleScreen, "FSS" },
+         { ViewSetupID::Cabinet, "Cabinet" },
       };
       for (const auto& mode : viewModes)
       {
@@ -1324,7 +1324,7 @@ void ViewportPane::RenderPane(const AreaRect& rect, const int leafId)
    // RenderUI, the other panes restore their stored camera state
    m_view->SetEditorState(camMode != ViewMode::PreviewCam, // A render preview displays the game view, not an editor view
       camMode == ViewMode::DesktopBackdrop);
-   const ViewSetupID modeOverride = camMode == ViewMode::PreviewCam ? m_viewMode : BG_INVALID;
+   const ViewSetupID modeOverride = camMode == ViewMode::PreviewCam ? m_viewMode : ViewSetupID::Count;
    m_view->SetViewModeOverride(modeOverride);
    m_view->SetShadeMode(m_shadeMode);
 }

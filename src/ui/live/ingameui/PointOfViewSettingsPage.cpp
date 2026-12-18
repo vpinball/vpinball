@@ -77,8 +77,8 @@ void PointOfViewSettingsPage::ResetToStoredValues()
 void PointOfViewSettingsPage::ResetToDefaults()
 {
    InGameUIPage::ResetToDefaults();
-   
-   if (ViewSetup& viewSetup = GetCurrentViewSetup(); viewSetup.mMode == VLM_WINDOW)
+
+   if (ViewSetup& viewSetup = GetCurrentViewSetup(); viewSetup.mMode == ViewLayoutMode::Window)
    {
       const PinTable* table = m_player->m_ptable;
       const float screenInclination = table->GetSettings().GetPlayer_ScreenInclination();
@@ -105,9 +105,9 @@ VPX::Properties::PropertyRegistry::PropId PointOfViewSettingsPage::SelectProp(
 {
    switch (m_player->m_ptable->GetViewMode())
    {
-   case BG_DESKTOP: return dt;
-   case BG_FSS: return fss;
-   case BG_FULLSCREEN: return cab;
+   case ViewSetupID::Desktop: return dt;
+   case ViewSetupID::FullSingleScreen: return fss;
+   case ViewSetupID::Cabinet: return cab;
    default: assert(false); return dt;
    }
 }
@@ -115,7 +115,7 @@ VPX::Properties::PropertyRegistry::PropId PointOfViewSettingsPage::SelectProp(
 void PointOfViewSettingsPage::UpdateDefaults()
 {
    ViewSetup defViewSetup;
-   if (m_player->m_ptable->GetViewMode() == BG_FULLSCREEN)
+   if (m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet)
    { // Cabinet mode
       const Settings& settings = GetSettings();
       const float screenWidth = settings.GetPlayer_ScreenWidth();
@@ -130,10 +130,10 @@ void PointOfViewSettingsPage::UpdateDefaults()
       defViewSetup.SetWindowAutofit(m_player->m_ptable, m_playerPos, m_player->m_renderer->GetDisplayAspectRatio(), m_pendingAutoFitPos, isFitted,
          [this](const string& info) { m_glassNotifId = m_player->m_liveUI->PushNotification(info, 10000, m_glassNotifId); });
    }
-   else if (const bool portrait = m_player->m_playfieldWnd->GetWidth() < m_player->m_playfieldWnd->GetHeight(); m_player->m_ptable->GetViewMode() == BG_DESKTOP && !portrait)
+   else if (const bool portrait = m_player->m_playfieldWnd->GetWidth() < m_player->m_playfieldWnd->GetHeight(); m_player->m_ptable->GetViewMode() == ViewSetupID::Desktop && !portrait)
    { // Desktop
       const Settings& settings = GetSettings();
-      defViewSetup.mMode = (ViewLayoutMode)settings.GetDefaultCamera_DesktopMode();
+      defViewSetup.mMode = static_cast<ViewLayoutMode>(settings.GetDefaultCamera_DesktopMode());
       defViewSetup.mViewX = CMTOVPU(settings.GetDefaultCamera_DesktopCamX());
       defViewSetup.mViewY = CMTOVPU(settings.GetDefaultCamera_DesktopCamY());
       defViewSetup.mViewZ = CMTOVPU(settings.GetDefaultCamera_DesktopCamZ());
@@ -144,10 +144,10 @@ void PointOfViewSettingsPage::UpdateDefaults()
       defViewSetup.mLookAt = settings.GetDefaultCamera_DesktopLookAt();
       defViewSetup.mViewVOfs = settings.GetDefaultCamera_DesktopViewVOfs();
    }
-   else if (m_player->m_ptable->GetViewMode() == BG_DESKTOP || m_player->m_ptable->GetViewMode() == BG_FSS)
+   else if (m_player->m_ptable->GetViewMode() == ViewSetupID::Desktop || m_player->m_ptable->GetViewMode() == ViewSetupID::FullSingleScreen)
    { // FSS
       const Settings& settings = GetSettings();
-      defViewSetup.mMode = (ViewLayoutMode)settings.GetDefaultCamera_FSSMode();
+      defViewSetup.mMode = static_cast<ViewLayoutMode>(settings.GetDefaultCamera_FSSMode());
       defViewSetup.mViewX = CMTOVPU(settings.GetDefaultCamera_FSSCamX());
       defViewSetup.mViewY = CMTOVPU(settings.GetDefaultCamera_FSSCamY());
       defViewSetup.mViewZ = CMTOVPU(settings.GetDefaultCamera_FSSCamZ());
@@ -164,7 +164,7 @@ void PointOfViewSettingsPage::UpdateDefaults()
    { Settings::GetRegistry().Register(Settings::GetRegistry().GetEnumProperty(SelectProp(dt, fss, cab))->WithDefault(def)); };
    auto setFloatDef = [this](VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab, float def)
    { Settings::GetRegistry().Register(Settings::GetRegistry().GetFloatProperty(SelectProp(dt, fss, cab))->WithDefault(def)); };
-   setEnumDef(Settings::m_propTableOverride_ViewDTMode, Settings::m_propTableOverride_ViewFSSMode, Settings::m_propTableOverride_ViewCabMode, defViewSetup.mMode);
+   setEnumDef(Settings::m_propTableOverride_ViewDTMode, Settings::m_propTableOverride_ViewFSSMode, Settings::m_propTableOverride_ViewCabMode, static_cast<int>(defViewSetup.mMode));
    setFloatDef(Settings::m_propTableOverride_ViewDTLookAt, Settings::m_propTableOverride_ViewFSSLookAt, Settings::m_propTableOverride_ViewCabLookAt, defViewSetup.mLookAt);
    setFloatDef(Settings::m_propTableOverride_ViewDTFOV, Settings::m_propTableOverride_ViewFSSFOV, Settings::m_propTableOverride_ViewCabFOV, defViewSetup.mFOV);
    setFloatDef(Settings::m_propTableOverride_ViewDTLayback, Settings::m_propTableOverride_ViewFSSLayback, Settings::m_propTableOverride_ViewCabLayback, defViewSetup.mLayback);
@@ -188,8 +188,8 @@ void PointOfViewSettingsPage::BuildPage()
 
    ViewSetupID vsId = table->GetViewMode();
    const ViewSetup& viewSetup = table->GetViewSetup();
-   //const bool isLegacy = viewSetup.mMode == VLM_LEGACY;
-   const string keyPrefix = vsId == BG_DESKTOP ? "ViewDT"s : vsId == BG_FSS ? "ViewFSS"s : "ViewCab"s;
+   //const bool isLegacy = viewSetup.mMode == ViewLayoutMode::Legacy;
+   const string keyPrefix = vsId == ViewSetupID::Desktop ? "ViewDT"s : vsId == ViewSetupID::FullSingleScreen ? "ViewFSS"s : "ViewCab"s;
 
    auto viewMode = std::make_unique<InGameUIItem>(
       SelectProp(Settings::m_propTableOverride_ViewDTMode, Settings::m_propTableOverride_ViewFSSMode, Settings::m_propTableOverride_ViewCabMode),
@@ -412,7 +412,7 @@ void PointOfViewSettingsPage::BuildPage()
    AddItem(std::move(viewMode));
    switch (viewSetup.mMode)
    {
-   case VLM_LEGACY:
+   case ViewLayoutMode::Legacy:
       AddItem(std::move(lookAt)); // Actually inclination
       AddItem(std::move(fov));
       AddItem(std::move(layback));
@@ -426,7 +426,7 @@ void PointOfViewSettingsPage::BuildPage()
       AddItem(std::move(vpRotation));
       break;
 
-   case VLM_CAMERA:
+   case ViewLayoutMode::Camera:
       AddItem(std::move(fov));
       AddItem(std::move(hOfs));
       AddItem(std::move(vOfs));
@@ -441,7 +441,7 @@ void PointOfViewSettingsPage::BuildPage()
       AddItem(std::move(vpRotation));
       break;
 
-   case VLM_WINDOW:
+   case ViewLayoutMode::Window:
       AddItem(std::make_unique<InGameUIItem>(
          Settings::m_propPlayer_CabinetAutofitMode, //
          [this]() { return m_pendingAutoFitMode; }, // Live
@@ -487,7 +487,7 @@ void PointOfViewSettingsPage::Update(float elapsedS)
 {
    InGameUIPage::Update(elapsedS);
 
-   if ((m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN) && (m_player->m_ptable->GetViewSetup().mMode == VLM_WINDOW))
+   if ((m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet) && (m_player->m_ptable->GetViewSetup().mMode == ViewLayoutMode::Window))
    {
       const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
       m_playerPos = m_player->m_ptable->GetViewSetup().GetPlayerPositionFromViewPos(m_player->m_ptable, screenInclination);
@@ -498,7 +498,7 @@ void PointOfViewSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
 {
    InGameUIPage::CollectPanes(panes);
 
-   if ((m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN) && (m_player->m_ptable->GetViewSetup().mMode == VLM_WINDOW))
+   if ((m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet) && (m_player->m_ptable->GetViewSetup().mMode == ViewLayoutMode::Window))
    {
       InGameUIPane pane;
       pane.id = "cabinet"s;
