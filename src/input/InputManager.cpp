@@ -1949,7 +1949,12 @@ void InputManager::OnFlipperRotateToEnd(const string& flipperName)
    m_flipGameLatencySumUs += gameLatencyUs;
    m_flipGameLatencyMaxUs = max(m_flipGameLatencyMaxUs, gameLatencyUs);
    m_flipRealLatencyMaxUs = max(m_flipRealLatencyMaxUs, realLatencyUs);
+#ifdef _WIN32
+   // Windows Raw input is disabled, so the timestamps are wrong (aligned to artificial 16ms) and do not correspond to the actual input event time. Therefore a higher threshold is used to avoid false positives.
+   constexpr int64_t lateThresholdUs = 25000; 
+#else
    constexpr int64_t lateThresholdUs = 10000;
+#endif
    if (gameLatencyUs > lateThresholdUs)
    {
       m_lateFlipCount++;
