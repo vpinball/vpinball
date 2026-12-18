@@ -59,6 +59,16 @@ void LoadingScreen::GenerateWireNet(const ImVec2& size)
    for (int i = 0; i < nDots; i++)
       m_netDots.emplace_back(pos(rng), pos(rng));
 
+   // Measure distances in units of screen height, as normalized coordinates would otherwise
+   // make the wire lengths depend on the display aspect ratio
+   const float aspect = size.x / std::max(1.f, size.y);
+   const auto dist2 = [this, aspect](const int a, const int b)
+   {
+      const float dx = (m_netDots[a].x - m_netDots[b].x) * aspect;
+      const float dy = m_netDots[a].y - m_netDots[b].y;
+      return dx * dx + dy * dy;
+   };
+
    // Each dot is wired to its 2 nearest neighbors within a distance cap, and a few long
    // range wires are sprinkled on top to give the net its constellation look
    constexpr float maxWireDist = 0.14f;
@@ -71,9 +81,7 @@ void LoadingScreen::GenerateWireNet(const ImVec2& size)
       {
          if (j == i)
             continue;
-         const float dx = m_netDots[i].x - m_netDots[j].x;
-         const float dy = m_netDots[i].y - m_netDots[j].y;
-         dist.emplace_back(dx * dx + dy * dy, j);
+         dist.emplace_back(dist2(i, j), j);
       }
       std::partial_sort(dist.begin(), dist.begin() + 3, dist.end());
       for (int k = 0, linked = 0; k < 3 && linked < 2; k++)
@@ -84,13 +92,21 @@ void LoadingScreen::GenerateWireNet(const ImVec2& size)
          linked++;
       }
    }
+   constexpr float minLongWireDist = 0.18f;
+   constexpr float maxLongWireDist = 0.45f;
    std::uniform_int_distribution<int> pick(0, nDots - 1);
    for (int i = 0; i < nDots / 6; i++)
    {
-      const int a = pick(rng);
-      const int b = pick(rng);
-      if (a != b)
+      for (int attempt = 0; attempt < 32; attempt++)
+      {
+         const int a = pick(rng);
+         const int b = pick(rng);
+         const float d2 = a == b ? 0.f : dist2(a, b);
+         if (d2 < minLongWireDist * minLongWireDist || d2 > maxLongWireDist * maxLongWireDist)
+            continue;
          wires.emplace(std::min(a, b), std::max(a, b));
+         break;
+      }
    }
    m_netWires.assign(wires.begin(), wires.end());
 
@@ -113,9 +129,7 @@ void LoadingScreen::GenerateWireNet(const ImVec2& size)
          bool isSpread = true;
          for (const int l : landmarks)
          {
-            const float dx = m_netDots[idx].x - m_netDots[l].x;
-            const float dy = m_netDots[idx].y - m_netDots[l].y;
-            if (dx * dx + dy * dy < minSpread * minSpread)
+            if (dist2(idx, l) < minSpread * minSpread)
             {
                isSpread = false;
                break;
