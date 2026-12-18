@@ -131,6 +131,10 @@ void FrontendSettingsPage::BuildPage()
       [](const Settings& settings) { return settings.GetString(Settings::m_propFrontend_ThemeFolders); }, [this](const string&, const string& v)
       { g_settingsService.GetActiveSettings().SetFrontend_ThemeFolders(v, false); }, [](Settings& settings) { settings.Reset(Settings::m_propFrontend_ThemeFolders); },
       [](const string& v, Settings& settings, bool isTableOverride) { settings.Set(Settings::m_propFrontend_ThemeFolders, v, isTableOverride); }));
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propFrontend_ShowHintBar, //
+      [this]() { return g_settingsService.GetActiveSettings().GetFrontend_ShowHintBar(); }, //
+      [this](bool v) { g_settingsService.GetActiveSettings().SetFrontend_ShowHintBar(v, false); }));
 
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Jukebox mode"s));
    AddItem(MakeJukeboxSecondsItem(Settings::m_propFrontend_JukeboxIdleDelay, "Idle delay"s, "Delay without meaningful input before the frontend enters jukebox mode."s,
