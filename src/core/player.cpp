@@ -1398,7 +1398,7 @@ void Player::RemoveBallFromSession(Ball *pBall)
 
 bool Player::PerformAutoFit(const int mode, const float pos)
 {
-   if (mode == 0 || m_ptable->GetViewMode() != ViewSetupID::BG_FULLSCREEN)
+   if (mode == 0 || m_ptable->GetViewMode() != ViewSetupID::Cabinet)
       return false;
    const Settings &settings = m_ptable->GetSettings();
    const Vertex3Ds playerPos(settings.GetPlayer_ScreenPlayerX(), settings.GetPlayer_ScreenPlayerY(), settings.GetPlayer_ScreenPlayerZ());

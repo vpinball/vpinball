@@ -589,7 +589,7 @@ void PinTableWnd::RenderTable(Sur *const psur)
 
    if (GetDisplayBackdrop())
    {
-      Texture *const ppi = m_table->GetImage((!m_vpxEditor->m_desktopBackdropView) ? m_table->m_image : m_table->m_BG_image[m_table->GetViewMode()]);
+      Texture *const ppi = m_table->GetImage((!m_vpxEditor->m_desktopBackdropView) ? m_table->m_image : m_table->GetBackdropImage(m_table->GetViewMode()));
 
       if (ppi && m_gdiTextureCache.Get(*ppi))
       {
@@ -678,9 +678,9 @@ void PinTableWnd::Render3DProjection(Sur *const psur)
 
    // dummy coordinate system for backdrop view
    ModelViewProj mvp;
-   if (m_table->mViewSetups[m_currentBackglassMode].mMode == VLM_WINDOW)
-      m_table->mViewSetups[m_currentBackglassMode].SetWindowModeFromSettings(m_table);
-   m_table->mViewSetups[m_currentBackglassMode].ComputeMVP(m_table, (float)EDITOR_BG_WIDTH / (float)EDITOR_BG_HEIGHT, false, mvp);
+   if (m_table->GetViewSetup(m_currentBackglassMode).mMode == ViewLayoutMode::Window)
+      m_table->GetViewSetup(m_currentBackglassMode).SetWindowModeFromSettings(m_table);
+   m_table->GetViewSetup(m_currentBackglassMode).ComputeMVP(m_table, (float)EDITOR_BG_WIDTH / (float)EDITOR_BG_HEIGHT, false, m_currentBackglassMode == ViewSetupID::Cabinet, mvp);
 
    Vertex3Ds rgvIn[8];
    rgvIn[0].x = m_table->m_left;

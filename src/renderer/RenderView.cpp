@@ -387,8 +387,8 @@ void RenderView::EnsureLayout()
    m_layoutDirty = false;
    TRACE_FUNCTION();
    // The layout follows the view's own mode when one is forced (editor preview panes), else the table's mode
-   const ViewSetupID mode = m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode();
-   const ViewSetup& viewSetup = r->m_table->mViewSetups[mode];
+   const ViewSetupID mode = m_viewModeOverride != ViewSetupID::Count ? m_viewModeOverride : r->m_table->GetViewMode();
+   const ViewSetup& viewSetup = r->m_table->GetViewSetup(mode);
 #if defined(ENABLE_OPENGL) || defined(ENABLE_BGFX)
    const bool stereo = r->m_stereo3Denabled && (r->m_stereo3D != STEREO_OFF) && (r->m_stereo3D != STEREO_VR);
 #elif defined(ENABLE_DX9)
@@ -396,14 +396,15 @@ void RenderView::EnsureLayout()
 #endif
    // A view outputting to a sub-rect of its target (editor panes) is framed on its own aspect, not the display's
    const float aspect = GetDisplayAspectRatio();
-   const float outputRotation = viewSetup.GetRotation(aspect);
+   const bool applyDisplayRotation = mode == ViewSetupID::Cabinet;
+   const float outputRotation = viewSetup.GetRotation(aspect, applyDisplayRotation);
    int outputWidth, outputHeight;
    GetOutputAreaSize(outputWidth, outputHeight);
-   assert(fabsf(outputRotation - viewSetup.GetRotation(outputWidth, outputHeight)) < 0.001f);
+   assert(fabsf(outputRotation - viewSetup.GetRotation(outputWidth, outputHeight, applyDisplayRotation)) < 0.001f);
    m_outputOrientation = static_cast<int>(roundf(outputRotation / 90.f)) % 4;
    if (m_outputOrientation < 0)
       m_outputOrientation += 4;
-   viewSetup.ComputeMVP(r->m_table, aspect, stereo, m_mvp);
+   viewSetup.ComputeMVP(r->m_table, aspect, stereo, applyDisplayRotation, m_mvp);
    for (unsigned int eye = 0; eye < m_mvp.m_nEyes; eye++)
       m_isStaticPrepassDirty |= !(m_mvp.GetView(eye) == m_initialMVP.GetView(eye)) || !(m_mvp.GetProj(eye) == m_initialMVP.GetProj(eye));
    m_initialMVP = m_mvp;
@@ -1151,8 +1152,8 @@ void RenderView::DrawBackground()
    }
 
    const PinTable* const ptable = g_pplayer->m_ptable;
-   const ViewSetupID bgSet = m_editorBackdropEdit ? BG_DESKTOP : (m_viewModeOverride != BG_INVALID ? m_viewModeOverride : ptable->GetViewMode());
-   Texture* const pin = ptable->GetDecalsEnabled() ? ptable->GetImage(ptable->m_BG_image[bgSet]) : nullptr;
+   const ViewSetupID bgSet = m_editorBackdropEdit ? ViewSetupID::Desktop : (m_viewModeOverride != ViewSetupID::Count ? m_viewModeOverride : ptable->GetViewMode());
+   Texture* const pin = ptable->GetDecalsEnabled() ? ptable->GetImage(ptable->GetBackdropImage(bgSet)) : nullptr;
    rd->ResetRenderState();
    rd->SetRenderState(RenderState::CULLMODE, RenderState::CULL_CCW);
    if (pin)
@@ -2192,24 +2193,25 @@ void RenderView::Render()
 
    // Update backdrop visibility and visibility mask
    // For the time being, the Render3DScene only support rendering one 3D view for main scene: dedicated 3D rendering for backglass, topper, apron are not yet implemented
+   const ViewSetupID viewMode = m_viewModeOverride != ViewSetupID::Count ? m_viewModeOverride : r->m_table->GetViewMode();
    if (IsMirror())
    {
-      m_noBackdrop = !m_editorBackdropEdit && ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN || m_editorView);
-      m_visibilityMask = (m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN ? PartGroupData::PlayerModeVisibilityMask::PMVM_CABINET
-         : (m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FSS                      ? PartGroupData::PlayerModeVisibilityMask::PMVM_FSS
-                                                                                                                              : PartGroupData::PlayerModeVisibilityMask::PMVM_DESKTOP;
+      m_noBackdrop = !m_editorBackdropEdit && (viewMode == ViewSetupID::Cabinet || m_editorView);
+      m_visibilityMask = viewMode == ViewSetupID::Cabinet ? PartGroupData::PlayerModeVisibilityMask::PMVM_CABINET
+         : viewMode == ViewSetupID::FullSingleScreen      ? PartGroupData::PlayerModeVisibilityMask::PMVM_FSS
+                                                          : PartGroupData::PlayerModeVisibilityMask::PMVM_DESKTOP;
    }
    else
    {
       m_noBackdrop = !m_editorBackdropEdit // Force backdrop rendering if its being edited
-         && ((g_pplayer->m_vrDevice != nullptr) || ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN) || m_editorView);
+         && ((g_pplayer->m_vrDevice != nullptr) || (viewMode == ViewSetupID::Cabinet) || m_editorView);
       if (g_pplayer->m_vrDevice)
          m_visibilityMask = r->m_vrApplyColorKey ? PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY : PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY;
-      else if ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN)
+      else if (viewMode == ViewSetupID::Cabinet)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_CABINET;
-      else if ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FSS)
+      else if (viewMode == ViewSetupID::FullSingleScreen)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_FSS;
-      else if ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_DESKTOP)
+      else if (viewMode == ViewSetupID::Desktop)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_DESKTOP;
    }
 

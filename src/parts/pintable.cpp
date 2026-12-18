@@ -631,7 +631,7 @@ PinTable* PinTable::CopyForPlay() const
    dst->m_isFSSViewModeEnabled = src->m_isFSSViewModeEnabled;
    dst->m_viewModeOverride = src->m_viewModeOverride;
    dst->UpdateCurrentBGSet();
-   for (int i = 0; i < 3; i++)
+   for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
    {
       dst->mViewSetups[i] = src->mViewSetups[i];
       dst->m_BG_image[i] = src->m_BG_image[i];
@@ -1301,14 +1301,17 @@ void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteFloat(FID(BOTM), m_bottom);
 
    writer.WriteBool(FID(EFSS), m_isFSSViewModeEnabled);
-   static constexpr int vsFields[NUM_BG_SETS][19] = {
-      { FID(VSM0), FID(ROTA), FID(INCL), FID(LAYB), FID(FOVX), FID(XLTX), FID(XLTY), FID(XLTZ), FID(SCLX), FID(SCLY), FID(SCLZ), FID(HOF0), FID(VOF0), FID(WTX0), FID(WTY0), FID(WTZ0), FID(WBX0), FID(WBY0), FID(WBZ0) },
-      { FID(VSM1), FID(ROTF), FID(INCF), FID(LAYF), FID(FOVF), FID(XLFX), FID(XLFY), FID(XLFZ), FID(SCFX), FID(SCFY), FID(SCFZ), FID(HOF1), FID(VOF1), FID(WTX1), FID(WTY1), FID(WTZ1), FID(WBX1), FID(WBY1), FID(WBZ1) },
-      { FID(VSM2), FID(ROFS), FID(INFS), FID(LAFS), FID(FOFS), FID(XLXS), FID(XLYS), FID(XLZS), FID(SCXS), FID(SCYS), FID(SCZS), FID(HOF2), FID(VOF2), FID(WTX2), FID(WTY2), FID(WTZ2), FID(WBX2), FID(WBY2), FID(WBZ2) },
+   static constexpr int vsFields[static_cast<int>(ViewSetupID::Count)][19] = {
+      { FID(VSM0), FID(ROTA), FID(INCL), FID(LAYB), FID(FOVX), FID(XLTX), FID(XLTY), FID(XLTZ), FID(SCLX), FID(SCLY), FID(SCLZ), FID(HOF0), FID(VOF0), FID(WTX0), FID(WTY0), FID(WTZ0),
+         FID(WBX0), FID(WBY0), FID(WBZ0) },
+      { FID(VSM1), FID(ROTF), FID(INCF), FID(LAYF), FID(FOVF), FID(XLFX), FID(XLFY), FID(XLFZ), FID(SCFX), FID(SCFY), FID(SCFZ), FID(HOF1), FID(VOF1), FID(WTX1), FID(WTY1), FID(WTZ1),
+         FID(WBX1), FID(WBY1), FID(WBZ1) },
+      { FID(VSM2), FID(ROFS), FID(INFS), FID(LAFS), FID(FOFS), FID(XLXS), FID(XLYS), FID(XLZS), FID(SCXS), FID(SCYS), FID(SCZS), FID(HOF2), FID(VOF2), FID(WTX2), FID(WTY2), FID(WTZ2),
+         FID(WBX2), FID(WBY2), FID(WBZ2) },
    };
-   for (int i = 0; i < 3; i++)
+   for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
    {
-      writer.WriteInt(vsFields[i][0], mViewSetups[i].mMode);
+      writer.WriteInt(vsFields[i][0], static_cast<int>(mViewSetups[i].mMode));
       writer.WriteFloat(vsFields[i][1], mViewSetups[i].mViewportRotation);
       writer.WriteFloat(vsFields[i][2], mViewSetups[i].mLookAt);
       writer.WriteFloat(vsFields[i][3], mViewSetups[i].mLayback);
@@ -1349,9 +1352,9 @@ void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteFloat(FID(SLOP), m_angletiltMin);
 
    writer.WriteString(FID(IMAG), m_image);
-   writer.WriteString(FID(BIMG), m_BG_image[0]);
-   writer.WriteString(FID(BIMF), m_BG_image[1]);
-   writer.WriteString(FID(BIMS), m_BG_image[2]);
+   writer.WriteString(FID(BIMG), GetBackdropImage(ViewSetupID::Desktop));
+   writer.WriteString(FID(BIMF), GetBackdropImage(ViewSetupID::Cabinet));
+   writer.WriteString(FID(BIMS), GetBackdropImage(ViewSetupID::FullSingleScreen));
    writer.WriteBool(FID(BIMN), m_ImageBackdropNightDay);
    writer.WriteString(FID(IMCG), m_imageColorGrade);
    writer.WriteString(FID(BLIM), m_ballImage);
@@ -1527,18 +1530,18 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
    // Not registered if a part already uses it (it would then be removed with that part's name on rename)
    m_nameRegistered = !m_name.empty() && m_scriptableNames.insert(lowerCase(m_name)).second;
 
-   for (unsigned int i = 1; i < NUM_BG_SETS; ++i)
+   for (int i = 1; i < static_cast<int>(ViewSetupID::Count); ++i)
       if (mViewSetups[i].mFOV == FLT_MAX) // old table, copy FS and/or FSS settings over from old DT setting
       {
-         mViewSetups[i] = mViewSetups[BG_DESKTOP];
-         if (m_BG_image[i].empty() && i == BG_FSS) // copy image over for FSS mode
-            m_BG_image[i] = m_BG_image[BG_DESKTOP];
+         mViewSetups[i] = GetViewSetup(ViewSetupID::Desktop);
+         if (m_BG_image[i].empty() && static_cast<ViewSetupID>(i) == ViewSetupID::FullSingleScreen) // copy image over for FSS mode
+            m_BG_image[i] = GetBackdropImage(ViewSetupID::Desktop);
       }
 
    // Warn if the backdrop used by the active view mode references an image that is not in the
    // table: it would render black. An empty name or the "<None>" sentinel means no backdrop is set.
-   if (const string& bg = m_BG_image[GetViewMode()];
-       !bg.empty() && !StrCompareNoCase(bg, g_szNoneSelection) && GetImage(bg) == nullptr) {
+   if (const string &bg = GetBackdropImage(GetViewMode()); !bg.empty() && !StrCompareNoCase(bg, g_szNoneSelection) && GetImage(bg) == nullptr)
+   {
       PLOGW << "Backdrop image '" << bg << "' set for the active view mode was not found in the table (renders black)";
    }
 
@@ -3765,8 +3768,14 @@ void PinTable::LoadScriptOverride(const std::filesystem::path& scriptPath)
 
 void PinTable::SetLoadDefaults()
 {
-   for (unsigned int i = 0; i < NUM_BG_SETS; ++i)
+   for (int i = 0; i < static_cast<int>(ViewSetupID::Count); ++i)
+   {
+      mViewSetups[i] = ViewSetup();
       m_BG_image[i].clear();
+   }
+   // Missing cabinet and FSS setups are inherited from the desktop setup after loading.
+   for (int i = 1; i < static_cast<int>(ViewSetupID::Count); ++i)
+      mViewSetups[i].mFOV = FLT_MAX;
    m_imageColorGrade.clear();
    m_ballImage.clear();
    m_ballSphericalMapping = true;
@@ -3831,51 +3840,51 @@ void PinTable::Load(IObjectReader& reader)
          case FID(TOPX): m_top = reader.AsFloat(); break;
          case FID(RGHT): m_right = reader.AsFloat(); break;
          case FID(BOTM): m_bottom = reader.AsFloat(); break;
-         case FID(VSM0): mViewSetups[BG_DESKTOP].mMode = static_cast<ViewLayoutMode>(reader.AsInt()); break;
-         case FID(ROTA): mViewSetups[BG_DESKTOP].mViewportRotation = ViewSetup::NormalizeViewportRotation(reader.AsFloat()); break;
-         case FID(LAYB): mViewSetups[BG_DESKTOP].mLayback = reader.AsFloat(); break;
-         case FID(INCL): mViewSetups[BG_DESKTOP].mLookAt = reader.AsFloat(); break;
-         case FID(FOVX): mViewSetups[BG_DESKTOP].mFOV = reader.AsFloat(); break;
-         case FID(SCLX): mViewSetups[BG_DESKTOP].mSceneScaleX = reader.AsFloat(); break;
-         case FID(SCLY): mViewSetups[BG_DESKTOP].mSceneScaleY = reader.AsFloat(); break;
-         case FID(SCLZ): mViewSetups[BG_DESKTOP].mSceneScaleZ = reader.AsFloat(); break;
-         case FID(XLTX): mViewSetups[BG_DESKTOP].mViewX = reader.AsFloat(); break;
-         case FID(XLTY): mViewSetups[BG_DESKTOP].mViewY = reader.AsFloat(); break;
-         case FID(XLTZ): mViewSetups[BG_DESKTOP].mViewZ = reader.AsFloat(); break;
-         case FID(HOF0): mViewSetups[BG_DESKTOP].mViewHOfs = reader.AsFloat(); break;
-         case FID(VOF0): mViewSetups[BG_DESKTOP].mViewVOfs = reader.AsFloat(); break;
-         case FID(WTZ0): mViewSetups[BG_DESKTOP].mWindowTopZOfs = reader.AsFloat(); break;
-         case FID(WBZ0): mViewSetups[BG_DESKTOP].mWindowBottomZOfs = reader.AsFloat(); break;
-         case FID(VSM1): mViewSetups[BG_FULLSCREEN].mMode = static_cast<ViewLayoutMode>(reader.AsInt()); break;
-         case FID(ROTF): mViewSetups[BG_FULLSCREEN].mViewportRotation = ViewSetup::NormalizeViewportRotation(reader.AsFloat()); break;
-         case FID(LAYF): mViewSetups[BG_FULLSCREEN].mLayback = reader.AsFloat(); break;
-         case FID(INCF): mViewSetups[BG_FULLSCREEN].mLookAt = reader.AsFloat(); break;
-         case FID(FOVF): mViewSetups[BG_FULLSCREEN].mFOV = reader.AsFloat(); break;
-         case FID(SCFX): mViewSetups[BG_FULLSCREEN].mSceneScaleX = reader.AsFloat(); break;
-         case FID(SCFY): mViewSetups[BG_FULLSCREEN].mSceneScaleY = reader.AsFloat(); break;
-         case FID(SCFZ): mViewSetups[BG_FULLSCREEN].mSceneScaleZ = reader.AsFloat(); break;
-         case FID(XLFX): mViewSetups[BG_FULLSCREEN].mViewX = reader.AsFloat(); break;
-         case FID(XLFY): mViewSetups[BG_FULLSCREEN].mViewY = reader.AsFloat(); break;
-         case FID(XLFZ): mViewSetups[BG_FULLSCREEN].mViewZ = reader.AsFloat(); break;
-         case FID(HOF1): mViewSetups[BG_FULLSCREEN].mViewHOfs = reader.AsFloat(); break;
-         case FID(VOF1): mViewSetups[BG_FULLSCREEN].mViewVOfs = reader.AsFloat(); break;
-         case FID(WTZ1): mViewSetups[BG_FULLSCREEN].mWindowTopZOfs = reader.AsFloat(); break;
-         case FID(WBZ1): mViewSetups[BG_FULLSCREEN].mWindowBottomZOfs = reader.AsFloat(); break;
-         case FID(VSM2): mViewSetups[BG_FSS].mMode = static_cast<ViewLayoutMode>(reader.AsInt()); break;
-         case FID(ROFS): mViewSetups[BG_FSS].mViewportRotation = ViewSetup::NormalizeViewportRotation(reader.AsFloat()); break;
-         case FID(LAFS): mViewSetups[BG_FSS].mLayback = reader.AsFloat(); break;
-         case FID(INFS): mViewSetups[BG_FSS].mLookAt = reader.AsFloat(); break;
-         case FID(FOFS): mViewSetups[BG_FSS].mFOV = reader.AsFloat(); break;
-         case FID(SCXS): mViewSetups[BG_FSS].mSceneScaleX = reader.AsFloat(); break;
-         case FID(SCYS): mViewSetups[BG_FSS].mSceneScaleY = reader.AsFloat(); break;
-         case FID(SCZS): mViewSetups[BG_FSS].mSceneScaleZ = reader.AsFloat(); break;
-         case FID(XLXS): mViewSetups[BG_FSS].mViewX = reader.AsFloat(); break;
-         case FID(XLYS): mViewSetups[BG_FSS].mViewY = reader.AsFloat(); break;
-         case FID(XLZS): mViewSetups[BG_FSS].mViewZ = reader.AsFloat(); break;
-         case FID(HOF2): mViewSetups[BG_FSS].mViewHOfs = reader.AsFloat(); break;
-         case FID(VOF2): mViewSetups[BG_FSS].mViewVOfs = reader.AsFloat(); break;
-         case FID(WTZ2): mViewSetups[BG_FSS].mWindowTopZOfs = reader.AsFloat(); break;
-         case FID(WBZ2): mViewSetups[BG_FSS].mWindowBottomZOfs = reader.AsFloat(); break;
+         case FID(VSM0): GetViewSetup(ViewSetupID::Desktop).mMode = static_cast<ViewLayoutMode>(reader.AsInt()); break;
+         case FID(ROTA): GetViewSetup(ViewSetupID::Desktop).mViewportRotation = ViewSetup::NormalizeViewportRotation(reader.AsFloat()); break;
+         case FID(LAYB): GetViewSetup(ViewSetupID::Desktop).mLayback = reader.AsFloat(); break;
+         case FID(INCL): GetViewSetup(ViewSetupID::Desktop).mLookAt = reader.AsFloat(); break;
+         case FID(FOVX): GetViewSetup(ViewSetupID::Desktop).mFOV = reader.AsFloat(); break;
+         case FID(SCLX): GetViewSetup(ViewSetupID::Desktop).mSceneScaleX = reader.AsFloat(); break;
+         case FID(SCLY): GetViewSetup(ViewSetupID::Desktop).mSceneScaleY = reader.AsFloat(); break;
+         case FID(SCLZ): GetViewSetup(ViewSetupID::Desktop).mSceneScaleZ = reader.AsFloat(); break;
+         case FID(XLTX): GetViewSetup(ViewSetupID::Desktop).mViewX = reader.AsFloat(); break;
+         case FID(XLTY): GetViewSetup(ViewSetupID::Desktop).mViewY = reader.AsFloat(); break;
+         case FID(XLTZ): GetViewSetup(ViewSetupID::Desktop).mViewZ = reader.AsFloat(); break;
+         case FID(HOF0): GetViewSetup(ViewSetupID::Desktop).mViewHOfs = reader.AsFloat(); break;
+         case FID(VOF0): GetViewSetup(ViewSetupID::Desktop).mViewVOfs = reader.AsFloat(); break;
+         case FID(WTZ0): GetViewSetup(ViewSetupID::Desktop).mWindowTopZOfs = reader.AsFloat(); break;
+         case FID(WBZ0): GetViewSetup(ViewSetupID::Desktop).mWindowBottomZOfs = reader.AsFloat(); break;
+         case FID(VSM1): GetViewSetup(ViewSetupID::Cabinet).mMode = static_cast<ViewLayoutMode>(reader.AsInt()); break;
+         case FID(ROTF): GetViewSetup(ViewSetupID::Cabinet).mViewportRotation = ViewSetup::NormalizeViewportRotation(reader.AsFloat()); break;
+         case FID(LAYF): GetViewSetup(ViewSetupID::Cabinet).mLayback = reader.AsFloat(); break;
+         case FID(INCF): GetViewSetup(ViewSetupID::Cabinet).mLookAt = reader.AsFloat(); break;
+         case FID(FOVF): GetViewSetup(ViewSetupID::Cabinet).mFOV = reader.AsFloat(); break;
+         case FID(SCFX): GetViewSetup(ViewSetupID::Cabinet).mSceneScaleX = reader.AsFloat(); break;
+         case FID(SCFY): GetViewSetup(ViewSetupID::Cabinet).mSceneScaleY = reader.AsFloat(); break;
+         case FID(SCFZ): GetViewSetup(ViewSetupID::Cabinet).mSceneScaleZ = reader.AsFloat(); break;
+         case FID(XLFX): GetViewSetup(ViewSetupID::Cabinet).mViewX = reader.AsFloat(); break;
+         case FID(XLFY): GetViewSetup(ViewSetupID::Cabinet).mViewY = reader.AsFloat(); break;
+         case FID(XLFZ): GetViewSetup(ViewSetupID::Cabinet).mViewZ = reader.AsFloat(); break;
+         case FID(HOF1): GetViewSetup(ViewSetupID::Cabinet).mViewHOfs = reader.AsFloat(); break;
+         case FID(VOF1): GetViewSetup(ViewSetupID::Cabinet).mViewVOfs = reader.AsFloat(); break;
+         case FID(WTZ1): GetViewSetup(ViewSetupID::Cabinet).mWindowTopZOfs = reader.AsFloat(); break;
+         case FID(WBZ1): GetViewSetup(ViewSetupID::Cabinet).mWindowBottomZOfs = reader.AsFloat(); break;
+         case FID(VSM2): GetViewSetup(ViewSetupID::FullSingleScreen).mMode = static_cast<ViewLayoutMode>(reader.AsInt()); break;
+         case FID(ROFS): GetViewSetup(ViewSetupID::FullSingleScreen).mViewportRotation = ViewSetup::NormalizeViewportRotation(reader.AsFloat()); break;
+         case FID(LAFS): GetViewSetup(ViewSetupID::FullSingleScreen).mLayback = reader.AsFloat(); break;
+         case FID(INFS): GetViewSetup(ViewSetupID::FullSingleScreen).mLookAt = reader.AsFloat(); break;
+         case FID(FOFS): GetViewSetup(ViewSetupID::FullSingleScreen).mFOV = reader.AsFloat(); break;
+         case FID(SCXS): GetViewSetup(ViewSetupID::FullSingleScreen).mSceneScaleX = reader.AsFloat(); break;
+         case FID(SCYS): GetViewSetup(ViewSetupID::FullSingleScreen).mSceneScaleY = reader.AsFloat(); break;
+         case FID(SCZS): GetViewSetup(ViewSetupID::FullSingleScreen).mSceneScaleZ = reader.AsFloat(); break;
+         case FID(XLXS): GetViewSetup(ViewSetupID::FullSingleScreen).mViewX = reader.AsFloat(); break;
+         case FID(XLYS): GetViewSetup(ViewSetupID::FullSingleScreen).mViewY = reader.AsFloat(); break;
+         case FID(XLZS): GetViewSetup(ViewSetupID::FullSingleScreen).mViewZ = reader.AsFloat(); break;
+         case FID(HOF2): GetViewSetup(ViewSetupID::FullSingleScreen).mViewHOfs = reader.AsFloat(); break;
+         case FID(VOF2): GetViewSetup(ViewSetupID::FullSingleScreen).mViewVOfs = reader.AsFloat(); break;
+         case FID(WTZ2): GetViewSetup(ViewSetupID::FullSingleScreen).mWindowTopZOfs = reader.AsFloat(); break;
+         case FID(WBZ2): GetViewSetup(ViewSetupID::FullSingleScreen).mWindowBottomZOfs = reader.AsFloat(); break;
          case FID(EFSS):
          {
             m_isFSSViewModeEnabled = reader.AsBool();
@@ -3926,9 +3935,9 @@ void PinTable::Load(IObjectReader& reader)
          case FID(SFNT): m_loadTemp[3] = reader.AsInt(); break;
          case FID(SCOL): m_loadTemp[4] = reader.AsInt(); break;
          case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
-         case FID(BIMG): m_BG_image[0] = reader.AsString(); break;
-         case FID(BIMF): m_BG_image[1] = reader.AsString(); break;
-         case FID(BIMS): m_BG_image[2] = reader.AsString(); break;
+         case FID(BIMG): GetBackdropImage(ViewSetupID::Desktop) = reader.AsString(); break;
+         case FID(BIMF): GetBackdropImage(ViewSetupID::Cabinet) = reader.AsString(); break;
+         case FID(BIMS): GetBackdropImage(ViewSetupID::FullSingleScreen) = reader.AsString(); break;
          case FID(BIMN): m_ImageBackdropNightDay = reader.AsBool(); break;
          case FID(IMCG): m_imageColorGrade = reader.AsString(); break;
          case FID(EIMG): m_envImage = reader.AsString(); break;
@@ -4615,24 +4624,24 @@ void PinTable::ImportBackdropPOV(const std::filesystem::path &filename, const bo
 
    const string ext = lowerCase(PathToUTF8(filename.extension()));
 
-   static const string vsPrefix[3] = { "ViewDT"s, "ViewCab"s, "ViewFSS"s };
+   static const string vsPrefix[static_cast<int>(ViewSetupID::Count)] = { "ViewDT"s, "ViewCab"s, "ViewFSS"s };
    static const char *vsFields[15] = { "Mode", "ScaleX", "ScaleY", "ScaleZ", "PlayerX", "PlayerY", "PlayerZ", "LookAt", "Rotation", "FOV", "Layback", "HOfs", "VOfs", "WindowTop", "WindowBot" };
    if (ext == ".ini")
    {
       Settings settings;
       settings.SetIniPath(filename);
       settings.Load(false);
-      for (int id = 0; id < 3; id++)
+      for (int id = 0; id < static_cast<int>(ViewSetupID::Count); id++)
       {
          const string &keyPrefix = vsPrefix[id];
          if (toUserSettings)
          {
             ViewSetup vs;
-            vs.ApplyTableOverrideSettings(settings, (ViewSetupID)id);
-            vs.SaveToTableOverrideSettings(settings, (ViewSetupID)id);
+            vs.ApplyTableOverrideSettings(settings, static_cast<ViewSetupID>(id));
+            vs.SaveToTableOverrideSettings(settings, static_cast<ViewSetupID>(id));
          }
          else
-            mViewSetups[id].ApplyTableOverrideSettings(settings, (ViewSetupID)id);
+            mViewSetups[id].ApplyTableOverrideSettings(settings, static_cast<ViewSetupID>(id));
       }
    }
    else if (ext == ".pov" || ext == ".xml")
@@ -4657,27 +4666,27 @@ void PinTable::ImportBackdropPOV(const std::filesystem::path &filename, const bo
             xmlDoc.Clear();
             return;
          }
-         #define POV_FIELD(name, type, settingField, fieldtype, field) \
-         { \
-            const auto node = section->FirstChildElement(name); \
-            if (node != nullptr) \
-            { \
-               const char * const t = node->GetText(); \
-               if (t) \
-               { \
-               type value; \
-               if(my_from_chars(t,t+strlen(t),value).ec == std::errc{}) \
-               { \
-               if (toUserSettings) \
-                  m_settings.Set(Settings::GetRegistry().GetPropertyId("TableOverride"s, keyPrefix + (settingField)).value(), value, true); \
-               else \
-                  field = (fieldtype)value; \
-               } \
-               } \
-            } \
-         }
+#define POV_FIELD(name, type, settingField, fieldtype, field)                                                                                                                                \
+   {                                                                                                                                                                                         \
+      const auto node = section->FirstChildElement(name);                                                                                                                                    \
+      if (node != nullptr)                                                                                                                                                                   \
+      {                                                                                                                                                                                      \
+         const char *const t = node->GetText();                                                                                                                                              \
+         if (t)                                                                                                                                                                              \
+         {                                                                                                                                                                                   \
+            type value;                                                                                                                                                                      \
+            if (my_from_chars(t, t + strlen(t), value).ec == std::errc {})                                                                                                                   \
+            {                                                                                                                                                                                \
+               if (toUserSettings)                                                                                                                                                           \
+                  m_settings.Set(Settings::GetRegistry().GetPropertyId("TableOverride"s, keyPrefix + (settingField)).value(), value, true);                                                  \
+               else                                                                                                                                                                          \
+                  field = static_cast<fieldtype>(value);                                                                                                                                     \
+            }                                                                                                                                                                                \
+         }                                                                                                                                                                                   \
+      }                                                                                                                                                                                      \
+   }
          static const string sections[] = { "desktop"s, "fullscreen"s, "fullsinglescreen"s };
-         for (int i = 0; i < 3; i++)
+         for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
          {
             const auto section = root->FirstChildElement(sections[i].c_str());
             if (section)
@@ -4701,7 +4710,7 @@ void PinTable::ImportBackdropPOV(const std::filesystem::path &filename, const bo
                POV_FIELD("LayoutMode", int, "Mode", ViewLayoutMode, mViewSetups[i].mMode);
             }
          }
-         for (int i = 0; i < 3; i++)
+         for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
             mViewSetups[i].mViewportRotation = ViewSetup::NormalizeViewportRotation(mViewSetups[i].mViewportRotation);
 #undef POV_FIELD
          if (toUserSettings)
@@ -4836,8 +4845,8 @@ void PinTable::ExportBackdropPOV(const std::filesystem::path &filename) const
 {
    // Save view setups (only overriden properties if we are given a reference view setup set)
    Settings settings;
-   for (int i = 0; i < 3; i++)
-      mViewSetups[i].SaveToTableOverrideSettings(settings, (ViewSetupID)i);
+   for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
+      mViewSetups[i].SaveToTableOverrideSettings(settings, static_cast<ViewSetupID>(i));
    if (settings.IsModified())
    {
       settings.SetIniPath(filename);
@@ -6261,15 +6270,15 @@ void PinTable::EnableFSS(const bool enable)
 
 void PinTable::UpdateCurrentBGSet()
 {
-   if (m_viewModeOverride != BG_INVALID)
+   if (m_viewModeOverride != ViewSetupID::Count)
       m_viewMode = m_viewModeOverride;
    else
    {
       switch (m_settings.GetPlayer_BGSet())
       {
-      case 0: m_viewMode = m_isFSSViewModeEnabled ? BG_FSS : BG_DESKTOP; break; // Desktop mode (FSS if table supports it, usual dekstop otherwise)
-      case 1: m_viewMode = BG_FULLSCREEN; break; // Cabinet mode
-      case 2: m_viewMode = BG_DESKTOP; break; // Desktop mode with FSS disabled (forced desktop)
+      case 0: m_viewMode = m_isFSSViewModeEnabled ? ViewSetupID::FullSingleScreen : ViewSetupID::Desktop; break; // Desktop mode (FSS if table supports it, usual dekstop otherwise)
+      case 1: m_viewMode = ViewSetupID::Cabinet; break; // Cabinet mode
+      case 2: m_viewMode = ViewSetupID::Desktop; break; // Desktop mode with FSS disabled (forced desktop)
       }
    }
    InvalidatePlayerViewLayout();
@@ -6283,39 +6292,39 @@ STDMETHODIMP PinTable::get_ShowFSS(VARIANT_BOOL *pVal)
 
 STDMETHODIMP PinTable::get_BackdropImage_DT(BSTR *pVal)
 {
-   *pVal = MakeWideBSTR(m_BG_image[0]);
+   *pVal = MakeWideBSTR(GetBackdropImage(ViewSetupID::Desktop));
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_BackdropImage_DT(BSTR newVal) //!! HDR??
 {
-   m_BG_image[0] = MakeString(newVal);
+   GetBackdropImage(ViewSetupID::Desktop) = MakeString(newVal);
 
    return S_OK;
 }
 
 STDMETHODIMP PinTable::get_BackdropImage_FS(BSTR *pVal)
 {
-   *pVal = MakeWideBSTR(m_BG_image[1]);
+   *pVal = MakeWideBSTR(GetBackdropImage(ViewSetupID::Cabinet));
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_BackdropImage_FS(BSTR newVal) //!! HDR??
 {
-   m_BG_image[1] = MakeString(newVal);
+   GetBackdropImage(ViewSetupID::Cabinet) = MakeString(newVal);
 
    return S_OK;
 }
 
 STDMETHODIMP PinTable::get_BackdropImage_FSS(BSTR *pVal)
 {
-   *pVal = MakeWideBSTR(m_BG_image[2]);
+   *pVal = MakeWideBSTR(GetBackdropImage(ViewSetupID::FullSingleScreen));
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_BackdropImage_FSS(BSTR newVal) //!! HDR??
 {
-   m_BG_image[2] = MakeString(newVal);
+   GetBackdropImage(ViewSetupID::FullSingleScreen) = MakeString(newVal);
 
    return S_OK;
 }
@@ -6772,7 +6781,7 @@ STDMETHODIMP PinTable::put_EnableDecals(VARIANT_BOOL newVal)
 
 STDMETHODIMP PinTable::get_ShowDT(VARIANT_BOOL *pVal)
 {
-   *pVal = FTOVB(m_viewMode == BG_DESKTOP || m_viewMode == BG_FSS); // DT & FSS
+   *pVal = FTOVB(m_viewMode == ViewSetupID::Desktop || m_viewMode == ViewSetupID::FullSingleScreen); // DT & FSS
    return S_OK;
 }
 
@@ -7708,14 +7717,14 @@ STDMETHODIMP PinTable::put_BackglassMode(BackglassIndex pVal)
 STDMETHODIMP PinTable::get_FieldOfView(float *pVal)
 {
    PLOGW << "FieldOfView is deprecated";
-   *pVal = mViewSetups[m_viewMode].mFOV;
+   *pVal = GetViewSetup().mFOV;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_FieldOfView(float newVal)
 {
    PLOGW << "FieldOfView is deprecated";
-   mViewSetups[m_viewMode].mFOV = newVal;
+   GetViewSetup().mFOV = newVal;
    InvalidatePlayerViewLayout();
    return S_OK;
 }
@@ -7723,14 +7732,14 @@ STDMETHODIMP PinTable::put_FieldOfView(float newVal)
 STDMETHODIMP PinTable::get_Inclination(float *pVal)
 {
    PLOGW << "Inclination is deprecated";
-   *pVal = mViewSetups[m_viewMode].mLookAt;
+   *pVal = GetViewSetup().mLookAt;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Inclination(float newVal)
 {
    PLOGW << "Inclination is deprecated";
-   mViewSetups[m_viewMode].mLookAt = newVal;
+   GetViewSetup().mLookAt = newVal;
    InvalidatePlayerViewLayout();
    return S_OK;
 }
@@ -7738,14 +7747,14 @@ STDMETHODIMP PinTable::put_Inclination(float newVal)
 STDMETHODIMP PinTable::get_Layback(float *pVal)
 {
    PLOGW << "Layback is deprecated";
-   *pVal = mViewSetups[m_viewMode].mLayback;
+   *pVal = GetViewSetup().mLayback;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Layback(float newVal)
 {
    PLOGW << "Layback is deprecated";
-   mViewSetups[m_viewMode].mLayback = newVal;
+   GetViewSetup().mLayback = newVal;
    InvalidatePlayerViewLayout();
    return S_OK;
 }
@@ -7753,14 +7762,14 @@ STDMETHODIMP PinTable::put_Layback(float newVal)
 STDMETHODIMP PinTable::get_Rotation(float *pVal)
 {
    PLOGW << "Rotation is deprecated";
-   *pVal = mViewSetups[m_viewMode].mViewportRotation;
+   *pVal = GetViewSetup().mViewportRotation;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Rotation(float newVal)
 {
    PLOGW << "Rotation is deprecated";
-   mViewSetups[m_viewMode].mViewportRotation = ViewSetup::NormalizeViewportRotation(newVal);
+   GetViewSetup().mViewportRotation = ViewSetup::NormalizeViewportRotation(newVal);
    InvalidatePlayerViewLayout();
    return S_OK;
 }
@@ -7768,14 +7777,14 @@ STDMETHODIMP PinTable::put_Rotation(float newVal)
 STDMETHODIMP PinTable::get_Scalex(float *pVal)
 {
    PLOGW << "Scalex is deprecated";
-   *pVal = mViewSetups[m_viewMode].mSceneScaleX;
+   *pVal = GetViewSetup().mSceneScaleX;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Scalex(float newVal)
 {
    PLOGW << "Scalex is deprecated";
-   mViewSetups[m_viewMode].mSceneScaleX = newVal;
+   GetViewSetup().mSceneScaleX = newVal;
    InvalidatePlayerViewLayout();
    return S_OK;
 }
@@ -7783,14 +7792,14 @@ STDMETHODIMP PinTable::put_Scalex(float newVal)
 STDMETHODIMP PinTable::get_Scaley(float *pVal)
 {
    PLOGW << "Scaley is deprecated";
-   *pVal = mViewSetups[m_viewMode].mSceneScaleY;
+   *pVal = GetViewSetup().mSceneScaleY;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Scaley(float newVal)
 {
    PLOGW << "Scaley is deprecated";
-   mViewSetups[m_viewMode].mSceneScaleY = newVal;
+   GetViewSetup().mSceneScaleY = newVal;
    InvalidatePlayerViewLayout();
    return S_OK;
 }
@@ -7798,14 +7807,14 @@ STDMETHODIMP PinTable::put_Scaley(float newVal)
 STDMETHODIMP PinTable::get_Scalez(float *pVal)
 {
    PLOGW << "Scalez is deprecated";
-   *pVal = mViewSetups[m_viewMode].mSceneScaleZ;
+   *pVal = GetViewSetup().mSceneScaleZ;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Scalez(float newVal)
 {
    PLOGW << "Scalez is deprecated";
-   mViewSetups[m_viewMode].mSceneScaleZ = newVal;
+   GetViewSetup().mSceneScaleZ = newVal;
    InvalidatePlayerViewLayout();
    return S_OK;
 }
@@ -7813,14 +7822,14 @@ STDMETHODIMP PinTable::put_Scalez(float newVal)
 STDMETHODIMP PinTable::get_Xlatex(float *pVal)
 {
    PLOGW << "Xlatex is deprecated";
-   *pVal = mViewSetups[m_viewMode].mViewX;
+   *pVal = GetViewSetup().mViewX;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Xlatex(float newVal)
 {
    PLOGW << "Xlatex is deprecated";
-   mViewSetups[m_viewMode].mViewX = newVal;
+   GetViewSetup().mViewX = newVal;
    InvalidatePlayerViewLayout();
    return S_OK;
 }
@@ -7828,14 +7837,14 @@ STDMETHODIMP PinTable::put_Xlatex(float newVal)
 STDMETHODIMP PinTable::get_Xlatey(float *pVal)
 {
    PLOGW << "Xlatey is deprecated";
-   *pVal = mViewSetups[m_viewMode].mViewY;
+   *pVal = GetViewSetup().mViewY;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Xlatey(float newVal)
 {
    PLOGW << "Xlatey is deprecated";
-   mViewSetups[m_viewMode].mViewY = newVal;
+   GetViewSetup().mViewY = newVal;
    InvalidatePlayerViewLayout();
    return S_OK;
 }
@@ -7843,14 +7852,14 @@ STDMETHODIMP PinTable::put_Xlatey(float newVal)
 STDMETHODIMP PinTable::get_Xlatez(float *pVal)
 {
    PLOGW << "Xlatez is deprecated";
-   *pVal = mViewSetups[m_viewMode].mViewZ;
+   *pVal = GetViewSetup().mViewZ;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Xlatez(float newVal)
 {
    PLOGW << "Xlatez is deprecated";
-   mViewSetups[m_viewMode].mViewZ = newVal;
+   GetViewSetup().mViewZ = newVal;
    InvalidatePlayerViewLayout();
    return S_OK;
 }

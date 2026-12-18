@@ -47,18 +47,18 @@ void BackglassCameraProperty::UpdateVisuals(const int dispid/*=-1*/)
    if (tableEditor == nullptr || tableEditor->m_table != table)
       return;
 
-   const ViewSetup &viewSetup = table->mViewSetups[tableEditor->m_currentBackglassMode];
+   const ViewSetup &viewSetup = table->GetViewSetup(tableEditor->m_currentBackglassMode);
    if (dispid == IDC_BG_FSS || dispid == -1)
       PropertyDialog::SetCheckboxState(m_hFssModeCheck, table->IsFSSEnabled());
    if (dispid == IDC_BG_TEST_DESKTOP_CHECK || dispid == -1)
    {
-      PropertyDialog::UpdateComboBox(m_overrideList, m_testOverrideCombo, m_overrideList[table->GetViewSetupOverride()]);
+      PropertyDialog::UpdateComboBox(m_overrideList, m_testOverrideCombo, m_overrideList[static_cast<int>(table->GetViewSetupOverride())]);
    }
    if (dispid == IDC_CAMERA_LAYOUT_MODE || dispid == -1)
    {
-      PropertyDialog::UpdateComboBox(m_modeList, m_modeCombo, m_modeList[viewSetup.mMode]);
-      bool isLegacy = viewSetup.mMode == VLM_LEGACY;
-      bool isWindow = viewSetup.mMode == VLM_WINDOW;
+      PropertyDialog::UpdateComboBox(m_modeList, m_modeCombo, m_modeList[static_cast<int>(viewSetup.mMode)]);
+      bool isLegacy = viewSetup.mMode == ViewLayoutMode::Legacy;
+      bool isWindow = viewSetup.mMode == ViewLayoutMode::Window;
       GetDlgItem(IDC_STATIC2 ).SetWindowText(isLegacy ? "Inclination" : "Look At");
       GetDlgItem(IDC_STATIC9 ).SetWindowText(isLegacy ? "X Offset" : "X Position");
       GetDlgItem(IDC_STATIC10).SetWindowText(isLegacy ? "Y Offset" : "Y Position");
@@ -81,7 +81,7 @@ void BackglassCameraProperty::UpdateVisuals(const int dispid/*=-1*/)
       GetDlgItem(IDC_LAYBACK_EDIT).ShowWindow(isLegacy ? 1 : 0); // Layback edit
    }
    if (dispid == IDC_BG_COMBOBOX || dispid == -1)
-      PropertyDialog::UpdateComboBox(m_viewList, m_viewCombo, m_viewList[tableEditor->m_currentBackglassMode]);
+      PropertyDialog::UpdateComboBox(m_viewList, m_viewCombo, m_viewList[static_cast<int>(tableEditor->m_currentBackglassMode)]);
    if (dispid == IDC_INCLINATION_EDIT || dispid == -1)
       PropertyDialog::SetFloatTextbox(m_inclinationEdit, viewSetup.mLookAt);
    if (dispid == IDC_FOV_EDIT || dispid == -1)
@@ -115,18 +115,23 @@ void BackglassCameraProperty::UpdateProperties(const int dispid)
    if (tableEditor == nullptr || tableEditor->m_table != table)
       return;
 
-   ViewSetup &viewSetup = table->mViewSetups[tableEditor->m_currentBackglassMode];
+   ViewSetup &viewSetup = table->GetViewSetup(tableEditor->m_currentBackglassMode);
    switch (dispid)
    {
       case IDC_BG_FSS: CHECK_UPDATE_VALUE_SETTER(table->EnableFSS, table->IsFSSEnabled, PropertyDialog::GetCheckboxState, m_hFssModeCheck, table); break;
-      case IDC_BG_OVERRIDE_COMBO: CHECK_UPDATE_COMBO_VALUE_SETTER(table->SetViewSetupOverride, table->GetViewSetupOverride, (ViewSetupID)PropertyDialog::GetComboBoxIndex(m_testOverrideCombo, m_overrideList), table); break;
-      case IDC_BG_COMBOBOX: CHECK_UPDATE_ITEM(tableEditor->m_currentBackglassMode, (ViewSetupID)PropertyDialog::GetComboBoxIndex(m_viewCombo, m_viewList), table); break;
-      case IDC_CAMERA_LAYOUT_MODE: CHECK_UPDATE_ITEM(viewSetup.mMode, (ViewLayoutMode)PropertyDialog::GetComboBoxIndex(m_modeCombo, m_modeList), table); break;
+      case IDC_BG_OVERRIDE_COMBO:
+         CHECK_UPDATE_COMBO_VALUE_SETTER(
+            table->SetViewSetupOverride, table->GetViewSetupOverride, static_cast<ViewSetupID>(PropertyDialog::GetComboBoxIndex(m_testOverrideCombo, m_overrideList)), table);
+         break;
+      case IDC_BG_COMBOBOX: CHECK_UPDATE_ITEM(tableEditor->m_currentBackglassMode, static_cast<ViewSetupID>(PropertyDialog::GetComboBoxIndex(m_viewCombo, m_viewList)), table); break;
+      case IDC_CAMERA_LAYOUT_MODE: CHECK_UPDATE_ITEM(viewSetup.mMode, static_cast<ViewLayoutMode>(PropertyDialog::GetComboBoxIndex(m_modeCombo, m_modeList)), table); break;
       case IDC_INCLINATION_EDIT: CHECK_UPDATE_ITEM(viewSetup.mLookAt, PropertyDialog::GetFloatTextbox(m_inclinationEdit), table); break;
       case IDC_FOV_EDIT: CHECK_UPDATE_ITEM(viewSetup.mFOV, PropertyDialog::GetFloatTextbox(m_fovEdit), table); break;
       case IDC_LAYBACK_EDIT:
-         if (viewSetup.mMode == VLM_LEGACY)
-            { CHECK_UPDATE_ITEM(viewSetup.mLayback, PropertyDialog::GetFloatTextbox(m_laybackEdit), table); }
+         if (viewSetup.mMode == ViewLayoutMode::Legacy)
+         {
+            CHECK_UPDATE_ITEM(viewSetup.mLayback, PropertyDialog::GetFloatTextbox(m_laybackEdit), table);
+         }
          else
             CHECK_UPDATE_ITEM(viewSetup.mLookAt, PropertyDialog::GetFloatTextbox(m_laybackEdit), table);
          break;

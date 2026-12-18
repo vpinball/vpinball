@@ -161,7 +161,7 @@ void InGameUI::Open(const string& page)
 {
    assert(!IsOpened());
    Navigate(page);
-   m_useFlipperNav = m_player->m_vrDevice || m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN;
+   m_useFlipperNav = m_player->m_vrDevice || m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet;
    m_renderer->OnUIOpened();
 }
 

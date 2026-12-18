@@ -9,6 +9,7 @@
 #include "EditorAreaView.h"
 
 class Collection;
+enum class ViewSetupID : int;
 class IEditable;
 class Material;
 class PinTable;
@@ -55,7 +56,7 @@ private:
    bool RenderCustomInfoEditor(PropertyPane &props, PinTable *table);
    void ImageProperties(PropertyPane &props, Texture *image);
    void RenderProbeProperties(PropertyPane &props, RenderProbe *probe);
-   void CameraProperties(PropertyPane &props, int bgSet);
+   void CameraProperties(PropertyPane &props, ViewSetupID bgSet);
    void MaterialProperties(PropertyPane &props, Material *material);
    void SoundProperties(PropertyPane &props, VPX::Sound *sound);
    void CollectionProperties(PropertyPane &props, Collection *collection);

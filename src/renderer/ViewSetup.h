@@ -4,20 +4,22 @@
 
 #include "math/ModelViewProj.h"
 
-enum ViewSetupID
+enum class ViewSetupID : int
 {
-   BG_DESKTOP = 0,
-   BG_FULLSCREEN = 1,
-   BG_FSS = 2,
-   BG_INVALID = 3,
-   NUM_BG_SETS
+   Desktop = 0,
+   Cabinet = 1,
+   FullSingleScreen = 2,
+   Count
 };
 
-enum ViewLayoutMode : int
+enum class ViewLayoutMode : int
 {
-   VLM_LEGACY = 0,   // All tables before 10.8 used a viewer position relative to a fitting of a set of bounding vertices (not all parts) with a standard perspective projection skewed by a layback angle
-   VLM_CAMERA,       // Position viewer relative to the bottom center of the table, use a standard camera perspective projection, replace layback by a frustum offset
-   VLM_WINDOW        // Position viewer relative to the bottom center of the screen, use an oblique surface (re)projection (would need some postprocess to limit distortion)
+   // All tables before 10.8 used a viewer position relative to a fitting of a set of bounding vertices (not all parts) with a standard perspective projection skewed by a layback angle
+   Legacy = 0,
+   // Position viewer relative to the bottom center of the table, use a standard camera perspective projection, replace layback by a frustum offset
+   Camera,
+   // Position viewer relative to the bottom center of the screen, use an oblique surface (re)projection (would need some postprocess to limit distortion)
+   Window
 };
 
 class ViewSetup final
@@ -35,14 +37,14 @@ public:
       const std::function<void(string)>& glassNotification);
 
    float GetRealToVirtualScale(const PinTable* const table) const;
-   float GetRotation(const StereoMode mode, const int viewportWidth, const int viewportHeight) const;
-   float GetRotation(const int viewportWidth, const int viewportHeight) const;
-   float GetRotation(const float viewportAspect) const;
+   float GetRotation(const StereoMode mode, const int viewportWidth, const int viewportHeight, const bool applyDisplayRotation) const;
+   float GetRotation(const int viewportWidth, const int viewportHeight, const bool applyDisplayRotation) const;
+   float GetRotation(const float viewportAspect, const bool applyDisplayRotation) const;
    static float NormalizeViewportRotation(float rotation);
 
    static int2 GetUnsquashedViewport(const StereoMode mode, const int viewportWidth, const int viewportHeight);
 
-   void ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, ModelViewProj& mvp) const;
+   void ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, const bool applyDisplayRotation, ModelViewProj& mvp) const;
 
    void DebugLog() const;
 
@@ -53,7 +55,7 @@ private:
       const vector<Vertex3Ds>& pvvertex3D, const float aspect, const float rotation, const float inclination, const float FOV, const float xlatez, const float layback);
 
 public:
-   ViewLayoutMode mMode = VLM_LEGACY;
+   ViewLayoutMode mMode = ViewLayoutMode::Legacy;
 
    // Overall scene scale
    float mSceneScaleX = 1.0f;

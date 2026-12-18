@@ -68,8 +68,8 @@ static void SetStaticPrepassDisabled(const bool disable)
    staticPrepassDisabled = disable;
 }
 
-// VPX window (cabinet) view layout mode, see ViewLayoutMode in src/renderer/ViewSetup.h
-constexpr int VLM_WINDOW = 2;
+// VPX window (cabinet) view layout mode, see ViewLayoutMode::Window in src/renderer/ViewSetup.h
+constexpr int windowViewLayoutMode = 2;
 
 static const char* rotationValues[] = { "0 degrees", "90 degrees", "180 degrees", "270 degrees" };
 MSGPI_ENUM_VAL_SETTING(trackerRotationProp, "TrackerOrientation", "Tracker orientation",
@@ -127,7 +127,7 @@ void onPrepareFrame(const unsigned int eventId, void* userData, void* eventData)
 
    VPXViewSetupDef view;
    vpxApi->GetActiveViewSetup(&view);
-   if (view.viewMode != VLM_WINDOW)
+   if (view.viewMode != windowViewLayoutMode)
    {
       SetStaticPrepassDisabled(false); // No headtracking in the other view modes
       if (!windowModeWarned)

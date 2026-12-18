@@ -356,7 +356,7 @@ void LiveUI::UpdateScale()
       overlayScale = m_uiScale;
 
       // For cabinet mode, the user is not standing in front of screen, so scale out the UI based on display size to be more readable (more "game like")
-      if (m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
+      if (m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet)
       {
          m_uiScale = max(m_uiScale, static_cast<float>(min(m_player->m_playfieldWnd->GetWidth(), m_player->m_playfieldWnd->GetHeight())) / 750.f);
       }

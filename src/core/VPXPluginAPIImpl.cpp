@@ -85,7 +85,7 @@ void MSGPIAPI VPXPluginAPIImpl::GetActiveViewSetup(VPXViewSetupDef* view)
    } // Only allowed in game
    s_instance->m_pluginManager.AssertAPIThread();
    const ViewSetup& viewSetup = g_pplayer->m_ptable->GetViewSetup();
-   view->viewMode = viewSetup.mMode;
+   view->viewMode = static_cast<int>(viewSetup.mMode);
    view->sceneScaleX = viewSetup.mSceneScaleX;
    view->sceneScaleY = viewSetup.mSceneScaleY;
    view->sceneScaleZ = viewSetup.mSceneScaleZ;

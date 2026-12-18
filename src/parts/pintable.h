@@ -696,15 +696,20 @@ public:
    void EnableFSS(const bool enable);
    ViewSetupID GetViewSetupOverride() const { return m_viewModeOverride; }
    void SetViewSetupOverride(const ViewSetupID v) { m_viewModeOverride = v; UpdateCurrentBGSet(); }
-   ViewSetup& GetViewSetup() { return mViewSetups[GetViewMode()]; }
-   const ViewSetup& GetViewSetup() const { return mViewSetups[GetViewMode()]; }
-   ViewSetup mViewSetups[NUM_BG_SETS];
-   string m_BG_image[NUM_BG_SETS];
+   ViewSetup &GetViewSetup(const ViewSetupID id) { return mViewSetups[static_cast<int>(id)]; }
+   const ViewSetup &GetViewSetup(const ViewSetupID id) const { return mViewSetups[static_cast<int>(id)]; }
+   ViewSetup &GetViewSetup() { return GetViewSetup(GetViewMode()); }
+   const ViewSetup &GetViewSetup() const { return GetViewSetup(GetViewMode()); }
+   string &GetBackdropImage(const ViewSetupID id) { return m_BG_image[static_cast<int>(id)]; }
+   const string &GetBackdropImage(const ViewSetupID id) const { return m_BG_image[static_cast<int>(id)]; }
+   ViewSetup mViewSetups[static_cast<int>(ViewSetupID::Count)];
+   string m_BG_image[static_cast<int>(ViewSetupID::Count)];
+
 private:
    void UpdateCurrentBGSet();
    bool m_isFSSViewModeEnabled = false; // Flag telling if this table supports Full Single Screen POV (defaults is to use it in desktop mode if available)
    ViewSetupID m_viewMode; // Cache of the active view setup ID (depends on table but also on application settings and user overriding it)
-   ViewSetupID m_viewModeOverride = BG_INVALID; // Allow to easily override the POV for testing (not persisted)
+   ViewSetupID m_viewModeOverride = ViewSetupID::Count; // Allow to easily override the POV for testing (not persisted)
 
 public:
 

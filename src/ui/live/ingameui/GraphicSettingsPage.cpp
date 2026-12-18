@@ -66,8 +66,8 @@ void GraphicSettingsPage::BuildPage()
       AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "View mode"s));
 
       // The setting is not a ViewSetupID: 0 = Desktop (FSS if the table supports it), 1 = Cabinet, 2 = Desktop without FSS (see PinTable::UpdateCurrentBGSet)
-      const auto toBGSet = [this](ViewSetupID mode) { return mode == BG_FULLSCREEN ? 1 : (mode == BG_DESKTOP && m_player->m_ptable->IsFSSEnabled()) ? 2 : 0; };
-      const auto fromBGSet = [this](int v) { return v == 1 ? BG_FULLSCREEN : (v == 0 && m_player->m_ptable->IsFSSEnabled()) ? BG_FSS : BG_DESKTOP; };
+      const auto toBGSet = [this](ViewSetupID mode) { return mode == ViewSetupID::Cabinet ? 1 : (mode == ViewSetupID::Desktop && m_player->m_ptable->IsFSSEnabled()) ? 2 : 0; };
+      const auto fromBGSet = [this](int v) { return v == 1 ? ViewSetupID::Cabinet : (v == 0 && m_player->m_ptable->IsFSSEnabled()) ? ViewSetupID::FullSingleScreen : ViewSetupID::Desktop; };
       AddItem(std::make_unique<InGameUIItem>( //
          VPX::Properties::EnumPropertyDef(*Settings::GetPlayer_BGSet_Property(), toBGSet(m_player->m_ptable->GetViewMode())), //
          [this, toBGSet]() { return toBGSet(m_player->m_ptable->GetViewMode()); }, // Live
@@ -83,10 +83,10 @@ void GraphicSettingsPage::BuildPage()
          [this](int v, Settings& settings, bool asTableOverride)
          {
             settings.SetPlayer_BGSet(v, asTableOverride);
-            m_player->m_ptable->SetViewSetupOverride(ViewSetupID::BG_INVALID);
+            m_player->m_ptable->SetViewSetupOverride(ViewSetupID::Count);
          }));
 
-      if (m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
+      if (m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet)
       {
          AddItem(std::make_unique<InGameUIItem>(
             Settings::m_propPlayer_CabinetAutofitMode, //

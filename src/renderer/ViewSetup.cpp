@@ -17,7 +17,7 @@ ViewSetup::ViewSetup()
 // - player position is defined in the app settings relatively from the bottom center of the screen (to avoid depending on a specific table)
 void ViewSetup::SetWindowModeFromSettings(const PinTable* const table)
 {
-   assert(mMode == VLM_WINDOW);
+   assert(mMode == ViewLayoutMode::Window);
    vec3 playerPos(table->GetSettings().GetPlayer_ScreenPlayerX(),
                   table->GetSettings().GetPlayer_ScreenPlayerY(),
                   table->GetSettings().GetPlayer_ScreenPlayerZ());
@@ -27,7 +27,7 @@ void ViewSetup::SetWindowModeFromSettings(const PinTable* const table)
 
 void ViewSetup::SetViewPosFromPlayerPosition(const PinTable* const table, const vec3& playerPos, const float screenInclination)
 {
-   assert(mMode == VLM_WINDOW);
+   assert(mMode == ViewLayoutMode::Window);
    const float realToVirtual = GetRealToVirtualScale(table);
    // Rotate by the angle between playfield and real world horizontal (scale on Y and Z axis are equal and can be ignored)
    const Matrix3D rotx = Matrix3D::MatrixRotateX(atan2f(mWindowTopZOfs - mWindowBottomZOfs, table->m_bottom) - ANGTORAD(screenInclination));
@@ -39,7 +39,7 @@ void ViewSetup::SetViewPosFromPlayerPosition(const PinTable* const table, const 
 
 vec3 ViewSetup::GetPlayerPositionFromViewPos(const PinTable* const table, const float screenInclination)
 {
-   assert(mMode == VLM_WINDOW);
+   assert(mMode == ViewLayoutMode::Window);
    const float realToVirtual = GetRealToVirtualScale(table);
    // Rotate by the angle between playfield and real world horizontal (scale on Y and Z axis are equal and can be ignored)
    const Matrix3D rotx = Matrix3D::MatrixRotateX(-(atan2f(mWindowTopZOfs - mWindowBottomZOfs, table->m_bottom) - ANGTORAD(screenInclination)));
@@ -79,7 +79,7 @@ void ViewSetup::SetWindowAutofit(const PinTable* const table, const vec3& player
       glassNotification(std::format("Missing glass position guessed to be {:.2f}cm / {:.2f}cm", VPUTOCM(bottomHeight), VPUTOCM(topHeight)));
    }
 
-   mMode = VLM_WINDOW;
+   mMode = ViewLayoutMode::Window;
    mViewHOfs = 0.f;
    mViewportRotation = 0.f;
    mSceneScaleX = (screenHeight / table->GetTableWidth()) * (table->GetHeight() / screenWidth);
@@ -125,7 +125,7 @@ void ViewSetup::SetWindowAutofit(const PinTable* const table, const vec3& player
       for (int i = 0; i < 20; i++)
       {
          mViewVOfs = 0.5f * (posMin + posMax);
-         ComputeMVP(table, aspect, false, mvp);
+         ComputeMVP(table, aspect, false, true, mvp);
          Vertex3Ds bottomFlipper(table->m_right * 0.5f, bottomY, 0.f);
          mvp.GetModelViewProj(0).MultiplyVector(bottomFlipper);
          Vertex3Ds backTop(table->m_right * 0.5f, table->m_top, mWindowTopZOfs);
@@ -159,13 +159,14 @@ void ViewSetup::ApplyTableOverrideSettings(const Settings& settings, const ViewS
 {
    auto selectProp = [id](VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
    {
-      return id == BG_DESKTOP ? dt : id == BG_FSS ? fss : cab;
+      return id == ViewSetupID::Desktop ? dt : id == ViewSetupID::FullSingleScreen ? fss : cab;
    };
-   auto getEnum = [&settings, selectProp](int v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
+   auto getEnum
+      = [&settings, selectProp](ViewLayoutMode v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
    {
       VPX::Properties::PropertyRegistry::PropId prop = selectProp(dt, fss, cab);
-      Settings::GetRegistry().Register(Settings::GetRegistry().GetEnumProperty(prop)->WithDefault(v));
-      return settings.GetInt(selectProp(dt, fss, cab));
+      Settings::GetRegistry().Register(Settings::GetRegistry().GetEnumProperty(prop)->WithDefault(static_cast<int>(v)));
+      return static_cast<ViewLayoutMode>(settings.GetInt(selectProp(dt, fss, cab)));
    };
    auto getFloat = [&settings, selectProp](float v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
    {
@@ -173,8 +174,8 @@ void ViewSetup::ApplyTableOverrideSettings(const Settings& settings, const ViewS
       Settings::GetRegistry().Register(Settings::GetRegistry().GetFloatProperty(prop)->WithDefault(v));
       return settings.GetFloat(prop);
    };
-   
-   mMode = (ViewLayoutMode)getEnum(mMode, Settings::m_propTableOverride_ViewDTMode, Settings::m_propTableOverride_ViewFSSMode, Settings::m_propTableOverride_ViewCabMode);
+
+   mMode = getEnum(mMode, Settings::m_propTableOverride_ViewDTMode, Settings::m_propTableOverride_ViewFSSMode, Settings::m_propTableOverride_ViewCabMode);
    mSceneScaleX = getFloat(mSceneScaleX, Settings::m_propTableOverride_ViewDTScaleX, Settings::m_propTableOverride_ViewFSSScaleX, Settings::m_propTableOverride_ViewCabScaleX);
    mSceneScaleY = getFloat(mSceneScaleY, Settings::m_propTableOverride_ViewDTScaleY, Settings::m_propTableOverride_ViewFSSScaleY, Settings::m_propTableOverride_ViewCabScaleY);
    mSceneScaleZ = getFloat(mSceneScaleZ, Settings::m_propTableOverride_ViewDTScaleZ, Settings::m_propTableOverride_ViewFSSScaleZ, Settings::m_propTableOverride_ViewCabScaleZ);
@@ -196,10 +197,10 @@ void ViewSetup::SaveToTableOverrideSettings(Settings& settings, const ViewSetupI
 {
    auto selectProp = [id](VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
    {
-      return id == BG_DESKTOP ? dt : id == BG_FSS ? fss : cab;
+      return id == ViewSetupID::Desktop ? dt : id == ViewSetupID::FullSingleScreen ? fss : cab;
    };
-   auto setEnum = [&settings, selectProp](int v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
-   { return settings.Set(selectProp(dt, fss, cab), v, true); };
+   auto setEnum = [&settings, selectProp](ViewLayoutMode v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss,
+                     VPX::Properties::PropertyRegistry::PropId cab) { return settings.Set(selectProp(dt, fss, cab), static_cast<int>(v), true); };
    auto setFloat = [&settings, selectProp](float v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
    { return settings.Set(selectProp(dt, fss, cab), v, true); };
    auto reset = [&settings](VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
@@ -229,37 +230,34 @@ void ViewSetup::SaveToTableOverrideSettings(Settings& settings, const ViewSetupI
    setFloat(mSceneScaleY, Settings::m_propTableOverride_ViewDTScaleY, Settings::m_propTableOverride_ViewFSSScaleY, Settings::m_propTableOverride_ViewCabScaleY);
    setFloat(mSceneScaleZ, Settings::m_propTableOverride_ViewDTScaleZ, Settings::m_propTableOverride_ViewFSSScaleZ, Settings::m_propTableOverride_ViewCabScaleZ);
    setFloat(mViewportRotation, Settings::m_propTableOverride_ViewDTRotation, Settings::m_propTableOverride_ViewFSSRotation, Settings::m_propTableOverride_ViewCabRotation);
-   if (mMode == VLM_LEGACY || mMode == VLM_CAMERA)
+   if (mMode == ViewLayoutMode::Legacy || mMode == ViewLayoutMode::Camera)
       setFloat(mViewX, Settings::m_propTableOverride_ViewDTPlayerX, Settings::m_propTableOverride_ViewFSSPlayerX, Settings::m_propTableOverride_ViewCabPlayerX);
-   if (mMode == VLM_LEGACY || mMode == VLM_CAMERA)
+   if (mMode == ViewLayoutMode::Legacy || mMode == ViewLayoutMode::Camera)
       setFloat(mViewY, Settings::m_propTableOverride_ViewDTPlayerY, Settings::m_propTableOverride_ViewFSSPlayerY, Settings::m_propTableOverride_ViewCabPlayerY);
-   if (mMode == VLM_LEGACY || mMode == VLM_CAMERA)
+   if (mMode == ViewLayoutMode::Legacy || mMode == ViewLayoutMode::Camera)
       setFloat(mViewZ, Settings::m_propTableOverride_ViewDTPlayerZ, Settings::m_propTableOverride_ViewFSSPlayerZ, Settings::m_propTableOverride_ViewCabPlayerZ);
-   if (mMode == VLM_LEGACY || mMode == VLM_CAMERA)
+   if (mMode == ViewLayoutMode::Legacy || mMode == ViewLayoutMode::Camera)
       setFloat(mLookAt, Settings::m_propTableOverride_ViewDTLookAt, Settings::m_propTableOverride_ViewFSSLookAt, Settings::m_propTableOverride_ViewCabLookAt);
-   if (mMode == VLM_LEGACY || mMode == VLM_CAMERA)
+   if (mMode == ViewLayoutMode::Legacy || mMode == ViewLayoutMode::Camera)
       setFloat(mFOV, Settings::m_propTableOverride_ViewDTFOV, Settings::m_propTableOverride_ViewFSSFOV, Settings::m_propTableOverride_ViewCabFOV);
-   if (mMode == VLM_CAMERA || mMode == VLM_WINDOW)
+   if (mMode == ViewLayoutMode::Camera || mMode == ViewLayoutMode::Window)
       setFloat(mViewHOfs, Settings::m_propTableOverride_ViewDTHOfs, Settings::m_propTableOverride_ViewFSSHOfs, Settings::m_propTableOverride_ViewCabHOfs);
-   if (mMode == VLM_CAMERA || mMode == VLM_WINDOW)
+   if (mMode == ViewLayoutMode::Camera || mMode == ViewLayoutMode::Window)
       setFloat(mViewVOfs, Settings::m_propTableOverride_ViewDTVOfs, Settings::m_propTableOverride_ViewFSSVOfs, Settings::m_propTableOverride_ViewCabVOfs);
-   if (mMode == VLM_WINDOW)
+   if (mMode == ViewLayoutMode::Window)
       setFloat(mWindowTopZOfs, Settings::m_propTableOverride_ViewDTWindowTop, Settings::m_propTableOverride_ViewFSSWindowTop, Settings::m_propTableOverride_ViewCabWindowTop);
-   if (mMode == VLM_WINDOW)
+   if (mMode == ViewLayoutMode::Window)
       setFloat(mWindowBottomZOfs, Settings::m_propTableOverride_ViewDTWindowBot, Settings::m_propTableOverride_ViewFSSWindowBot, Settings::m_propTableOverride_ViewCabWindowBot);
-   if (mMode == VLM_LEGACY)
+   if (mMode == ViewLayoutMode::Legacy)
       setFloat(mLayback, Settings::m_propTableOverride_ViewDTLayback, Settings::m_propTableOverride_ViewFSSLayback, Settings::m_propTableOverride_ViewCabLayback);
 }
 
-float ViewSetup::GetWindowTopZOffset() const
-{
-   return mMode == VLM_WINDOW ? mWindowTopZOfs : 0.f;
-}
+float ViewSetup::GetWindowTopZOffset() const { return mMode == ViewLayoutMode::Window ? mWindowTopZOfs : 0.f; }
 
 float ViewSetup::GetWindowBottomZOffset() const
 {
    // result is in the table coordinate system (so, usually between 0 and table->bottomglassheight)
-   return mMode == VLM_WINDOW ? mWindowBottomZOfs : 0.f;
+   return mMode == ViewLayoutMode::Window ? mWindowBottomZOfs : 0.f;
 }
 
 int2 ViewSetup::GetUnsquashedViewport(const StereoMode mode, const int viewportWidth, const int viewportHeight)
@@ -296,18 +294,24 @@ int2 ViewSetup::GetUnsquashedViewport(const StereoMode mode, const int viewportW
    }
 }
 
-float ViewSetup::GetRotation(const StereoMode mode, const int viewportWidth, const int viewportHeight) const
+float ViewSetup::GetRotation(const StereoMode mode, const int viewportWidth, const int viewportHeight, const bool applyDisplayRotation) const
 {
    const int2 size = GetUnsquashedViewport(mode, viewportWidth, viewportHeight);
-   return GetRotation(size.x, size.y);
+   return GetRotation(size.x, size.y, applyDisplayRotation);
 }
 
-float ViewSetup::GetRotation(const int viewportWidth, const int viewportHeight) const { return GetRotation(static_cast<float>(viewportWidth) / static_cast<float>(viewportHeight)); }
+float ViewSetup::GetRotation(const int viewportWidth, const int viewportHeight, const bool applyDisplayRotation) const
+{
+   return GetRotation(static_cast<float>(viewportWidth) / static_cast<float>(viewportHeight), applyDisplayRotation);
+}
 
-float ViewSetup::GetRotation(const float viewportAspect) const
+float ViewSetup::GetRotation(const float viewportAspect, const bool applyDisplayRotation) const
 {
    const float rotation = NormalizeViewportRotation(mViewportRotation);
-   if (mMode == VLM_WINDOW)
+   // Window mode rotation is an offset to the display orientation. For backward compatibility,
+   // Legacy/Camera rotations keep their historical absolute meaning, except for the default 0°
+   // value of cabinet views which means automatic orientation (as most tables never defined one).
+   if (mMode == ViewLayoutMode::Window || (applyDisplayRotation && rotation == 0.f))
       return static_cast<float>((static_cast<int>(rotation) + (viewportAspect < 1.f ? 0 : 270)) % 360);
    return rotation;
 }
@@ -325,7 +329,7 @@ float ViewSetup::NormalizeViewportRotation(float rotation)
 
 float ViewSetup::GetRealToVirtualScale(const PinTable* const table) const
 {
-   if (mMode == VLM_WINDOW)
+   if (mMode == ViewLayoutMode::Window)
    {
       const float windowBotZ = GetWindowBottomZOffset(), windowTopZ = GetWindowTopZOffset();
       const float screenHeight = table->GetSettings().GetPlayer_ScreenWidth(); // Physical width (always measured in landscape orientation) is the height in window mode
@@ -337,11 +341,11 @@ float ViewSetup::GetRealToVirtualScale(const PinTable* const table) const
       return 1.f;
 }
 
-void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, ModelViewProj& mvp) const
+void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, const bool stereo, const bool applyDisplayRotation, ModelViewProj& mvp) const
 {
    const float FOV = (mFOV < 1.0f) ? 1.0f : mFOV; // Can't have a real zero FOV, but this will look almost the same
-   const bool isLegacy = mMode == VLM_LEGACY;
-   const bool isWindow = mMode == VLM_WINDOW;
+   const bool isLegacy = mMode == ViewLayoutMode::Legacy;
+   const bool isWindow = mMode == ViewLayoutMode::Window;
    float camx = 0.f, camy = 0.f, camz = 0.f;
    const float windowBotZ = GetWindowBottomZOffset(), windowTopZ = GetWindowTopZOffset();
 
@@ -349,8 +353,9 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
    const float realToVirtual = GetRealToVirtualScale(table);
 
    // Viewport rotation is restricted to quarter turns. Window mode adds the display rotation compensation
-   // derived from the output aspect (landscape rasters hold a 270° rotated logical view).
-   const float rotationDegrees = GetRotation(aspect);
+   // derived from the output aspect (landscape rasters hold a 270° rotated logical view). Cabinet
+   // Legacy/Camera views apply the same compensation when their rotation is the default (unconfigured) one.
+   const float rotationDegrees = GetRotation(aspect, applyDisplayRotation);
    const int quadrant = static_cast<int>(rotationDegrees) / 90;
    const float rotation = ANGTORAD(rotationDegrees);
 
@@ -358,10 +363,10 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
    float inc;
    switch (mMode)
    {
-   case VLM_LEGACY: inc = ANGTORAD(mLookAt); break;
-   case VLM_CAMERA: inc = -M_PIf + atan2f(-mViewY - (mLookAt / 100.0f) * table->m_bottom, -mViewZ); break;
-   //case VLM_WINDOW: inc = atan2f(mSceneScaleZ * (windowTopZ - windowBotZ), mSceneScaleY * table->m_bottom); break;
-   case VLM_WINDOW: inc = atan2f(windowTopZ - windowBotZ, table->m_bottom); break;
+   case ViewLayoutMode::Legacy: inc = ANGTORAD(mLookAt); break;
+   case ViewLayoutMode::Camera: inc = -M_PIf + atan2f(-mViewY - (mLookAt / 100.0f) * table->m_bottom, -mViewZ); break;
+   //case ViewLayoutMode::Window: inc = atan2f(mSceneScaleZ * (windowTopZ - windowBotZ), mSceneScaleY * table->m_bottom); break;
+   case ViewLayoutMode::Window: inc = atan2f(windowTopZ - windowBotZ, table->m_bottom); break;
    }
 
    if (isLegacy && table->IsFSSEnabled())
@@ -503,7 +508,7 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
    float xcenter, ycenter, xspan, yspan;
    switch (mMode)
    {
-   case VLM_LEGACY:
+   case ViewLayoutMode::Legacy:
    {
       xcenter = 0.0f;
       ycenter = 0.0f;
@@ -511,7 +516,7 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
       xspan = yspan * aspect;
       break;
    }
-   case VLM_CAMERA:
+   case ViewLayoutMode::Camera:
    {
       const float ymax = zNear * tanf(0.5f * ANGTORAD(FOV));
       xcenter = zNear * 0.01f * (mViewVOfs * sinf(rotation) - mViewHOfs * cosf(rotation));
@@ -520,7 +525,7 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
       xspan = ymax * aspect;
       break;
    }
-   case VLM_WINDOW:
+   case ViewLayoutMode::Window:
    {
       // Fit camera to adjusted table bounds, along vertical axis
       const Matrix3D fit =
@@ -580,8 +585,9 @@ void ViewSetup::ComputeMVP(const PinTable* const table, const float aspect, cons
       // - for cabinet (window) mode, we use the orthogonal distance to the screen (window)
       // - for camera mode, we place the 0 depth line on the lower third of the playfield
       // This way, we don't have negative parallax (objects closer than projection plane) and all the artefact they may cause
-      const float zNullSeparation = mMode == VLM_WINDOW ? (mViewZ - windowBotZ) * cosf(inc) + mViewY * sinf(inc)
-                                                        : -(lookat * Vertex3Ds{0.5f * (table->m_left + table->m_right), table->m_bottom * 0.66f /* For flipper bats: 1800.f / 2150.f*/, 0.f}).z;
+      const float zNullSeparation = mMode == ViewLayoutMode::Window
+         ? (mViewZ - windowBotZ) * cosf(inc) + mViewY * sinf(inc)
+         : -(lookat * Vertex3Ds { 0.5f * (table->m_left + table->m_right), table->m_bottom * 0.66f /* For flipper bats: 1800.f / 2150.f*/, 0.f }).z;
       const float ofs = 0.5f * eyeSeparation * zNear / zNullSeparation;
       const float xOfs = ofs * cosf(rotation);
       const float yOfs = ofs * sinf(rotation);
@@ -679,10 +685,11 @@ vec3 ViewSetup::FitCameraToVertices(const vector<Vertex3Ds>& pvvertex3D, const f
 void ViewSetup::DebugLog() const
 {
    PLOGD << "ViewSetup debug log: " << reinterpret_cast<uintptr_t>(this);
-   PLOGD << ". mMode:             " << mMode;
+   PLOGD << ". mMode:             " << static_cast<int>(mMode);
    PLOGD << ". mSceneScaleX:      " << mSceneScaleX;
    PLOGD << ". mSceneScaleY:      " << mSceneScaleY;
-   if (mMode == VLM_LEGACY || mMode == VLM_CAMERA) {
+   if (mMode == ViewLayoutMode::Legacy || mMode == ViewLayoutMode::Camera)
+   {
       PLOGD << ". mSceneScaleZ:      " << mSceneScaleZ;
       PLOGD << ". mViewX:            " << mViewX;
       PLOGD << ". mViewY:            " << mViewY;
@@ -690,17 +697,21 @@ void ViewSetup::DebugLog() const
       PLOGD << ". mLookAt:           " << mLookAt;
    }
    PLOGD << ". mViewportRotation: " << mViewportRotation;
-   if (mMode == VLM_LEGACY || mMode == VLM_CAMERA) {
+   if (mMode == ViewLayoutMode::Legacy || mMode == ViewLayoutMode::Camera)
+   {
       PLOGD << ". mFOV:              " << mFOV;
    }
-   if (mMode == VLM_LEGACY) {
+   if (mMode == ViewLayoutMode::Legacy)
+   {
       PLOGD << ". mLayback:          " << mLayback;
    }
-   if (mMode == VLM_CAMERA || mMode == VLM_WINDOW) {
+   if (mMode == ViewLayoutMode::Camera || mMode == ViewLayoutMode::Window)
+   {
       PLOGD << ". mViewHOfs:         " << mViewHOfs;
       PLOGD << ". mViewVOfs:         " << mViewVOfs;
    }
-   if (mMode == VLM_WINDOW) {
+   if (mMode == ViewLayoutMode::Window)
+   {
       PLOGD << ". mWindowTopZOfs:    " << mWindowTopZOfs;
       PLOGD << ". mWindowBottomZOfs: " << mWindowBottomZOfs;
    }

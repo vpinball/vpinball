@@ -918,10 +918,10 @@ int ImageDialog::AddListImage(HWND hwndListView, const Texture *const ppi)
    CCO(PinTable) *const pt = m_tableEditor->m_table;
    if (pt)
    {
-      if (StrCompareNoCase(pt->m_image, ppi->m_name) || StrCompareNoCase(pt->m_ballImage, ppi->m_name)
-       || StrCompareNoCase(pt->m_ballImageDecal, ppi->m_name) || StrCompareNoCase(pt->m_envImage, ppi->m_name)
-       || StrCompareNoCase(pt->m_BG_image[BG_DESKTOP], ppi->m_name) || StrCompareNoCase(pt->m_BG_image[BG_FSS], ppi->m_name)
-       || StrCompareNoCase(pt->m_BG_image[BG_FULLSCREEN], ppi->m_name) || StrCompareNoCase(pt->m_imageColorGrade, ppi->m_name))
+      if (StrCompareNoCase(pt->m_image, ppi->m_name) || StrCompareNoCase(pt->m_ballImage, ppi->m_name) || StrCompareNoCase(pt->m_ballImageDecal, ppi->m_name)
+         || StrCompareNoCase(pt->m_envImage, ppi->m_name) || StrCompareNoCase(pt->GetBackdropImage(ViewSetupID::Desktop), ppi->m_name)
+         || StrCompareNoCase(pt->GetBackdropImage(ViewSetupID::FullSingleScreen), ppi->m_name) || StrCompareNoCase(pt->GetBackdropImage(ViewSetupID::Cabinet), ppi->m_name)
+         || StrCompareNoCase(pt->m_imageColorGrade, ppi->m_name))
       {
          ListView_SetItemText_Safe(hwndListView, index, 3, usedStringYes);
       }

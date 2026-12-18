@@ -92,13 +92,13 @@ static void ApplyCaptureSpecToTable(PinTable *table, const CaptureSpec &spec)
    tableSettings.SetPlayer_SoundVolume(0, true);
    tableSettings.SetPlayer_HapticVolume(0, true);
 
-   ViewSetupID viewOverride = BG_INVALID;
+   ViewSetupID viewOverride = ViewSetupID::Count;
    if (spec.playfieldViewMode == "desktop"s)
-      viewOverride = BG_DESKTOP;
+      viewOverride = ViewSetupID::Desktop;
    else if (spec.playfieldViewMode == "cabinet"s)
-      viewOverride = BG_FULLSCREEN;
+      viewOverride = ViewSetupID::Cabinet;
    else if (spec.playfieldViewMode == "fullSingleScreen"s || spec.playfieldViewMode == "fss"s)
-      viewOverride = BG_FSS;
+      viewOverride = ViewSetupID::FullSingleScreen;
    table->SetViewSetupOverride(viewOverride);
 }
 

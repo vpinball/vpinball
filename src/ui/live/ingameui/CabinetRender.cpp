@@ -46,7 +46,7 @@ void CabinetRender::Render(const ImVec4& rect, PinTable* table, const vec3& play
    draw_list->AddLine(ImVec2(posx, posy), ImVec2(posx + width, posy), IM_COL32(0, 0, 0, 255), 2);
 
    // Cabinet
-   if ((table->GetViewMode() == ViewSetupID::BG_FULLSCREEN) && (table->GetViewSetup().mMode == VLM_WINDOW))
+   if ((table->GetViewMode() == ViewSetupID::Cabinet) && (table->GetViewSetup().mMode == ViewLayoutMode::Window))
    {
       ImVec2 lockbar = ImVec2(cabX, posy - settings.GetPlayer_LockbarHeight() * scale);
       ImVec2 cabFrontBottom = lockbar + ImVec2(0.f, 39.f * scale);

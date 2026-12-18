@@ -1120,16 +1120,19 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
 
    // Backdrop images referenced per view mode but not present in the table would render black.
    // An empty name or the "<None>" sentinel means no backdrop is set.
-   static const char *const bgSetNames[NUM_BG_SETS] = { "Desktop", "Cabinet", "Full Single Screen" };
-   for (unsigned int i = 0; i < NUM_BG_SETS; ++i)
-      if (const string &bg = table.m_BG_image[i]; !bg.empty() && !StrCompareNoCase(bg, g_szNoneSelection) && table.GetImage(bg) == nullptr)
+   static const char *const bgSetNames[static_cast<int>(ViewSetupID::Count)] = { "Desktop", "Cabinet", "Full Single Screen" };
+   for (int i = 0; i < static_cast<int>(ViewSetupID::Count); ++i)
+   {
+      const ViewSetupID bgSet = static_cast<ViewSetupID>(i);
+      if (const string &bg = table.GetBackdropImage(bgSet); !bg.empty() && !StrCompareNoCase(bg, g_szNoneSelection) && table.GetImage(bg) == nullptr)
       {
          TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, string(bgSetNames[i]) + " backdrop image '" + bg + "' is not present in the table (renders black)");
          item.part = &table;
-         item.fix = TableFieldsFix([i](PinTable &table) { table.m_BG_image[i].clear(); },
-            [&table, i]() -> std::vector<std::function<void()>> { return { [&table, i, value = table.m_BG_image[i]]() { table.m_BG_image[i] = value; } }; });
+         item.fix = TableFieldsFix([bgSet](PinTable &table) { table.GetBackdropImage(bgSet).clear(); },
+            [&table, bgSet]() -> std::vector<std::function<void()>> { return { [&table, bgSet, value = table.GetBackdropImage(bgSet)]() { table.GetBackdropImage(bgSet) = value; } }; });
          item.fixLabel = "Clear missing backdrop reference";
       }
+   }
 
    int nPrimTris = 0, primMemSize = 0;
    for (const auto part : table.GetParts())

@@ -109,7 +109,7 @@ public:
    }
    bool IsEditorView() const { return m_editorView; }
    bool IsEditorBackdropEdit() const { return m_editorBackdropEdit; }
-   void SetViewModeOverride(ViewSetupID mode); // Per-view backdrop mode override (editor preview panes), BG_INVALID = table's mode
+   void SetViewModeOverride(ViewSetupID mode); // Per-view backdrop mode override (editor preview panes), ViewSetupID::Count = table's mode
 
    // Scene shading override (editor)
    enum class ShadeMode
@@ -273,7 +273,7 @@ private:
    // Per view editor state
    bool m_editorView = false;
    bool m_editorBackdropEdit = false;
-   ViewSetupID m_viewModeOverride = BG_INVALID; // Per-view backdrop mode override (editor preview panes), BG_INVALID = table's mode
+   ViewSetupID m_viewModeOverride = ViewSetupID::Count; // Per-view backdrop mode override (editor preview panes), ViewSetupID::Count = table's mode
 
    // Camera state
    ModelViewProj m_mvp; // Active Model / View / Projection (includes visual nudge)

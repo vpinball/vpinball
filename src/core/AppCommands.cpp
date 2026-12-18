@@ -200,8 +200,8 @@ ExportPOVCommand::ExportPOVCommand(const std::filesystem::path& tableFilename)
 void ExportPOVCommand::Execute()
 {
    CComObject<PinTable>* table = LoadTable();
-   for (int i = 0; i < 3; i++)
-      table->mViewSetups[i].SaveToTableOverrideSettings(table->GetSettings(), (ViewSetupID)i);
+   for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
+      table->GetViewSetup(static_cast<ViewSetupID>(i)).SaveToTableOverrideSettings(table->GetSettings(), static_cast<ViewSetupID>(i));
    table->GetSettings().Save();
    table->Release();
 }
@@ -510,13 +510,13 @@ void CaptureAttractCommand::Execute()
       tableSettings.SetPlayer_SoundVolume(0, true);
       tableSettings.SetPlayer_HapticVolume(0, true);
 
-      ViewSetupID viewOverride = BG_INVALID;
+      ViewSetupID viewOverride = ViewSetupID::Count;
       if (spec.playfieldViewMode == "desktop"s)
-         viewOverride = BG_DESKTOP;
+         viewOverride = ViewSetupID::Desktop;
       else if (spec.playfieldViewMode == "cabinet"s)
-         viewOverride = BG_FULLSCREEN;
+         viewOverride = ViewSetupID::Cabinet;
       else if (spec.playfieldViewMode == "fullSingleScreen"s || spec.playfieldViewMode == "fss"s)
-         viewOverride = BG_FSS;
+         viewOverride = ViewSetupID::FullSingleScreen;
       else if (!spec.playfieldViewMode.empty() && spec.playfieldViewMode != "default"s)
       {
          PLOGW << "Unknown capture playfield view mode '" << spec.playfieldViewMode << "', using the table default";

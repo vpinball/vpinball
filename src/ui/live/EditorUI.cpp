@@ -281,7 +281,7 @@ void EditorUI::PlayTest(const bool tweakMode, const bool cabinetMode)
    RestorePartsVisibility();
    PinTable *const liveTable = m_table->CopyForPlay();
    if (cabinetMode)
-      liveTable->SetViewSetupOverride(BG_FULLSCREEN);
+      liveTable->SetViewSetupOverride(ViewSetupID::Cabinet);
    if (tweakMode)
       m_player->SetTable(liveTable, Player::TableTransition::Stack, Player::PlayMode::LiveEdit);
    else

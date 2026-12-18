@@ -1225,14 +1225,22 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
          if (ImGui::Selectable(ICON_LC_VIDEO " Editor Camera", editor.m_selection.GetType() == Selection::S_NONE))
          {
             editor.ClearSelection();
-            setPreviewMode(BG_INVALID); // Editor camera: preview panes follow the table's mode
+            setPreviewMode(ViewSetupID::Count); // Editor camera: preview panes follow the table's mode
          }
-         static constexpr const char *previewNames[] = { ICON_LC_VIDEO " Preview: Desktop", ICON_LC_VIDEO " Preview: Cabinet", ICON_LC_VIDEO " Preview: Full Single Screen" };
-         for (int cam = 0; cam < 3; ++cam)
-            if (ImGui::Selectable(previewNames[cam], editor.m_selection == Selection::Camera(cam)))
+         static constexpr struct
+         {
+            ViewSetupID id;
+            const char *name;
+         } previews[] = {
+            { ViewSetupID::Desktop, ICON_LC_VIDEO " Preview: Desktop" },
+            { ViewSetupID::Cabinet, ICON_LC_VIDEO " Preview: Cabinet" },
+            { ViewSetupID::FullSingleScreen, ICON_LC_VIDEO " Preview: Full Single Screen" },
+         };
+         for (const auto &preview : previews)
+            if (ImGui::Selectable(preview.name, editor.m_selection == Selection::Camera(preview.id)))
             {
-               editor.SetSelection(Selection::Camera(cam));
-               setPreviewMode(cam == 0 ? BG_DESKTOP : cam == 1 ? BG_FULLSCREEN : BG_FSS);
+               editor.SetSelection(Selection::Camera(preview.id));
+               setPreviewMode(preview.id);
             }
          ImGui::TreePop();
       }
