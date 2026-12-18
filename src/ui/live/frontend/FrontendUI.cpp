@@ -259,22 +259,6 @@ VPXTexture FrontendUI::GetAuxTexture(AuxWindow &wnd, const std::filesystem::path
    return wnd.texture;
 }
 
-// The table played or edited by the previous session: a fresh frontend session (each
-// session has its own FrontendUI instance) puts the wheel back on it when it rescans,
-// seeding the asynchronous scan with its last catalog entry when one is available
-static std::filesystem::path s_resumeTablePath;
-static std::optional<TableCatalog::Entry> s_resumeTableEntry;
-
-static void SeedResumeTableEntry(TableCatalog &catalog)
-{
-   if (s_resumeTablePath.empty() || !s_resumeTableEntry.has_value() || s_resumeTableEntry->tablePath != s_resumeTablePath || !TableCatalog::TableExists(*s_resumeTableEntry))
-      return;
-   for (const TableCatalog::Entry &entry : catalog.GetEntries())
-      if (entry.tablePath == s_resumeTablePath)
-         return;
-   catalog.UpsertEntries(vector<TableCatalog::Entry> { *s_resumeTableEntry });
-}
-
 // Media folder of a capture session whose results must be picked up by the next frontend
 // session (capture sessions replace the frontend, so this is handed over statically)
 static std::filesystem::path s_captureMediaFolderToRefresh;
@@ -396,7 +380,7 @@ struct CatalogScanAborted
 {
 };
 
-void FrontendUI::Rescan()
+static vector<std::filesystem::path> GetTableFolderRoots()
 {
    vector<std::filesystem::path> roots;
 #ifdef __EMSCRIPTEN__
@@ -415,25 +399,45 @@ void FrontendUI::Rescan()
          break;
       start = end + 1;
    }
+   return roots;
+}
 
-   UpdateCatalogWatcher(roots);
+void FrontendUI::ClearResumeTablePath() { m_resumeTablePath.reset(); }
 
-   if (s_resumeTablePath.empty())
+void FrontendUI::LoadPersistedCatalog(const bool restoreResumeSelection)
+{
+   const vector<std::filesystem::path> roots = GetTableFolderRoots();
+   if (restoreResumeSelection && !m_resumeTablePath.has_value())
    {
       const string &lastTable = g_settingsService.GetAppSettings().GetFrontend_LastTable();
       if (!lastTable.empty())
-         s_resumeTablePath = PathFromUTF8(lastTable);
+         m_resumeTablePath = PathFromUTF8(lastTable);
    }
-   SeedResumeTableEntry(m_catalog);
 
-   // The cache is only a startup snapshot: it is shown immediately, then reconciled by this scan.
-   if (!m_catalogCacheLoadAttempted)
+   TableCatalog cached;
+   if (cached.LoadCacheFile(GetCatalogCachePath(), roots))
+      AdoptCatalog(std::move(cached), restoreResumeSelection);
+   else if (restoreResumeSelection && m_resumeTablePath.has_value())
    {
-      m_catalogCacheLoadAttempted = true;
-      TableCatalog cached;
-      if (cached.LoadCacheFile(GetCatalogCachePath(), roots))
-         AdoptCatalog(std::move(cached), true);
+      m_navViewDirty = true;
+      UpdateNavView();
+      if (SelectPathInView(*m_resumeTablePath))
+      {
+         m_wheelPos = static_cast<float>(m_selected);
+         ClearResumeTablePath();
+      }
    }
+   m_catalogCacheLoadAttempted = true;
+}
+
+void FrontendUI::Rescan()
+{
+   const vector<std::filesystem::path> roots = GetTableFolderRoots();
+
+   UpdateCatalogWatcher(roots);
+
+   if (!m_catalogCacheLoadAttempted)
+      LoadPersistedCatalog(true);
 
    // Capture outputs are written while no frontend session exists to observe the media folder.
    // Force their folder to be re-enumerated: directory timestamps do not reliably report files
@@ -638,12 +642,10 @@ void FrontendUI::PollCatalogScan()
 void FrontendUI::AdoptCatalog(TableCatalog &&catalog, const bool restoreResumeSelection)
 {
    std::filesystem::path wanted;
-   if (restoreResumeSelection && !s_resumeTablePath.empty())
-      wanted = s_resumeTablePath;
+   if (restoreResumeSelection && m_resumeTablePath.has_value())
+      wanted = *m_resumeTablePath;
    else if (HasSelection())
       wanted = ViewEntry(m_selected)->tablePath;
-   if (restoreResumeSelection)
-      SeedResumeTableEntry(catalog);
    m_catalog = std::move(catalog);
 
    m_navViewDirty = true;
@@ -653,18 +655,15 @@ void FrontendUI::AdoptCatalog(TableCatalog &&catalog, const bool restoreResumeSe
    // A startup cache is only a snapshot: when it does not contain the resume target yet, keep the
    // path so the incremental scan can still select the table if it appears in a later batch.
    if (restoreResumeSelection && found)
-   {
-      s_resumeTablePath.clear();
-      s_resumeTableEntry.reset();
-   }
+      ClearResumeTablePath();
 }
 
 void FrontendUI::ApplyCatalogScanUpdate(const CatalogScanUpdate &update)
 {
    std::filesystem::path wanted;
-   const bool restoringResumeSelection = !s_resumeTablePath.empty();
+   const bool restoringResumeSelection = m_resumeTablePath.has_value();
    if (restoringResumeSelection)
-      wanted = s_resumeTablePath;
+      wanted = *m_resumeTablePath;
    else if (HasSelection())
       wanted = ViewEntry(m_selected)->tablePath;
    if (update.type == CatalogScanUpdate::Type::Reconcile)
@@ -681,12 +680,9 @@ void FrontendUI::ApplyCatalogScanUpdate(const CatalogScanUpdate &update)
    // until the complete path reconciliation proves that it is not in the catalog anymore. A table
    // merely hidden by the active filter is still in the catalog: it keeps its remembered path.
    if (!wanted.empty() && !found && update.type == CatalogScanUpdate::Type::Reconcile && FindEntry(wanted) == nullptr)
-      RememberTablePath(ViewEntry(m_selected) != nullptr ? ViewEntry(m_selected)->tablePath : std::filesystem::path(), false);
+      RememberTablePath(ViewEntry(m_selected) != nullptr ? ViewEntry(m_selected)->tablePath : std::filesystem::path());
    if (restoringResumeSelection && (found || update.type == CatalogScanUpdate::Type::Reconcile))
-   {
-      s_resumeTablePath.clear();
-      s_resumeTableEntry.reset();
-   }
+      ClearResumeTablePath();
 }
 
 void FrontendUI::LaunchSession(const Player::PlayMode playMode, const std::filesystem::path &tablePath)
@@ -922,11 +918,8 @@ void FrontendUI::BeginTableLoad(const TableCatalog::Entry &entry, const Player::
    load->title = entry.title;
    const std::filesystem::path tablePath = entry.tablePath;
    m_tableLoad = load;
-   RememberTablePath(tablePath, true); // The next frontend session puts the wheel back on it
-   if (const TableCatalog::Entry *const catalogEntry = FindEntry(tablePath); catalogEntry != nullptr)
-      s_resumeTableEntry = *catalogEntry;
-   else
-      s_resumeTableEntry.reset();
+   RememberTablePath(tablePath); // The next frontend session puts the wheel back on it
+   ClearResumeTablePath();
    g_settingsService.GetAppSettings().Save();
    m_navigationSaveAt = 0;
 
@@ -1276,10 +1269,8 @@ void FrontendUI::SetSelectedIndex(const int index, const bool userInitiated)
    }
 }
 
-void FrontendUI::RememberTablePath(const std::filesystem::path &tablePath, const bool updateResumePath)
+void FrontendUI::RememberTablePath(const std::filesystem::path &tablePath)
 {
-   if (updateResumePath)
-      s_resumeTablePath = tablePath;
    const string utf8 = tablePath.empty() ? string() : PathToUTF8(tablePath);
    Settings &appSettings = g_settingsService.GetAppSettings();
    if (appSettings.GetFrontend_LastTable() != utf8)
@@ -1295,7 +1286,7 @@ void FrontendUI::PersistNavigationPosition()
       return;
    m_navigationDirty = false;
    if (HasSelection())
-      RememberTablePath(ViewEntry(m_selected)->tablePath, true);
+      RememberTablePath(ViewEntry(m_selected)->tablePath);
 }
 
 void FrontendUI::AddJukeboxCapture(const uint8_t kind, const uint16_t device, const uint16_t control)
@@ -1372,7 +1363,7 @@ void FrontendUI::ExitJukebox()
       return;
    m_jukeboxActive = false;
    if (m_jukeboxSelectionDirty && HasSelection())
-      RememberTablePath(ViewEntry(m_selected)->tablePath, true);
+      RememberTablePath(ViewEntry(m_selected)->tablePath);
    m_jukeboxSelectionDirty = false;
 }
 
@@ -1718,6 +1709,8 @@ void FrontendUI::OnFrontendSessionEntered()
    m_themeAudioSuspended = false;
    m_jukeboxActive = false;
    m_jukeboxSelectionDirty = false;
+   LoadPersistedCatalog(true);
+   Rescan();
    m_wheelNavDir = 0;
    m_wheelNavResync = true;
    m_wheelNavSince = 0;

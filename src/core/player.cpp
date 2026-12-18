@@ -449,6 +449,9 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    m_loadProgress->SetProgress("Starting..."s, 100);
    m_loadProgress = &m_defaultLoadProgress; // The caller's reporter only lives during construction, later session reloads (table switches) log
 
+   if (m_playMode == PlayMode::Frontend)
+      m_liveUI->m_frontendUI.OnFrontendSessionEntered();
+
    // Perform a quick render to avoid displaying a blank screen while starting
    m_renderer->DisableStaticPrePass(true);
    PrepareFrame();

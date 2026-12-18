@@ -17,6 +17,7 @@
 #include "FrontendTheme.h"
 
 #include <deque>
+#include <optional>
 
 class LiveUI;
 
@@ -115,7 +116,7 @@ private:
    void JumpLetter(int dir);
 
    void SetSelectedIndex(int index, bool userInitiated);
-   void RememberTablePath(const std::filesystem::path &tablePath, bool updateResumePath);
+   void RememberTablePath(const std::filesystem::path &tablePath);
    void PersistNavigationPosition();
 
    void DrawVRToggle();
@@ -297,12 +298,15 @@ private:
       std::atomic<bool> abandoned { false };
    };
    void PollCatalogScan();
+   void ClearResumeTablePath();
+   void LoadPersistedCatalog(bool restoreResumeSelection);
    void AdoptCatalog(TableCatalog &&catalog, bool restoreResumeSelection);
    void ApplyCatalogScanUpdate(const CatalogScanUpdate &update);
    void UpdateCatalogWatcher(const vector<std::filesystem::path> &roots);
    void PollCatalogWatcher();
 
    TableCatalog m_catalog;
+   std::optional<std::filesystem::path> m_resumeTablePath;
    std::shared_ptr<PendingCatalogScan> m_catalogScan;
    bool m_scanned = false;
    bool m_catalogCacheLoadAttempted = false;
