@@ -42,6 +42,10 @@ Upstream files deliberately not vendored: `TextDiff.*`, `dtl.h`, all other
 - `Language::autoIndentDelta` — optional language callback used by
   `autoIndentAllCursors` to adjust the copied indentation by a block-aware
   delta (-1/0/+1); `TextEditorVbs` fills it with `VbsLex::SmartIndentDelta`
+- Find/replace Enter handling — Enter in the find field advances to the
+  next match and keeps the field focused instead of moving focus back to the
+  document editor, which let the same Enter replace the current selection
+  with a newline
 
 The upstream sources compile without the VPX precompiled header; they are
 marked `SKIP_PRECOMPILE_HEADERS`/`NotUsing` in the build files rather than
