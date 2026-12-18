@@ -101,7 +101,7 @@ void LoadingUIController::BeginStartupLoadingScreen(Player& host)
 {
 #ifdef ENABLE_BGFX
    // Not in the Android/iOS apps (libvpinball), which show their own loading screen during the whole startup, fed by m_loadProgress
-   if (g_isMobile || host.IsEditorMode())
+   if (g_isMobile || host.IsEditorMode() || host.m_playMode == Player::PlayMode::Frontend)
       return;
 #ifdef _WIN32
    // The script start can block the main thread for seconds: keep the loading screen instead of the '(Not Responding)' ghost
