@@ -717,6 +717,22 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
          if (!TryParseFloat(value, current.wheel.rotation))
             fail("rotation must be an angle in degrees per cell");
       }
+      else if (current.type == Element::Type::Wheel && key == "source"s)
+      {
+         vector<string> sources;
+         bool valid = true;
+         for (const string &src : ParseStringList(value))
+         {
+            if (src.starts_with("table-type:"s) && src.size() > std::size("table-type:") - 1)
+               sources.push_back(src.substr(std::size("table-type:") - 1));
+            else
+               valid = false;
+         }
+         if (valid && !sources.empty())
+            current.wheel.sources = std::move(sources);
+         else
+            fail("wheel source must be 'table-type:<type>' or a '[table-type:<type>, ...]' list");
+      }
       else if (current.type == Element::Type::Wheel && key == "pivot"s)
       {
          if (!TryParseFloat(value, current.wheel.pivot))
