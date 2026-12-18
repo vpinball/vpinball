@@ -73,6 +73,7 @@ EditorUI::EditorUI(LiveUI &liveUI)
    , m_renderer(m_player->m_renderer)
    , m_chrome(*this)
    , m_auditDialog(*this)
+   , m_elementTableDialog(*this)
    , m_physicsProfileWizard(*this)
    , m_inspectionModal(*this)
    , m_partLibrary(*this)
@@ -220,6 +221,7 @@ void EditorUI::Close()
    ExitPointEditMode(false);
    RestorePartsVisibility();
    m_auditDialog.Close();
+   m_elementTableDialog.Close();
    m_physicsProfileWizard.Close();
    m_inspectionModal.Close();
    m_partLibrary.CancelPlacement(); // Drops a pending pack placement; the part library and script areas stay in the layout
@@ -259,6 +261,7 @@ void EditorUI::SetTable(PinTable *const table)
    m_addPartType = eItemInvalid;
    m_partLibrary.CancelPlacement();
    m_auditDialog.OnTableSwitch(); // Its findings reference the previous table's parts and assets
+   m_elementTableDialog.OnTableSwitch();
    m_physicsProfileWizard.OnTableSwitch();
 }
 
@@ -920,6 +923,7 @@ void EditorUI::RenderUI()
             vp->SetRendering(false);
    }
    m_auditDialog.Render();
+   m_elementTableDialog.Render();
    m_physicsProfileWizard.Render();
    m_inspectionModal.Render();
    m_partLibrary.Update();

@@ -150,6 +150,7 @@
     <ClCompile Include="../../tests/ui/test-arc.cpp" />
     <ClCompile Include="../../tests/ui/test-arealayout.cpp" />
     <ClCompile Include="../../tests/ui/test-bevel.cpp" />
+    <ClCompile Include="../../tests/ui/test-elementtable.cpp" />
     <ClCompile Include="../../tests/ui/test-frontendmedia.cpp" />
     <ClCompile Include="../../tests/ui/test-frontendjukebox.cpp" />
     <ClCompile Include="../../tests/ui/test-frontendnavview.cpp" />

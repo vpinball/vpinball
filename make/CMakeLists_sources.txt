@@ -380,6 +380,10 @@ set(VPX_SOURCES
    src/ui/live/editor/parts/EditorUIPart.cpp
    src/ui/live/editor/parts/EditorUIPartRegistry.h
    src/ui/live/editor/parts/EditorUIPartRegistry.cpp
+   src/ui/live/editor/ElementTableDialog.h
+   src/ui/live/editor/ElementTableDialog.cpp
+   src/ui/live/editor/ElementTableModel.h
+   src/ui/live/editor/ElementTableModel.cpp
    src/ui/live/editor/parts/FlasherUIPart.h
    src/ui/live/editor/parts/FlasherUIPart.cpp
    src/ui/live/editor/parts/FlipperUIPart.h
