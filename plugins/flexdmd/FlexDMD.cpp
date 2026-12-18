@@ -144,6 +144,17 @@ DisplayFrame FlexDMD::GetRenderFrame(void* callContext)
    return { me->m_frameId, ctx->renderFrame };
 }
 
+DisplayFrame FlexDMD::GetIdentifyFrame(void* callContext)
+{
+   FlexDMD* me = static_cast<CallContext*>(callContext)->me;
+   {
+      std::lock_guard requestLock(me->m_requestMutex);
+      me->m_renderRequested = true;
+   }
+   me->m_requestCond.notify_one();
+   return { me->m_frameId, me->m_idFrame.data() };
+}
+
 SegDisplayFrame FlexDMD::GetSegState(void* callContext)
 {
    static const int sizes[17][14] = {
@@ -206,6 +217,8 @@ void FlexDMD::AdvertiseDisplay()
          std::lock_guard renderLock(m_renderMutex);
          if (m_rgbFrame == nullptr)
             m_rgbFrame = new uint8_t[m_width * m_height * 3]();
+         if (m_idFrame.empty())
+            m_idFrame.resize(m_width * m_height);
          m_callContexts.emplace_back(this, 0, m_rgbFrame);
       }
       m_dmdProvider.SetItem({ //
@@ -215,7 +228,9 @@ void FlexDMD::AdvertiseDisplay()
          .height = static_cast<unsigned int>(m_height),
          .callContext = &m_callContexts[0],
          .frameFormat = CTLPI_DISPLAY_FORMAT_SRGB888,
-         .GetRenderFrame = GetRenderFrame });
+         .GetRenderFrame = GetRenderFrame,
+         .identifyFormat = GetRenderMode() == RenderMode_DMD_GRAY_2 ? CTLPI_DISPLAY_ID_FORMAT_BITPLANE2 : CTLPI_DISPLAY_ID_FORMAT_BITPLANE4,
+         .GetIdentifyFrame = GetIdentifyFrame });
       StartRenderThread();
       return;
    }
@@ -391,6 +406,7 @@ void FlexDMD::RenderLoop()
                UpdateRGBFrame();
             else if ((m_renderMode == RenderMode_DMD_GRAY_2) || (m_renderMode == RenderMode_DMD_GRAY_4))
                UpdateColoredGrayFrame();
+            UpdateIdentifyFrame();
          }
       }
       requestLock.lock();
@@ -407,7 +423,7 @@ void FlexDMD::Render()
    if (elapsedMs > 2)
    {
       m_frameId++;
-      m_lum8FrameDirty = m_lumFP32FrameDirty = m_lumFrameDirty = m_rgbFrameDirty = m_rgbaFrameDirty = true;
+      m_lum8FrameDirty = m_lumFP32FrameDirty = m_lumFrameDirty = m_rgbFrameDirty = m_rgbaFrameDirty = m_idFrameDirty = true;
       m_lastRenderTick = tick;
       m_pStage->Update((float)((double)elapsedMs / 1000.0));
       if (m_pSurface == nullptr)
@@ -518,6 +534,37 @@ void FlexDMD::UpdateColoredGrayFrame()
          dst[0] = c[0];
          dst[1] = c[1];
          dst[2] = c[2];
+      }
+   }
+   SDL_UnlockSurface(surf);
+}
+
+void FlexDMD::UpdateIdentifyFrame()
+{
+   if (m_idFrame.empty() || !m_idFrameDirty || m_pSurface == nullptr)
+      return;
+   m_idFrameDirty = false;
+   SDL_Surface* surf = m_pSurface->GetSurface();
+   SDL_LockSurface(surf);
+   uint8_t* __restrict dst = m_idFrame.data();
+   for (int y = 0; y < m_height; ++y)
+   {
+      const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+      for (int x = 0; x < m_width; ++x, src += 3)
+      {
+         if (m_renderMode == RenderMode_DMD_RGB)
+         {
+            const double r = src[0] / 255.0;
+            const double g = src[1] / 255.0;
+            const double b = src[2] / 255.0;
+            const double l = (max(max(r, g), b) + min(min(r, g), b)) / 2.0;
+            *dst++ = static_cast<uint8_t>(std::nearbyint(l * 15.0));
+         }
+         else
+         {
+            const int v = min(static_cast<int>(0.2126f * (float)src[0] + 0.7152f * (float)src[1] + 0.0722f * (float)src[2]), 255);
+            *dst++ = static_cast<uint8_t>(v >> (m_renderMode == RenderMode_DMD_GRAY_2 ? 6 : 4));
+         }
       }
    }
    SDL_UnlockSurface(surf);
