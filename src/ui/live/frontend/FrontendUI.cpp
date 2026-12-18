@@ -1015,6 +1015,47 @@ bool FrontendUI::NavTriggered(const bool pressed, uint32_t &heldSince, uint32_t 
    return false;
 }
 
+void FrontendUI::AdvanceWheel(const float deltaTime)
+{
+   const int count = ViewCount();
+   if (count == 0)
+      return;
+
+   // Held navigation scrolls the wheel continuously at a speed ramping up with the hold
+   // duration, the selection following the position so the centered entry stays in sync.
+   // Otherwise the position eases toward the selection, taking the shortest wrap around path
+   m_wheelPos = fmodf(fmodf(m_wheelPos, static_cast<float>(count)) + static_cast<float>(count), static_cast<float>(count));
+   const uint32_t navHeldFor = m_wheelNavDir != 0 ? FrontendTimeMs() - m_wheelNavSince : 0;
+   if (m_wheelDragging)
+   {
+      // The position was dragged by the pointer; the selection tracks the centered entry
+      SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
+   }
+   else if (fabsf(m_wheelVel) > 0.f)
+   {
+      // Inertial scroll after a flick release: exponential decay, then the ease snaps to a cell
+      m_wheelPos += m_wheelVel * deltaTime;
+      m_wheelVel *= std::exp(-6.f * deltaTime);
+      if (fabsf(m_wheelVel) < 0.4f)
+         m_wheelVel = 0.f;
+      SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
+   }
+   else if (navHeldFor > 400)
+   {
+      const float ramp = std::min(1.f, (navHeldFor - 400) / 1600.f);
+      m_wheelPos += m_wheelNavDir * (2.5f + 9.5f * ramp * ramp) * deltaTime;
+      SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
+   }
+   else
+   {
+      const float delta = fmodf(m_selected - m_wheelPos + count + count * 0.5f, static_cast<float>(count)) - count * 0.5f;
+      if (fabsf(delta) < 0.001f)
+         m_wheelPos = static_cast<float>(m_selected);
+      else
+         m_wheelPos += delta * std::min(1.f, deltaTime * 8.f);
+   }
+}
+
 void FrontendUI::ApplyWheelDrag(const float deltaX, const float pxPerCell)
 {
    m_wheelDragging = true;
@@ -1050,7 +1091,7 @@ void FrontendUI::HandleInput()
 
    // Navigation: keyboard arrows, cabinet flippers and UI nav actions. A press steps the
    // selection one entry; held past a short delay the wheel scrolls continuously, its speed
-   // ramping up with the hold duration (integrated in DrawThemedLayout with the wheel position)
+   // ramping up with the hold duration (integrated by AdvanceWheel)
    const bool prevHeld = input.IsPressed(input.GetUILeftActionId()) || input.IsPressed(input.GetUIUpActionId()) || input.IsPressed(input.GetLeftFlipperActionId())
       || unmappedKeyDown(ImGuiKey_LeftArrow, SDL_SCANCODE_LEFT) || unmappedKeyDown(ImGuiKey_UpArrow, SDL_SCANCODE_UP);
    const bool nextHeld = input.IsPressed(input.GetUIRightActionId()) || input.IsPressed(input.GetUIDownActionId()) || input.IsPressed(input.GetRightFlipperActionId())
@@ -1797,6 +1838,7 @@ void FrontendUI::Update()
    UpdateThemeAudio();
 
    const ImGuiIO &io = ImGui::GetIO();
+   AdvanceWheel(io.DeltaTime);
 
    ImGui::SetNextWindowPos(ImVec2(0.f, 0.f));
    ImGui::SetNextWindowSize(io.DisplaySize);
@@ -2603,37 +2645,6 @@ void FrontendUI::DrawWheelElement(const FrontendTheme::WheelElement &element, co
    const int count = ViewCount();
    if (count == 0 || element.band.size() < 2)
       return;
-
-   // Held navigation scrolls the wheel continuously at a speed ramping up with the hold
-   // duration, the selection following the position so the centered entry stays in sync.
-   // Otherwise the position eases toward the selection, taking the shortest wrap around path
-   m_wheelPos = fmodf(fmodf(m_wheelPos, static_cast<float>(count)) + static_cast<float>(count), static_cast<float>(count));
-   const uint32_t navHeldFor = m_wheelNavDir != 0 ? FrontendTimeMs() - m_wheelNavSince : 0;
-   if (m_wheelDragging)
-   {
-      // The position was dragged by the pointer; the selection tracks the centered entry
-      SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
-   }
-   else if (fabsf(m_wheelVel) > 0.f)
-   {
-      // Inertial scroll after a flick release: exponential decay, then the ease snaps to a cell
-      m_wheelPos += m_wheelVel * io.DeltaTime;
-      m_wheelVel *= std::exp(-6.f * io.DeltaTime);
-      if (fabsf(m_wheelVel) < 0.4f)
-         m_wheelVel = 0.f;
-      SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
-   }
-   else if (navHeldFor > 400)
-   {
-      const float ramp = std::min(1.f, (navHeldFor - 400) / 1600.f);
-      m_wheelPos += m_wheelNavDir * (2.5f + 9.5f * ramp * ramp) * io.DeltaTime;
-      SetSelectedIndex(((static_cast<int>(roundf(m_wheelPos)) % count) + count) % count, true);
-   }
-   else
-   {
-      const float delta = fmodf(m_selected - m_wheelPos + count + count * 0.5f, static_cast<float>(count)) - count * 0.5f;
-      m_wheelPos += delta * std::min(1.f, io.DeltaTime * 8.f);
-   }
 
    // The band control points define the wheel shape: x along the rect width, y1/y2 the lower/upper
    // edges of the band in rect relative coordinates with a bottom left origin (for a vertical wheel:

@@ -154,6 +154,8 @@ private:
    void RemoveJukeboxCapture(uint8_t kind, uint16_t device, uint16_t control);
    bool HasJukeboxCapture(uint8_t kind) const;
 
+   // Advances the continuous wheel position, independently of whether a wheel element is visible
+   void AdvanceWheel(float deltaTime);
    // Applies a pointer drag delta to the wheel position and accumulates the release velocity
    void ApplyWheelDrag(float deltaX, float pxPerCell);
 

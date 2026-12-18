@@ -399,10 +399,7 @@ void TableCatalog::InvalidateMediaFolder(const std::filesystem::path& folder)
    }
    for (Entry& entry : m_entries)
       if (isSameFolder(entry.mediaFolder))
-      {
-         entry.detailsLoaded = false;
-         entry.medias.clear();
-      }
+         entry.detailsLoaded = false; // Keep the last known media selection displayed while it is reenumerated
 }
 
 static bool EntrySortLess(const TableCatalog::Entry& a, const TableCatalog::Entry& b) { return a.sortTitle != b.sortTitle ? a.sortTitle < b.sortTitle : a.tablePath < b.tablePath; }
@@ -558,16 +555,17 @@ static bool CanReuseDetails(const TableCatalog::Entry& cached, const TableCatalo
 
 static TableCatalog::Entry MergeScannedEntry(const TableCatalog::Entry& cached, const TableCatalog::Entry& scanned)
 {
-   if (!CanReuseDetails(cached, scanned))
-      return scanned;
+   if (scanned.detailsLoaded)
+      return scanned; // Freshly reloaded details are authoritative
    TableCatalog::Entry merged = scanned;
    merged.title = cached.title;
    merged.sortTitle = lowerCase(cached.sortTitle);
-   merged.detailsLoaded = true;
    merged.info = cached.info;
    merged.user = cached.user;
    merged.vpx = cached.vpx;
    merged.medias = cached.medias;
+   if (CanReuseDetails(cached, scanned))
+      merged.detailsLoaded = true;
    return merged;
 }
 

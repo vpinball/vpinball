@@ -376,7 +376,6 @@ void FrontendCommand::Execute()
                if (sessionMode == Player::PlayMode::Frontend && !captureFeedback.empty())
                {
                   player->m_liveUI->PushNotification(captureFeedback, 6000);
-                  player->m_liveUI->m_frontendUI.Rescan();
                   captureFeedback.clear();
                }
                player->GameLoop();
