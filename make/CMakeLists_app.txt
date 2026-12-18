@@ -1132,6 +1132,35 @@ elseif(PLATFORM STREQUAL "wasm")
 
    set_property(TARGET vpinball APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/apps/web/shell.html")
 
+   # Static plugins from outside VPX's tree, registered after VPX's own. Each
+   # id in VPX_EXTRA_STATIC_PLUGINS names a plugin whose library defines
+   # <id>PluginLoad and <id>PluginUnload; the libraries and what they need at
+   # link time (more libraries, --preload-file for their data) are given in
+   # VPX_EXTRA_STATIC_PLUGIN_LIBS and VPX_EXTRA_STATIC_PLUGIN_LINK_OPTIONS.
+   set(VPX_EXTRA_STATIC_PLUGINS "" CACHE STRING "Ids of static plugins from outside VPX's tree")
+   set(VPX_EXTRA_STATIC_PLUGIN_LIBS "" CACHE STRING "Libraries of the extra static plugins")
+   set(VPX_EXTRA_STATIC_PLUGIN_LINK_OPTIONS "" CACHE STRING "Link options of the extra static plugins")
+   if(VPX_EXTRA_STATIC_PLUGINS)
+      set(EXTRA_STATIC_PLUGINS "")
+      foreach(PLUGIN_ID IN LISTS VPX_EXTRA_STATIC_PLUGINS)
+         if(NOT PLUGIN_ID MATCHES "^[A-Za-z_][A-Za-z0-9_]*$")
+            message(FATAL_ERROR "VPX_EXTRA_STATIC_PLUGINS: '${PLUGIN_ID}' is not a plugin id")
+         endif()
+         string(APPEND EXTRA_STATIC_PLUGINS " VPX_EXTRA_STATIC_PLUGIN(${PLUGIN_ID})")
+      endforeach()
+      message(STATUS "Extra static plugins:${EXTRA_STATIC_PLUGINS}")
+      # player.cpp only, so that changing the list does not rebuild the rest.
+      set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/core/player.cpp" APPEND PROPERTY
+         COMPILE_DEFINITIONS "VPX_EXTRA_STATIC_PLUGINS=${EXTRA_STATIC_PLUGINS}")
+      target_link_libraries(vpinball PUBLIC ${VPX_EXTRA_STATIC_PLUGIN_LIBS})
+      target_link_options(vpinball PUBLIC ${VPX_EXTRA_STATIC_PLUGIN_LINK_OPTIONS})
+      foreach(LIB IN LISTS VPX_EXTRA_STATIC_PLUGIN_LIBS)
+         if(IS_ABSOLUTE "${LIB}" AND EXISTS "${LIB}")
+            set_property(TARGET vpinball APPEND PROPERTY LINK_DEPENDS "${LIB}")
+         endif()
+      endforeach()
+   endif()
+
    add_custom_command(TARGET vpinball POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/apps/web/favicon.png" "${CMAKE_SOURCE_DIR}/src/assets/vpinball-logo1.webp" "${CMAKE_SOURCE_DIR}/src/assets/vpinball-logo2.webp" "${CMAKE_SOURCE_DIR}/src/assets/vpinball-logo3.webp" "${CMAKE_SOURCE_DIR}/src/assets/vpinball-logo4.webp" "${CMAKE_SOURCE_DIR}/apps/web/sw.js" "${CMAKE_SOURCE_DIR}/src/assets/web/monaco-editor.js" "$<TARGET_FILE_DIR:vpinball>"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/assets/web/monaco" "$<TARGET_FILE_DIR:vpinball>/monaco"
