@@ -5436,8 +5436,10 @@ void TextEditor::renderFindReplace() {
 				closeFindReplace();
 
 			} else if (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) {
-				focusOnEditor = true;
-				focusOnFind = false;
+				if (findText.size()) {
+					selectNextOccurrenceOf(findText, caseSensitiveFind, wholeWordFind);
+				}
+				focusOnFind = true;
 			}
 		}
 

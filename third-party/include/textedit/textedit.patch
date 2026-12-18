@@ -110,3 +110,16 @@
  		end.index++;
  
  		while (end.index < line.size() && isContext(line[end.index].codepoint)) {
+@@ -5402,8 +5436,10 @@
+ 				closeFindReplace();
+ 
+ 			} else if (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) {
+-				focusOnEditor = true;
+-				focusOnFind = false;
++				if (findText.size()) {
++					selectNextOccurrenceOf(findText, caseSensitiveFind, wholeWordFind);
++				}
++				focusOnFind = true;
+ 			}
+ 		}
+ 
