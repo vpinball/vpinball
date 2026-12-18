@@ -363,6 +363,8 @@ void EditorChrome::RenderMenuBar()
          ImGui::Separator();
          if (ImGui::MenuItem(ICON_LC_SEARCH " Audit & Fix..."))
             editor.m_auditDialog.Show();
+         if (ImGui::MenuItem(ICON_LC_LIST " Element Table..."))
+            editor.m_elementTableDialog.Show();
          if (ImGui::MenuItem(ICON_LC_EYE " Inspect Renderer..."))
             editor.m_inspectionModal.Show();
          ImGui::EndMenu();

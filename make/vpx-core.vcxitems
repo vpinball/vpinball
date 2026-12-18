@@ -988,6 +988,8 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/EditorChrome.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/EditorUIPart.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/EditorUIPartRegistry.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/ElementTableDialog.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/ElementTableModel.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/FlasherUIPart.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/FlipperUIPart.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/GateUIPart.cpp" />
@@ -2028,6 +2030,8 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/EditorTheme.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/EditorUIPart.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/EditorUIPartRegistry.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/ElementTableDialog.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/ElementTableModel.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/FlasherUIPart.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/FlipperUIPart.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/GateUIPart.h" />
