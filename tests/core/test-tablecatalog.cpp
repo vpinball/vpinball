@@ -180,11 +180,33 @@ TEST_CASE("TableCatalog")
       writeFile(folderA / "medias"sv / "(Backglass) capture.f4v"s);
       catalog.InvalidateMediaFolder(folderA / "medias"sv);
       CHECK(!catalog.GetEntries()[index].detailsLoaded);
-      CHECK(!catalog.GetEntries()[index].HasMedia(TableCatalog::MediaType::Playfield));
-      catalog.EnsureEntryDetails(index);
-      CHECK(catalog.GetEntries()[index].detailsLoaded);
       CHECK(catalog.GetEntries()[index].HasMedia(TableCatalog::MediaType::Playfield));
-      CHECK(PathToUTF8(catalog.GetEntries()[index].GetMedia(TableCatalog::MediaType::Backglass).filename()) == "(Backglass) capture.f4v"s);
+
+      // Incremental path scan updates keep the last known details as a stable presentation
+      // while the entry is reloaded, avoiding temporary title, filter and media regressions.
+      TableCatalog pathCatalog;
+      pathCatalog.ScanPaths({ root });
+      catalog.UpsertEntries(pathCatalog.GetEntries());
+      const TableCatalog::Entry* entry = findByStem("Attack From Mars v1.0"s);
+      REQUIRE(entry != nullptr);
+      CHECK(!entry->detailsLoaded);
+      CHECK(entry->title == "Attack From Mars"s);
+      CHECK(entry->HasMedia(TableCatalog::MediaType::Playfield));
+
+      TableCatalog detailsCatalog;
+      detailsCatalog.ScanPaths({ root });
+      size_t detailsIndex = detailsCatalog.GetEntries().size();
+      for (size_t i = 0; i < detailsCatalog.GetEntries().size(); ++i)
+         if (PathToUTF8(detailsCatalog.GetEntries()[i].tablePath.stem()) == "Attack From Mars v1.0"s)
+            detailsIndex = i;
+      REQUIRE(detailsIndex < detailsCatalog.GetEntries().size());
+      detailsCatalog.EnsureEntryDetails(detailsIndex);
+      catalog.UpsertEntries({ detailsCatalog.GetEntries()[detailsIndex] });
+      entry = findByStem("Attack From Mars v1.0"s);
+      REQUIRE(entry != nullptr);
+      CHECK(entry->detailsLoaded);
+      CHECK(entry->HasMedia(TableCatalog::MediaType::Playfield));
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Backglass).filename()) == "(Backglass) capture.f4v"s);
    }
 
    SUBCASE("info file named after the folder is found and parsed")
