@@ -270,6 +270,55 @@ Vertex3Ds ViewportPane::ClosestPointOnAxis(const ImVec2& pos, const Vertex3Ds& a
    return m_op.pivot + axisDir * t;
 }
 
+Vertex3Ds ViewportPane::MeasureDragPoint(const ImVec2& pos) const
+{
+   // The measure points are in playfield space: re-express the pick ray there
+   Vertex3Ds a, b;
+   if (!PickRay(pos, a, b))
+      return m_measureTo;
+   const Matrix3D toPlayfield = ViewSpaceTransform();
+   a = toPlayfield * a;
+   b = toPlayfield * b;
+   const Vertex3Ds rayDir = b - a;
+   Vertex3Ds hit;
+   const auto planeHit = [&a, &rayDir](const Vertex3Ds& planePt, const Vertex3Ds& normal, Vertex3Ds& out)
+   {
+      const float denom = normal.Dot(rayDir);
+      if (fabsf(denom) < 1e-10f)
+         return false;
+      out = a + rayDir * (normal.Dot(planePt - a) / denom);
+      return true;
+   };
+   if (m_measureConstrained)
+   {
+      const int axis = AxisIndex(m_measureAxisMask);
+      if (axis >= 0)
+      {
+         // Axis constraint: point of the axis line through the start point closest to the mouse ray
+         const Vertex3Ds axisDir(axis == 0 ? 1.f : 0.f, axis == 1 ? 1.f : 0.f, axis == 2 ? 1.f : 0.f);
+         const Vertex3Ds w0 = m_measureFrom - a;
+         const float uv = axisDir.Dot(rayDir);
+         const float vv = rayDir.Dot(rayDir);
+         const float denom = vv - uv * uv;
+         const float t = (fabsf(denom) > 1e-10f) ? (uv * rayDir.Dot(w0) - vv * axisDir.Dot(w0)) / denom : 0.f;
+         return m_measureFrom + axisDir * t;
+      }
+      // Plane constraint: intersect the mouse ray with the plane through the start point perpendicular to the excluded axis
+      const int missing = AxisIndex(0x7 & ~m_measureAxisMask);
+      if (missing >= 0)
+      {
+         const Vertex3Ds normal(missing == 0 ? 1.f : 0.f, missing == 1 ? 1.f : 0.f, missing == 2 ? 1.f : 0.f);
+         if (planeHit(m_measureFrom, normal, hit))
+            return hit;
+      }
+      return m_measureTo;
+   }
+   // Free measure: the plane through the start point facing the view at drag start
+   if (planeHit(m_measureFrom, m_measureViewDir, hit))
+      return hit;
+   return m_measureTo;
+}
+
 void ViewportPane::BeginTransformOp(const ImGuizmo::OPERATION operation)
 {
    m_measureMode = false; // Arming a transform op moves away from measure mode
@@ -1492,12 +1541,12 @@ void ViewportPane::RenderToolShelf()
          Tip(mode.title, mode.shortcut);
       }
 
-      // Measure mode: the last of the modes — click-drag on the playfield plane measures a distance
+      // Measure mode: the last of the modes — click-drag measures a 3D distance (X/Y/Z constrain it, Shift for planes)
       {
          const bool active = m_measureMode;
          if (ToolButton(ICON_LC_RULER, active))
             SetMeasureMode(!m_measureMode);
-         Tip(active ? "Measure (drag on the playfield)" : "Measure");
+         Tip("Measure", nullptr, "Drag to measure. X/Y/Z constrain to an axis, Shift+X/Y/Z to a plane.");
       }
 
       // Separator
@@ -2481,10 +2530,23 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
       {
          ctx.SetSpaceTransform(PartSpaceToView(nullptr)); // The measure points are in playfield space
          const ImVec2 p0 = ctx.Project(m_measureFrom), p1 = ctx.Project(m_measureTo);
+         // The constraint axes through the start point (two of them span a plane constraint), colored like the modal op's
+         if (m_measureDragging && m_measureConstrained)
+         {
+            static const ImU32 axisColors[3] = { IM_COL32(255, 90, 90, 220), IM_COL32(90, 220, 90, 220), IM_COL32(100, 140, 255, 220) };
+            const float axisLen = m_camDistance * 4.f;
+            for (int i = 0; i < 3; ++i)
+            {
+               if (!(m_measureAxisMask & (1u << i)))
+                  continue;
+               const Vertex3Ds dir(i == 0 ? 1.f : 0.f, i == 1 ? 1.f : 0.f, i == 2 ? 1.f : 0.f);
+               overlayDrawList->AddLine(ctx.Project(m_measureFrom - dir * axisLen), ctx.Project(m_measureFrom + dir * axisLen), axisColors[i], 1.5f * m_editor.m_liveUI.GetDPI());
+            }
+         }
          ctx.SetSpaceTransform(Matrix3D::MatrixIdentity());
          if (p0.x != FLT_MAX && p1.x != FLT_MAX)
          {
-            const float d = sqrtf((m_measureTo.x - m_measureFrom.x) * (m_measureTo.x - m_measureFrom.x) + (m_measureTo.y - m_measureFrom.y) * (m_measureTo.y - m_measureFrom.y));
+            const float d = (m_measureTo - m_measureFrom).Length();
             char label[64];
             switch (m_editor.m_units)
             {
@@ -2775,20 +2837,32 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
       // shift+click toggles a part in the multi selection, drag box selects parts (shift+drag adds to the selection)
       // In drag point edit mode, click selects a drag point of the edited curve (shift toggles), dragging a
       // selected point moves the selected points in the table XY plane, drag box selects points
-      // Measure mode: click-drag on the playfield plane records a measurement, kept until a new drag or a mode change
+      // Measure mode: click-drag records a measurement, kept until a new drag or a mode change. The drag starts
+      // on the playfield plane in 3D views, in the camera target's view plane in 2D ortho views; unconstrained
+      // it measures in the plane through the start point facing the view, X/Y/Z constrain it to an axis and
+      // Shift+X/Y/Z to the plane excluding it (the same key releases it)
       if (m_measureMode && !modalMouse)
       {
          if (m_measureDragging)
          {
-            // X / Y constrains the measurement to that axis (same key releases it)
-            if (ImGui::IsKeyPressed(ImGuiKey_X, false))
-               m_measureAxis = m_measureAxis == 0 ? -1 : 0;
-            if (ImGui::IsKeyPressed(ImGuiKey_Y, false))
-               m_measureAxis = m_measureAxis == 1 ? -1 : 1;
+            const bool xKey = ImGui::IsKeyPressed(ImGuiKey_X, false);
+            const bool yKey = ImGui::IsKeyPressed(ImGuiKey_Y, false);
+            const bool zKey = ImGui::IsKeyPressed(ImGuiKey_Z, false);
+            if (xKey || yKey || zKey)
+            {
+               const unsigned bit = 1u << (xKey ? 0 : yKey ? 1 : 2);
+               const unsigned mask = io.KeyShift ? (0x7u & ~bit) : bit;
+               if (m_measureConstrained && m_measureAxisMask == mask)
+                  m_measureConstrained = false; // The same key again releases the constraint
+               else
+               {
+                  m_measureAxisMask = mask;
+                  m_measureConstrained = true;
+               }
+            }
             if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
             {
-               const Vertex2D p = UnprojectToPlane(ImGui::GetMousePos(), 0.f, Matrix3D::MatrixInverse(PartSpaceToView(nullptr)));
-               m_measureTo = Vertex3Ds(m_measureAxis == 1 ? m_measureFrom.x : p.x, m_measureAxis == 0 ? m_measureFrom.y : p.y, 0.f);
+               m_measureTo = MeasureDragPoint(ImGui::GetMousePos());
                m_measureValid = true;
             }
             else
@@ -2796,10 +2870,36 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
          }
          else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGuizmo::IsOver() && !m_viewGizmoHover)
          {
-            const Vertex2D p = UnprojectToPlane(ImGui::GetMousePos(), 0.f, Matrix3D::MatrixInverse(PartSpaceToView(nullptr)));
-            m_measureFrom = m_measureTo = Vertex3Ds(p.x, p.y, 0.f);
+            Vertex3Ds a, b;
+            const bool haveRay = PickRay(ImGui::GetMousePos(), a, b);
+            if (haveRay)
+            {
+               m_measureViewDir = ViewSpaceTransform().MultiplyVectorNoTranslate(b - a);
+               m_measureViewDir.Normalize();
+            }
+            else
+               m_measureViewDir = Vertex3Ds(0.f, 0.f, 1.f);
+            if (m_predefinedView != PredefinedView::None && haveRay)
+            {
+               // 2D ortho views: the click carries no depth (and the playfield plane is edge-on in front/side
+               // views), so the measurement starts in the plane facing the view through the camera target —
+               // the same plane unconstrained drags then measure in, making them true 2D view measurements
+               Matrix3D viewInverse(m_camView);
+               viewInverse.Invert();
+               const Vertex3Ds target = viewInverse.GetOrthoNormalPos() - viewInverse.GetOrthoNormalDir() * m_camDistance;
+               const Vertex3Ds dir = b - a;
+               const Vertex3Ds hit = a + dir * (dir.Dot(target - a) / dir.Dot(dir)); // The plane normal is parallel to the pick ray
+               m_measureFrom = m_measureTo = ViewSpaceTransform() * hit;
+            }
+            else
+            {
+               // 3D views: the measurement starts on the playfield plane
+               const Vertex2D p = UnprojectToPlane(ImGui::GetMousePos(), 0.f, Matrix3D::MatrixInverse(PartSpaceToView(nullptr)));
+               m_measureFrom = m_measureTo = Vertex3Ds(p.x, p.y, 0.f);
+            }
             m_measureValid = false;
-            m_measureAxis = -1;
+            m_measureConstrained = false;
+            m_measureAxisMask = 0x7;
             m_measureDragging = true;
          }
       }
@@ -3232,9 +3332,9 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
                m_gizmoOperation = ImGuizmo::ROTATE;
          }
       }
-      else if (ImGui::IsKeyPressed(ImGuiKey_Z) && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt)
+      else if (ImGui::IsKeyPressed(ImGuiKey_Z) && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt && !m_measureDragging)
       {
-         // Wireframe shade mode cycle (Ctrl+Z undo is an editor command)
+         // Wireframe shade mode cycle (Ctrl+Z undo is an editor command; Z is a measure constraint key while measuring)
          switch (m_shadeMode)
          {
          case Renderer::ShadeMode::Default: m_shadeMode = Renderer::ShadeMode::Wireframe; break;
@@ -3422,7 +3522,7 @@ void ViewportPane::AppendStatusHints(vector<StatusHint>& hints) const
    else if (m_measureMode)
    {
       if (m_measureDragging)
-         hints = { { "Drag", "Measure" }, { "X / Y", "Constrain Axis" }, { "Release " ICON_LC_MOUSE_LEFT, "Confirm" } };
+         hints = { { "Drag", "Measure" }, { "X Y Z", "Constrain Axis" }, { "Shift+X Y Z", "Constrain Plane" }, { "Release " ICON_LC_MOUSE_LEFT, "Confirm" } };
       else
          hints = { { ICON_LC_MOUSE_LEFT " Drag", "Measure" }, { "Esc", "Exit Mode" } };
    }
