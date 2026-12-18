@@ -399,7 +399,11 @@ struct CatalogScanAborted
 void FrontendUI::Rescan()
 {
    vector<std::filesystem::path> roots;
+#ifdef __EMSCRIPTEN__
+   const string folders = "/tables"s;
+#else
    const string &folders = g_settingsService.GetAppSettings().GetFrontend_TableFolders();
+#endif
    size_t start = 0;
    while (start <= folders.size())
    {
