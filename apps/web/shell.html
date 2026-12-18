@@ -48,15 +48,13 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-f
 }
 #picker.shown { display: flex; }
 #panel { width: min(520px, 100%); margin-top: auto; text-align: center; }
-#logo { width: min(240px, 60%); height: auto; margin-bottom: 32px; }
+#logo { width: min(300px, 70%); height: 140px; object-fit: contain; margin-bottom: 32px; }
 #drop { padding: 40px 36px; border: 2px dashed var(--border); border-radius: 16px; background: var(--surface); }
 #drop.over { border-color: var(--accent); }
 #drop p { margin: 0 0 28px; color: var(--text-secondary); line-height: 1.45; font-size: 15px; }
 #help { margin: 24px 0 0; padding: 0; list-style: none; text-align: left; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
 #help li + li { margin-top: 8px; }
 #help b { color: var(--text); font-weight: 600; }
-#editSettings { margin-top: 18px; background: none; color: var(--text-secondary); font-weight: 500; text-decoration: underline; }
-#drop #editSettings:disabled { text-decoration: none; }
 #editor { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); z-index: 1; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 #editor[hidden] { display: none; }
 #editorBar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 14px; }
@@ -68,11 +66,10 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-f
 #editorContainer { flex: 1; min-height: 0; }
 #drop button { font: inherit; font-size: 15px; font-weight: 600; padding: 11px 20px; margin: 4px; border: 0; border-radius: 12px; cursor: pointer; }
 #pickFolder { background: var(--accent); color: var(--on-accent); }
-#pickFiles, #openEditor, #tables button { background: var(--surface-high); color: var(--text); }
 #drop button:disabled { opacity: 0.4; cursor: default; }
-#tables { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
-#tables:empty { display: none; }
-#tables button { text-align: left; font-weight: 500; }
+#links { margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; }
+#links button { font: inherit; font-size: 14px; padding: 4px; border: 0; background: none; color: var(--text-secondary); text-decoration: underline; cursor: pointer; }
+#links button:disabled { opacity: 0.4; cursor: default; }
 #status { margin-top: 20px; color: var(--text-secondary); font-size: 14px; }
 #status:empty { display: none; }
 #progress { height: 6px; margin: 14px auto 0; width: 70%; border-radius: 3px; background: var(--surface-high); overflow: hidden; }
@@ -82,7 +79,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-f
 @keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(333%); } }
 #version { margin-top: auto; padding: 24px 0 8px; text-align: center; font-size: 12px; color: var(--text-secondary); }
 @media (max-width: 480px) {
-   #logo { margin-bottom: 20px; }
+   #logo { height: 110px; margin-bottom: 20px; }
    #drop { padding: 24px 16px; }
    #drop p { margin-bottom: 20px; }
 }
@@ -92,23 +89,23 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-f
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <div id="picker">
    <div id="panel">
-      <img id="logo" src="vpinball-logo.png" alt="Visual Pinball">
+      <img id="logo" alt="Visual Pinball">
       <div id="drop">
-         <p>Open a table folder or a table file, or drop one here.</p>
-         <button id="pickFolder" disabled>Open table folder</button>
-         <button id="pickFiles" disabled>Open table file</button>
-         <button id="openEditor" disabled>Open live editor</button>
+         <p>Open your tables folder, or drop it here.</p>
+         <button id="pickFolder" disabled>Open tables</button>
          <input id="folderInput" type="file" webkitdirectory hidden>
-         <input id="filesInput" type="file" accept=".vpx,.vpz,.vpxz,.zip" hidden>
-         <div id="tables"></div>
+         <input id="filesInput" type="file" accept=".vpx,.vpz,.vpxz,.zip" multiple hidden>
          <div id="status">Loading…</div>
          <div id="progress" hidden><div></div></div>
          <ul id="help">
-            <li><b>Table folder</b>: the folder with your table (a .vpx, a .vpz, or an unzipped .vpz pack) and its extras, like pinmame, music or PUP videos.</li>
-            <li><b>Table file</b>: a .vpx or .vpz table on its own, without extras, or a .vpxz bundle, which is a zipped table folder with its extras.</li>
+            <li><b>Tables</b>: a folder with one or many tables, each next to its extras like pinmame, music or PUP videos. A table is a .vpx or .vpz file, an unzipped .vpz pack folder, or a .vpxz bundle (a zipped table folder with its extras).</li>
             <li><b>Saving</b>: in Chrome and Edge, changes like high scores, NVRAM and table settings are saved back to the table folder you opened. Other browsers, and table files, keep these changes only until the page is closed. App settings are kept in every browser.</li>
          </ul>
-         <button id="editSettings" disabled>Edit settings (VPinballX.ini)</button>
+      </div>
+      <div id="links">
+         <button id="pickFiles" disabled>Play a table file</button>
+         <button id="openEditor" disabled>Live editor</button>
+         <button id="editSettings" hidden>Edit VPinballX.ini</button>
       </div>
    </div>
    <div id="version"></div>
@@ -127,6 +124,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-f
 const args = new URLSearchParams(location.search).getAll('arg');
 const picker = document.getElementById('picker');
 const statusEl = document.getElementById('status');
+document.getElementById('logo').src = `vpinball-logo${1 + Math.floor(Math.random() * 4)}.webp`;
 var Module = {
    canvas: document.getElementById('canvas'),
    arguments: args,
@@ -204,10 +202,7 @@ var Module = {
       document.getElementById('pickFolder').disabled = false;
       document.getElementById('pickFiles').disabled = false;
       document.getElementById('openEditor').disabled = false;
-      const editSettings = document.getElementById('editSettings');
-      editSettings.disabled = !Module.FS.analyzePath(settingsPath()).exists;
-      if (editSettings.disabled)
-         editSettings.textContent = 'Edit settings (available after you play a table once)';
+      document.getElementById('editSettings').hidden = !Module.FS.analyzePath(settingsPath()).exists;
       document.getElementById('progress').hidden = true;
       setStatus('');
       document.getElementById('version').textContent = Module.UTF8ToString(Number(Module._VPinballGetVersionStringFull()));
@@ -372,12 +367,15 @@ function closeSettings() {
 
 let tableFolder = null;
 let importTime = 0;
+const bundleDirs = new Set();
 
 function changedFiles(dir, out) {
    for (const name of Module.FS.readdir(dir)) {
       if (name === '.' || name === '..')
          continue;
       const path = dir + '/' + name;
+      if (bundleDirs.has(path))
+         continue;
       const stat = Module.FS.stat(path);
       if (Module.FS.isDir(stat.mode))
          changedFiles(path, out);
@@ -512,34 +510,150 @@ async function readZip(file) {
    }));
 }
 
-async function importFiles(entries) {
+const LAZY_CHUNK_SIZE = 1 << 20;
+const LAZY_CHUNK_CACHE = 16;
+let memfsFileOps;
+
+function readBlobSync(blob) {
+   const url = URL.createObjectURL(blob);
+   const xhr = new XMLHttpRequest();
+   xhr.open('GET', url, false);
+   xhr.overrideMimeType('text/plain; charset=x-user-defined');
+   xhr.send();
+   URL.revokeObjectURL(url);
+   const text = xhr.responseText;
+   const data = new Uint8Array(text.length);
+   for (let i = 0; i < text.length; i++)
+      data[i] = text.charCodeAt(i);
+   return data;
+}
+
+function createLazyFile(dest, file) {
+   Module.FS.writeFile(dest, new Uint8Array(0));
+   const node = Module.FS.lookupPath(dest).node;
+   memfsFileOps ??= { node: node.node_ops, stream: node.stream_ops };
+   const { node: nodeOps, stream: streamOps } = memfsFileOps;
+   node.atime = node.mtime = node.ctime = file.lastModified;
+   let loaded = false;
+   let dirty = false;
+   const chunks = new Map();
+   const readChunk = (index) => {
+      let chunk = chunks.get(index);
+      if (chunk)
+         chunks.delete(index);
+      else
+         chunk = readBlobSync(file.slice(index * LAZY_CHUNK_SIZE, (index + 1) * LAZY_CHUNK_SIZE));
+      chunks.set(index, chunk);
+      if (chunks.size > LAZY_CHUNK_CACHE)
+         chunks.delete(chunks.keys().next().value);
+      return chunk;
+   };
+   const load = () => {
+      if (loaded)
+         return;
+      node.contents = readBlobSync(file);
+      node.usedBytes = node.contents.length;
+      chunks.clear();
+      loaded = true;
+   };
+   node.node_ops = {
+      ...nodeOps,
+      getattr(n) {
+         const attr = nodeOps.getattr(n);
+         if (!loaded)
+            attr.size = file.size;
+         return attr;
+      },
+      setattr(n, attr) {
+         if (attr.size !== undefined) {
+            if (attr.size === 0)
+               loaded = true;
+            else
+               load();
+            dirty = true;
+         }
+         return nodeOps.setattr(n, attr);
+      },
+   };
+   node.stream_ops = {
+      ...streamOps,
+      close() {
+         chunks.clear();
+         if (loaded && !dirty) {
+            node.contents = new Uint8Array(0);
+            node.usedBytes = 0;
+            loaded = false;
+         }
+      },
+      read(stream, buffer, offset, length, position) {
+         if (loaded)
+            return streamOps.read(stream, buffer, offset, length, position);
+         const end = Math.min(file.size, position + length);
+         for (let p = position; p < end;) {
+            const index = Math.floor(p / LAZY_CHUNK_SIZE);
+            const chunk = readChunk(index);
+            const start = p - index * LAZY_CHUNK_SIZE;
+            const count = Math.min(end - p, chunk.length - start);
+            buffer.set(chunk.subarray(start, start + count), offset + p - position);
+            p += count;
+         }
+         return Math.max(0, end - position);
+      },
+      write(...a) { load(); dirty = true; return streamOps.write(...a); },
+      llseek(stream, offset, whence) {
+         if (loaded)
+            return streamOps.llseek(stream, offset, whence);
+         const position = offset + (whence === 1 ? stream.position : whence === 2 ? file.size : 0);
+         if (position < 0)
+            throw new Module.FS.ErrnoError(28);
+         return position;
+      },
+      mmap(...a) { load(); return streamOps.mmap(...a); },
+   };
+}
+
+async function importFiles(entries, library) {
+   if (library) {
+      const expanded = [];
+      try {
+         for (const entry of entries) {
+            if (!(entry.file instanceof Blob) || !/\.vpxz$/i.test(entry.path)) {
+               expanded.push(entry);
+               continue;
+            }
+            const folder = entry.path.replace(/\.vpxz$/i, '');
+            bundleDirs.add('/tables/' + folder);
+            for (const e of await readZip(entry.file))
+               expanded.push({ path: folder + '/' + e.path, file: e.file });
+         }
+      } catch (e) {
+         setStatus(e.message);
+         return;
+      }
+      entries = expanded;
+   }
    let done = 0;
    const total = entries.length;
    for (const { path, file } of entries) {
       const dest = '/tables/' + path;
       mkdirs(dest.substring(0, dest.lastIndexOf('/')));
-      Module.FS.writeFile(dest, new Uint8Array(await file.arrayBuffer()));
+      if (file instanceof Blob)
+         createLazyFile(dest, file);
+      else
+         Module.FS.writeFile(dest, new Uint8Array(await file.arrayBuffer()));
       done++;
-      setStatus(`Copying files ${done}/${total}`);
+      setStatus(`Adding files ${done}/${total}`);
    }
    importTime = Date.now();
    const tables = findTables(entries.map(e => e.path));
    if (tables.length === 0) {
-      setStatus('No table found: a table is a .vpx file, a .vpz file, or a .vpz pack folder.');
+      setStatus('No table found: a table is a .vpx or .vpz file, an unzipped .vpz pack folder, or a .vpxz bundle.');
       return;
    }
-   if (tables.length === 1) {
+   if (tables.length === 1 && !library)
       play(tables[0]);
-      return;
-   }
-   setStatus('Select the table to play');
-   const list = document.getElementById('tables');
-   list.replaceChildren(...tables.map(t => {
-      const b = document.createElement('button');
-      b.textContent = t.substring(t.lastIndexOf('/') + 1);
-      b.onclick = () => play(t);
-      return b;
-   }));
+   else
+      launch([]);
 }
 
 let started = false;
@@ -571,15 +685,17 @@ async function importTableFiles(files) {
       setStatus(e.message);
       return;
    }
-   importFiles(out);
+   importFiles(out, false);
 }
 
 async function readHandle(handle, prefix, out) {
    if (handle.kind === 'file') {
       out.push({ path: prefix + handle.name, file: await handle.getFile() });
    } else {
+      const children = [];
       for await (const child of handle.values())
-         await readHandle(child, prefix + handle.name + '/', out);
+         children.push(readHandle(child, prefix + handle.name + '/', out));
+      await Promise.all(children);
    }
 }
 
@@ -588,7 +704,7 @@ async function importFolder(handle) {
       tableFolder = handle;
    const out = [];
    await readHandle(handle, '', out);
-   importFiles(out);
+   importFiles(out, true);
 }
 
 async function readEntry(entry, prefix, out) {
@@ -622,7 +738,7 @@ document.getElementById('editorSave').onclick = () => saveSettings();
 document.getElementById('editorClose').onclick = () => closeSettings();
 document.getElementById('pickFiles').onclick = () => document.getElementById('filesInput').click();
 document.getElementById('openEditor').onclick = () => launch(['-LiveEdit']);
-document.getElementById('folderInput').onchange = (e) => importFiles(Array.from(e.target.files).map(f => ({ path: f.webkitRelativePath, file: f })));
+document.getElementById('folderInput').onchange = (e) => importFiles(Array.from(e.target.files).map(f => ({ path: f.webkitRelativePath, file: f })), true);
 document.getElementById('filesInput').onchange = (e) => importTableFiles(Array.from(e.target.files));
 
 const drop = document.getElementById('drop');
@@ -648,7 +764,7 @@ drop.ondrop = async (e) => {
    const out = [];
    for (const root of roots)
       await readEntry(root, root.isFile ? 'files/' : '', out);
-   importFiles(out);
+   importFiles(out, true);
 };
 </script>
 </body>

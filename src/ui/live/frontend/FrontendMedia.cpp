@@ -447,7 +447,11 @@ void FrontendMedia::BeginFrame()
       // Staleness is wall clock based (30 and 600 ticks at 60fps were 0.5s and 10s): the frame counter no longer
       // advances when the frontend session is suspended without being ended (in-place table transitions)
       const uint64_t stalenessNs = SDL_GetTicksNS() - session->lastUsedNs.load();
+#ifdef __EMSCRIPTEN__
+      if (stalenessNs >= 500000000ull)
+#else
       if (stalenessNs >= 10000000000ull)
+#endif
       {
          StopVideoSession(it->second);
          it = m_videos.erase(it);
