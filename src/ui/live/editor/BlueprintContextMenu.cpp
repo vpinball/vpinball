@@ -79,16 +79,35 @@ void BlueprintPane::RenderContextMenu()
       };
 
       ImGui::BeginDisabled(!canEdit || owner->IsUILocked());
-      if (ImGui::MenuItem("Smooth", nullptr, clickedPoint->IsSmooth()))
+      // The point state items are check toggles (win32 CheckMenuItem): clicking them sets or clears the state on all
+      // the targets — a mixed selection is first made uniform, then toggles off. ImGui's own menu checkmark renders as
+      // a lone tick in the far right column (a radio look), so they go through MenuItemCheckColumn instead
+      const bool allSmooth = std::ranges::all_of(targets, [](const DragPoint* point) { return point->IsSmooth(); });
+      if (MenuItemCheckColumn("Smooth", allSmooth))
+      {
+         const bool targetSmooth = !allSmooth;
          pointOp(
-            [](DragPoint* point)
+            [targetSmooth](DragPoint* point)
             {
-               if (!point->IsSmooth())
+               if (point->IsSmooth() != targetSmooth)
                   point->ToggleSmooth();
             });
-      if (ownerPart->SupportsSlingshotSegments() && ImGui::MenuItem("Slingshot", nullptr, clickedPoint->m_slingshot && !clickedPoint->IsSmooth()))
-         pointOp([](DragPoint* point) { point->ToggleSlingshot(); });
-      if (ImGui::MenuItem("Delete Point", nullptr, false, std::ranges::any_of(targets, [](const DragPoint* point) { return point->CanDelete(); })))
+      }
+      const bool allSlingshot = std::ranges::all_of(targets, [](const DragPoint* point) { return point->m_slingshot && !point->IsSmooth(); });
+      if (ownerPart->SupportsSlingshotSegments() && MenuItemCheckColumn("Slingshot", allSlingshot))
+      {
+         const bool targetSlingshot = !allSlingshot;
+         pointOp(
+            [targetSlingshot](DragPoint* point)
+            {
+               if ((point->m_slingshot && !point->IsSmooth()) != targetSlingshot)
+                  point->ToggleSlingshot();
+            });
+      }
+      if (targets == editor.m_pointSel)
+         CurveEditOp::RenderMenuItems(editor, MenuCheckColumnWidth()); // Point edit mode tools (bevel,...): they apply to the point selection
+      ImGui::Separator();
+      if (MenuItemCheckColumn("Delete Point", false, std::ranges::any_of(targets, [](const DragPoint* point) { return point->CanDelete(); })))
          pointOp(
             [&editor](DragPoint* point)
             {
@@ -98,8 +117,6 @@ void BlueprintPane::RenderContextMenu()
                   c->DeletePoint(point);
                }
             });
-      if (targets == editor.m_pointSel)
-         CurveEditOp::RenderMenuItems(editor); // Point edit mode tools (bevel,...): they apply to the point selection
       ImGui::EndDisabled();
    }
    else

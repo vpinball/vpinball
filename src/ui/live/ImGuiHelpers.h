@@ -96,6 +96,39 @@ struct MenuPopupPadding
    ~MenuPopupPadding() { ImGui::PopStyleVar(); }
 };
 
+// Width of the left column reserved for the check tick of MenuItemCheckColumn items (imgui's checkmark_w)
+inline float MenuCheckColumnWidth() { return ImGui::GetFontSize() * 1.20f; }
+
+// Menu item with a win32-style check toggle: the tick is drawn in a reserved left column instead of ImGui's
+// far right mark column, where a lone tick reads as a radio mark rather than a checkbox. Plain items of a
+// menu mixing check toggles and plain items should go through it too (with checked = false), and custom
+// items should indent their labels by MenuCheckColumnWidth(), so all the labels share the same left edge.
+inline bool MenuItemCheckColumn(const char *label, const bool checked, const bool enabled = true, const char *shortcut = nullptr)
+{
+   const float checkCol = MenuCheckColumnWidth();
+   const float labelX = ImGui::GetCursorPosX() + checkCol;
+   ImGui::PushID(label);
+   const bool pressed = ImGui::MenuItem("##checkcolumn", shortcut, false, enabled);
+   ImGui::PopID();
+   const ImVec2 itemMin = ImGui::GetItemRectMin();
+   const ImVec2 itemMax = ImGui::GetItemRectMax();
+   ImGui::SameLine(0.f, 0.f);
+   ImGui::SetCursorPosX(labelX);
+   if (checked)
+   {
+      const float fontSize = ImGui::GetFontSize();
+      const float sz = fontSize * 0.866f; // imgui's checkmark size
+      const float x = ImGui::GetCursorScreenPos().x - checkCol + (checkCol - sz) * 0.5f;
+      const float y = itemMin.y + (itemMax.y - itemMin.y - sz) * 0.5f;
+      ImGui::RenderCheckMark(ImGui::GetWindowDrawList(), ImVec2(x, y), ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled), sz);
+   }
+   if (enabled)
+      ImGui::TextUnformatted(label);
+   else
+      ImGui::TextDisabled("%s", label);
+   return pressed;
+}
+
 // Compact variant of IconButtonInk matching ImGui::SmallButton (no vertical frame padding).
 inline bool SmallIconButtonInk(const char *icon, const char *id)
 {

@@ -122,21 +122,23 @@ void CurveEditOp::Rebuild(EditorUI &ed)
    ed.EndPointEdit();
 }
 
-void CurveEditOp::RenderMenuItems(EditorUI &ed, const bool iconColumn)
+void CurveEditOp::RenderMenuItems(EditorUI &ed, const float labelIndent)
 {
    const bool canApply = CanApply(ed);
-   // The tools have no icons: when the menu's other items do (the icon is a glyph at the start of their label), the tool labels are moved
-   // to the right of the same column so all the labels align
-   const float iconColumnWidth = iconColumn ? ImGui::CalcTextSize(ICON_LC_SAVE " ").x : 0.f;
+   // The tools have no icon or check mark: when the menu's other items reserve a leading column for theirs,
+   // the tool labels are indented by the same width (labelIndent) so all the labels align. The label x is the
+   // item's cursor x captured before the item, not its rect min: selectable rects extend half the item
+   // spacing to the left of the cursor x, which would shift the labels out of alignment
    for (Tool *const tool : Tools())
    {
       ImGui::PushID(tool);
       const int shortcut = tool->GetShortcut();
       const string shortcutLabel = shortcut != 0 ? ShortcutLabel(shortcut) : string();
+      const float labelX = ImGui::GetCursorPosX() + labelIndent;
       if (ImGui::MenuItem("##tool", shortcut != 0 ? shortcutLabel.c_str() : nullptr, false, canApply))
          Apply(ed, *tool);
       ImGui::SameLine(0.f, 0.f);
-      ImGui::SetCursorPosX(ImGui::GetItemRectMin().x - ImGui::GetWindowPos().x + iconColumnWidth);
+      ImGui::SetCursorPosX(labelX);
       if (canApply)
          ImGui::TextUnformatted(tool->GetName());
       else
