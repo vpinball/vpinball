@@ -411,14 +411,37 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
          { 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 1.f, 0.f }, //
          { 0.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f } //
       };
-   const float ow = static_cast<float>(m_player->m_renderer->m_renderDevice->GetCurrentRenderTarget()->GetWidth());
-   const float oh = static_cast<float>(m_player->m_renderer->m_renderDevice->GetCurrentRenderTarget()->GetHeight());
+   const int orientation = m_player->m_liveUI->GetUIOrientation();
+   const bool rotated = orientation == 1 || orientation == 3;
+   const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
+   const float ow = rotated ? displaySize.y : displaySize.x;
+   const float oh = rotated ? displaySize.x : displaySize.y;
    for (unsigned int i = 0; i < 4; ++i)
    {
-      vertices[i].x = (vertices[i].x * width + posx) * 2.0f / ow - 1.0f;
-      vertices[i].y = 1.0f - (vertices[i].y * height + posy) * 2.0f / oh;
+      const float x = vertices[i].x * width + posx;
+      const float y = vertices[i].y * height + posy;
+      float rx = x, ry = y;
+      switch (orientation)
+      {
+      case 1:
+         rx = ow - y;
+         ry = x;
+         break;
+      case 2:
+         rx = ow - x;
+         ry = oh - y;
+         break;
+      case 3:
+         rx = y;
+         ry = oh - x;
+         break;
+      default: break;
+      }
+      vertices[i].x = rx * 2.0f / ow - 1.0f;
+      vertices[i].y = 1.0f - ry * 2.0f / oh;
    }
    #ifdef ENABLE_BGFX
+   const Matrix3D matWorld = Matrix3D::MatrixIdentity();
    Matrix3D matWorldViewProj[2];
    matWorldViewProj[0].SetIdentity();
    matWorldViewProj[1].SetIdentity();
@@ -426,6 +449,7 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
    // Uniform count must match the shader variant (stereo arrays are always declared as 2),
    // not the layer count of the current render target (the UI surface is mono even in VR)
    const unsigned int nEyes = m_player->m_renderer->m_renderDevice->m_nEyes;
+   m_player->m_renderer->m_renderDevice->m_DMDShader->SetMatrix(ShaderUniform::matWorld, &matWorld);
    m_player->m_renderer->m_renderDevice->m_DMDShader->SetVector(ShaderUniform::cameraPosWorld, &cameraPos[0], nEyes);
    m_player->m_renderer->m_renderDevice->m_DMDShader->SetMatrix(ShaderUniform::matRotViewProj, &matWorldViewProj[0], nEyes);
 #else
