@@ -1,13 +1,11 @@
 VP 10.9.0 Changelog
 ------------------------
 
-CHANGED SINCE THE 10.9.0 BETAS (may need attention when updating!):
+CHANGED SINCE 10.9.0 BETA1/2 (may need attention when updating!):
 
-- DMD and segment display brightness is now physically calibrated like the rest of the scene (1.0 = SDR white, about 200 nits), from display
-  datasheets: plasma DMD 50 fL (170 cd/m2), LED DMD 100 fL, plasma digits 100 fL at 1/16 and 210 fL at 1/7 multiplexing.
+- DMD and segment display brightness is now physically calibrated like the rest of the scene (1.0 = SDR white, about 200 nits), from display datasheets: plasma DMD 50 fL (170 cd/m2), LED DMD 100 fL, plasma digits 100 fL at 1/16 and 210 fL at 1/7 multiplexing.
   The brightness is the luminance of a lit dot or segment whatever its color (profile tint times part color), so colored displays (like an orange neon one) are no longer darker than white ones.
-  As a result, there are new defaults: DMD 'Dot Brightness' 0.85 for the plasma profiles (Legacy, Neon Plasma, Generic Plasma) and 2 for the LED ones (was 25),
-  segment 'Brightness' 2.5 (was 5; compromise between alphanumeric and numeric displays, and estimate for VFD and LED).
+  As a result, there are new defaults: DMD 'Dot Brightness' 0.85 for the plasma profiles (Legacy, Neon Plasma, Generic Plasma) and 2 for the LED ones (was 25), segment 'Brightness' 2.5 (was 5; compromise between alphanumeric and numeric displays, and estimate for VFD and LED).
   The DMD 'Unlit Dot Tint' default is now 0x303030 (was 0x404040), matching the ~30:1 lit/unlit contrast of plasma DMDs.
   Note that colorized (RGB) DMD frames are authored for SDR, so they are not compensated: their white is at the brightness level (the SDR white at 1).
   Values set in betas are kept and may now look far too bright: reset them (empty value in VPinballX.ini or the table .ini), or scale them down (DMD values by ~1/25, segment values by ~1/2).
@@ -19,6 +17,7 @@ CHANGED SINCE THE 10.9.0 BETAS (may need attention when updating!):
   DMD dots are raised to emit the light of the uniform dots their brightness is calibrated for (the rendered dots are darkened at their border by 'Dot Sharpness').
   The glow seen through rough glass ('Diffuse Glow') now carries exactly the light of the dots or segments, 1 meaning that the glass only spreads it
   (before, it depended on the dot size and the segment shapes: segment glows emitted up to 1.5x the segment light). The DMD default is now 1 (was 0.1, about the same).
+  NOTE: to get a physically plausible/correct reproduction of DMDs or Segments, use a HDR display (with large headroom), leave all profile values at their default, and enable the "HDR Ancillary Windows" setting.
 
 ------------------------
 
