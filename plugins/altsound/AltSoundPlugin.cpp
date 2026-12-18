@@ -5,6 +5,8 @@
 #include <cstring>
 #include <vector>
 #include <format>
+#include <chrono>
+#include <algorithm>
 
 #include "common.h"
 #include "plugins/VPXPlugin.h"
@@ -38,51 +40,76 @@ static unsigned int getMachineStateId = 0;
 static unsigned int onAudioCmdId = 0;
 static unsigned int onAudioLegacyCmdId = 0;
 static unsigned int onAudioUpdateId = 0;
+static unsigned int onPrepareFrameId = 0;
 static std::unique_ptr<PinballPlugin::Controller::CtrlItemConsumer<ControllerDef>> controllers;
 static std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<AudioSrcId>> altsoundAudioSrc;
 
 static std::atomic<bool> isRunning = false;
 
-struct AudioCallbackData
-{
-   const MsgPluginAPI* msgApi;
-   uint32_t endpointId;
-   unsigned int onAudioUpdateId;
-   AudioUpdateMsg* msg;
-};
+// AltSound mixes on VPX's game clock: every frame it renders as much as the game time advanced (OnPrepareFrame), so
+// that what it plays stands still when the game time does (pause, lost focus, debugger), like the controller does
+// with the time fence. VPX plays the stream from a queue that underruns with silence: the rendering runs a bit
+// ahead of the game time to keep that queue fed between two frames
+static constexpr double RENDER_LEAD_S = 0.075;
+// More game time than that at once (a long stall that the physics caught up on) is not mixed: the stream would
+// overflow VPX's queue. AltSound then just restarts with the lead
+static constexpr double MAX_CATCHUP_S = 0.5;
 
+static uint32_t renderSampleRate = 48000;
+static bool renderStarted = false;
+static double renderedTo = 0.0; // game time up to which AltSound mixed
+static double lastGameTime = 0.0;
+static std::chrono::steady_clock::time_point lastGameTimeAdvance;
+
+// Called by AltSoundRender, on the plugin API thread
 static void AudioCallback(const float* samples, size_t frameCount, uint32_t sampleRate, uint32_t channels, void* userData)
 {
    if (!isRunning.load(std::memory_order_relaxed) || !msgApi || onAudioUpdateId == 0 || !samples || frameCount == 0)
       return;
 
-   const size_t bufferSizeBytes = frameCount * channels * sizeof(float);
+   AudioUpdateMsg msg {};
+   msg.sourceId = { endpointId, 0 };
+   msg.streamId = { endpointId, 0 };
+   msg.channelFormat = (channels == 1) ? CTLPI_AUDIO_FORMAT_CHANNEL_MONO : CTLPI_AUDIO_FORMAT_CHANNEL_STEREO;
+   msg.sampleFormat = CTLPI_AUDIO_FORMAT_SAMPLE_FLOAT;
+   msg.sampleRate = sampleRate;
+   msg.volume = 1.0f;
+   msg.bufferSize = static_cast<unsigned int>(frameCount * channels * sizeof(float));
+   msg.buffer = reinterpret_cast<uint8_t*>(const_cast<float*>(samples)); // Copied by the receiver
+   msgApi->BroadcastMsg(endpointId, onAudioUpdateId, &msg);
+}
 
-   AudioUpdateMsg* pAudioUpdateMsg = new AudioUpdateMsg();
-   pAudioUpdateMsg->sourceId = { endpointId, 0 };
-   pAudioUpdateMsg->streamId = { endpointId, 0 };
-   pAudioUpdateMsg->channelFormat = (channels == 1) ? CTLPI_AUDIO_FORMAT_CHANNEL_MONO : CTLPI_AUDIO_FORMAT_CHANNEL_STEREO;
-   pAudioUpdateMsg->sampleFormat = CTLPI_AUDIO_FORMAT_SAMPLE_FLOAT;
-   pAudioUpdateMsg->sampleRate = sampleRate;
-   pAudioUpdateMsg->volume = 1.0f;
-   pAudioUpdateMsg->bufferSize = static_cast<unsigned int>(bufferSizeBytes);
-   pAudioUpdateMsg->buffer = new uint8_t[bufferSizeBytes];
+static void OnPrepareFrame(const unsigned int eventId, void* userData, void* msgData)
+{
+   if (!isRunning.load(std::memory_order_relaxed) || vpxApi == nullptr)
+      return;
 
-   memcpy(pAudioUpdateMsg->buffer, samples, bufferSizeBytes);
+   const double gameTime = vpxApi->GetGameTime();
+   const auto now = std::chrono::steady_clock::now();
+   if (!renderStarted)
+   {
+      renderStarted = true;
+      renderedTo = gameTime;
+      lastGameTime = gameTime;
+      lastGameTimeAdvance = now;
+   }
+   if (gameTime <= lastGameTime)
+      return; // The game time stands still: so does AltSound
 
-   AudioCallbackData* cbData = new AudioCallbackData { msgApi, endpointId, onAudioUpdateId, pAudioUpdateMsg };
+   // After the game time stood still for longer than the lead, VPX's queue has played out: restart with the lead
+   if (std::chrono::duration<double>(now - lastGameTimeAdvance).count() > RENDER_LEAD_S)
+      renderedTo = std::min(renderedTo, lastGameTime);
+   lastGameTime = gameTime;
+   lastGameTimeAdvance = now;
 
-   msgApi->RunOnMainThread(
-      endpointId, 0,
-      [](void* userData)
-      {
-         AudioCallbackData* data = static_cast<AudioCallbackData*>(userData);
-         data->msgApi->BroadcastMsg(data->endpointId, data->onAudioUpdateId, data->msg);
-         delete[] data->msg->buffer;
-         delete data->msg;
-         delete data;
-      },
-      cbData);
+   const double target = gameTime + RENDER_LEAD_S;
+   if (target - renderedTo > MAX_CATCHUP_S)
+      renderedTo = gameTime;
+   if (target <= renderedTo)
+      return;
+   const size_t frames = static_cast<size_t>((target - renderedTo) * renderSampleRate);
+   AltSoundRender(frames);
+   renderedTo += static_cast<double>(frames) / renderSampleRate;
 }
 
 static void OnGameEvent(const unsigned int eventId, void* userData, void* msgData)
@@ -173,6 +200,7 @@ static void SetupAltSound()
    msgApi->ReleaseMsgID(getAudioOutputMsgId);
    const unsigned int sampleRate = (output.sampleRate >= 8000 && output.sampleRate <= 96000) ? output.sampleRate : 48000;
 
+   AltSoundSetHostRendering(true); // Mixed in OnPrepareFrame, on the game time
    if (!AltSoundInit(PluginStrings::PathToNative(basePath), romName, sampleRate, 2, BUFFER_SIZE_FRAMES))
    {
       LOGE("Failed to initialize AltSound for game: " + gameId);
@@ -182,6 +210,8 @@ static void SetupAltSound()
    AltSoundSetAudioCallback(AudioCallback, nullptr);
    AltSoundSetHardwareGen(static_cast<ALTSOUND_HARDWARE_GEN>(state.hardwareGen));
 
+   renderSampleRate = sampleRate;
+   renderStarted = false;
    isRunning.store(true, std::memory_order_relaxed);
    altsoundAudioSrc->SetItem(
       { .id = { endpointId, 0 }, .overrideId = { controller.endpointId, 0 }, .name = "AltSound", .desc = "AltSound audio stream", .target = CTLPI_AUDIO_TARGET_BACKGLASS });
@@ -242,6 +272,7 @@ MSGPI_EXPORT void MSGPIAPI AltSoundPluginLoad(const uint32_t sessionId, const Ms
    msgApi->SubscribeMsg(endpointId, onAudioCmdId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_EVT_ON_AUDIO_CMD), OnGameEvent, nullptr);
    msgApi->SubscribeMsg(endpointId, onAudioLegacyCmdId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_EVT_ON_AUDIO_LEGACY_CMD), OnGameEvent, nullptr);
    getMachineStateId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_GET_MACHINE_STATE);
+   msgApi->SubscribeMsg(endpointId, onPrepareFrameId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME), OnPrepareFrame, nullptr);
 }
 
 MSGPI_EXPORT void MSGPIAPI AltSoundPluginUnload()
@@ -258,6 +289,8 @@ MSGPI_EXPORT void MSGPIAPI AltSoundPluginUnload()
 
    msgApi->UnsubscribeMsg(onAudioCmdId, OnGameEvent, nullptr);
    msgApi->UnsubscribeMsg(onAudioLegacyCmdId, OnGameEvent, nullptr);
+   msgApi->UnsubscribeMsg(onPrepareFrameId, OnPrepareFrame, nullptr);
+   msgApi->ReleaseMsgID(onPrepareFrameId);
    msgApi->ReleaseMsgID(onAudioUpdateId);
    msgApi->ReleaseMsgID(onAudioCmdId);
    msgApi->ReleaseMsgID(onAudioLegacyCmdId);
