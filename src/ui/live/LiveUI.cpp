@@ -82,6 +82,7 @@ LiveUI::LiveUI(RenderDevice *const rd)
 
    SetupImGuiStyle(false);
 
+   m_userUiScale = static_cast<float>(g_settingsService.GetActiveSettings().GetPlayer_UIScale()) / 100.f;
    UpdateScale();
 
    // UI fonts
@@ -361,7 +362,8 @@ void LiveUI::UpdateScale()
          m_uiScale = max(m_uiScale, static_cast<float>(min(m_player->m_playfieldWnd->GetWidth(), m_player->m_playfieldWnd->GetHeight())) / 750.f);
       }
    }
-   m_uiScale = min(m_uiScale, 10.f); // To avoid texture size overflows
+   m_uiScale = min(m_uiScale * m_userUiScale, 10.f); // To avoid texture size overflows
+   overlayScale = min(overlayScale * m_userUiScale, 10.f);
    if (g_isMobile)
       m_uiScale *= 1.35f;
    if (m_uiScale != prevDPI)

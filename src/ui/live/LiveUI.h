@@ -235,6 +235,7 @@ private:
    bool m_trackpadScroll = false;
    bool m_trackpadScrollInverted = false;
    float m_uiScale = 0.f;
+   float m_userUiScale = 1.f;
    ImFont *m_baseFont = nullptr;
    ImFont *m_overlayBoldFont = nullptr;
    ImFont *m_overlayFont = nullptr;
