@@ -86,6 +86,8 @@ namespace
    }
 }
 
+bool CanDropMissingNavTarget(const bool pathReconciled, const bool targetInCatalog) { return pathReconciled && !targetInCatalog; }
+
 bool MatchesNavFilter(const TableCatalog::Entry& entry, const NavFilter filter, const string& filterValue)
 {
    switch (filter)

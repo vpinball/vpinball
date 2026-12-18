@@ -37,6 +37,11 @@ vector<int> BuildNavView(const vector<TableCatalog::Entry>& entries, NavFilter f
 // Whether an entry passes a filter (see BuildNavView for the filterValue meaning)
 bool MatchesNavFilter(const TableCatalog::Entry& entry, NavFilter filter, const string& filterValue);
 
+// Whether a target missing from the filtered navigation view may be forgotten. Only the complete
+// path reconciliation can prove that it is gone: before that, or while it remains in the unfiltered
+// catalog, it may reappear once its details finish reloading.
+bool CanDropMissingNavTarget(bool pathReconciled, bool targetInCatalog);
+
 // The distinct filter values present in the catalog, case-insensitively deduplicated and sorted
 // alphabetically, as (value, label) pairs. For the Year filter, values are the decade start years
 // as strings (e.g. "1990") and labels the decade names (e.g. "1990s").

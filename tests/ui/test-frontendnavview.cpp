@@ -8,6 +8,7 @@
 #include "doctest.h"
 
 using VPX::Frontend::BuildNavView;
+using VPX::Frontend::CanDropMissingNavTarget;
 using VPX::Frontend::CollectNavFilterValues;
 using VPX::Frontend::MatchesNavFilter;
 using VPX::Frontend::NavFilter;
@@ -211,6 +212,21 @@ TEST_CASE("FrontendNavView sorting")
       const vector<int> view = BuildNavView(twins, NavFilter::None, "", NavSort::Title, true);
       REQUIRE(view.size() == 2);
       CHECK(twins[view[0]].tablePath == "tables/aaa.vpx");
+   }
+}
+
+TEST_CASE("FrontendNavView missing navigation targets")
+{
+   SUBCASE("a target hidden by the active filter is not dropped")
+   {
+      CHECK(!CanDropMissingNavTarget(true, true));
+      CHECK(!CanDropMissingNavTarget(false, true));
+   }
+
+   SUBCASE("the completed path pass drops only targets absent from the catalog")
+   {
+      CHECK(CanDropMissingNavTarget(true, false));
+      CHECK(!CanDropMissingNavTarget(false, false));
    }
 }
 
