@@ -980,12 +980,15 @@ void Flasher::UpdateAnimation(const float diff_time_msec)
 // core.vbs) lifts the unlit dots of 4 shade DMDs to its dmd_perc0 setting (20% by default, see core_dmd_send_vpm in PinMAME). libpinmame
 // frames have them at 0, so with the legacy renderer, which has no unlit dots of its own, they are lifted like that (the dot renderer draws
 // its own, which a lift would add to). 4 shade DMDs have 2 bitplane identify frames (16 shade ones were never lifted), and sources overriding
-// another display (e.g. AlphaDMD) are not PinMAME DMDs (same test as HasLegacyUnlitLift in the PinMAME plugin, which does this for scripts).
-// The frame is a linear luminance: it is raised from the lift at 0 to unchanged at the 1/3 shade, brighter shades are kept
-void Flasher::AddLegacyUnlitDots(const DisplaySrcId& source, BaseTexture* const frame)
+// something else (e.g. AlphaDMD) are not PinMAME DMDs (same test as HasLegacyUnlitLift in the PinMAME plugin, which does this for scripts).
+// The test applies to the origin of the shown source, so that a monochrome override of the PinMAME DMD (e.g. UpscaleDMD) is lifted too, while
+// a colorized one (e.g. Serum) is not. The frame is a linear luminance: it is raised from the lift at 0 to unchanged at the 1/3 shade,
+// brighter shades are kept
+void Flasher::AddLegacyUnlitDots(const PinballPlugin::ResURIResolver::DisplayState& display, BaseTexture* const frame)
 {
-   if (source.frameFormat != CTLPI_DISPLAY_FORMAT_LUM32F || source.identifyFormat != CTLPI_DISPLAY_ID_FORMAT_BITPLANE2 || source.overrideId.id != 0
-      || frame == nullptr || frame->m_format != BaseTexture::BW_FP32)
+   const DisplaySrcId* const origin = display.origin;
+   if (display.source == nullptr || display.source->frameFormat != CTLPI_DISPLAY_FORMAT_LUM32F || origin == nullptr || origin->frameFormat != CTLPI_DISPLAY_FORMAT_LUM32F
+      || origin->identifyFormat != CTLPI_DISPLAY_ID_FORMAT_BITPLANE2 || origin->overrideId.id != 0 || frame == nullptr || frame->m_format != BaseTexture::BW_FP32)
       return;
    const float lift = InvsRGBPercent(20); // VPinMAME default dmd_perc0
    float *const __restrict data = static_cast<float *>(frame->data());
@@ -1009,7 +1012,7 @@ void Flasher::UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayStat
                                                                     : BaseTexture::SRGB,
       display.state.frame);
    if (legacyUnlitDots)
-      AddLegacyUnlitDots(*display.source, m_renderFrame.get());
+      AddLegacyUnlitDots(display, m_renderFrame.get());
 
    m_uploadedSrc = *display.source;
    m_uploadedFrameId = display.state.frameId;

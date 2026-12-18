@@ -76,6 +76,7 @@ public:
    {
       const DisplaySrcId *source = nullptr;
       DisplayFrame state;
+      const DisplaySrcId *origin = nullptr; // Start of the override chain of source (e.g. the PinMAME DMD of an upscaled DMD), source itself if it overrides no display
    };
    DisplayState GetDisplayState(const std::string &link);
    static inline const std::string DefaultDmdUri = "ctrl://default/display?dmd_only=1"; // The default display, if it is a DMD

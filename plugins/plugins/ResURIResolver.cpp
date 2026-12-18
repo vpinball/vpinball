@@ -571,7 +571,16 @@ ResURIResolver::DisplayState ResURIResolver::GetDisplayState(const string &link)
             if (displaySource != nullptr)
             {
                displaySource = std::to_address(std::ranges::find_if(sources, [displaySource](const DisplaySrcId &source) { return source.id.id == displaySource->id.id; }));
-               lambda = [displaySource](const string &) { return DisplayState { displaySource, displaySource->GetRenderFrame(displaySource->callContext) }; };
+               // Walk up the override chain to the display it starts from (bounded, in case of a cycle)
+               const DisplaySrcId *origin = displaySource;
+               for (size_t i = 0; i < sources.size() && origin->overrideId.id != 0; i++)
+               {
+                  auto overridden = std::ranges::find_if(sources, [origin](const DisplaySrcId &source) { return source.id.id == origin->overrideId.id; });
+                  if (overridden == sources.end())
+                     break;
+                  origin = std::to_address(overridden);
+               }
+               lambda = [displaySource, origin](const string &) { return DisplayState { displaySource, displaySource->GetRenderFrame(displaySource->callContext), origin }; };
             }
          }
 

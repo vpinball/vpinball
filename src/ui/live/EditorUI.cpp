@@ -1445,11 +1445,14 @@ void EditorUI::DeselectPartsInGroup(const PartGroup *group)
 
 void EditorUI::SetPartsVisibilityInGroup(const PartGroup *group, const bool visible)
 {
+   // Showing also shows the group and its sub-groups, otherwise a hidden one would keep its content hidden. Hiding only hides the
+   // objects, so that showing them again restores the groups as they were
    bool changed = false;
    for (const auto &uiPart : m_editables)
    {
       IEditable *const editable = uiPart->GetEditable();
-      if (editable->GetItemType() != eItemPartGroup && editable->IsChild(group) && editable->IsUIVisible(false) != visible)
+      const bool isGroup = editable->GetItemType() == eItemPartGroup;
+      if ((visible || !isGroup) && (editable == group || editable->IsChild(group)) && editable->IsUIVisible(false) != visible)
       {
          editable->SetUIVisible(visible);
          changed = true;

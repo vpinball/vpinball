@@ -298,7 +298,7 @@ void Textbox::Render(const unsigned int renderMask)
                                                                          : BaseTexture::SRGB,
             dmd.state.frame);
          if (legacyUnlitDots)
-            Flasher::AddLegacyUnlitDots(*dmd.source, m_texture.get());
+            Flasher::AddLegacyUnlitDots(dmd, m_texture.get());
          m_uploadedSrc = *dmd.source;
          m_uploadedFrameId = dmd.state.frameId;
          m_uploadedLegacyUnlitDots = legacyUnlitDots;

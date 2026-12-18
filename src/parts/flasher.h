@@ -185,7 +185,7 @@ public:
    void InitShape(const float x, const float y);
 
    // Lifts the unlit dots of a 4 shade PinMAME DMD frame like VPinMAME (for the legacy DMD renderer), see flasher.cpp
-   static void AddLegacyUnlitDots(const DisplaySrcId& source, BaseTexture* const frame);
+   static void AddLegacyUnlitDots(const PinballPlugin::ResURIResolver::DisplayState& display, BaseTexture* const frame);
 
 private:
    void UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayState& display, const bool legacyUnlitDots);
