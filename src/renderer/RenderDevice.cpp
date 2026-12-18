@@ -2742,6 +2742,7 @@ void RenderDevice::AddWindow(VPX::Window* wnd)
    swapChainDesc.height = wnd->GetPixelHeight();
    swapChainDesc.formatColor = bgfxFormat;
    swapChainDesc.colorSpace = colorSpace;
+   swapChainDesc.numBackBuffers = 3; // Ancillary windows use a deeper flip queue than the main swapchain (2) to avoid blocking presents
    bgfx::FrameBufferHandle fbh = bgfx::createFrameBuffer(swapChainDesc);
    m_outputWnd.push_back(wnd);
    wnd->SetBackBuffer(new RenderTarget(this, SurfaceType::RT_DEFAULT, fbh, BGFX_INVALID_HANDLE, bgfxFormat, BGFX_INVALID_HANDLE, bgfx::TextureFormat::Count,
