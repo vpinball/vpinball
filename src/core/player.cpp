@@ -147,11 +147,11 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    // the very start of the Player. Released in the destructor.
    SDL_SetHint(SDL_HINT_WINDOW_ALLOW_TOPMOST, "0");
    SDL_SetHint(SDL_HINT_TRACKPAD_IS_TOUCH_ONLY, "1");
-   #ifdef _WIN32
-      // Window message key events carry the message time (~15.6 ms system tick steps): raw input reads them on a dedicated thread
-      // with precise timestamps. The SDL_WINDOWS_RAW_KEYBOARD environment variable overrides the setting
-      SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, g_settingsService.GetAppSettings().GetInput_RawKeyboard() ? "1" : "0");
-   #endif
+   // Window message key events carry the message time (~15.6 ms system tick steps): raw input reads them on a dedicated thread
+   // with precise timestamps. But this comes with a few issues that make it unsuitable for VPX:
+   // - it breaks the SDL handling of missing Shift key release events, leading to sticky flippers when both Shift are pressed at the same time (see SDL_windowsevent.c, the fix regarding shift KEYUP based on GetKeyState which is not in sync with raw input state)
+   // - it interfers with keyboard hooks
+   // SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
    if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
    {
       PLOGE << "SDL_InitSubSystem(SDL_INIT_VIDEO) failed: " << SDL_GetError();
