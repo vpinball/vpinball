@@ -549,8 +549,19 @@ void ViewportSidebar::RenderToolTab()
       const Vertex3Ds delta(m_pane.m_measureTo.x - m_pane.m_measureFrom.x, m_pane.m_measureTo.y - m_pane.m_measureFrom.y, m_pane.m_measureTo.z - m_pane.m_measureFrom.z);
       const float len = sqrtf(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
       ImGui::Text("%.1f%s", (double)ToDisplayLen(len), LenUnitLabel());
-      if (m_pane.m_measureAxis >= 0)
-         ImGui::TextDisabled("Axis: %c", "XYZ"[clamp(m_pane.m_measureAxis, 0, 2)]);
+      ImGui::TextDisabled("X %.1f  Y %.1f  Z %.1f", (double)ToDisplayLen(delta.x), (double)ToDisplayLen(delta.y), (double)ToDisplayLen(delta.z));
+      if (m_pane.m_measureConstrained)
+      {
+         const unsigned mask = m_pane.m_measureAxisMask;
+         const bool plane = (mask & (mask - 1)) != 0; // Two bits set: the plane spanned by the two axes
+         char axes[3] = { 'X', 'Y', 'Z' };
+         char label[4] = {};
+         int n = 0;
+         for (int i = 0; i < 3; ++i)
+            if (mask & (1u << i))
+               label[n++] = axes[i];
+         ImGui::TextDisabled("%s: %s", plane ? "Plane" : "Axis", label);
+      }
    }
 }
 

@@ -143,12 +143,17 @@ public:
    bool m_active = false;
    bool m_flyMode = false; // Fly mode: the pane's 3D view takes the whole window, hiding the editor UI (F shortcut)
 
-   // Measure mode: click-drag on the playfield plane measures a distance (the last measurement stays until a new drag or a mode change)
+   // Measure mode: click-drag measures a 3D distance (the last measurement stays until a new drag or a mode change).
+   // The drag starts on the playfield plane in 3D views, in the camera target's view plane in 2D ortho views;
+   // unconstrained it measures in the plane through the start point facing the view, X/Y/Z constrain it to an
+   // axis and Shift+X/Y/Z to the plane excluding it (the same key releases it)
    bool m_measureMode = false;
    bool m_measureDragging = false;
    bool m_measureValid = false;
-   int m_measureAxis = -1; // Axis constraint during a measure drag (0 = X, 1 = Y, -1 = free)
-   Vertex3Ds m_measureFrom, m_measureTo;
+   bool m_measureConstrained = false; // An axis / plane constraint is active for the current drag
+   unsigned m_measureAxisMask = 0x7; // Constraint axes of the current drag (bit 0/1/2 = X/Y/Z: one bit = axis, two bits = plane)
+   Vertex3Ds m_measureViewDir { 0.f, 0.f, 0.f }; // Playfield-space pick ray direction at drag start (the free measure plane faces it)
+   Vertex3Ds m_measureFrom, m_measureTo; // Measure endpoints in playfield space
    void SetMeasureMode(const bool on)
    {
       SetGizmoOperation(ImGuizmo::OPERATION(0)); // The gizmo is inactive while measuring
@@ -157,7 +162,8 @@ public:
       if (on)
       {
          m_measureValid = false;
-         m_measureAxis = -1;
+         m_measureConstrained = false;
+         m_measureAxisMask = 0x7;
       }
    }
    ImGuiWindow* m_window = nullptr; // This pane's ImGui window (registered to ImGuizmo so it accepts its hover)
@@ -242,6 +248,9 @@ private:
    Vertex3Ds ClosestPointOnAxis(const ImVec2& pos, const Vertex3Ds& axisDir) const; // Point of the pivot axis line closest to the mouse ray
    void ReseedOpConstraint(); // Re-seed the delta reference after a constraint change (grab axis/plane, rotation plane)
    void ApplyTransformOpDelta(); // Compute the op delta from the mouse or the typed values, apply it, update the readout
+
+   // Measure drag end point in playfield space, from the mouse ray and the drag's constraint (free: the view plane through the start point)
+   Vertex3Ds MeasureDragPoint(const ImVec2& pos) const;
 
    // Overlay info text drawn at the top left of the pane's image (camera & gizmo status)
    void RenderStatusOverlay();
