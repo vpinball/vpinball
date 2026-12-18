@@ -169,7 +169,7 @@ public:
    // UI parts stacked under the mouse at the last HitTest call, front to back (used by the context menu "stacked elements" list and the drawing order dialog)
    vector<IWinUIPart *> m_allHitElements;
 
-   ViewSetupID m_currentBackglassMode = ViewSetupID::BG_DESKTOP; // POV shown in the UI (not persisted)
+   ViewSetupID m_currentBackglassMode = ViewSetupID::Desktop; // POV shown in the UI (not persisted)
 
    WinEditor *const m_vpxEditor;
 

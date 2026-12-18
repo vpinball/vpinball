@@ -169,7 +169,7 @@ void InGameUIDesktopRenderer::RenderPages(const vector<InGameUIPage*>& pages, fl
    // portrait cabinet mode it is inset as a square "display" fitted to the frame
    // width, centered in the lower half while keeping a margin off the bottom edge
    const bool portraitFrame = io.DisplaySize.x < io.DisplaySize.y;
-   const bool cabinetInset = portraitFrame && m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN;
+   const bool cabinetInset = portraitFrame && m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet;
    ImVec2 uiPos(0.f, 0.f), uiSize(io.DisplaySize);
    // Wide frames cap the chrome to a centered column with dimmed side bands
    const float maxWidth = 1650.f * dpi;

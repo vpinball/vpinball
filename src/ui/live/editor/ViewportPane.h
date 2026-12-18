@@ -162,7 +162,7 @@ public:
    }
    ImGuiWindow* m_window = nullptr; // This pane's ImGui window (registered to ImGuizmo so it accepts its hover)
    ImGuiID m_viewItemId = 0; // ID of the pane's scene item (the corner zones ignore it as a widget)
-   ViewSetupID m_viewMode = BG_DESKTOP; // Backdrop mode of a render preview (desktop / FSS / cabinet)
+   ViewSetupID m_viewMode = ViewSetupID::Desktop; // Backdrop mode of a render preview (desktop / FSS / cabinet)
    AreaRect m_imageRect {}; // Display-space rect of the rendered image, matching the view's output area
 
    // The pane's camera definition, also used by the editor while this pane is bound to it

@@ -793,13 +793,13 @@ STDMETHODIMP ScriptGlobalTable::get_NightDay(int *pVal)
 
 STDMETHODIMP ScriptGlobalTable::get_ShowDT(VARIANT_BOOL *pVal)
 {
-   *pVal = FTOVB(m_table->GetViewMode() == BG_DESKTOP || m_table->GetViewMode() == BG_FSS); // DT & FSS
+   *pVal = FTOVB(m_table->GetViewMode() == ViewSetupID::Desktop || m_table->GetViewMode() == ViewSetupID::FullSingleScreen); // DT & FSS
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_ShowFSS(VARIANT_BOOL *pVal)
 {
-   *pVal = FTOVB(m_table->GetViewMode() == BG_FSS);
+   *pVal = FTOVB(m_table->GetViewMode() == ViewSetupID::FullSingleScreen);
    return S_OK;
 }
 

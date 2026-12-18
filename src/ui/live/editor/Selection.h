@@ -5,6 +5,8 @@
 #include <memory>
 #include <variant>
 
+#include "renderer/ViewSetup.h"
+
 class Collection;
 class Material;
 class Texture;
@@ -36,7 +38,7 @@ struct Selection
    };
    struct CameraSel
    {
-      int viewSetup;
+      ViewSetupID viewSetup;
       bool operator==(const CameraSel &) const = default;
    };
 
@@ -78,7 +80,7 @@ struct Selection
       : payload(collection)
    {
    }
-   static Selection Camera(int viewSetup)
+   static Selection Camera(ViewSetupID viewSetup)
    {
       Selection sel;
       sel.payload = CameraSel { viewSetup };
@@ -86,10 +88,10 @@ struct Selection
    }
 
    SelectionType GetType() const { return static_cast<SelectionType>(payload.index()); }
-   int GetCamera() const
+   ViewSetupID GetCamera() const
    {
       const CameraSel *cam = std::get_if<CameraSel>(&payload);
-      return cam ? cam->viewSetup : -1;
+      return cam ? cam->viewSetup : ViewSetupID::Count;
    }
    Material *GetMaterial() const
    {

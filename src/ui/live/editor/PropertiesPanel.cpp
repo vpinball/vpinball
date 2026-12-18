@@ -441,9 +441,9 @@ void PropertiesPanel::CollectTableResources(const PinTable *table, vector<UsedRe
    AddResourceTab(out, PaneTab::Image, table->m_image, "Image"s);
    AddResourceTab(out, PaneTab::Image, table->m_ballImage, "Ball Image"s);
    AddResourceTab(out, PaneTab::Image, table->m_ballImageDecal, "Ball Decal"s);
-   AddResourceTab(out, PaneTab::Image, table->m_BG_image[0], "DT Image"s);
-   AddResourceTab(out, PaneTab::Image, table->m_BG_image[1], "FS Image"s);
-   AddResourceTab(out, PaneTab::Image, table->m_BG_image[2], "FSS Image"s);
+   AddResourceTab(out, PaneTab::Image, table->GetBackdropImage(ViewSetupID::Desktop), "DT Image"s);
+   AddResourceTab(out, PaneTab::Image, table->GetBackdropImage(ViewSetupID::Cabinet), "FS Image"s);
+   AddResourceTab(out, PaneTab::Image, table->GetBackdropImage(ViewSetupID::FullSingleScreen), "FSS Image"s);
    AddResourceTab(out, PaneTab::Image, table->m_imageColorGrade, "Color Grading LUT"s);
    AddResourceTab(out, PaneTab::Image, table->m_envImage, "Environment Image"s);
    AddResourceTab(out, PaneTab::Image, table->m_screenShot, "Screenshot"s);
@@ -1097,16 +1097,16 @@ void PropertiesPanel::TableProperties(PropertyPane &props)
          [](PinTable *table, bool v) { table->m_ImageBackdropNightDay = v; }, "Tint the backdrop image according to the night/day setting");
       props.ImageCombo<PinTable>(
          table, "DT Image"s, //
-         [](const PinTable *table) { return table->m_BG_image[0]; }, //
-         [](PinTable *table, const string &v) { table->m_BG_image[0] = v; }, "Backdrop image in desktop view");
+         [](const PinTable *table) { return table->GetBackdropImage(ViewSetupID::Desktop); }, //
+         [](PinTable *table, const string &v) { table->GetBackdropImage(ViewSetupID::Desktop) = v; }, "Backdrop image in desktop view");
       props.ImageCombo<PinTable>(
          table, "FS Image"s, //
-         [](const PinTable *table) { return table->m_BG_image[1]; }, //
-         [](PinTable *table, const string &v) { table->m_BG_image[1] = v; }, "Backdrop image in fullscreen (cabinet) view");
+         [](const PinTable *table) { return table->GetBackdropImage(ViewSetupID::Cabinet); }, //
+         [](PinTable *table, const string &v) { table->GetBackdropImage(ViewSetupID::Cabinet) = v; }, "Backdrop image in fullscreen (cabinet) view");
       props.ImageCombo<PinTable>(
          table, "FSS Image"s, //
-         [](const PinTable *table) { return table->m_BG_image[2]; }, //
-         [](PinTable *table, const string &v) { table->m_BG_image[2] = v; }, "Backdrop image in full single screen view");
+         [](const PinTable *table) { return table->GetBackdropImage(ViewSetupID::FullSingleScreen); }, //
+         [](PinTable *table, const string &v) { table->GetBackdropImage(ViewSetupID::FullSingleScreen) = v; }, "Backdrop image in full single screen view");
       props.ImageCombo<PinTable>(
          table, "Color Grading LUT"s, //
          [](const PinTable *table) { return table->m_imageColorGrade; }, //
@@ -1373,11 +1373,11 @@ void PropertiesPanel::TableProperties(PropertyPane &props)
    }
 }
 
-void PropertiesPanel::CameraProperties(PropertyPane &props, int bgSet)
+void PropertiesPanel::CameraProperties(PropertyPane &props, ViewSetupID bgSet)
 {
    EditorUI &editor = m_editor;
    ImGui::BeginDisabled(true);
-   props.Header("Camera"s, [bgSet]() { return bgSet == 0 ? "Desktop"s : bgSet == 1 ? "Cabinet"s : "Full Single Screen"s; }, [](const string &) {});
+   props.Header("Camera"s, [bgSet]() { return bgSet == ViewSetupID::Desktop ? "Desktop"s : bgSet == ViewSetupID::Cabinet ? "Cabinet"s : "Full Single Screen"s; }, [](const string &) {});
    ImGui::EndDisabled();
 
    {
@@ -1394,7 +1394,7 @@ void PropertiesPanel::CameraProperties(PropertyPane &props, int bgSet)
 
    if (props.BeginSection("Visuals"s))
    {
-      ViewSetup *const vs = &props.GetEditedPart<PinTable>(editor.m_table)->mViewSetups[bgSet];
+      ViewSetup *const vs = &props.GetEditedPart<PinTable>(editor.m_table)->GetViewSetup(bgSet);
       props.Combo<ViewSetup>(
          vs, "View Mode"s, vector { "Legacy"s, "Camera"s, "Window"s }, //
          [](const ViewSetup *viewSetup) { return static_cast<int>(viewSetup->mMode); }, //

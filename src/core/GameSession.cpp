@@ -182,12 +182,12 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
 
    if (!host.IsEditorMode())
    {
-      for (int i = 0; i < 3; i++)
-         host.m_ptable->mViewSetups[i].ApplyTableOverrideSettings(host.m_ptable->GetSettings(), (ViewSetupID)i);
+      for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
+         host.m_ptable->GetViewSetup(static_cast<ViewSetupID>(i)).ApplyTableOverrideSettings(host.m_ptable->GetSettings(), static_cast<ViewSetupID>(i));
    }
 
    // 'playfield' windowed mode is defined in the settings (not in the table file)
-   if (ViewSetup &viewSetup = host.m_ptable->GetViewSetup(); viewSetup.mMode == VLM_WINDOW)
+   if (ViewSetup &viewSetup = host.m_ptable->GetViewSetup(); viewSetup.mMode == ViewLayoutMode::Window)
       viewSetup.SetWindowModeFromSettings(host.m_ptable);
 
    // Cabinet autofit, so that the loading screen already uses its view (window mode, which also decides the rotation).
@@ -352,13 +352,13 @@ void GameSession::InitializePhysics(Player &host, const bool isInitial)
       }
 
       // if left flipper is hold during load, then swap DT/FS view (for quick testing)
-      if (host.m_ptable->GetViewMode() != BG_FSS && !host.m_tblMirrorEnabled && leftFlipPressed)
+      if (host.m_ptable->GetViewMode() != ViewSetupID::FullSingleScreen && !host.m_tblMirrorEnabled && leftFlipPressed)
       {
          PLOGI << "Left flipper button detected as pressed during load, swapping playfield/backglass view";
          switch (host.m_ptable->GetViewMode())
          {
-         case BG_DESKTOP: host.m_ptable->SetViewSetupOverride(BG_FSS); break;
-         case BG_FSS: host.m_ptable->SetViewSetupOverride(BG_DESKTOP); break;
+         case ViewSetupID::Desktop: host.m_ptable->SetViewSetupOverride(ViewSetupID::FullSingleScreen); break;
+         case ViewSetupID::FullSingleScreen: host.m_ptable->SetViewSetupOverride(ViewSetupID::Desktop); break;
          default: break;
          }
       }
