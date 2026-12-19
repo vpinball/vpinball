@@ -156,6 +156,8 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
 
    m_detectScriptHang = host.m_ptable->GetSettings().GetPlayer_DetectHang();
 
+   host.m_loadingUI.m_showLoadingScreen = host.m_ptable->GetSettings().GetPlayer_ShowLoadingScreen();
+
    m_minphyslooptime = host.m_ptable->GetSettings().GetPlayer_MinPhysLoopTime();
 
    PLOGI << "Compiling script"; // For profiling

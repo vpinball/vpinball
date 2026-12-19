@@ -44,6 +44,7 @@ PropIntDyn(Player, PlayfieldFSWidth, "Fullscreen Width"s, "Fullscreen display mo
 PropIntDyn(Player, PlayfieldFSHeight, "Fullscreen Height"s, "Fullscreen display mode height"s, 0, 16384, 16384);
 PropFloatDyn(Player, PlayfieldRefreshRate, "Fullscreen Refresh Rate"s, "Fullscreen display mode refresh rate (0 = any)"s, 0.f, 1000.f, 0.f);
 PropIntDyn(Player, PlayfieldColorDepth, "Fullscreen Color Depth"s, "Fullscreen display mode color depth (0 = any)"s, 0, 64, 32);
+PropBool(Player, ShowLoadingScreen, "Show Loading Screen"s, "Show the playfield window with the loading screen as soon as a table starts loading.\nWhen disabled, the window stays hidden until the table is ready to play"s, true);
 // Backglass Window
 PropEnumDyn(Backglass, BackglassOutput, "Output Mode"s, "Select between disabled, floating, or embedded in another window mode"s, int /* OutputMode */, 0 /* OM_DISABLED */, "Disabled"s, "Floating"s, "Embedded in playfield"s);
 PropStringDyn(Backglass, BackglassDisplay, "Display"s, "Display used for the Backglass window"s, ""s);

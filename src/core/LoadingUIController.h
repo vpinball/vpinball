@@ -24,6 +24,7 @@ public:
    bool m_isStartupLoading = false; // True while the loading UI covers the whole session startup, not only the texture compression
    std::string m_startupLoadingPhase; // Startup phase shown by the loading UI (main thread only)
    unsigned int m_pushedFrames = 0;
+   bool m_showLoadingScreen = true; // False to keep the playfield window hidden (and nothing drawn) until the startup is done, from the Player.ShowLoadingScreen setting
 
    // Lifecycle of the startup loading screen covering a session preparation
    void BeginStartupLoadingScreen(Player& host);
