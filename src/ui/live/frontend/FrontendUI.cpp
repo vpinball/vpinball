@@ -2921,7 +2921,7 @@ void FrontendUI::DrawListElement(const size_t index, const FrontendTheme::ListEl
 void FrontendUI::DrawInfoBand()
 {
    // The in-game UI chrome draws its own hint bar at the same place when it is open
-   if (m_liveUI.IsInGameUIOpened() || HideJukeboxOverlays())
+   if (m_liveUI.IsInGameUIOpened() || HideJukeboxOverlays() || !g_settingsService.GetActiveSettings().GetFrontend_ShowHintBar())
       return;
    ImDrawList *const drawList = ImGui::GetWindowDrawList();
    const ImGuiIO &io = ImGui::GetIO();
