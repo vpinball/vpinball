@@ -27,6 +27,8 @@
 #include "ThreadPool.h"
 #include "utils/denormals.h"
 
+#include <bit>
+
 
 #ifdef __LIBVPINBALL__
 #include "lib/src/VPinballLib.h"
