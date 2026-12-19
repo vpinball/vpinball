@@ -40,13 +40,13 @@ struct OverlayDisplayOptions
 };
 
 // Persisted style values, matching the .nix 'Style' field names; value 0 is 'Auto'
-inline constexpr const char* OverlayDisplayStyleNames[] = { "Neon Plasma", "Red LED", "Green LED", "Yellow LED", "Generic Plasma", "Generic LED", "LCD", "CRT" };
+inline constexpr const char* OverlayDisplayStyleNames[] = { "Neon Plasma", "Red LED", "Green LED", "Yellow LED", "Generic Plasma", "Generic LED", "LCD", "CRT", "Colorized" };
 
 inline int OverlayDisplayStyleIndex(const char* name)
 {
    if (name == nullptr)
       return 0;
-   for (int i = 0; i < 8; i++)
+   for (int i = 0; i < static_cast<int>(std::size(OverlayDisplayStyleNames)); i++)
       if (strcmp(name, OverlayDisplayStyleNames[i]) == 0)
          return i + 1;
    return 0;
@@ -66,6 +66,7 @@ inline bool OverlayDisplayStyleToVPX(int style, VPXDisplayRenderStyle& out)
    case 6: out = VPXDisplayRenderStyle::VPXDMDStyle_GenLED; return true;
    case 7: out = VPXDisplayRenderStyle::VPXDMDStyle_Pixelated; return true;
    case 8: out = VPXDisplayRenderStyle::VPXDMDStyle_CRT; return true;
+   case 9: out = VPXDisplayRenderStyle::VPXDMDStyle_Colorized; return true;
    default: return false;
    }
 }
@@ -87,7 +88,7 @@ inline void ApplyNixieVisualOptions(OverlayDisplayOptions& options, const NixieF
 {
    switch (visual.type)
    {
-   case NixieFile::VisualType::DMD: options.style = (visual.liveStyle >= 1 && visual.liveStyle <= 6) ? visual.liveStyle : 0; break;
+   case NixieFile::VisualType::DMD: options.style = (visual.liveStyle >= 1 && visual.liveStyle <= 6) ? visual.liveStyle : visual.liveStyle == VPXDMDStyle_Colorized ? 9 : 0; break;
    case NixieFile::VisualType::Screen: options.style = visual.liveStyle == 1 ? 7 : visual.liveStyle == 2 ? 8 : 0; break;
    default: options.style = 0; break;
    }
@@ -216,14 +217,14 @@ namespace OverlayUI
    // ids for the duration of the enumeration call.
    inline int FillDisplayOptionItems(PagedUIItemDef* items, const std::function<const char*(std::string)>& str, const char* prefix, OverlayDisplayOptions* o)
    {
-      static const char* styleValues[] = { "Auto", "Neon Plasma", "Red LED", "Green LED", "Yellow LED", "Generic Plasma", "Generic LED", "LCD", "CRT" };
+      static const char* styleValues[] = { "Auto", "Neon Plasma", "Red LED", "Green LED", "Yellow LED", "Generic Plasma", "Generic LED", "LCD", "CRT", "Colorized" };
       int i = 0;
       FillItem(items[i], nullptr, "Display", "Rendering of the display emitter");
       items[i++].type = PAGEDUI_ITEM_HEADER;
       FillItem(items[i], str(std::string(prefix) + "style"), "Style", "Render style of the display; 'Auto' derives it from the source hardware");
       items[i].type = PAGEDUI_ITEM_ENUM;
       items[i].context = &o->style;
-      items[i++].enumProp = { 0, 9, styleValues, 0, &FieldIntGet, &FieldIntSet };
+      items[i++].enumProp = { 0, static_cast<int>(std::size(styleValues)), styleValues, 0, &FieldIntGet, &FieldIntSet };
       FillFloatItem(items[i++], str(std::string(prefix) + "tintR"), "Tint - Red", "Tint of the display emitter", &o->tintR, 0.f, 1.f, 1.f);
       FillFloatItem(items[i++], str(std::string(prefix) + "tintG"), "Tint - Green", "Tint of the display emitter", &o->tintG, 0.f, 1.f, 1.f);
       FillFloatItem(items[i++], str(std::string(prefix) + "tintB"), "Tint - Blue", "Tint of the display emitter", &o->tintB, 0.f, 1.f, 1.f);

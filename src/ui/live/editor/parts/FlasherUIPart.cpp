@@ -322,7 +322,7 @@ void FlasherUIPart::UpdatePropertyPane(PropertyPane& props)
          if (renderMode == FlasherData::DMD)
          {
             props.Combo<Flasher>(
-               m_part, "Render Style"s, vector { "Legacy VPX"s, "Neon Plasma"s, "Red LED"s, "Green LED"s, "Yellow LED"s, "Generic Plasma"s, "Generic LED"s }, //
+               m_part, "Render Style"s, vector { "Legacy VPX"s, "Neon Plasma"s, "Red LED"s, "Green LED"s, "Yellow LED"s, "Generic Plasma"s, "Generic LED"s, "Colorized"s }, //
                [](const Flasher* flasher) { return flasher->m_d.m_renderStyle; }, //
                [](Flasher* flasher, int v) { flasher->m_d.m_renderStyle = v; });
          }

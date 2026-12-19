@@ -19,12 +19,14 @@ DisplayProfileSettingsPage::DisplayProfileSettingsPage()
 {
 }
 
+constexpr int nDMDProfiles = 8; // The edited profile list: the DMD profiles, then the alphanumeric segment ones
+
 void DisplayProfileSettingsPage::BuildPage()
 {
    AddItem(std::make_unique<InGameUIItem>(
       VPX::Properties::EnumPropertyDef(""s, ""s, "Edited profile"s, "Select the DMD or alphanumeric segment display profile you want to adjust."s, false, 0, 0,
          vector<string> { //
-            "DMD: Legacy VPX"s, "DMD: Neon Plasma"s, "DMD: Red LED"s, "DMD: Green LED"s, "DMD: Yellow LED"s, "DMD: Generic Plasma"s, "DMD: Generic LED"s, //
+            "DMD: Legacy VPX"s, "DMD: Neon Plasma"s, "DMD: Red LED"s, "DMD: Green LED"s, "DMD: Yellow LED"s, "DMD: Generic Plasma"s, "DMD: Generic LED"s, "DMD: Colorized"s, //
             "Alpha: Neon Plasma"s, "Alpha: Blue VFD"s, "Alpha: Green VFD"s, "Alpha: Red LED"s, "Alpha: Green LED"s, "Alpha: Yellow LED"s, "Alpha: Generic Plasma"s, "Alpha: Generic LED"s }),
       [this]() { return m_selectedProfile; }, // Live
       [this](const Settings&) { return m_selectedProfile; }, // Stored
@@ -36,7 +38,7 @@ void DisplayProfileSettingsPage::BuildPage()
       [](Settings&) { /* UI state, not persisted */ }, //
       [](int, Settings&, bool) { /* UI state, not persisted */ }));
 
-   if (m_selectedProfile < 7)
+   if (m_selectedProfile < nDMDProfiles)
       BuildDMDPage();
    else
       BuildAlphaPage();
@@ -50,7 +52,7 @@ void DisplayProfileSettingsPage::BuildPage()
       [](float, Settings&, bool) { /* UI state, not persisted */ }));
 
    // The glow (Diffuse Glow) is only seen through rough glass, which the displays have when their part or overlay sets one (not with the legacy DMD renderer)
-   if (m_selectedProfile >= 7 || !m_player->m_renderer->IsLegacyDMDRenderer(m_selectedProfile))
+   if (m_selectedProfile >= nDMDProfiles || !m_player->m_renderer->IsLegacyDMDRenderer(m_selectedProfile))
    {
       AddItem(std::make_unique<InGameUIItem>(
          VPX::Properties::FloatPropertyDef(""s, ""s, "Preview Glass Roughness"s, "Adjust the glass roughness of the preview, to see the glow of the dots or segments (Diffuse Glow)."s, false, 0.f, 1.f, 0.05f, 0.f), 1.f, "%4.2f"s, //
@@ -98,57 +100,65 @@ void DisplayProfileSettingsPage::BuildDMDPage()
       [this, profile](float, float v) { m_player->m_renderer->m_dmdDotProperties[profile].y = v; }));
 
    AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propDMD_ProfileBrightnessCompensation[profile], //
+      [this, profile]() { return m_player->m_renderer->m_dmdBrightnessCompensation[profile]; }, //
+      [this, profile](int, int v) { m_player->m_renderer->m_dmdBrightnessCompensation[profile] = v; }));
+
+   AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propDMD_ProfileDiffuseGlow[profile], 1.f, "%4.1f"s, //
       [this, profile]() { return m_player->m_renderer->m_dmdDotProperties[profile].w; }, //
       [this, profile](float, float v) { m_player->m_renderer->m_dmdDotProperties[profile].w = v; }));
 
+   // The tint and the color fade only apply to luminance frames: colorized frames keep their authored colors
+   if (profile != Renderer::kColorizedDMDProfile)
+   {
 #if defined(ENABLE_BGFX) // Only used by the BGFX display shader (see Renderer.cpp GetDisplayLevel)
-   AddItem(std::make_unique<InGameUIItem>( //
-      Settings::m_propDMD_ProfileColorFade[profile], 1.f, "%4.2f"s, //
-      [this, profile]() { return m_player->m_renderer->m_dmdColorFade[profile]; }, //
-      [this, profile](float, float v) { m_player->m_renderer->m_dmdColorFade[profile] = v; }));
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propDMD_ProfileColorFade[profile], 1.f, "%4.2f"s, //
+         [this, profile]() { return m_player->m_renderer->m_dmdColorFade[profile]; }, //
+         [this, profile](float, float v) { m_player->m_renderer->m_dmdColorFade[profile] = v; }));
 #endif
 
-   // TODO it would be nice to implement a pincab friendly color picker
-   m_srgbLit.r = static_cast<int>(sRGB(m_player->m_renderer->m_dmdDotColor[profile].x) * 255.f);
-   m_srgbLit.g = static_cast<int>(sRGB(m_player->m_renderer->m_dmdDotColor[profile].y) * 255.f);
-   m_srgbLit.b = static_cast<int>(sRGB(m_player->m_renderer->m_dmdDotColor[profile].z) * 255.f);
-   AddItem(std::make_unique<InGameUIItem>(
-      VPX::Properties::IntPropertyDef(""s, ""s, "Dot Tint Red"s, ""s, false, 0, 255, 128), "%3d / 255"s, //
-      [this, profile]() { return m_srgbLit.r; }, //
-      [this, profile](const Settings& settings) { return settings.GetDMD_ProfileDotTint(profile) & 0xFF; }, //
-      [this, profile](int, int v)
-      {
-         m_srgbLit.r = v;
-         m_player->m_renderer->m_dmdDotColor[profile].x = InvsRGB(static_cast<float>(v) / 255.f);
-      }, //
-      [profile](Settings& settings) { settings.ResetDMD_ProfileDotTint(profile); }, // we reset the 3 channels at once
-      [profile](int v, Settings& settings, bool isTableOverride) { settings.SetDMD_ProfileDotTint(profile, (settings.GetDMD_ProfileDotTint(profile) & 0xFFFF00) | v, isTableOverride); }));
-   AddItem(std::make_unique<InGameUIItem>(
-      VPX::Properties::IntPropertyDef(""s, ""s, "Dot Tint Green"s, ""s, false, 0, 255, 128), "%3d / 255"s, //
-      [this, profile]() { return m_srgbLit.g; }, //
-      [this, profile](const Settings& settings) { return (settings.GetDMD_ProfileDotTint(profile) >> 8) & 0xFF; }, //
-      [this, profile](int, int v)
-      {
-         m_srgbLit.g = v;
-         m_player->m_renderer->m_dmdDotColor[profile].y = InvsRGB(static_cast<float>(v) / 255.f);
-      }, //
-      [profile](Settings& settings) { settings.ResetDMD_ProfileDotTint(profile); }, // we reset the 3 channels at once
-      [profile](int v, Settings& settings, bool isTableOverride)
-      { settings.SetDMD_ProfileDotTint(profile, (settings.GetDMD_ProfileDotTint(profile) & 0xFF00FF) | (v << 8), isTableOverride); }));
-   AddItem(std::make_unique<InGameUIItem>(
-      VPX::Properties::IntPropertyDef(""s, ""s, "Dot Tint Blue"s, ""s, false, 0, 255, 128), "%3d / 255"s, //
-      [this, profile]() { return m_srgbLit.b; }, //
-      [this, profile](const Settings& settings) { return (settings.GetDMD_ProfileDotTint(profile) >> 16) & 0xFF; }, //
-      [this, profile](int, int v)
-      {
-         m_srgbLit.b = v;
-         m_player->m_renderer->m_dmdDotColor[profile].z = InvsRGB(static_cast<float>(v) / 255.f);
-      }, //
-      [profile](Settings& settings) { settings.ResetDMD_ProfileDotTint(profile); }, // we reset the 3 channels at once
-      [profile](int v, Settings& settings, bool isTableOverride)
-      { settings.SetDMD_ProfileDotTint(profile, (settings.GetDMD_ProfileDotTint(profile) & 0x00FFFF) | (v << 16), isTableOverride); }));
-
+      // TODO it would be nice to implement a pincab friendly color picker
+      m_srgbLit.r = static_cast<int>(sRGB(m_player->m_renderer->m_dmdDotColor[profile].x) * 255.f);
+      m_srgbLit.g = static_cast<int>(sRGB(m_player->m_renderer->m_dmdDotColor[profile].y) * 255.f);
+      m_srgbLit.b = static_cast<int>(sRGB(m_player->m_renderer->m_dmdDotColor[profile].z) * 255.f);
+      AddItem(std::make_unique<InGameUIItem>(
+         VPX::Properties::IntPropertyDef(""s, ""s, "Dot Tint Red"s, ""s, false, 0, 255, 128), "%3d / 255"s, //
+         [this, profile]() { return m_srgbLit.r; }, //
+         [this, profile](const Settings& settings) { return settings.GetDMD_ProfileDotTint(profile) & 0xFF; }, //
+         [this, profile](int, int v)
+         {
+            m_srgbLit.r = v;
+            m_player->m_renderer->m_dmdDotColor[profile].x = InvsRGB(static_cast<float>(v) / 255.f);
+         }, //
+         [profile](Settings& settings) { settings.ResetDMD_ProfileDotTint(profile); }, // we reset the 3 channels at once
+         [profile](int v, Settings& settings, bool isTableOverride) { settings.SetDMD_ProfileDotTint(profile, (settings.GetDMD_ProfileDotTint(profile) & 0xFFFF00) | v, isTableOverride); }));
+      AddItem(std::make_unique<InGameUIItem>(
+         VPX::Properties::IntPropertyDef(""s, ""s, "Dot Tint Green"s, ""s, false, 0, 255, 128), "%3d / 255"s, //
+         [this, profile]() { return m_srgbLit.g; }, //
+         [this, profile](const Settings& settings) { return (settings.GetDMD_ProfileDotTint(profile) >> 8) & 0xFF; }, //
+         [this, profile](int, int v)
+         {
+            m_srgbLit.g = v;
+            m_player->m_renderer->m_dmdDotColor[profile].y = InvsRGB(static_cast<float>(v) / 255.f);
+         }, //
+         [profile](Settings& settings) { settings.ResetDMD_ProfileDotTint(profile); }, // we reset the 3 channels at once
+         [profile](int v, Settings& settings, bool isTableOverride)
+         { settings.SetDMD_ProfileDotTint(profile, (settings.GetDMD_ProfileDotTint(profile) & 0xFF00FF) | (v << 8), isTableOverride); }));
+      AddItem(std::make_unique<InGameUIItem>(
+         VPX::Properties::IntPropertyDef(""s, ""s, "Dot Tint Blue"s, ""s, false, 0, 255, 128), "%3d / 255"s, //
+         [this, profile]() { return m_srgbLit.b; }, //
+         [this, profile](const Settings& settings) { return (settings.GetDMD_ProfileDotTint(profile) >> 16) & 0xFF; }, //
+         [this, profile](int, int v)
+         {
+            m_srgbLit.b = v;
+            m_player->m_renderer->m_dmdDotColor[profile].z = InvsRGB(static_cast<float>(v) / 255.f);
+         }, //
+         [profile](Settings& settings) { settings.ResetDMD_ProfileDotTint(profile); }, // we reset the 3 channels at once
+         [profile](int v, Settings& settings, bool isTableOverride)
+         { settings.SetDMD_ProfileDotTint(profile, (settings.GetDMD_ProfileDotTint(profile) & 0x00FFFF) | (v << 16), isTableOverride); }));
+   }
 
    // TODO it would be nice to implement a pincab friendly color picker
    m_srgbUnlit.r = static_cast<int>(sRGB(m_player->m_renderer->m_dmdUnlitDotColor[profile].x) * 255.f);
@@ -194,7 +204,7 @@ void DisplayProfileSettingsPage::BuildDMDPage()
 
 void DisplayProfileSettingsPage::BuildAlphaPage()
 {
-   const int profile = m_selectedProfile - 7;
+   const int profile = m_selectedProfile - nDMDProfiles;
 
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propAlpha_ProfileBrightness[profile], 1.f, "%4.1f"s, //
@@ -297,7 +307,7 @@ void DisplayProfileSettingsPage::Update(float elapsedS)
 {
    InGameUIPage::Update(elapsedS);
 
-   if (m_selectedProfile < 7)
+   if (m_selectedProfile < nDMDProfiles)
    {
       memset(m_dmdTexture->data(), 0, 128 * 32 * 4);
       m_particles.resize(128);
@@ -319,12 +329,22 @@ void DisplayProfileSettingsPage::Update(float elapsedS)
    }
 }
 
+// Output of the preview, drawn into the UI: sRGB on a SDR backbuffer (or the VR UI panel), else encoded like the UI in the playfield headroom
+static Renderer::DisplayOutput GetPreviewOutput(const Player* const player)
+{
+#ifdef ENABLE_BGFX
+   if (player->m_vrDevice == nullptr && player->m_liveUI->GetSDRWhiteEncoding() != 0.f)
+      return Renderer::DisplayOutput { Renderer::Encoded_HDR, player->m_playfieldWnd->GetHDRHeadRoom() };
+#endif
+   return Renderer::kSDRWindowDisplayOutput;
+}
+
 void DisplayProfileSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
 {
    InGameUIPage::CollectPanes(panes);
 
 #if !defined(ENABLE_BGFX)
-   if (m_selectedProfile >= 7)
+   if (m_selectedProfile >= nDMDProfiles)
       return; // Segment displays are only implemented by the BGFX shaders
 #endif
 
@@ -332,13 +352,31 @@ void DisplayProfileSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
    pane.id = "displayPreview"s;
    pane.measure = [this](float availW, float availH)
    {
-      if (m_selectedProfile < 7)
+      if (m_selectedProfile < nDMDProfiles)
          return ImVec2(availW, availW / 4.f);
       else
          return ImVec2(availW / 4.f * 96.f / 128.f, availW / 4.f);
    };
    pane.render = [this](const ImVec4& rect) { RenderDisplayPreview(rect); };
    panes.push_back(std::move(pane));
+
+   // Read only: the dot size and sharpness this screen draws the profile with at the preview brightness (see Renderer::GetDMDDrawnDot)
+   if (m_selectedProfile < nDMDProfiles && !m_player->m_renderer->IsLegacyDMDRenderer(m_selectedProfile))
+   {
+      InGameUIPane drawnAs;
+      drawnAs.placement = InGameUIPane::Placement::Embedded;
+      drawnAs.id = "dmdDrawnAs"s;
+      drawnAs.render = [this](const ImVec4&)
+      {
+         const int profile = m_selectedProfile;
+         const Renderer::DisplayOutput output = GetPreviewOutput(m_player);
+         const Vertex2D dot = m_player->m_renderer->GetDMDDrawnDot(profile, vec3(1.f, 1.f, 1.f), m_previewBrightness, profile != Renderer::kColorizedDMDProfile, vec3(1.f, 1.f, 1.f), output);
+         const bool isHDR = output.colorSpace == Renderer::Encoded_HDR;
+         ImGui::Dummy(ImVec2(0.f, ImGui::GetTextLineHeight() * 0.5f));
+         ImGui::TextDisabled("Drawn on this %s screen as: dot size %.2f, sharpness %.2f", isHDR ? "HDR" : "SDR", dot.x, dot.y);
+      };
+      panes.push_back(std::move(drawnAs));
+   }
 }
 
 void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
@@ -348,16 +386,13 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
    const float width = rect.z;
    const float height = rect.w;
 
-   // Drawn into the UI: sRGB on a SDR backbuffer (or the VR UI panel), otherwise mapped into the playfield headroom and encoded like the UI
+   // Drawn into the UI (see GetPreviewOutput)
 #ifdef ENABLE_BGFX
    const float sdrWhite = m_player->m_vrDevice == nullptr ? m_player->m_liveUI->GetSDRWhiteEncoding() : 0.f;
    m_player->m_renderer->m_renderDevice->m_DMDShader->SetVector(ShaderUniform::exposure_wcg, sdrWhite, 0.f, 0.f, 0.f);
-#else
-   constexpr float sdrWhite = 0.f; // No HDR backbuffer
 #endif
-   const Renderer::DisplayOutput displayOutput
-      = sdrWhite != 0.f ? Renderer::DisplayOutput { Renderer::Encoded_HDR, m_player->m_playfieldWnd->GetHDRHeadRoom() } : Renderer::kSDRWindowDisplayOutput;
-   if (m_selectedProfile < 7)
+   const Renderer::DisplayOutput displayOutput = GetPreviewOutput(m_player);
+   if (m_selectedProfile < nDMDProfiles)
    {
       m_player->m_renderer->SetupDMDRender(m_selectedProfile, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, m_dmdTexture, 1.0f, 0.f, displayOutput, nullptr, vec4(0.f, 0.f, 0.f, 0.f),
          vec3(1.f, 1.f, 1.f), m_previewGlassRoughness, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
@@ -378,7 +413,7 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
       m_player->m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
       Renderer::SegmentFamily family = Renderer::SegmentFamily::Generic;
       SegElementType type = SegElementType::CTLPI_SEG_LAYOUT_14D;
-      switch (m_selectedProfile - 7)
+      switch (m_selectedProfile - nDMDProfiles)
       {
       case 0: // Neon Plasma
          family = Renderer::SegmentFamily::Williams;
@@ -397,7 +432,7 @@ void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
          type = SegElementType::CTLPI_SEG_LAYOUT_7C;
          break;
       }
-      g_pplayer->m_renderer->SetupSegmentRenderer(m_selectedProfile - 7, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, family, type, frame, displayOutput, nullptr,
+      g_pplayer->m_renderer->SetupSegmentRenderer(m_selectedProfile - nDMDProfiles, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, family, type, frame, displayOutput, nullptr,
          vec4(0.f, 0.f, 0.f, 0.f), vec3(1.f, 1.f, 1.f), m_previewGlassRoughness, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
    }
 

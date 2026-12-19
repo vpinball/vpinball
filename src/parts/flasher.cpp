@@ -595,7 +595,7 @@ bool Flasher::CanAbsorbBlend() const
    case FlasherData::EXT_RENDER: return false;
    case FlasherData::DMD:
       #if defined(ENABLE_BGFX)
-         return clamp(m_d.m_renderStyle, 0, 6) != 0 || !m_ptable->GetSettings().GetDMD_Profile1Legacy(); // Only the Legacy profile can use the legacy renderer
+         return clamp(m_d.m_renderStyle, 0, 7) != 0 || !m_ptable->GetSettings().GetDMD_Profile1Legacy(); // Only the Legacy profile can use the legacy renderer
       #else
          return false; // The legacy renderer is the only one available outside of BGFX, see Renderer::IsLegacyDMDRenderer
       #endif
@@ -1244,12 +1244,13 @@ void Flasher::Render(const unsigned int renderMask)
             if (dmd.state.frame == nullptr)
                dmd = g_pplayer->m_resURIResolver.GetDisplayState(PinballPlugin::ResURIResolver::DefaultDmdUri);
             if (dmd.state.frame != nullptr)
-               UploadRenderFrame(dmd, !isLinked && m_renderer->IsLegacyDMDRenderer(clamp(m_d.m_renderStyle, 0, 6))); // See AddLegacyUnlitDots
+               UploadRenderFrame(dmd, !isLinked && m_renderer->IsLegacyDMDRenderer(clamp(m_d.m_renderStyle, 0, 7))); // See AddLegacyUnlitDots
          }
          if (m_renderFrame != nullptr)
          {
             Texture *const glass = m_ptable->GetImage(m_d.m_szImageA);
-            const int dmdProfile = clamp(m_d.m_renderStyle, 0, 6); // 7 DMD profiles, see Renderer::m_dmdDotColor & co
+            // 8 DMD profiles (see Renderer::m_dmdDotColor & co), the Colorized one for colorizations from a display source
+            const int dmdProfile = m_renderer->GetDMDProfile(clamp(m_d.m_renderStyle, 0, 7), m_hasUploadedFrame ? &m_uploadedSrc : nullptr);
             // The legacy renderer has no additive blend encoding, it outputs a plain alpha blended color
             const float addModulate = SetupDisplayBlend(!m_renderer->IsLegacyDMDRenderer(dmdProfile));
             m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, depthWrite);

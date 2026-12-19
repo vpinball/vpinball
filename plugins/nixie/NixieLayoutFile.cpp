@@ -274,7 +274,7 @@ bool Parse(const std::filesystem::path& path, std::vector<Layout>& layouts, std:
             layout.visuals.push_back({ VisualType::DMD });
             visual = &layout.visuals.back();
             visual->srcUri = "ctrl://default/display";
-            visual->liveStyle = 1; // Default to Neon Plasma
+            visual->liveStyle = -1; // Default to Auto
             visual->tint = vec3(1.f, 1.f, 1.f);
             visual->glassTint = vec3(1.f, 1.f, 1.f);
             visual->glassAmbient = vec3(1.f, 1.f, 1.f);
@@ -344,7 +344,9 @@ bool Parse(const std::filesystem::path& path, std::vector<Layout>& layouts, std:
             CHECK_FIELD((indent == 3) && (visual != nullptr));
             if (visual->type == VisualType::DMD)
             {
-               if (value == "Neon Plasma")
+               if (value == "Auto")
+                  visual->liveStyle = -1;
+               else if (value == "Neon Plasma")
                   visual->liveStyle = 1;
                else if (value == "Red LED")
                   visual->liveStyle = 2;
@@ -356,6 +358,8 @@ bool Parse(const std::filesystem::path& path, std::vector<Layout>& layouts, std:
                   visual->liveStyle = 5;
                else if (value == "Generic LED")
                   visual->liveStyle = 6;
+               else if (value == "Colorized")
+                  visual->liveStyle = VPXDMDStyle_Colorized;
                else
                {
                   // Invalid style

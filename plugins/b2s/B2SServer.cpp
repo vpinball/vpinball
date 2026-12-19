@@ -175,7 +175,7 @@ namespace
          e->SetAttribute("W", display.w);
          e->SetAttribute("H", display.h);
          const PinballPlugin::OverlayDisplayOptions& o = display.options;
-         if (o.style > 0 && o.style <= 8)
+         if (o.style > 0 && o.style <= static_cast<int>(std::size(PinballPlugin::OverlayDisplayStyleNames)))
             e->SetAttribute("Style", PinballPlugin::OverlayDisplayStyleNames[o.style - 1]);
          if (o.sizeW > 0 || o.sizeH > 0)
             e->SetAttribute("Dots", std::format("{},{}", o.sizeW, o.sizeH).c_str());

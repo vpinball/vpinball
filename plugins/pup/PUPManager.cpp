@@ -599,7 +599,7 @@ namespace
          const char* const target = display.target >= 0 && display.target < 3 ? targetNames[display.target] : targetNames[0];
          nlohmann::json entry = { { "Target", target }, { "Source", display.source }, { "X", display.x }, { "Y", display.y }, { "W", display.w }, { "H", display.h } };
          const PinballPlugin::OverlayDisplayOptions& o = display.options;
-         if (o.style > 0 && o.style <= 8)
+         if (o.style > 0 && o.style <= static_cast<int>(std::size(PinballPlugin::OverlayDisplayStyleNames)))
             entry["Style"] = PinballPlugin::OverlayDisplayStyleNames[o.style - 1];
          if (o.sizeW > 0 || o.sizeH > 0)
             entry["Dots"] = { o.sizeW, o.sizeH };

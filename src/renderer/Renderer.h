@@ -223,6 +223,9 @@ public:
    void SetupSegmentRenderer(int profile, const bool isBackdrop, const vec3& color, const float brightness, const SegmentFamily family, const SegElementType type, const float* segs,
       const DisplayOutput& displayOutput, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness, ITexManCacheable* const glassTex,
       const vec4& glassArea, const vec3& glassAmbient, const bool unmirror = false);
+   // Dot size and sharpness a DMD profile is drawn with on an output (color and brightness of the part): its own, or compensated
+   // (Compensate Brightness, see Renderer.cpp GetCompensatedDot)
+   Vertex2D GetDMDDrawnDot(int profile, const vec3& color, float brightness, bool isLuminanceFrame, const vec3& glassTint, const DisplayOutput& displayOutput) const;
    // 'alpha' is plain opacity, only applied by the legacy DMD renderer. 'addBlendModulate' is the signed 'modulate vs
    // add' factor the other ones have to encode their output with, 0 asking for a plain opaque one instead, and the
    // sign selecting whether the background is amplified or absorbed (see fs_display.sc). The caller is the one setting
@@ -556,13 +559,22 @@ public:
       return true;
 #endif
    }
+   // DMD profile for a frame from a display source: colorizations (flagged as RGB LED hardware by the Serum and VNI plugins) use the
+   // Colorized one, unless drawn by the legacy renderer
+   static constexpr int kColorizedDMDProfile = 7;
+   int GetDMDProfile(const int profile, const DisplaySrcId* const source) const
+   {
+      const bool isColorized = source != nullptr && (source->hardware & CTLPI_DISPLAY_HARDWARE_FAMILY_MASK) == CTLPI_DISPLAY_HARDWARE_RGB_LED;
+      return (isColorized && !IsLegacyDMDRenderer(profile)) ? kColorizedDMDProfile : profile;
+   }
    // Desktop backdrop and embedded window displays are drawn into the scene buffer but skipped by the scene tonemapping (see fs_pp_tonemap.sc),
    // so the display shader maps them: to the SDR white, or calibrated up to the peak of a HDR output
    DisplayOutput GetBackdropDisplayOutput() const;
-   vec4 m_dmdDotColor[7]; // Base dot color and brightness
-   vec4 m_dmdDotProperties[7]; // size, sharpness, rounding, back glow
-   vec4 m_dmdUnlitDotColor[7]; // unlit color
-   float m_dmdColorFade[7]; // DMD.ProfileNColorFade, see Renderer.cpp GetDisplayLevel
+   vec4 m_dmdDotColor[8]; // Base dot color and brightness
+   vec4 m_dmdDotProperties[8]; // size, sharpness, rounding, back glow
+   vec4 m_dmdUnlitDotColor[8]; // unlit color
+   float m_dmdColorFade[8]; // DMD.ProfileNColorFade, see Renderer.cpp GetDisplayLevel
+   int m_dmdBrightnessCompensation[8]; // DMD.ProfileNBrightnessCompensation: 0 Auto (SDR outputs only), 1 On, 2 Off
 };
 
 // Tonemapping parameter helpers shared by the scene tonemapper (RenderView) and the ancillary window HDR output path (Renderer)

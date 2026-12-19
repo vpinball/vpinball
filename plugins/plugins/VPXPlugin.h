@@ -82,6 +82,7 @@ typedef enum
    VPXDMDStyle_Pixelated,
    VPXDMDStyle_Smoothed,
    VPXDMDStyle_CRT,
+   VPXDMDStyle_Colorized,
 } VPXDisplayRenderStyle;
 
 typedef enum

@@ -302,6 +302,7 @@ void Renderer::ApplyTableSettings()
       m_dmdDotProperties[profile].y = m_table->GetSettings().GetDMD_ProfileDotSharpness(profile);
       m_dmdDotProperties[profile].w = m_table->GetSettings().GetDMD_ProfileDiffuseGlow(profile);
       m_dmdColorFade[profile] = clampToRange(Settings::GetDMD_ProfileColorFade_Property(profile), m_table->GetSettings().GetDMD_ProfileColorFade(profile));
+      m_dmdBrightnessCompensation[profile] = m_table->GetSettings().GetDMD_ProfileBrightnessCompensation(profile);
       m_dmdUnlitDotColor[profile] = convertColor(m_table->GetSettings().GetDMD_ProfileUnlitDotColor(profile), 1.f);
       // Convert color as settings are sRGB color while shader needs linear RGB color
       m_dmdDotColor[profile].x = InvsRGB(m_dmdDotColor[profile].x);
@@ -1119,6 +1120,32 @@ static vec4 GetDisplayLitColor(const vec3& lit, const vec3& unlit, const vec3& g
    return vec4(c.x, c.y, c.z, fullY / displayOutput.white);
 }
 
+// Dot size and sharpness keeping the light of a DMD on an output short of the dot luminance. The dot center, raised for its darkened border
+// (fullColor / GetDotEmission), is shown at GetDisplayLevel of it, so the display shows that level times (size / profile size)^2 of its
+// calibrated light. Short of it, the dot is enlarged and sharpened (the size a bit faster) until it is kept, both up to 1. fullColor is
+// the color of a uniform lit dot through the glass, white the output white or peak (see DisplayOutput)
+static Vertex2D GetCompensatedDot(const float size, const float sharpness, const vec3& fullColor, const float white, const float fade)
+{
+   const auto relativeLight = [&](const float s, const float h)
+   {
+      const float e = max(GetDotEmission(s, h), 0.01f);
+      return GetDisplayLevel(vec3(fullColor.x / e, fullColor.y / e, fullColor.z / e), white, fade) * (s * s) / max(size * size, 1e-6f);
+   };
+   const auto dotAt = [size, sharpness](const float t) { return Vertex2D(size + (1.f - size) * min(1.f, 1.25f * t), sharpness + (1.f - sharpness) * t); };
+   if ((size >= 1.f && sharpness >= 1.f) || relativeLight(size, sharpness) >= 0.999f)
+      return Vertex2D(size, sharpness);
+   if (const Vertex2D most = dotAt(1.f); relativeLight(most.x, most.y) < 1.f)
+      return most; // Can not be fully compensated
+   float lo = 0.f, hi = 1.f;
+   for (int i = 0; i < 16; i++)
+   {
+      const float t = 0.5f * (lo + hi);
+      const Vertex2D dot = dotAt(t);
+      (relativeLight(dot.x, dot.y) < 1.f ? lo : hi) = t;
+   }
+   return dotAt(hi);
+}
+
 // World space position derivatives of a display quad along its u and v coordinates (tangent, bitangent)
 static void ComputeDisplayTangents(const Vertex3D_NoTex2* const vertices, Vertex3Ds& tangent, Vertex3Ds& bitangent)
 {
@@ -1281,6 +1308,21 @@ Renderer::DisplayOutput Renderer::GetBackdropDisplayOutput() const
    return { ColorSpace::Tonemapped, invExposure };
 }
 
+Vertex2D Renderer::GetDMDDrawnDot(const int profile, const vec3& color, const float brightness, const bool isLuminanceFrame, const vec3& glassTint,
+   const DisplayOutput& displayOutput) const
+{
+   // Compensated on SDR outputs for Auto, on HDR outputs too for On (they need it when short of headroom), never in the scene
+   const Vertex2D dot(m_dmdDotProperties[profile].x, m_dmdDotProperties[profile].y);
+   const int compensation = m_dmdBrightnessCompensation[profile];
+   const bool isHDR = displayOutput.colorSpace == ColorSpace::Tonemapped_HDR || displayOutput.colorSpace == ColorSpace::Encoded_HDR;
+   if (displayOutput.colorSpace == ColorSpace::Linear || compensation == 2 || (compensation == 0 && isHDR))
+      return dot;
+   const vec3 dotColor = isLuminanceFrame ? GetEmitterColor(color, m_dmdDotColor[profile]) : color;
+   const float full = brightness * m_dmdDotColor[profile].w;
+   return GetCompensatedDot(dot.x, dot.y, vec3(dotColor.x * full * glassTint.x, dotColor.y * full * glassTint.y, dotColor.z * full * glassTint.z), displayOutput.white,
+      m_dmdColorFade[profile]);
+}
+
 void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& color, const float brightness, const std::shared_ptr<BaseTexture>& dmd, const float alpha,
    const float addBlendModulate, const DisplayOutput& displayOutput, const Vertex3D_NoTex2* vertices, const vec4& emitterPad, const vec3& glassTint, const float glassRougness,
    ITexManCacheable* const glassTex, const vec4& glassArea, const vec3& glassAmbient, const bool unmirror)
@@ -1307,11 +1349,6 @@ void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& co
    {
       SetupDisplayRenderer(isBackdrop, vertices, emitterPad, glassTint, glassRougness, glassTex, glassArea, glassAmbient, unmirror);
 
-      // The dot shading darkens the dot border: lit and unlit dots are raised to emit the light of the uniform dots they are calibrated for
-      // (capped, as a very low Dot Sharpness leaves little light)
-      const float dotGain = 1.f / max(GetDotEmission(m_dmdDotProperties[profile].x, m_dmdDotProperties[profile].y), 0.01f);
-      const float fullBrightness = brightness * m_dmdDotColor[profile].w * dotGain;
-      const vec3 unlitColor(m_dmdUnlitDotColor[profile].x * dotGain, m_dmdUnlitDotColor[profile].y * dotGain, m_dmdUnlitDotColor[profile].z * dotGain);
       // Luminance frames take the profile tint, RGB frames carry their own colors (only scaled by the part color)
       // TODO RGB (colorized) frames are authored for SDR (white = SDR white): not raised by GetEmitterColor, a saturated color keeps the luminance
       // of its sRGB value, not the calibrated one of a luminance frame with the same tint. Both look about the same on a SDR output at Color
@@ -1319,10 +1356,20 @@ void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& co
       // orange neon tint). Raising RGB frames would have to be done per pixel in the shader, and would no longer show them as authored:
       // decide if wanted
       const vec3 dotColor = dmd->m_format == BaseTexture::BW_FP32 ? GetEmitterColor(color, m_dmdDotColor[profile]) : color;
+      // Outputs short of the dot luminance draw the dots larger and sharper (see GetDMDDrawnDot), the unlit dots keeping their light
+      const Vertex2D dot = GetDMDDrawnDot(profile, color, brightness, dmd->m_format == BaseTexture::BW_FP32, glassTint, displayOutput);
+      const float dotSize = dot.x, dotSharpness = dot.y;
+      const float unlitScale = m_dmdDotProperties[profile].x * m_dmdDotProperties[profile].x / max(dotSize * dotSize, 1e-6f);
+      // The dot shading darkens the dot border: lit and unlit dots are raised to emit the light of the uniform dots they are calibrated for
+      // (capped, as a very low Dot Sharpness leaves little light)
+      const float dotGain = 1.f / max(GetDotEmission(dotSize, dotSharpness), 0.01f);
+      const float fullBrightness = brightness * m_dmdDotColor[profile].w * dotGain;
+      const vec3 unlitColor(m_dmdUnlitDotColor[profile].x * dotGain * unlitScale, m_dmdUnlitDotColor[profile].y * dotGain * unlitScale,
+         m_dmdUnlitDotColor[profile].z * dotGain * unlitScale);
       const vec4 lit = GetDisplayLitColor(vec3(dotColor.x * fullBrightness, dotColor.y * fullBrightness, dotColor.z * fullBrightness), unlitColor, glassTint,
          displayOutput, m_dmdColorFade[profile]);
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vColor_Intensity, lit.x, lit.y, lit.z, // Dot color (applied for luminance as well as sRGB frames)
-         m_dmdDotProperties[profile].w * GetDotHaloGain(m_dmdDotProperties[profile].x, m_dmdDotProperties[profile].y)); // Diffuse strength, the glow carrying the light of the dots
+         m_dmdDotProperties[profile].w * GetDotHaloGain(dotSize, dotSharpness)); // Diffuse strength, the glow carrying the light of the dots
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::staticColor_Alpha, unlitColor.x, unlitColor.y, unlitColor.z, // Unlit dot color (ambient)
          static_cast<float>(displayOutput.colorSpace)); // Output color space (see Renderer::ColorSpace)
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::vRes_Alpha_time, static_cast<float>(dmd->width()), static_cast<float>(dmd->height()), // DMD size in dots
@@ -1331,8 +1378,8 @@ void Renderer::SetupDMDRender(int profile, const bool isBackdrop, const vec3& co
       m_renderDevice->m_DMDShader->SetVector(ShaderUniform::displayProperties,
          dmd->m_format != BaseTexture::BW_FP32 ? 1.f : 0.f, // luminance or (s)RGB frame source
          0.5f
-            * (1.0f + (1.0f / (2.0f /*N_SAMPLES*/ + 0.5f)) * m_dmdDotProperties[profile].x / 2.0f), // Internal SDF offset to obtain 0.5 at dot border, increasing inside, decreasing outside
-         0.5f + 0.5f * (m_dmdDotProperties[profile].x * (1.0f - m_dmdDotProperties[profile].y) /* Dot border darkening */), // Dot internal SDF threshold
+            * (1.0f + (1.0f / (2.0f /*N_SAMPLES*/ + 0.5f)) * dotSize / 2.0f), // Internal SDF offset to obtain 0.5 at dot border, increasing inside, decreasing outside
+         0.5f + 0.5f * (dotSize * (1.0f - dotSharpness) /* Dot border darkening */), // Dot internal SDF threshold
          lit.w); // Luminance of a fully lit dot relative to the output white or peak (see GetDisplayLitColor)
       m_renderDevice->m_DMDShader->SetTexture(ShaderUniform::displayTex, dmd.get());
       m_renderDevice->m_DMDShader->SetTechnique(ShaderTechnique::display_DMD_world);
@@ -1908,7 +1955,8 @@ void Renderer::DrawMatrixDisplay(VPXRenderContext2D* ctx, VPXDisplayRenderStyle 
    }
    else
    {
-      g_pplayer->m_renderer->SetupDMDRender(style, ctx->is2D, vec3(dispTintR, dispTintG, dispTintB), brightness, dTex, alpha,
+      const int profile = style == VPXDMDStyle_Colorized ? Renderer::kColorizedDMDProfile : clamp(static_cast<int>(style), 0, 6);
+      g_pplayer->m_renderer->SetupDMDRender(profile, ctx->is2D, vec3(dispTintR, dispTintG, dispTintB), brightness, dTex, alpha,
          0.f, // Never additive, this path draws opaque (blending is disabled above)
          g_pplayer->m_renderer->m_ancillaryRenderSetup.displayOutput, //
          vertices, vec4(dispPadL, dispPadT, dispPadR, dispPadB), vec3(glassTintR, glassTintG, glassTintB), glassRoughness, gTex.get(),

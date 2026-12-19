@@ -8,7 +8,7 @@
 	Visuals:
 		- DMD:
 			Rect: [0,0,128,16]
-			Style: Neon Plasma
+			Style: Auto
 			Size: [128, 16]
 			Glass:
 				Roughness: 0.24

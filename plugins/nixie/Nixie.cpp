@@ -279,7 +279,9 @@ bool Nixie::Render(VPXRenderContext2D* ctx)
             glassArea.w = visual.glassArea.w / static_cast<float>(texInfo->height);
          }
          VPXDisplayRenderStyle style;
-         if (visual.type == VisualType::DMD)
+         if (visual.type == VisualType::DMD && visual.liveStyle == -1) // Auto: Colorized for Serum and VNI colorizations, else Neon Plasma
+            style = (dmd.source->hardware & CTLPI_DISPLAY_HARDWARE_FAMILY_MASK) == CTLPI_DISPLAY_HARDWARE_RGB_LED ? VPXDMDStyle_Colorized : VPXDMDStyle_Plasma;
+         else if (visual.type == VisualType::DMD)
             style = static_cast<VPXDisplayRenderStyle>(visual.liveStyle);
          else
          {

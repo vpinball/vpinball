@@ -79,6 +79,7 @@ void FlasherVisualsProperty::UpdateVisuals(const int dispid /*=-1*/)
             m_styleCombo.AddString("Yellow LED");
             m_styleCombo.AddString("Generic Plasma");
             m_styleCombo.AddString("Generic LED");
+            m_styleCombo.AddString("Colorized");
             UpdateVisuals(IDC_DMD);
             break;
          case FlasherData::DISPLAY:
