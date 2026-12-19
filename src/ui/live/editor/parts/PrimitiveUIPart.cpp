@@ -111,7 +111,10 @@ void PrimitiveUIPart::UpdatePropertyPane(PropertyPane& props)
    if (m_pendingMeshExport && !m_pendingMeshExport->empty())
    {
       // A file was selected: reset the options to their defaults and show the export option dialog
-      m_meshExportFileName = *m_pendingMeshExport;
+      std::filesystem::path file = PathFromUTF8(*m_pendingMeshExport);
+      if (lowerCase(PathToUTF8(file.extension())) != ".obj"s)
+         file += ".obj";
+      m_meshExportFileName = PathToUTF8(file);
       m_pendingMeshExport = nullptr;
       m_meshUnitsMeters = false;
       m_meshExportFailed = false;
