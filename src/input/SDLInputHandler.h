@@ -77,6 +77,22 @@ public:
          SDL_UpdateJoysticks();
    }
 
+   // Time of a keyboard or mouse event. On Windows, SDL gives the window message time, which advances by ~15.6 ms system ticks. The event
+   // happened in the tick after it and before its reception, which is now (events are handled as polled, every ~0.1 ms while the main thread
+   // runs): the reception time is used, capped to the end of the tick for main thread stalls. Raw keyboard input (and so GameInput, see
+   // VPX_WINDOWS_GAMEINPUT) timestamps keys precisely
+   uint64_t MessageEventTimestamp(const uint64_t sdlTimestampNs, [[maybe_unused]] const bool isKeyboard) const
+   {
+#ifdef _WIN32
+      if (isKeyboard && m_rawKeyboard)
+         return sdlTimestampNs;
+      constexpr uint64_t systemTickNs = 15625000; // 1/64 s
+      return std::min(SDL_GetTicksNS(), sdlTimestampNs + systemTickNs);
+#else
+      return sdlTimestampNs;
+#endif
+   }
+
    void HandleSDLEvent(const SDL_Event& e)
    {
       switch (e.type)
@@ -84,13 +100,13 @@ public:
       case SDL_EVENT_KEY_DOWN:
       case SDL_EVENT_KEY_UP:
          if (e.key.repeat == 0)
-            m_pininput.PushButtonEvent(m_pininput.GetKeyboardDeviceId(), static_cast<uint16_t>(e.key.scancode), e.key.timestamp, e.key.down);
+            m_pininput.PushButtonEvent(m_pininput.GetKeyboardDeviceId(), static_cast<uint16_t>(e.key.scancode), MessageEventTimestamp(e.key.timestamp, true), e.key.down);
          break;
 
       case SDL_EVENT_MOUSE_BUTTON_DOWN:
       case SDL_EVENT_MOUSE_BUTTON_UP:
          if (e.button.which != SDL_TOUCH_MOUSEID && e.button.which != SDL_PEN_MOUSEID)
-            m_pininput.PushButtonEvent(m_pininput.GetMouseDeviceId(), e.button.button, e.button.timestamp, e.button.down);
+            m_pininput.PushButtonEvent(m_pininput.GetMouseDeviceId(), e.button.button, MessageEventTimestamp(e.button.timestamp, false), e.button.down);
          break;
 
       case SDL_EVENT_JOYSTICK_ADDED: OnJoystickAdded(e.jdevice.which); break;
@@ -682,6 +698,9 @@ private:
    }
 
    InputManager& m_pininput;
+#ifdef _WIN32
+   const bool m_rawKeyboard = SDL_GetHintBoolean(SDL_HINT_WINDOWS_RAW_KEYBOARD, false); // Set at startup or by the environment, see MessageEventTimestamp
+#endif
    vector<SDL_Joystick*> m_joysticks;
    ankerl::unordered_dense::map<SDL_JoystickID, uint16_t> m_joystickIds;
 };

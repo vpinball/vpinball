@@ -104,10 +104,12 @@ void BlueprintPane::RenderContextMenu()
                   point->ToggleSlingshot();
             });
       }
+      // Before the tools: applying one rebuilds the curve, deleting the points of targets (one click per frame, so Delete can not follow)
+      const bool canDelete = std::ranges::any_of(targets, [](const DragPoint* point) { return point->CanDelete(); });
       if (targets == editor.m_pointSel)
          CurveEditOp::RenderMenuItems(editor, MenuCheckColumnWidth()); // Point edit mode tools (bevel,...): they apply to the point selection
       ImGui::Separator();
-      if (MenuItemCheckColumn("Delete Point", false, std::ranges::any_of(targets, [](const DragPoint* point) { return point->CanDelete(); })))
+      if (MenuItemCheckColumn("Delete Point", false, canDelete))
          pointOp(
             [&editor](DragPoint* point)
             {

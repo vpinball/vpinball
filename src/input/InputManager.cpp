@@ -656,6 +656,13 @@ void InputManager::ProcessInput()
 
 void InputManager::HandleSDLEvent(const SDL_Event& e) { m_sdlHandler->HandleSDLEvent(e); }
 
+// TODO timestamp aware input: keyboard, joystick and OpenPinDev button events are applied when they are processed, so with BGFX (input
+// processed outside of the physics loop, which then catches up to the current time in 1 ms steps) a press lands anywhere within the last
+// poll period relative to the physics: up to a frame of timing jitter (flipper timing). Queue the events with their timestamp instead, and
+// dispatch each one (script KeyDown/KeyUp, flipper actions) inside the physics loop at the step matching it, events older than the current
+// physics time being applied right away. This needs precise timestamps: OpenPinDev reports and SDL joystick events have them, and Windows
+// keyboard and mouse events are stamped at their reception, falling back to the ~15.6 ms system tick only during main thread stalls (see
+// SDLInputHandler::MessageEventTimestamp). The flipper latency measurement (OnFlipperKeyPressed) must stay consistent with it
 void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_t timestampNs, bool isPressed)
 {
    m_lastButtonEventNs = timestampNs;
@@ -1949,12 +1956,7 @@ void InputManager::OnFlipperRotateToEnd(const string& flipperName)
    m_flipGameLatencySumUs += gameLatencyUs;
    m_flipGameLatencyMaxUs = max(m_flipGameLatencyMaxUs, gameLatencyUs);
    m_flipRealLatencyMaxUs = max(m_flipRealLatencyMaxUs, realLatencyUs);
-#ifdef _WIN32
-   // Windows Raw input is disabled, so the timestamps are wrong (aligned to artificial 16ms) and do not correspond to the actual input event time. Therefore a higher threshold is used to avoid false positives.
-   constexpr int64_t lateThresholdUs = 25000; 
-#else
    constexpr int64_t lateThresholdUs = 10000;
-#endif
    if (gameLatencyUs > lateThresholdUs)
    {
       m_lateFlipCount++;

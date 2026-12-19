@@ -237,6 +237,14 @@ static void SetNVIDIAThreadOptimization(NvThreadOptimization threadedOptimizatio
 }
 #endif
 
+// Windows GameInput (inbox since Windows 10 19H1, newer versions through Microsoft's redistributable): readings with microsecond timestamps
+// for the keyboard, the mouse (relative mode only) and gamepads (SDL leaves other controllers, like pinball boards, to its other backends).
+// Off by default: SDL reads the keyboard through it in its raw keyboard mode, which breaks its workaround for lost Shift releases (sticky
+// flippers, see Player::Player), and it brings no latency gain (the readings are pulled with the other events)
+#ifndef VPX_WINDOWS_GAMEINPUT
+#define VPX_WINDOWS_GAMEINPUT 0
+#endif
+
 extern "C" int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lpCmdLine*/, int /*nShowCmd*/)
 {
    #if defined(ENABLE_OPENGL) && !defined(__STANDALONE__)
@@ -244,6 +252,15 @@ extern "C" int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, 
    #endif
 
    Logger::Init();
+
+#if defined(_WIN32) && VPX_WINDOWS_GAMEINPUT
+   // Before any SDL initialization (the settings initialize the video subsystem)
+   SDL_SetHint(SDL_HINT_WINDOWS_GAMEINPUT, "1"); // Keyboard and mouse, used by SDL's raw input modes
+   SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
+   SDL_SetHint(SDL_HINT_JOYSTICK_GAMEINPUT, "1"); // Gamepads
+   SDL_SetHint(SDL_HINT_JOYSTICK_GAMEINPUT_RAW, "1"); // Xbox controllers through their own protocol (GIP, GameInput 3 and newer)
+   PLOGI << "Windows GameInput input enabled";
+#endif
 
 #ifndef __STANDALONE__
    // Default message sink for the whole application lifetime: report user messages through
