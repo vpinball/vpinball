@@ -1,0 +1,19 @@
+--- a/src/audio/emscripten/SDL_emscriptenaudio.c
++++ b/src/audio/emscripten/SDL_emscriptenaudio.c
+@@ -118,6 +118,7 @@
+             SDL3.audio_recording = undefined;
+         } else {
+             if (SDL3.audio_playback.scriptProcessorNode != undefined) {
++                SDL3.audio_playback.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) {};
+                 SDL3.audio_playback.scriptProcessorNode.disconnect();
+             }
+             if (SDL3.audio_playback.silenceTimer !== undefined) {
+@@ -129,7 +130,7 @@
+             SDL3.audioContext.close();
+             SDL3.audioContext = undefined;
+         }
+-    }, device->recording);
++    }, (int)device->recording);
+ 
+     SDL_free(device->hidden->mixbuf);
+     SDL_free(device->hidden);

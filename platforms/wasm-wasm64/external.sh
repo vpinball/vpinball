@@ -44,7 +44,7 @@ cd "external/wasm-wasm64/${BUILD_TYPE}"
 # build SDL3, SDL3_image, SDL3_ttf
 #
 
-SDL3_EXPECTED_SHA="${SDL_SHA}-${SDL_IMAGE_SHA}-${SDL_TTF_SHA}_002"
+SDL3_EXPECTED_SHA="${SDL_SHA}-${SDL_IMAGE_SHA}-${SDL_TTF_SHA}"
 SDL3_FOUND_SHA="$([ -f SDL3/cache.txt ] && cat SDL3/cache.txt || echo "")"
 
 if [ "${SDL3_EXPECTED_SHA}" != "${SDL3_FOUND_SHA}" ]; then
@@ -58,6 +58,7 @@ if [ "${SDL3_EXPECTED_SHA}" != "${SDL3_FOUND_SHA}" ]; then
    tar xzf SDL-${SDL_SHA}.tar.gz
    mv SDL-${SDL_SHA} SDL
    cd SDL
+   patch -p1 < ../../../../../platforms/wasm-wasm64/SDL.patch
    emcmake cmake \
       -DSDL_SHARED=OFF \
       -DSDL_STATIC=ON \
@@ -229,7 +230,7 @@ fi
 # build zlib
 #
 
-ZLIB_EXPECTED_SHA="${ZLIB_SHA}_001"
+ZLIB_EXPECTED_SHA="${ZLIB_SHA}"
 ZLIB_FOUND_SHA="$([ -f zlib/cache.txt ] && cat zlib/cache.txt || echo "")"
 
 if [ "${ZLIB_EXPECTED_SHA}" != "${ZLIB_FOUND_SHA}" ]; then
@@ -432,7 +433,7 @@ fi
 #
 
 # x264 is linked into FFmpeg to provide in-process H.264 capture encoding
-X264_EXPECTED_SHA="${X264_SHA}_002"
+X264_EXPECTED_SHA="${X264_SHA}"
 X264_FOUND_SHA="$([ -f x264/cache.txt ] && cat x264/cache.txt || echo "")"
 
 if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
@@ -465,7 +466,7 @@ fi
 #
 
 # Local media decoding and H.264/F4V capture encoding only: no network (protocols)
-FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_${X264_SHA}_003"
+FFMPEG_EXPECTED_SHA="${FFMPEG_SHA}_${X264_SHA}"
 FFMPEG_FOUND_SHA="$([ -f ffmpeg/cache.txt ] && cat ffmpeg/cache.txt || echo "")"
 
 if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
@@ -519,7 +520,7 @@ fi
 # build libogg, libopus, opusfile (Opus sounds)
 #
 
-OPUS_EXPECTED_SHA="${LIBOGG_SHA}-${LIBOPUS_SHA}-${OPUSFILE_SHA}_001"
+OPUS_EXPECTED_SHA="${LIBOGG_SHA}-${LIBOPUS_SHA}-${OPUSFILE_SHA}"
 OPUS_FOUND_SHA="$([ -f opus/cache.txt ] && cat opus/cache.txt || echo "")"
 
 if [ "${OPUS_EXPECTED_SHA}" != "${OPUS_FOUND_SHA}" ]; then
@@ -588,7 +589,7 @@ fi
 # build libmysofa
 #
 
-LIBMYSOFA_EXPECTED_SHA="${LIBMYSOFA_SHA}-${ZLIB_SHA}_001"
+LIBMYSOFA_EXPECTED_SHA="${LIBMYSOFA_SHA}-${ZLIB_SHA}"
 LIBMYSOFA_FOUND_SHA="$([ -f libmysofa/cache.txt ] && cat libmysofa/cache.txt || echo "")"
 
 if [ "${LIBMYSOFA_EXPECTED_SHA}" != "${LIBMYSOFA_FOUND_SHA}" ]; then
@@ -626,7 +627,7 @@ fi
 # build libspatialaudio
 #
 
-LIBSPATIALAUDIO_EXPECTED_SHA="${LIBSPATIALAUDIO_SHA}-${LIBMYSOFA_SHA}_001"
+LIBSPATIALAUDIO_EXPECTED_SHA="${LIBSPATIALAUDIO_SHA}-${LIBMYSOFA_SHA}"
 LIBSPATIALAUDIO_FOUND_SHA="$([ -f libspatialaudio/cache.txt ] && cat libspatialaudio/cache.txt || echo "")"
 
 if [ "${LIBSPATIALAUDIO_EXPECTED_SHA}" != "${LIBSPATIALAUDIO_FOUND_SHA}" ]; then
