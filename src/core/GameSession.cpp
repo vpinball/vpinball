@@ -23,6 +23,10 @@
 #include "renderer/Shader.h"
 #include "ui/live/LiveUI.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 // The table session lifecycle is owned by the session object, with the host services
 // (renderer, audio, input, UI, plugins) reached through the player until the service
 // dependencies are peeled out with the mode layer.
@@ -656,4 +660,8 @@ void GameSession::ShutdownTableSession(Player& host)
    }
    m_dmdSize = int2(0, 0);
    m_dmdFrameId = 0;
+
+#ifdef __EMSCRIPTEN__
+   MAIN_THREAD_EM_ASM({ if (Module.onTableClosed) Module.onTableClosed(); });
+#endif
 }
