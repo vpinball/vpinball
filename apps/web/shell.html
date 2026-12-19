@@ -530,16 +530,18 @@ const LAZY_CHUNK_CACHE = 16;
 let memfsFileOps;
 
 function readBlobSync(blob) {
-   const url = URL.createObjectURL(blob);
+   const url = URL.createObjectURL(new Blob(['x', blob]));
    const xhr = new XMLHttpRequest();
    xhr.open('GET', url, false);
    xhr.overrideMimeType('text/plain; charset=x-user-defined');
    xhr.send();
    URL.revokeObjectURL(url);
    const text = xhr.responseText;
-   const data = new Uint8Array(text.length);
-   for (let i = 0; i < text.length; i++)
-      data[i] = text.charCodeAt(i);
+   if (text.length !== blob.size + 1)
+      throw new Module.FS.ErrnoError(29);
+   const data = new Uint8Array(blob.size);
+   for (let i = 0; i < data.length; i++)
+      data[i] = text.charCodeAt(i + 1);
    return data;
 }
 
