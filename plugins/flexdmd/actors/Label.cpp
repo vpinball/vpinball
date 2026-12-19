@@ -83,8 +83,8 @@ void Label::Draw(Flex::SurfaceGraphics* pGraphics)
             float lx = 0;
             float ly = 0;
             Layout::Align(m_alignment, static_cast<float>(m_pFont->MeasureFont(line).w), static_cast<float>(GetPrefHeight()), GetWidth(), GetHeight(), lx, ly);
-            if (GetFlexDMD()->GetRuntimeVersion() <= 1008) // FIXME check this against original code. Is it a cast or a rounding ?
-               m_pFont->DrawText_(pGraphics, (int)roundf(GetX() + lx), (int)roundf(GetY() + y), line);
+            if (GetFlexDMD()->GetRuntimeVersion() <= 1008)
+               m_pFont->DrawText_(pGraphics, (int)(GetX() + lx), (int)(GetY() + y), line);
             else
                m_pFont->DrawText_(pGraphics, (int)floorf(GetX() + lx), (int)floorf(GetY() + y), line);
             y += (float)m_pFont->GetBitmapFont()->GetLineHeight();
@@ -94,8 +94,8 @@ void Label::Draw(Flex::SurfaceGraphics* pGraphics)
          float x = 0;
          float y = 0;
          Layout::Align(m_alignment, (float)GetPrefWidth(), (float)GetPrefHeight(), GetWidth(), GetHeight(), x, y);
-         if (GetFlexDMD()->GetRuntimeVersion() <= 1008) // FIXME check this against original code. Is it a cast or a rounding ?
-            m_pFont->DrawText_(pGraphics, (int)roundf(GetX() + x), (int)roundf(GetY() + y), m_text);
+         if (GetFlexDMD()->GetRuntimeVersion() <= 1008)
+            m_pFont->DrawText_(pGraphics, (int)(GetX() + x), (int)(GetY() + y), m_text);
          else
             m_pFont->DrawText_(pGraphics, (int)floorf(GetX() + x), (int)floorf(GetY() + y), m_text);
       }
