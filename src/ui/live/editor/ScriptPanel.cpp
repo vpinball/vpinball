@@ -1144,7 +1144,7 @@ void ScriptPanel::RenderPane(const AreaRect &rect, const int leafId)
       if (ImGui::IsItemDeactivatedAfterEdit())
          g_settingsService.GetAppSettings().SetEditor_ExternalScriptEditor(m_extEditorCmd, false);
       ImGui::SameLine();
-      const bool canOpenExternal = !readOnly && !m_extEditorCmd.empty();
+      const bool canOpenExternal = !m_editor.IsInspectMode() && !m_editor.m_table->IsLocked() && !m_extEditorCmd.empty();
       ImGui::BeginDisabled(!canOpenExternal);
       if (IconButtonInk(ICON_LC_EXTERNAL_LINK, "##OpenExternal"))
          OpenInExternalEditor();
