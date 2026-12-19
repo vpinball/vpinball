@@ -93,7 +93,11 @@ void MSGPIAPI VPXPluginAPIImpl::GetActiveViewSetup(VPXViewSetupDef* view)
    view->viewY = viewSetup.mViewY;
    view->viewZ = viewSetup.mViewZ;
    view->lookAt = viewSetup.mLookAt;
-   view->viewportRotation = viewSetup.mViewportRotation;
+   // The rotation actually applied to the playfield output (a cabinet view at 0 follows the display orientation, see ViewSetup::GetRotation),
+   // computed like RenderView::EnsureLayout without updating the view layout (which belongs to the render thread). VR applies none
+   const Renderer* const renderer = g_pplayer->m_renderer.get();
+   view->viewportRotation = (renderer->m_stereo3D == STEREO_VR) ? 0.f
+      : viewSetup.GetRotation(renderer->GetPrimaryView()->GetDisplayAspectRatio(), g_pplayer->m_ptable->GetViewMode() == ViewSetupID::Cabinet);
    view->FOV = viewSetup.mFOV;
    view->layback = viewSetup.mLayback;
    view->viewHOfs = viewSetup.mViewHOfs;

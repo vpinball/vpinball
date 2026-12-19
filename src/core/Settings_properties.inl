@@ -935,7 +935,7 @@ PropArray(DMD, ProfileColorFade, float, Float, Float, m_propDMD_Profile1ColorFad
 PropInt(Alpha, Profile1Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x002D52FF);
 PropInt(Alpha, Profile1Unlit, "Unlit Color"s, "Color of unlit segments"s, 0x000000, 0xFFFFFF, 0x404040);
 PropFloat(Alpha, Profile1Brightness, "Brightness"s, "Brightness level (1 = SDR white)"s, 0.001f, 25.f, 2.5f);
-PropFloat(Alpha, Profile1DiffuseGlow, "Diffuse Glow"s, "Light of the glow around the segments, relative to the light of the segments (1 = the glass only spreads it). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 1.f);
+PropFloat(Alpha, Profile1DiffuseGlow, "Diffuse Glow"s, "Light of the glow around the segments, relative to the light of the segments (1 = the glass only spreads it, otherwise energy loss/increase). Only seen through rough glass (glass roughness or glass image of the display)"s, 0.f, 10.f, 1.f);
 PropFloat(Alpha, Profile1ColorFade, "Color Fade"s, "Saturated colors can trade color for white if the output can not show the brightness of that color: 0 keeps exact colors (brightness above it has no effect), otherwise fade brightest shades toward white"s, 0.f, 1.f, 0.75f);
 // VFD Blueish: 488 nm, bluer than the ZnO:Zn phosphor (see VFD Greenish): the look of a display behind a blue filter, not a phosphor color
 PropInt(Alpha, Profile2Color, "Color"s, "Color of lit segments"s, 0x000000, 0xFFFFFF, 0x00FFEF3F);
