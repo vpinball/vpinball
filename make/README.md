@@ -225,14 +225,14 @@ cd apps/android
 <details>
 <summary>wasm-wasm64 (Web)</summary>
 
-> Built with [Emscripten](https://emscripten.org/) 6.0.13 as 64-bit WebAssembly (Memory64), which needs Chrome 133 or Firefox 134 and later. The output is `vpinball.html` plus its `.js`, `.wasm` and `.data` files in the build folder.
+> Built with [Emscripten](https://emscripten.org/) 7.0.5 as 64-bit WebAssembly (Memory64), which needs Chrome 133 or Firefox 134 and later. The output is `vpinball.html` plus its `.js`, `.wasm` and `.data` files in the build folder.
 
 ```
 brew install cmake bison curl pkgconf
 export PATH="$(brew --prefix bison)/bin:$PATH"
 git clone https://github.com/emscripten-core/emsdk.git
-emsdk/emsdk install 6.0.13
-emsdk/emsdk activate 6.0.13
+emsdk/emsdk install 7.0.5
+emsdk/emsdk activate 7.0.5
 source emsdk/emsdk_env.sh
 platforms/wasm-wasm64/external.sh
 emcmake cmake -DPLATFORM=wasm -DARCH=wasm64 -DCMAKE_BUILD_TYPE=Release -B build/wasm-wasm64

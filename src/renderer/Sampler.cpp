@@ -7,6 +7,7 @@
 #if defined(ENABLE_BGFX)
 #include "math/math.h"
 #include "TextureCompressor.h"
+#include <bit>
 #include <bx/allocator.h>
 #include <bx/readerwriter.h>
 #include <bx/endian.h>
