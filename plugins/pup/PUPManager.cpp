@@ -5,6 +5,8 @@
 #include "PUPTrigger.h"
 #include "PUPCustomPos.h"
 
+#include "plugins/ColorSpace.h"
+
 #pragma warning(push)
 #pragma warning(disable : 4267)
 #include "RSJparser/RSJparser.tcc"
@@ -1002,15 +1004,18 @@ int PUPManager::ProcessDmdFrame(const DisplaySrcId& src, const uint8_t* frame)
       // This boils down to a 2x2 box filter in this case (256(or lower) x 64 -> 128 x 32), also no border checking needed then
       // (which is also the same thing that PinMAME used internally to drive PinDMDs and the like for 256x64)
       // (for the 192x64 case, only every 2nd pixel was filtered there in order to also output 128x32, while this routine here outputs a centered 96x32 image)
-      // For 4 bit frames, the box filter averages the RGB channels (rounded to bytes) and the luminance is rounded half to even,
-      // validated against the Nightmare Before Christmas Pup pack captures (FlexDMD, 256x64 RGB)
+      // For 4 bit frames (validated against the Nightmare Before Christmas Pup pack captures, FlexDMD 256x64 RGB), a level v is the HSL color
+      // of hue 0 and saturation 1: red 34 * v up to 255, the excess in green and blue (equal). The box filter averages these channels (rounded
+      // to bytes), and the identify level is the lightness of the result: DmdExtLightness16(R, G), red being the highest, green the lowest
       const unsigned int ofsX = (128 - (src.width / 2)) / 2;
+      const bool isRGB = src.identifyFormat == CTLPI_DISPLAY_ID_FORMAT_BITPLANE4;
       for (unsigned int y = 0; y < 32; y++)
       {
+         uint8_t* const __restrict dst = m_idFrame.data() + y * 128 + ofsX;
+#if 0 // keep this code around, in case at some point a radius greater than 1 is needed
          for (unsigned int x = 0; x < src.width / 2; x++)
          {
-#if 0 // keep this code around, in case at some point a radius greater than 1 is needed
-            float lum = 0., sum = 0.;
+            float lum = 0.f, red = 0.f, green = 0.f, sum = 0.f;
             constexpr int radius = 1;
             for (int dx = 1 - radius; dx <= radius; dx++)
             {
@@ -1021,30 +1026,37 @@ int PUPManager::ProcessDmdFrame(const DisplaySrcId& src, const uint8_t* frame)
                   const float weight = radius * radius - fabsf((float)dx - 0.5f) * fabsf((float)dy - 0.5f);
                   if (/*px >= 0 &&*/ static_cast<unsigned int>(px) < src.width //
                      && /*py >= 0 &&*/ static_cast<unsigned int>(py) < src.height) // unsigned int tests include the >= 0 ones
-                     lum += static_cast<float>(frame[py * src.width + px]) * weight;
+                  {
+                     const unsigned int v = frame[py * src.width + px];
+                     lum += static_cast<float>(v) * weight;
+                     red += static_cast<float>(std::min(34u * v, 255u)) * weight;
+                     green += static_cast<float>(34u * v > 255u ? 34u * v - 255u : 0u) * weight;
+                  }
                   sum += weight;
                }
             }
-            m_idFrame[y * 128 + ofsX + x] = (uint8_t)(lum / sum + 0.5f);
-#else
-            const unsigned int px = x * 2;
-            const unsigned int py = y * (2 * src.width);
-            const uint8_t quad[4] = { frame[py + px], frame[py + px + 1], frame[py + px + src.width], frame[py + px + src.width + 1] };
-            if (src.identifyFormat == CTLPI_DISPLAY_ID_FORMAT_BITPLANE4)
-            {
-               unsigned int r = 0, g = 0;
-               for (const uint8_t v : quad)
-               {
-                  r += std::min(34u * v, 255u);
-                  g += 34u * v > 255u ? 34u * v - 255u : 0u;
-               }
-               const double l = (static_cast<double>((r + 2) >> 2) / 255.0 + static_cast<double>((g + 2) >> 2) / 255.0) / 2.0;
-               m_idFrame[y * 128 + ofsX + x] = static_cast<uint8_t>(std::nearbyint(l * 15.0));
-            }
-            else
-               m_idFrame[y * 128 + ofsX + x] = static_cast<uint8_t>((quad[0] + quad[1] + quad[2] + quad[3] + 2) >> 2);
-#endif
+            dst[x] = isRGB ? VPXColorSpace::DmdExtLightness16(static_cast<unsigned int>(red / sum + 0.5f), static_cast<unsigned int>(green / sum + 0.5f))
+                           : static_cast<uint8_t>(lum / sum + 0.5f);
          }
+#else
+         const uint8_t* const __restrict row0 = frame + y * (2 * src.width);
+         const uint8_t* const __restrict row1 = row0 + src.width;
+         if (isRGB)
+         {
+            const auto red = [](const unsigned int v) { return std::min(34u * v, 255u); };
+            const auto green = [](const unsigned int v) { return 34u * v > 255u ? 34u * v - 255u : 0u; };
+            for (unsigned int x = 0; x < src.width / 2; x++)
+            {
+               const unsigned int a = row0[2 * x], b = row0[2 * x + 1], c = row1[2 * x], d = row1[2 * x + 1];
+               dst[x] = VPXColorSpace::DmdExtLightness16((red(a) + red(b) + red(c) + red(d) + 2) >> 2, (green(a) + green(b) + green(c) + green(d) + 2) >> 2);
+            }
+         }
+         else
+         {
+            for (unsigned int x = 0; x < src.width / 2; x++)
+               dst[x] = static_cast<uint8_t>((row0[2 * x] + row0[2 * x + 1] + row1[2 * x] + row1[2 * x + 1] + 2) >> 2);
+         }
+#endif
       }
       return static_cast<int>(m_dmd->MatchIndexed(m_idFrame.data(), 128, 32));
    }

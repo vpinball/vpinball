@@ -200,7 +200,7 @@ typedef struct VPXViewSetupDef
    float sceneScaleX, sceneScaleY, sceneScaleZ;        // [R_]
    float viewX, viewY, viewZ;                          // [RW]
    float lookAt;                                       // [R_]
-   float viewportRotation;                             // [R_]
+   float viewportRotation;                             // [R_] As applied to the playfield output (a cabinet view at 0 follows the display orientation)
    float FOV;                                          // [R_]
    float layback;                                      // [R_]
    float viewHOfs, viewVOfs;                           // [R_]

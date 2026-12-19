@@ -547,24 +547,25 @@ void FlexDMD::UpdateIdentifyFrame()
    SDL_Surface* surf = m_pSurface->GetSurface();
    SDL_LockSurface(surf);
    uint8_t* __restrict dst = m_idFrame.data();
-   for (int y = 0; y < m_height; ++y)
+   if (m_renderMode == RenderMode_DMD_RGB)
    {
-      const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
-      for (int x = 0; x < m_width; ++x, src += 3)
+      // DmdExt's HSL lightness (PUP triggers)
+      for (int y = 0; y < m_height; ++y)
       {
-         if (m_renderMode == RenderMode_DMD_RGB)
-         {
-            const double r = src[0] / 255.0;
-            const double g = src[1] / 255.0;
-            const double b = src[2] / 255.0;
-            const double l = (max(max(r, g), b) + min(min(r, g), b)) / 2.0;
-            *dst++ = static_cast<uint8_t>(std::nearbyint(l * 15.0));
-         }
-         else
-         {
-            const int v = min(static_cast<int>(0.2126f * (float)src[0] + 0.7152f * (float)src[1] + 0.0722f * (float)src[2]), 255);
-            *dst++ = static_cast<uint8_t>(v >> (m_renderMode == RenderMode_DMD_GRAY_2 ? 6 : 4));
-         }
+         const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+         for (int x = 0; x < m_width; ++x, src += 3)
+            *dst++ = VPXColorSpace::DmdExtLightness16(max(max(src[0], src[1]), src[2]), min(min(src[0], src[1]), src[2]));
+      }
+   }
+   else
+   {
+      // The palette index of UpdateColoredGrayFrame
+      const int shift = m_renderMode == RenderMode_DMD_GRAY_2 ? 6 : 4;
+      for (int y = 0; y < m_height; ++y)
+      {
+         const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+         for (int x = 0; x < m_width; ++x, src += 3)
+            *dst++ = static_cast<uint8_t>(min(static_cast<int>(0.2126f * (float)src[0] + 0.7152f * (float)src[1] + 0.0722f * (float)src[2]), 255) >> shift);
       }
    }
    SDL_UnlockSurface(surf);
