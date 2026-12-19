@@ -1765,7 +1765,7 @@ void Player::UpdateGameLogic()
 
 bool Player::IsUIOnlyFrameRateLimited() const
 {
-   if (m_playMode == PlayMode::Frontend || m_isLoading || m_isStartupLoading)
+   if (m_playMode == PlayMode::Frontend || m_playMode == PlayMode::FullEdit || m_isLoading || m_isStartupLoading)
       return true;
    if (m_playMode == PlayMode::CaptureAttract)
       return !m_captureFrameActive.load(std::memory_order_acquire);
