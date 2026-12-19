@@ -146,6 +146,7 @@ var Module = {
       });
       return {};
    },
+   onTableClosed: () => { saveTableFolder(); },
    onFileSaved: async (path) => {
       const handle = Module.vpxSaveHandles && Module.vpxSaveHandles[path];
       if (handle) {
@@ -367,6 +368,8 @@ function closeSettings() {
 
 let tableFolder = null;
 let importTime = 0;
+const savedTimes = new Map();
+let saving = Promise.resolve();
 const bundleDirs = new Set();
 
 function changedFiles(dir, out) {
@@ -379,7 +382,7 @@ function changedFiles(dir, out) {
       const stat = Module.FS.stat(path);
       if (Module.FS.isDir(stat.mode))
          changedFiles(path, out);
-      else if (stat.mtime.getTime() > importTime)
+      else if (stat.mtime.getTime() > importTime && stat.mtime.getTime() !== savedTimes.get(path))
          out.push(path);
    }
    return out;
@@ -390,21 +393,33 @@ async function writeBack(path) {
    const parts = path.substring(root.length + 1).split('/');
    let dir = tableFolder;
    try {
+      const node = Module.FS.lookupPath(path).node;
+      const mtime = Number(node.mtime);
       for (const part of parts.slice(0, -1))
          dir = await dir.getDirectoryHandle(part, { create: true });
-      const writable = await (await dir.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+      const handle = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+      const writable = await handle.createWritable();
       await writable.write(Module.FS.readFile(path));
       await writable.close();
+      const file = await handle.getFile();
+      if (Number(node.mtime) !== mtime)
+         return;
+      if (!Module.FS.streams.some(s => s?.node === node))
+         makeLazy(node, file);
+      savedTimes.set(path, Number(node.mtime));
    } catch (e) {
       console.error('Failed to save ' + path, e);
    }
 }
 
-async function saveTableFolder() {
-   if (!tableFolder)
-      return;
-   for (const path of changedFiles('/tables/' + tableFolder.name, []))
-      await writeBack(path);
+function saveTableFolder() {
+   saving = saving.then(async () => {
+      if (!tableFolder)
+         return;
+      for (const path of changedFiles('/tables/' + tableFolder.name, []))
+         await writeBack(path);
+   }).catch((e) => console.error('Failed to save the table folder', e));
+   return saving;
 }
 
 function download(path) {
@@ -530,9 +545,14 @@ function readBlobSync(blob) {
 
 function createLazyFile(dest, file) {
    Module.FS.writeFile(dest, new Uint8Array(0));
-   const node = Module.FS.lookupPath(dest).node;
+   makeLazy(Module.FS.lookupPath(dest).node, file);
+}
+
+function makeLazy(node, file) {
    memfsFileOps ??= { node: node.node_ops, stream: node.stream_ops };
    const { node: nodeOps, stream: streamOps } = memfsFileOps;
+   node.contents = new Uint8Array(0);
+   node.usedBytes = 0;
    node.atime = node.mtime = node.ctime = file.lastModified;
    let loaded = false;
    let dirty = false;
