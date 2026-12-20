@@ -414,8 +414,11 @@ void EditorUI::SaveTableAs()
          {
             std::filesystem::path path = PathFromUTF8(filelist[0]);
             const string extension = lowerCase(PathToUTF8(path.extension()));
-            if (filter >= 0 && filter < 2 && extension != ".vpx"s && extension != ".vpz"s)
-               path += "."s + res->filters[filter].pattern;
+            if (extension != ".vpx"s && extension != ".vpz"s)
+            {
+               const int format = (filter >= 0 && filter < 2) ? filter : 0;
+               path += "."s + res->filters[format].pattern;
+            }
             *res->result = PathToUTF8(path);
          }
          delete res;
