@@ -102,7 +102,7 @@ Run it from there; tests tagged `[render]` need a GPU/display, the rest are head
 <summary>windows-x64</summary>
 
 ```
-pacman -S --noconfirm make diffutils nasm mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-libwinpthread mingw-w64-ucrt-x86_64-libiconv mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-tools
+pacman -S --noconfirm make diffutils nasm mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-libwinpthread mingw-w64-ucrt-x86_64-libiconv mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-tools
 platforms/windows-x64/external.sh
 cmake -G "Visual Studio 18 2026" -A x64 -B build
 cmake --build build --config Release
@@ -113,7 +113,7 @@ cmake --build build --config Release
 <summary>windows-x86</summary>
 
 ```
-pacman -S --noconfirm make diffutils nasm mingw-w64-i686-gcc mingw-w64-i686-zlib mingw-w64-i686-libwinpthread mingw-w64-i686-libiconv mingw-w64-i686-cmake
+pacman -S --noconfirm make diffutils nasm mingw-w64-i686-gcc mingw-w64-i686-zlib mingw-w64-i686-libwinpthread mingw-w64-i686-libiconv mingw-w64-i686-ninja mingw-w64-i686-cmake
 platforms/windows-x86/external.sh
 cmake -G "Visual Studio 18 2026" -A Win32 -DARCH=x86 -B build
 cmake --build build --config Release
@@ -248,7 +248,7 @@ python3 -m http.server -d build/wasm-wasm64
 <summary>windows-x64-mingw</summary>
 
 ```
-pacman -S --noconfirm make diffutils nasm bison git autoconf automake libtool mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-libwinpthread mingw-w64-ucrt-x86_64-libiconv mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-tools
+pacman -S --noconfirm make diffutils nasm bison git autoconf automake libtool mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-libwinpthread mingw-w64-ucrt-x86_64-libiconv mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-tools
 ```
 
 Build (entire build runs inside the MSYS2 UCRT64 shell):
