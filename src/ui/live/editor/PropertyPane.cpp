@@ -257,6 +257,9 @@ bool PropertyPane::BeginSection(const string& name)
 {
    assert(!m_inSection);
    PollImageFieldImport();
+   // Sections get their own ID scope: CollapsingHeader does not push one for its content, so same-labeled
+   // fields in different sections (e.g. a ramp's visual and physical wall heights) would share a widget ID
+   ImGui::PushID(name.c_str());
    const bool opened = ImGui::CollapsingHeader(name.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
 
    // Add a white line above
@@ -268,7 +271,10 @@ bool PropertyPane::BeginSection(const string& name)
    drawList->AddLine(lineStart, lineEnd, ImGui::GetColorU32(ImGuiCol_Text), 1.0f);
 
    if (!opened)
+   {
+      ImGui::PopID();
       return false;
+   }
 
    m_inSection = true;
    m_sectionHasSync = m_table->m_liveBaseTable;
@@ -282,6 +288,7 @@ void PropertyPane::EndSection()
 {
    assert(m_inSection);
    m_inSection = false;
+   ImGui::PopID();
 }
 
 bool PropertyPane::CanImportImageField() const { return s_imageFieldImportFile == nullptr && g_pplayer != nullptr && g_pplayer->m_playfieldWnd != nullptr; }
