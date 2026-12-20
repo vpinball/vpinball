@@ -1242,6 +1242,9 @@
     <ClCompile Include="$(SolutionDir)/../../src/utils/JSONSerializer.cpp">
       <Filter>utils</Filter>
     </ClCompile>
+    <ClCompile Include="$(SolutionDir)/../../src/utils/PackInventory.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../src/utils/Logger.cpp">
       <Filter>utils</Filter>
     </ClCompile>
@@ -2565,6 +2568,9 @@
       <Filter>utils</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/utils/JSONSerializer.h">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)/../../src/utils/PackInventory.h">
       <Filter>utils</Filter>
     </ClInclude>
     <ClInclude Include="$(SolutionDir)/../../src/utils/TableHash.h">

@@ -588,6 +588,8 @@ set(VPX_SOURCES
    src/utils/JSONSerializer.h
    src/utils/objloader.cpp
    src/utils/objloader.h
+   src/utils/PackInventory.cpp
+   src/utils/PackInventory.h
    src/utils/Logger.cpp
    src/utils/Logger.h
 

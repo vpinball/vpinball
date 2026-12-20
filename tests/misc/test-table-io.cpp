@@ -1869,3 +1869,136 @@ TEST_CASE("Light emitter radius serialization")
 
    table->Release();
 }
+
+TEST_CASE("VPZ pack inventory classification")
+{
+   std::error_code ec;
+
+   SUBCASE("hidden path predicate")
+   {
+      CHECK(PackInventory::IsHiddenPath(PathFromUTF8(".git"s)));
+      CHECK(PackInventory::IsHiddenPath(PathFromUTF8(".git/HEAD"s)));
+      CHECK(PackInventory::IsHiddenPath(PathFromUTF8(".vpinball-pack.json"s)));
+      CHECK(PackInventory::IsHiddenPath(PathFromUTF8("parts/.hidden.json"s)));
+      CHECK(!PackInventory::IsHiddenPath(PathFromUTF8("parts/Foo.json"s)));
+      CHECK(!PackInventory::IsHiddenPath(PathFromUTF8("table.json"s)));
+   }
+
+   SUBCASE("sidecar round-trip")
+   {
+      const std::filesystem::path root = GetTmpDir() / "inventory-sidecar";
+      std::filesystem::remove_all(root, ec);
+      REQUIRE(std::filesystem::create_directories(root, ec));
+      {
+         PackInventory inventory(root);
+         inventory.MarkFile(PathFromUTF8("notes/todo.txt"s), PackFileClass::Kept);
+         inventory.MarkFile(PathFromUTF8("Table.json.bak"s), PackFileClass::Deletable);
+         CHECK(inventory.ClassOf(PathFromUTF8("notes/todo.txt"s)) == PackFileClass::Kept);
+         CHECK(inventory.ClassOf(PathFromUTF8("table.json.bak"s)) == PackFileClass::Deletable); // case insensitive
+         CHECK(std::filesystem::exists(root / ".vpinball-pack.json"));
+      }
+      {
+         PackInventory inventory(root);
+         inventory.LoadSidecar();
+         CHECK(inventory.ClassOf(PathFromUTF8("Notes/Todo.TXT"s)) == PackFileClass::Kept);
+         CHECK(inventory.ClassOf(PathFromUTF8("table.json.bak"s)) == PackFileClass::Deletable);
+         CHECK(inventory.ClassOf(PathFromUTF8("other.txt"s)) == PackFileClass::Unknown);
+         CHECK(inventory.KeptFiles().size() == 1);
+      }
+      // A corrupt sidecar is tolerated (everything unclassified) and never removed
+      std::ofstream(root / ".vpinball-pack.json", std::ios::binary) << "not json";
+      {
+         PackInventory inventory(root);
+         inventory.LoadSidecar();
+         CHECK(inventory.ClassOf(PathFromUTF8("notes/todo.txt"s)) == PackFileClass::Unknown);
+         CHECK(std::filesystem::exists(root / ".vpinball-pack.json"));
+      }
+      std::filesystem::remove_all(root, ec);
+   }
+
+   SUBCASE("marking unmarks the opposite class")
+   {
+      const std::filesystem::path root = GetTmpDir() / "inventory-mark";
+      std::filesystem::remove_all(root, ec);
+      REQUIRE(std::filesystem::create_directories(root, ec));
+      PackInventory inventory(root);
+      inventory.MarkFile(PathFromUTF8("a.txt"s), PackFileClass::Kept);
+      inventory.MarkFile(PathFromUTF8("a.txt"s), PackFileClass::Deletable);
+      CHECK(inventory.ClassOf(PathFromUTF8("a.txt"s)) == PackFileClass::Deletable);
+      CHECK(inventory.KeptFiles().empty());
+      std::filesystem::remove_all(root, ec);
+   }
+
+   SUBCASE("unclassified reporting and dismissal")
+   {
+      const std::filesystem::path root = GetTmpDir() / "inventory-report";
+      std::filesystem::remove_all(root, ec);
+      REQUIRE(std::filesystem::create_directories(root, ec));
+      PackInventory inventory(root);
+      inventory.MarkFormatFiles({ PathFromUTF8("table.json"s) });
+      const std::vector<std::filesystem::path> scan = {
+         PathFromUTF8("table.json"s), // format: not reported
+         PathFromUTF8("foreign.txt"s),
+         PathFromUTF8(".git"s) / "HEAD", // hidden: not reported
+      };
+      CHECK(inventory.ReportUnclassified(scan, true) == 1);
+      REQUIRE(inventory.PendingUnclassified().size() == 1);
+      CHECK(inventory.PendingUnclassified()[0] == PathFromUTF8("foreign.txt"s));
+
+      // Dismissed files are not re-reported by watcher scans, but are by a new encounter (load/save)
+      inventory.DismissUnclassified();
+      CHECK(inventory.PendingUnclassified().empty());
+      CHECK(inventory.ReportUnclassified(scan, false) == 0);
+      CHECK(inventory.ReportUnclassified(scan, true) == 1);
+
+      // Once marked, a file is no longer reported
+      inventory.MarkFile(PathFromUTF8("foreign.txt"s), PackFileClass::Kept);
+      inventory.DismissUnclassified();
+      CHECK(inventory.ReportUnclassified(scan, true) == 0);
+      std::filesystem::remove_all(root, ec);
+   }
+
+   SUBCASE("loading a folder pack builds its inventory")
+   {
+      CComObject<PinTable> *table;
+      CComObject<PinTable>::CreateInstance(&table);
+      table->AddRef();
+      TestFileFeedback feedback;
+      REQUIRE(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+      CHECK(table->m_packInventory == nullptr); // a .vpx has no pack inventory
+
+      const std::filesystem::path packPath = GetTmpDir() / "inventory-load.vpz";
+      std::filesystem::remove_all(packPath, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+      table->Release();
+
+      // Foreign files: one at the root, one inside a format folder, one hidden
+      std::ofstream(packPath / "notes.txt", std::ios::binary) << "notes";
+      std::ofstream(packPath / "parts" / "backup.txt", std::ios::binary) << "backup";
+      std::filesystem::create_directories(packPath / ".git", ec);
+      std::ofstream(packPath / ".git" / "HEAD", std::ios::binary) << "ref";
+
+      CComObject<PinTable> *reloaded;
+      CComObject<PinTable>::CreateInstance(&reloaded);
+      reloaded->AddRef();
+      TestFileFeedback loadFeedback;
+      REQUIRE(SUCCEEDED(reloaded->LoadGameFromFilename(packPath, loadFeedback)));
+      REQUIRE(reloaded->m_packInventory != nullptr);
+      const PackInventory &inventory = *reloaded->m_packInventory;
+      // The files consumed by the load are the format files (the deletion authority)
+      CHECK(inventory.ClassOf(PathFromUTF8("table.json"s)) == PackFileClass::Format);
+      CHECK(inventory.ClassOf(PathFromUTF8("manifest.json"s)) == PackFileClass::Format);
+      CHECK(!inventory.FormatFiles().empty());
+      // Foreign files are unclassified and reported; hidden ones are not
+      CHECK(inventory.ClassOf(PathFromUTF8("notes.txt"s)) == PackFileClass::Unknown);
+      CHECK(inventory.ClassOf(PathFromUTF8("parts/backup.txt"s)) == PackFileClass::Unknown);
+      const std::vector<std::filesystem::path> pending = inventory.PendingUnclassified();
+      CHECK(std::ranges::find(pending, PathFromUTF8("notes.txt"s)) != pending.end());
+      CHECK(std::ranges::find(pending, PathFromUTF8("parts/backup.txt"s)) != pending.end());
+      CHECK(std::ranges::find_if(pending, [](const std::filesystem::path &f) { return PackInventory::CanonicalKey(f).find(".git") != std::string::npos; }) == pending.end());
+      reloaded->Release();
+      std::filesystem::remove_all(packPath, ec);
+   }
+}
