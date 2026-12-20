@@ -5057,6 +5057,63 @@ STDMETHODIMP PinTable::StopSound(BSTR soundName)
    return S_OK;
 }
 
+void PinTable::SyncRenderProbeLookup()
+{
+   // The lookup is only built for a running session: an empty one means lookup falls back to the vector scan
+   if (m_renderprobeMap.empty())
+      return;
+   m_renderprobeMap.clear();
+   for (RenderProbe *const probe : m_vrenderprobe)
+      m_renderprobeMap[probe->GetName()] = probe;
+}
+
+RenderProbe *PinTable::NewRenderProbe()
+{
+   RenderProbe *const probe = new RenderProbe();
+   m_vrenderprobe.push_back(probe);
+   SyncRenderProbeLookup();
+   return probe;
+}
+
+void PinTable::RenameRenderProbe(RenderProbe *const probe, const string &name)
+{
+   // The built-in probe is essential to playfield reflections and looked up by its well-known name
+   const bool isBuiltin = probe != nullptr && StrCompareNoCase(probe->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
+   const bool targetsBuiltin = StrCompareNoCase(name, RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
+   if (probe == nullptr || isBuiltin || targetsBuiltin || std::ranges::find(m_vrenderprobe, probe) == m_vrenderprobe.end())
+      return;
+   probe->SetName(name);
+   SyncRenderProbeLookup();
+}
+
+void PinTable::RemoveRenderProbe(RenderProbe *const probe)
+{
+   if (probe == nullptr || StrCompareNoCase(probe->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME) || std::ranges::find(m_vrenderprobe, probe) == m_vrenderprobe.end())
+      return;
+   RemoveFromVectorSingle(m_vrenderprobe, probe);
+   SyncRenderProbeLookup();
+   if (g_pplayer != nullptr)
+      g_pplayer->m_infoProbeIndex = m_vrenderprobe.empty() ? 0 : min(g_pplayer->m_infoProbeIndex, static_cast<unsigned int>(m_vrenderprobe.size() - 1));
+
+   // The render thread may still be executing a frame referencing the probe's render targets:
+   // release and destroy them at the end of the frame, like renderable parts
+   if (probe->IsRenderSetup())
+   {
+      if (g_pplayer != nullptr && g_pplayer->m_renderer != nullptr)
+      {
+         g_pplayer->m_renderer->m_renderDevice->AddEndOfFrameCmd(
+            [probe]()
+            {
+               probe->RenderRelease();
+               delete probe;
+            });
+         return;
+      }
+      probe->RenderRelease();
+   }
+   delete probe;
+}
+
 RenderProbe *PinTable::GetRenderProbe(const string &szName) const
 {
    if (szName.empty())

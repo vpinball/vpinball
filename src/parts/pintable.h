@@ -787,8 +787,9 @@ public:
    vector<VPX::Sound *> m_vsound;
 
    vector<RenderProbe *> m_vrenderprobe;
-   void RemoveRenderProbe(RenderProbe *pb) { std::erase(m_vrenderprobe, pb); }
-   RenderProbe *NewRenderProbe() { auto pb = new RenderProbe(); m_vrenderprobe.push_back(pb); return pb; }
+   void RemoveRenderProbe(RenderProbe *pb);
+   RenderProbe *NewRenderProbe();
+   void RenameRenderProbe(RenderProbe *pb, const string &name);
    const vector<RenderProbe *> &GetRenderProbeList() const { return m_vrenderprobe; }
    vector<RenderProbe *> GetRenderProbeList(RenderProbe::ProbeType type) const
    {
@@ -907,6 +908,7 @@ private:
    SaveDirtyState m_sdsDirtyScript = SaveDirtyState::Clean;
    SaveDirtyState m_sdsNonUndoableDirty = SaveDirtyState::Clean;
    void CheckDirty(SaveDirtyState prevDirtyState);
+   void SyncRenderProbeLookup();
 
    unsigned int m_tablelocked = 0;
 

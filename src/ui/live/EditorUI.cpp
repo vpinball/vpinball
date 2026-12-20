@@ -79,6 +79,7 @@ EditorUI::EditorUI(LiveUI &liveUI)
    , m_partLibrary(*this)
    , m_scriptPanel(*this)
    , m_packWatcher(*this)
+   , m_tableDataActions(*this)
    , m_undo(m_player->m_ptable)
 {
    m_table = m_player->m_ptable;
@@ -859,6 +860,9 @@ void EditorUI::RenderUI()
    // Hot-apply external edits of the folder pack being edited (suspended while a save is in progress)
    m_packWatcher.Update();
 
+   // Apply the results of the table data actions' asynchronous file dialogs, whichever pane requested them
+   m_tableDataActions.Update();
+
    // The selection may not mix parts of the desktop backdrop with parts of the 3D scene: it keeps
    // the domain of its first part (selection entry points already filter, this is the last resort)
    if (!m_multiSel.empty())
@@ -1055,6 +1059,9 @@ void EditorUI::RenderUI()
 
    // Add Reference Image dialog
    m_referenceImageOp.RenderModal();
+
+   // Confirmation of destructive table data actions (shared by the property panes and the outliner menus)
+   m_tableDataActions.RenderModal();
 
    // Progress feedback of the asynchronous file operation (load/save run on a worker thread): a modal popup
    // that blocks all interaction while the operation is running

@@ -443,6 +443,8 @@ set(VPX_SOURCES
    src/ui/live/editor/parts/SpinnerUIPart.cpp
    src/ui/live/editor/parts/SurfaceUIPart.h
    src/ui/live/editor/parts/SurfaceUIPart.cpp
+   src/ui/live/editor/TableDataActions.h
+   src/ui/live/editor/TableDataActions.cpp
    src/ui/live/editor/parts/TextBoxUIPart.h
    src/ui/live/editor/parts/TextBoxUIPart.cpp
    src/ui/live/editor/parts/TimerUIPart.h
