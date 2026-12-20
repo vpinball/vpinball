@@ -9,6 +9,7 @@
 #include "core/VPApp.h"
 #include "parts/Material.h"
 #include "parts/pintable.h"
+#include "renderer/Window.h"
 #include "ui/LoadProgress.h"
 #include "ui/VPXFileFeedback.h"
 #include "ui/live/LiveUI.h"
@@ -636,6 +637,48 @@ static ConvertPathKind ClassifyConvertPath(const std::filesystem::path& path)
    return ConvertPathKind::Invalid;
 }
 
+void ListDisplaysCommand::Execute()
+{
+   // The display list as VPX sees it, for other tools to set up the *Display settings: the ids are the exact strings
+   // VPX stores and compares, which depend on how SDL names the displays on each platform and video driver.
+   // One VPXDISPLAYS line on the standard output, which the log may share (on Linux and macOS).
+   if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+   {
+      ShowMessage(MsgSeverity::Error, "Can't list the displays: "s + SDL_GetError(), "Display List Error"s);
+      m_exitCode = 1;
+      return;
+   }
+   const auto toJson = [](const VPX::Window::VideoMode& mode)
+   {
+      nlohmann::ordered_json json;
+      json["width"] = mode.width;
+      json["height"] = mode.height;
+      json["pixelDensity"] = mode.pixelDensity;
+      json["refreshRate"] = mode.refreshrate;
+      json["depth"] = mode.depth;
+      return json;
+   };
+   nlohmann::ordered_json displays = nlohmann::ordered_json::array();
+   for (const VPX::Window::DisplayConfig& display : VPX::Window::GetDisplays())
+   {
+      nlohmann::ordered_json json;
+      json["id"] = display.displayId;
+      json["name"] = display.displayName;
+      json["primary"] = display.isPrimary;
+      json["x"] = display.left;
+      json["y"] = display.top;
+      json["mode"] = toJson(display.videomode);
+      nlohmann::ordered_json modes = nlohmann::ordered_json::array();
+      for (const VPX::Window::VideoMode& mode : VPX::Window::GetDisplayModes(display))
+         modes.push_back(toJson(mode));
+      json["fullscreenModes"] = std::move(modes);
+      displays.push_back(std::move(json));
+   }
+   nlohmann::ordered_json result;
+   result["displays"] = std::move(displays);
+   std::cout << "VPXDISPLAYS " << result.dump() << std::endl;
+}
+
 void ConvertTableCommand::Execute()
 {
    CComObject<PinTable>* table;
@@ -701,6 +744,7 @@ enum option_names
    OPTION_AUDIT,
    OPTION_CONVERT,
    OPTION_CAPTURE_ATTRACT,
+   OPTION_LIST_DISPLAYS,
    OPTION_CUSTOM1,
    OPTION_CUSTOM2,
    OPTION_CUSTOM3,
@@ -749,6 +793,7 @@ static const CommandLineOption options[] = {
    { OPTION_AUDIT, "Audit"s, "[table filename] Audit the table"s },
    { OPTION_CONVERT, "Convert"s, "[source path] [target path]  Convert a table between the .vpx and VPZ pack formats (a folder path selects folder pack mode)"s },
    { OPTION_CAPTURE_ATTRACT, "CaptureAttract"s, "Capture attract mode media (<frames> <fps> <table> [noloop], or <spec.json>)"s },
+   { OPTION_LIST_DISPLAYS, "ListDisplays"s, "List the displays with their ids and modes, as a JSON line on the standard output, and close"s },
    { OPTION_CUSTOM1, "c1"s, "Custom value 1"s },
    { OPTION_CUSTOM2, "c2"s, "Custom value 2"s },
    { OPTION_CUSTOM3, "c3"s, "Custom value 3"s },
@@ -946,6 +991,10 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
 
       case OPTION_VERSION:
          commands.push_back(std::make_unique<ShowInfoAndExitCommand>("", "Visual Pinball "s + VP_VERSION_STRING_FULL_LITERAL, 0));
+         break;
+
+      case OPTION_LIST_DISPLAYS:
+         commands.push_back(std::make_unique<ListDisplaysCommand>());
          break;
 
       case OPTION_EDIT:

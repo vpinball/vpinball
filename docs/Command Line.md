@@ -39,6 +39,8 @@ VPX supports the following command line options:
 | | |
 | -TournamentFile [table filename] [tournament filename] | Load a table and tournament file and convert to .png |
 | | |
+| -ListDisplays            | List the displays with their ids and modes, as a JSON line on the standard output, and close (see below) |
+| | |
 | -c1 [customparam] .. -c9 [customparam]   | Custom user parameters that can be accessed in the script via GetCustomParam(X) |
 
 ## Capture specification
@@ -82,3 +84,22 @@ relative to the specification file. This is what the frontend media capture uses
 The legacy form `-CaptureAttract [n frames] [framerate] [filename] [noloop]` captures the playfield, and the backglass when it is
 shown, as QOI image sequences into a 'Capture' folder next to the table.
 
+## Display list
+
+`-ListDisplays` writes one `VPXDISPLAYS {json}` line on the standard output (which the log may share) and closes. Each display
+has the `id` that `PlayfieldDisplay`, `BackglassDisplay`, `ScoreViewDisplay` and `TopperDisplay` take, so other tools can set
+up the screens with the exact value VPX compares:
+
+```json
+{"displays":[{"id":"LG Electronics LG ULTRAFINE [0, 0]","name":"LG Electronics LG ULTRAFINE","primary":false,"x":0,"y":0,
+  "mode":{"width":1271,"height":2259,"pixelDensity":1.7,"refreshRate":60.0,"depth":32},"fullscreenModes":[...]}]}
+```
+
+| Field | Description |
+| --- | --- |
+| id | The value for the `*Display` settings: the display name followed by its position in the desktop layout |
+| name | The display name, as the operating system reports it |
+| primary | The display VPX uses when no display is set |
+| x, y | Position in the desktop layout, in logical units |
+| mode | The current mode: `width` and `height` in logical units, `pixelDensity` (pixels per logical unit), `refreshRate` and `depth` |
+| fullscreenModes | The exclusive fullscreen modes, with the same fields as `mode` |
