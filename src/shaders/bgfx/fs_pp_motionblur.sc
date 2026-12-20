@@ -61,6 +61,7 @@ void main()
 	// Start with current ball position, as it allows to detect occluded pixel and select the best background (no ball) color source
 	vec3 color = texStereoNoLod(tex_cur_render, screenUV).rgb;
 	vec3 noIntersectColor;
+	bool depth_is_not_ball = true;
 	{
 		// Optimized ray / sphere intersection for a ray origin at origin (camera is always at origin)
 		const float b = dot(rayDirection, ball_pos);
@@ -80,6 +81,7 @@ void main()
 			}
 			// Intersection with current ball pos: background of the ball will be taken from previous render
 			noIntersectColor = texStereoNoLod(tex_prev_render, screenUV).rgb;
+			depth_is_not_ball = false;
 		}
 	}
 
@@ -101,12 +103,14 @@ void main()
 		const float det = b * b - c;
 		//const float weight = shutter_function(mix_pos);
 		//weight_sum += weight;
-		BRANCH if (det < 0.0) { // Samples missing the ball skip the projections and the 2 fetches below
+		const float sqrt_det = sqrt(max(det, 0.0));
+		const float intersect_pos_z = (b - sqrt_det) * rayDirection.z;
+		BRANCH if (det < 0.0 || (depth_is_not_ball && pixelPos.z > intersect_pos_z + 1.0)) { // Samples missing the ball or occluded skip the projections and the 2 fetches below
 			// No intersection: use the selected background render
 			color += noIntersectColor; // * weight;
 		} else {
 			// Intersection: build up render at current sample from corresponding points from previous and current renders
-			const vec3 intersect_ofs = (b - sqrt(det)) * rayDirection - sample_ball_pos; // intersection position relative to sphere center
+			const vec3 intersect_ofs = (b - sqrt_det) * rayDirection - sample_ball_pos; // intersection position relative to sphere center
 			#ifdef STEREO
 				// FIXME v_eye needs to be flat interpolated, but if declared as such in varying.def.sc, DX11 will fail (OpenGL/Vulkan are good)
 				vec4 cur_proj = mul(matProj[int(round(v_eye))], vec4(ball_pos + intersect_ofs, 1.0));
