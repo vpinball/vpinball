@@ -483,7 +483,8 @@ void SoundDialog::Export()
          }
          ofn.lpstrFile = filename;
          ofn.nMaxFile = std::size(filename);
-         ofn.lpstrDefExt = "ogg";
+         const string defExt = extension_from_path(filename);
+         ofn.lpstrDefExt = defExt.empty() ? "ogg" : defExt.c_str();
 
          string initDir = g_settingsService.GetAppSettings().GetRecentDir_SoundDir();
 
