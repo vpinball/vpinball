@@ -3,6 +3,8 @@
 #include "core/stdafx.h"
 #include "gate.h"
 
+#include "imgui/imgui.h"
+
 #include "core/VPApp.h"
 #include "math/matrix.h"
 #include "meshes/gateBracketMesh.h"
@@ -37,6 +39,179 @@ void TransformMesh(const Matrix3D &transform, const Matrix3D &normalTransform, c
       outVerts[i].nz = normal.z;
    }
 }
+
+class GateUIHitObject final : public HitObject
+{
+public:
+   struct PartMesh
+   {
+      bool bracket;
+      vector<Vertex3Ds> vertices;
+      vector<WORD> indices;
+   };
+
+   GateUIHitObject(Gate *const gate, const Matrix3D &refToPlayfield, vector<PartMesh> &&parts, vector<Vertex3Ds> &&fallbackVertices)
+      : HitObject(gate)
+      , m_gate(gate)
+      , m_refToPlayfield(refToPlayfield)
+      , m_playfieldToRef(Matrix3D::MatrixInverse(refToPlayfield))
+      , m_parts(std::move(parts))
+      , m_fallbackVertices(std::move(fallbackVertices))
+   {
+   }
+
+   float HitTest(const BallS &ball, const float dtime, CollisionEvent &coll) const override
+   {
+      if (!m_enabled)
+         return -1.f;
+
+      const Vertex3Ds rayPos = m_playfieldToRef * ball.m_pos;
+      const Vertex3Ds rayDir = m_playfieldToRef.MultiplyVectorNoTranslate(ball.m_vel);
+      static constexpr WORD fallbackIndices[] = { 0, 1, 2, 0, 2, 3 };
+      float bestTime = FLT_MAX;
+      Vertex3Ds bestNormal;
+      if (!HasVisibleParts())
+      {
+         HitTriangles(m_fallbackVertices, fallbackIndices, std::size(fallbackIndices), rayPos, rayDir, dtime, bestTime, bestNormal);
+      }
+      else
+      {
+         for (const PartMesh &part : m_parts)
+            if (IsPartVisible(part))
+               HitTriangles(part.vertices, part.indices.data(), part.indices.size(), rayPos, rayDir, dtime, bestTime, bestNormal);
+      }
+      if (bestTime == FLT_MAX)
+         return -1.f;
+      Vertex3Ds normal = m_refToPlayfield.MultiplyVectorNoTranslate(bestNormal);
+      normal.NormalizeSafe();
+      coll.m_hitnormal = normal;
+      coll.m_hitdistance = bestTime * rayDir.Length();
+      coll.m_isContact = false;
+      return bestTime;
+   }
+
+   int GetType() const override { return eGate; }
+   void Collide(const CollisionEvent &) override { }
+
+   void CalcHitBBox() override
+   {
+      m_hitBBox.Clear();
+      for (const PartMesh &part : m_parts)
+         for (const Vertex3Ds &v : part.vertices)
+            ExtendBounds(m_refToPlayfield * v);
+      for (const Vertex3Ds &v : m_fallbackVertices)
+         ExtendBounds(m_refToPlayfield * v);
+   }
+
+   void DrawUI(std::function<Vertex2D(Vertex3Ds)> project, ImDrawList *drawList, bool fill) const override
+   {
+      if (!m_enabled)
+         return;
+      const ImU32 lineColor = ImGui::GetColorU32(ImGuiCol_PlotLines);
+      const ImU32 fillColor = ImGui::GetColorU32(ImGuiCol_PlotHistogram);
+      static constexpr WORD fallbackIndices[] = { 0, 1, 2, 0, 2, 3 };
+      if (!HasVisibleParts())
+      {
+         DrawTriangles(project, drawList, fill, m_fallbackVertices, fallbackIndices, std::size(fallbackIndices), lineColor, fillColor);
+         return;
+      }
+      for (const PartMesh &part : m_parts)
+         if (IsPartVisible(part))
+            DrawTriangles(project, drawList, fill, part.vertices, part.indices.data(), part.indices.size(), lineColor, fillColor);
+   }
+
+private:
+   bool IsPartVisible(const PartMesh &part) const { return m_gate->m_d.m_visible && (!part.bracket || m_gate->m_d.m_showBracket); }
+
+   bool HasVisibleParts() const
+   {
+      for (const PartMesh &part : m_parts)
+         if (!part.indices.empty() && IsPartVisible(part))
+            return true;
+      return false;
+   }
+
+   static void HitTriangles(const vector<Vertex3Ds> &vertices, const WORD *const indices, const size_t indexCount, const Vertex3Ds &pos, const Vertex3Ds &dir, const float maxTime,
+      float &bestTime, Vertex3Ds &bestNormal)
+   {
+      for (size_t i = 0; i + 2 < indexCount; i += 3)
+      {
+         const Vertex3Ds &v0 = vertices[indices[i]];
+         const Vertex3Ds &v1 = vertices[indices[i + 1]];
+         const Vertex3Ds &v2 = vertices[indices[i + 2]];
+         float hitTime;
+         Vertex3Ds hitNormal;
+         if (RayTriangle(pos, dir, v0, v1, v2, min(maxTime, bestTime), hitTime, hitNormal))
+         {
+            bestTime = hitTime;
+            bestNormal = hitNormal;
+         }
+      }
+   }
+
+   void DrawTriangles(std::function<Vertex2D(Vertex3Ds)> project, ImDrawList *drawList, const bool fill, const vector<Vertex3Ds> &vertices, const WORD *const indices,
+      const size_t indexCount, const ImU32 lineColor, const ImU32 fillColor) const
+   {
+      for (size_t i = 0; i + 2 < indexCount; i += 3)
+      {
+         const Vertex2D p0 = project(m_refToPlayfield * vertices[indices[i]]);
+         const Vertex2D p1 = project(m_refToPlayfield * vertices[indices[i + 1]]);
+         const Vertex2D p2 = project(m_refToPlayfield * vertices[indices[i + 2]]);
+         if (p0.x == FLT_MAX || p1.x == FLT_MAX || p2.x == FLT_MAX)
+            continue;
+         if (fill)
+            drawList->AddTriangleFilled(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), ImVec2(p2.x, p2.y), fillColor);
+         drawList->AddLine(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), lineColor);
+         drawList->AddLine(ImVec2(p1.x, p1.y), ImVec2(p2.x, p2.y), lineColor);
+         drawList->AddLine(ImVec2(p2.x, p2.y), ImVec2(p0.x, p0.y), lineColor);
+      }
+   }
+
+   static bool RayTriangle(
+      const Vertex3Ds &pos, const Vertex3Ds &dir, const Vertex3Ds &v0, const Vertex3Ds &v1, const Vertex3Ds &v2, const float maxTime, float &hitTime, Vertex3Ds &hitNormal)
+   {
+      const Vertex3Ds edge1 = v1 - v0;
+      const Vertex3Ds edge2 = v2 - v0;
+      const Vertex3Ds pvec = CrossProduct(dir, edge2);
+      const float det = edge1.Dot(pvec);
+      if (fabsf(det) < 1e-10f)
+         return false;
+      const float invDet = 1.f / det;
+      const Vertex3Ds tvec = pos - v0;
+      const float u = tvec.Dot(pvec) * invDet;
+      if (u < 0.f || u > 1.f)
+         return false;
+      const Vertex3Ds qvec = CrossProduct(tvec, edge1);
+      const float v = dir.Dot(qvec) * invDet;
+      if (v < 0.f || u + v > 1.f)
+         return false;
+      const float t = edge2.Dot(qvec) * invDet;
+      if (t < 0.f || t > maxTime)
+         return false;
+      hitTime = t;
+      hitNormal = CrossProduct(edge1, edge2);
+      hitNormal.NormalizeSafe();
+      if (hitNormal.Dot(dir) > 0.f)
+         hitNormal = -hitNormal;
+      return true;
+   }
+
+   void ExtendBounds(const Vertex3Ds &v)
+   {
+      m_hitBBox.left = min(m_hitBBox.left, v.x);
+      m_hitBBox.right = max(m_hitBBox.right, v.x);
+      m_hitBBox.top = min(m_hitBBox.top, v.y);
+      m_hitBBox.bottom = max(m_hitBBox.bottom, v.y);
+      m_hitBBox.zlow = min(m_hitBBox.zlow, v.z);
+      m_hitBBox.zhigh = max(m_hitBBox.zhigh, v.z);
+   }
+
+   Gate *const m_gate;
+   const Matrix3D m_refToPlayfield;
+   const Matrix3D m_playfieldToRef;
+   const vector<PartMesh> m_parts;
+   const vector<Vertex3Ds> m_fallbackVertices;
+};
 }
 
 Gate::~Gate()
@@ -234,26 +409,47 @@ void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
    if (isUI)
    {
-      // Editor picking proxy: the wire/plate hangs below the pivot axis, a thin line in top view, so use a flat quad
-      // covering the axis and the brackets at its ends, placed at the pivot height. The physics colliders are not suited
-      // for picking as they span a full ball height, which would wrongly occlude parts behind the gate.
+      // Editor picking proxy: use the visible meshes when there are any. Otherwise use a flat quad covering the axis
+      // and the brackets at its ends, placed at the pivot height. The physics colliders are not suited for picking as
+      // they span a full ball height, which would wrongly occlude parts behind the gate.
       const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
+      // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
+      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
+      SetGateType(m_d.m_type);
+      m_baseHeight = height;
+      const auto createMesh = [](const Vertex3D_NoTex2 *meshVertices, const unsigned int vertexCount, const WORD *meshIndices, const unsigned int indexCount, const bool bracket)
+      {
+         GateUIHitObject::PartMesh mesh;
+         mesh.bracket = bracket;
+         mesh.vertices.reserve(vertexCount);
+         for (unsigned int i = 0; i < vertexCount; ++i)
+            mesh.vertices.emplace_back(meshVertices[i].x, meshVertices[i].y, meshVertices[i].z);
+         mesh.indices.assign(meshIndices, meshIndices + indexCount);
+         return mesh;
+      };
+      vector<Vertex3D_NoTex2> generatedWire(m_numVertices);
+      const float restAngle = m_phitgate ? (m_d.m_twoWay ? m_phitgate->m_gateMover.m_angle : -m_phitgate->m_gateMover.m_angle) : 0.f;
+      GenerateWireMesh(generatedWire.data(), restAngle);
+      vector<Vertex3D_NoTex2> generatedBracket(gateBracketNumVertices);
+      GenerateBracketMesh(generatedBracket.data());
+      vector<GateUIHitObject::PartMesh> parts;
+      parts.push_back(createMesh(generatedWire.data(), m_numVertices, m_indices, m_numIndices, false));
+      parts.push_back(createMesh(generatedBracket.data(), gateBracketNumVertices, gateBracketIndices, gateBracketNumIndices, true));
+
       const float radangle = ANGTORAD(m_d.m_rotation);
       const Vertex2D tangent(cosf(radangle), sinf(radangle));
       const Vertex2D normal(-tangent.y, tangent.x);
       const float halfLength = m_d.m_length * 0.55f; // extend a bit over the axis ends to include the brackets
       const float halfWidth = m_d.m_length * 0.1f;
-      // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
-      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
-      Vertex3Ds *const rgv3D = new Vertex3Ds[4]; // CCW winding for upward facing normal
-      for (int i = 0; i < 4; i++)
+      vector<Vertex3Ds> fallbackVertices;
+      fallbackVertices.reserve(4);
+      for (int i = 0; i < 4; i++) // CCW winding for upward facing normal
       {
          const Vertex2D p = m_d.m_vCenter + tangent * ((i >= 2) ? halfLength : -halfLength) + normal * ((i == 1 || i == 2) ? halfWidth : -halfWidth);
-         rgv3D[i] = uiSpace * Vertex3Ds(p.x, p.y, height + m_d.m_zOffset);
+         fallbackVertices.emplace_back(p.x, p.y, height + m_d.m_zOffset);
       }
-      Hit3DPoly *const ph3dpoly = new Hit3DPoly(this, rgv3D, 4);
-      ph3dpoly->m_ObjType = eGate;
-      AddHitObject(physics, ph3dpoly, isUI);
+      HitObject *const picker = new GateUIHitObject(this, uiSpace, std::move(parts), std::move(fallbackVertices));
+      AddHitObject(physics, picker, isUI);
    }
    else
    {
@@ -566,7 +762,10 @@ void Gate::ExportMesh(ObjLoader &loader)
 
 void Gate::GenerateBracketMesh(Vertex3D_NoTex2 *buf) const { TransformMesh(GetMeshTransform(0.f), GetMeshNormalTransform(0.f), gateBracket, buf, gateBracketNumVertices); }
 
-void Gate::GenerateWireMesh(Vertex3D_NoTex2 *buf) const { TransformMesh(GetMeshTransform(0.f), GetMeshNormalTransform(0.f), m_vertices, buf, m_numVertices); }
+void Gate::GenerateWireMesh(Vertex3D_NoTex2 *buf, const float swingAngle) const
+{
+   TransformMesh(GetMeshTransform(swingAngle), GetMeshNormalTransform(swingAngle), m_vertices, buf, m_numVertices);
+}
 
 void Gate::Translate(const Vertex2D &offset)
 {

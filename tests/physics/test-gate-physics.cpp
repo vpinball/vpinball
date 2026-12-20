@@ -640,3 +640,43 @@ TEST_CASE("Gate: the ball push keeps the legacy swing (10.8)")
       CHECK(MaxAngleDuring(harness, gate, 500) < 5.f);
    }
 }
+
+TEST_CASE("Gate: editor picking")
+{
+   const Vertex3Ds rectRaySource(500.f, 945.f, 100.f);
+   const Vertex3Ds rectRayTarget(500.f, 995.f, 60.f); // Inside the fallback rectangle, but away from the wire and bracket meshes
+
+   SUBCASE("a visible gate is picked on its mesh only")
+   {
+      PhysicsTestHarness harness;
+      Gate *const gate = AddTestGate(harness, true);
+      harness.Start();
+
+      vector<HitTestResult> hits;
+      harness.GetEngine()->RayCast(Vertex3Ds(500.f, 1000.f, 100.f), Vertex3Ds(500.f, 1000.f, 0.f), true, hits); // vertical ray through the axle
+      REQUIRE(!hits.empty());
+      CHECK(hits[0].m_obj->m_editable == gate);
+
+      hits.clear();
+      harness.GetEngine()->RayCast(rectRaySource, rectRayTarget, true, hits);
+      CHECK(hits.empty());
+
+      gate->m_d.m_visible = false; // Visibility is live data (also mirrored by the editor): the picker falls back without a rebuild
+      harness.GetEngine()->RayCast(rectRaySource, rectRayTarget, true, hits);
+      REQUIRE(!hits.empty());
+      CHECK(hits[0].m_obj->m_editable == gate);
+   }
+
+   SUBCASE("an invisible gate falls back to rectangle picking")
+   {
+      PhysicsTestHarness harness;
+      Gate *const gate = AddTestGate(harness, true);
+      gate->m_d.m_visible = false;
+      harness.Start();
+
+      vector<HitTestResult> hits;
+      harness.GetEngine()->RayCast(rectRaySource, rectRayTarget, true, hits);
+      REQUIRE(!hits.empty());
+      CHECK(hits[0].m_obj->m_editable == gate);
+   }
+}

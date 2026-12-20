@@ -36,8 +36,11 @@ void GateUIPart::SetTransform(const vec3& pos, const vec3& scale, const vec3& ro
 
 void GateUIPart::RenderOverlay(const EditorRenderContext& ctx)
 {
-   ctx.DrawWireframe(m_part);
-   ctx.DrawHitObjects(m_part);
+   m_part->m_d.m_visible = GetVisibility(m_part, &Data::m_visible);
+   if (m_part->m_d.m_visible)
+      ctx.DrawWireframe(m_part);
+   else
+      ctx.DrawHitObjects(m_part);
 }
 
 void GateUIPart::RenderBlueprint(const BlueprintRenderContext& ctx)
