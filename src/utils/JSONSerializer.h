@@ -7,6 +7,8 @@
 #include "core/ieditable.h"
 #include "utils/fileio.h"
 
+#include <set>
+
 // Support for the VPZ file format: a JSON based pack stored either as a folder or as a zip archive.
 // The pack contains a manifest.json file, a table.json file, one json file per scene node in parts/,
 // and assets (images, sounds, fonts, meshes) in their native (DCC) format, each with a sibling json
@@ -62,6 +64,31 @@ public:
          content.assign(reinterpret_cast<const char*>(data.data()), data.size());
          return true;
       }
+   };
+
+   // Decorates a deserializer, recording every file it successfully reads: the files a load actually
+   // consumes, which are the pack format files known to the session (see PackInventory)
+   class RecordingDeserializer final : public Deserializer
+   {
+   public:
+      explicit RecordingDeserializer(const Deserializer& decorated)
+         : m_decorated(decorated)
+      {
+      }
+      bool Exists(const std::filesystem::path& path) const override { return m_decorated.Exists(path); }
+      std::vector<std::filesystem::path> ListFiles() const override { return m_decorated.ListFiles(); }
+      bool ReadBinaryFile(const std::filesystem::path& path, std::vector<uint8_t>& data) const override
+      {
+         if (!m_decorated.ReadBinaryFile(path, data))
+            return false;
+         m_readFiles.insert(path.lexically_normal());
+         return true;
+      }
+      const std::set<std::filesystem::path>& ReadFiles() const { return m_readFiles; }
+
+   private:
+      const Deserializer& m_decorated;
+      mutable std::set<std::filesystem::path> m_readFiles;
    };
 
    // Creates a pack writer: a folder serializer when path is an existing directory or has no

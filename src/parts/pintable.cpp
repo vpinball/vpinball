@@ -1498,6 +1498,7 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
    PLOGI << "LoadGameFromFilename " + PathToUTF8(filename); // For profiling
 
    m_filename = filename;
+   m_packInventory.reset(); // Rebuilt by the load when it is a folder pack (see LoadGameFromJSONPack)
 
    // Load user custom settings before actually loading the table for settings applying during load
    if (const std::filesystem::path iniPath = GetSettingsFileName(); !iniPath.empty())
@@ -2624,7 +2625,21 @@ HRESULT PinTable::LoadGameFromJSONPack(VPXFileFeedback &feedback)
    const auto pack = JSONSerializer::CreateReader(m_filename);
    if (pack == nullptr)
       return E_FAIL;
-   return LoadGameFromJSONPack(*pack, feedback);
+   JSONSerializer::RecordingDeserializer recording(*pack);
+   const HRESULT hr = LoadGameFromJSONPack(recording, feedback);
+
+   // Folder packs track the files they hold: the files consumed by the load are the format files of
+   // the session (the deletion authority of a save), classified files come from the sidecar, anything
+   // else is unclassified and reported to the user (it would otherwise be at risk on save)
+   std::error_code ec;
+   if (std::filesystem::is_directory(m_filename, ec) && !ec)
+   {
+      m_packInventory = std::make_unique<PackInventory>(m_filename);
+      m_packInventory->LoadSidecar();
+      m_packInventory->MarkFormatFiles(vector<std::filesystem::path>(recording.ReadFiles().begin(), recording.ReadFiles().end()));
+      m_packInventory->ReportUnclassified(PackInventory::ListVisibleFiles(m_filename), true);
+   }
+   return hr;
 }
 
 // Loads a pack through the given deserializer (a decorated one may be used, e.g. to remap asset names on import)

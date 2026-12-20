@@ -19,6 +19,7 @@
 #include "utils/eventproxy.h"
 #include "utils/fileio.h"
 #include "utils/JSONSerializer.h"
+#include "utils/PackInventory.h"
 #include "utils/hash.h"
 
 #include "pole/pole.h"
@@ -603,6 +604,10 @@ private:
 public:
    std::filesystem::path m_filename;
    string m_title;
+
+   // Classification of the files of a folder pack session (which files belong to the format, which are
+   // user-marked kept/deletable, which are unclassified): the deletion authority of a pack save
+   std::unique_ptr<PackInventory> m_packInventory;
 
    // Flag that disables all table edition. Lock toggles are counted to identify version changes in a table (for example to guarantee untouched table for tournament)
    bool IsLocked() const { return (m_tablelocked & 1) != 0; }
