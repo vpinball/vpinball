@@ -9,6 +9,7 @@
 #include "math/Mesh.h"
 #include "math/MeshUtils.h"
 #include "parts/flipper.h"
+#include "parts/gate.h"
 #include "parts/light.h"
 #include "parts/Material.h"
 #include "parts/PartGroup.h"
@@ -1881,6 +1882,118 @@ TEST_CASE("Bundled table templates load")
    }
 }
 
+
+TEST_CASE("Gate size serialization")
+{
+   std::error_code ec;
+
+   CComObject<PinTable> *table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef();
+   TestFileFeedback feedback;
+   REQUIRE(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+
+   Gate *const gate = static_cast<Gate *>(EditableRegistry::CreateAndInit(eItemGate, table, 100.f, 100.f));
+   REQUIRE(gate != nullptr);
+   if (IScriptable *const scriptable = gate->GetIScriptable(); scriptable)
+      scriptable->m_name = "test_gate";
+   table->AddPart(gate);
+   gate->m_d.m_length = 110.f;
+   gate->m_d.m_heightScale = 75.f;
+   gate->m_d.m_zOffset = 60.f;
+
+   const auto findGate = [](const PinTable *reloaded) -> Gate *
+   {
+      for (IEditable *const part : reloaded->GetParts())
+         if (part->GetItemType() == eItemGate && part->GetName() == "test_gate"s)
+            return static_cast<Gate *>(part);
+      return nullptr;
+   };
+
+   SUBCASE("BIFF round-trip preserves the gate size fields")
+   {
+      const std::filesystem::path out = GetTmpDir() / "gate-size.vpx";
+      std::filesystem::remove(out, ec);
+      table->m_filename = out;
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->Save(saveFeedback)));
+
+      CComObject<PinTable> *reloaded;
+      CComObject<PinTable>::CreateInstance(&reloaded);
+      reloaded->AddRef();
+      TestFileFeedback loadFeedback;
+      REQUIRE(SUCCEEDED(reloaded->LoadGameFromFilename(out, loadFeedback)));
+      const Gate *const reloadedGate = findGate(reloaded);
+      REQUIRE(reloadedGate != nullptr);
+      CHECK(reloadedGate->m_d.m_length == 110.f);
+      CHECK(reloadedGate->m_d.m_heightScale == 75.f);
+      CHECK(reloadedGate->m_d.m_zOffset == 60.f);
+      reloaded->Release();
+   }
+
+   SUBCASE("VPZ round-trip preserves the gate size fields")
+   {
+      const std::filesystem::path packPath = GetTmpDir() / "gate-size.vpz";
+      std::filesystem::remove_all(packPath, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+
+      const std::filesystem::path partPath = packPath / "parts" / "test_gate.json";
+      REQUIRE(std::filesystem::exists(partPath));
+      const nlohmann::ordered_json partDoc = nlohmann::ordered_json::parse(std::ifstream(partPath));
+      CHECK(partDoc["length"].get<float>() == 110.f);
+      CHECK(partDoc["height_scale"].get<float>() == 75.f);
+      CHECK(partDoc["height"].get<float>() == 60.f); // Legacy field name, holding the pivot Z offset
+
+      CComObject<PinTable> *reloaded;
+      CComObject<PinTable>::CreateInstance(&reloaded);
+      reloaded->AddRef();
+      TestFileFeedback loadFeedback;
+      REQUIRE(SUCCEEDED(reloaded->LoadGameFromFilename(packPath, loadFeedback)));
+      const Gate *const reloadedGate = findGate(reloaded);
+      REQUIRE(reloadedGate != nullptr);
+      CHECK(reloadedGate->m_d.m_length == 110.f);
+      CHECK(reloadedGate->m_d.m_heightScale == 75.f);
+      CHECK(reloadedGate->m_d.m_zOffset == 60.f);
+      reloaded->Release();
+      std::filesystem::remove_all(packPath, ec);
+   }
+
+   SUBCASE("missing VPZ height scale migrates from the legacy uniform length")
+   {
+      const std::filesystem::path packPath = GetTmpDir() / "gate-size-legacy.vpz";
+      std::filesystem::remove_all(packPath, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+
+      const std::filesystem::path partPath = packPath / "parts" / "test_gate.json";
+      REQUIRE(std::filesystem::exists(partPath));
+      nlohmann::ordered_json partDoc = nlohmann::ordered_json::parse(std::ifstream(partPath));
+      REQUIRE(partDoc.contains("height_scale"));
+      partDoc.erase("height_scale");
+      {
+         std::ofstream out(partPath);
+         out << partDoc.dump(2);
+      }
+
+      CComObject<PinTable> *reloaded;
+      CComObject<PinTable>::CreateInstance(&reloaded);
+      reloaded->AddRef();
+      TestFileFeedback loadFeedback;
+      REQUIRE(SUCCEEDED(reloaded->LoadGameFromFilename(packPath, loadFeedback)));
+      const Gate *const reloadedGate = findGate(reloaded);
+      REQUIRE(reloadedGate != nullptr);
+      CHECK(reloadedGate->m_d.m_length == 110.f);
+      CHECK(reloadedGate->m_d.m_heightScale == 110.f);
+      CHECK(reloadedGate->m_d.m_zOffset == 60.f);
+      reloaded->Release();
+      std::filesystem::remove_all(packPath, ec);
+   }
+
+   table->Release();
+}
 
 TEST_CASE("Light emitter radius serialization")
 {

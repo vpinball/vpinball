@@ -282,7 +282,7 @@ void ViewportSidebar::RenderItemTab()
       {
          Matrix3D partTransform;
          const EditorUIPart::TransformMask tm = part->GetTransform(partTransform);
-         // TM_ScaleAll without per-axis bits (ball, gate, plunger) means a uniform scale any axis
+         // TM_ScaleAll without per-axis bits (ball, plunger) means a uniform scale any axis
          // can drive; combined with per-axis bits (curve parts: X|Y|ScaleAll) the bits define the
          // axes the part can actually scale
          const bool uniformOnly = (tm & EditorUIPart::TM_ScaleAny) == 0;

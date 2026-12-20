@@ -8,6 +8,30 @@
 
 #include "doctest.h"
 
+// Removes a float field from a part BIFF stream, emulating a table written before the field existed
+static InMemStream WithoutFloatField(const InMemStream& stream, const int fieldId)
+{
+   InMemStream result;
+   result.Write(stream.Data(), sizeof(int)); // raw item type
+   size_t pos = sizeof(int);
+   while (pos < stream.Size())
+   {
+      REQUIRE(pos + sizeof(int32_t) <= stream.Size());
+      int32_t recordSize;
+      memcpy(&recordSize, stream.Data() + pos, sizeof(recordSize));
+      REQUIRE(recordSize >= static_cast<int32_t>(sizeof(int32_t)));
+      REQUIRE(pos + sizeof(int32_t) + recordSize <= stream.Size());
+      int32_t id;
+      memcpy(&id, stream.Data() + pos + sizeof(int32_t), sizeof(id));
+      const size_t recordBytes = sizeof(int32_t) + static_cast<size_t>(recordSize);
+      if (!(recordSize == 2 * static_cast<int32_t>(sizeof(float)) && id == fieldId))
+         result.Write(stream.Data() + pos, recordBytes);
+      pos += recordBytes;
+   }
+   REQUIRE(pos == stream.Size());
+   return result;
+}
+
 TEST_CASE("Gate part")
 {
    PinTable* const table = CreateTestTable();
@@ -18,7 +42,8 @@ TEST_CASE("Gate part")
       gate->Init(100.f, 200.f, false);
       gate->SetName("Gate1");
       gate->m_d.m_length = 110.f;
-      gate->m_d.m_height = 60.f;
+      gate->m_d.m_heightScale = 75.f;
+      gate->m_d.m_zOffset = 60.f;
       gate->m_d.m_rotation = 90.f;
       gate->m_d.m_damping = 0.985f;
       gate->m_d.m_gravityfactor = 0.25f;
@@ -46,7 +71,8 @@ TEST_CASE("Gate part")
       CHECK(copy->m_d.m_vCenter.x == 100.f);
       CHECK(copy->m_d.m_vCenter.y == 200.f);
       CHECK(copy->m_d.m_length == 110.f);
-      CHECK(copy->m_d.m_height == 60.f);
+      CHECK(copy->m_d.m_heightScale == 75.f);
+      CHECK(copy->m_d.m_zOffset == 60.f);
       CHECK(copy->m_d.m_rotation == 90.f);
       CHECK(copy->m_d.m_damping == 0.985f);
       CHECK(copy->m_d.m_gravityfactor == 0.25f);
@@ -65,6 +91,27 @@ TEST_CASE("Gate part")
       CHECK(StreamsEqual(saved, SavePartToStream(copy)));
 
       copy->Release();
+   }
+
+   SUBCASE("BIFF without a height scale migrates it from the legacy uniform length")
+   {
+      Gate* const gate = Gate::COMCreate();
+      gate->Init(100.f, 200.f, false);
+      gate->SetName("LegacyGate");
+      gate->m_d.m_length = 110.f;
+      gate->m_d.m_heightScale = 75.f;
+      gate->m_d.m_zOffset = 60.f;
+
+      const InMemStream legacy = WithoutFloatField(SavePartToStream(gate), FID(HISC));
+      Gate* const copy = Gate::COMCreate();
+      LoadPartFromStream(copy, legacy);
+
+      CHECK(copy->m_d.m_length == 110.f);
+      CHECK(copy->m_d.m_heightScale == 110.f);
+      CHECK(copy->m_d.m_zOffset == 60.f);
+
+      copy->Release();
+      gate->Release();
    }
 
    SUBCASE("CopyForPlay preserves the serialized state")

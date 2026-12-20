@@ -910,7 +910,7 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
             item.fix = [gate, raised](PinTable &, PinUndo &undo) -> IEditable *
             {
                undo.MarkForUndo(gate);
-               gate->m_d.m_height = raised;
+               gate->m_d.m_zOffset = raised;
                return nullptr;
             };
             item.fixLabel = "Raise gate to "s + height;

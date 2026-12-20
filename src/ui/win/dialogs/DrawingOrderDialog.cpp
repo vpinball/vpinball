@@ -167,7 +167,7 @@ BOOL DrawingOrderDialog::OnInitDialog()
             else if (pedit->GetItemType() == eItemGate)
             {
                const Gate * const gate = (Gate*)pedit;
-               ListView_SetItemText_Safe(hOrderList, i, 1, f2sz(gate->m_d.m_height).c_str());
+               ListView_SetItemText_Safe(hOrderList, i, 1, f2sz(gate->m_d.m_zOffset).c_str());
                ListView_SetItemText_Safe(hOrderList, i, 2, "Gate");
             }
             else if (pedit->GetItemType() == eItemPlunger)

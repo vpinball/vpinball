@@ -20,6 +20,25 @@
 #include "renderer/VertexBuffer.h"
 #include "utils/objloader.h"
 
+namespace
+{
+void TransformMesh(const Matrix3D &transform, const Matrix3D &normalTransform, const Vertex3D_NoTex2 *inVerts, Vertex3D_NoTex2 *outVerts, const int count)
+{
+   transform.TransformPositions(inVerts, outVerts, count);
+   normalTransform.TransformNormals(inVerts, outVerts, count);
+   for (int i = 0; i < count; ++i)
+   {
+      outVerts[i].tu = inVerts[i].tu;
+      outVerts[i].tv = inVerts[i].tv;
+      Vertex3Ds normal(outVerts[i].nx, outVerts[i].ny, outVerts[i].nz);
+      normal.NormalizeSafe();
+      outVerts[i].nx = normal.x;
+      outVerts[i].ny = normal.y;
+      outVerts[i].nz = normal.z;
+   }
+}
+}
+
 Gate::~Gate()
 {
    assert(m_renderer == nullptr);
@@ -85,7 +104,9 @@ HRESULT Gate::Init(const float x, const float y, const bool fromMouseClick, cons
 void Gate::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_length, Length);
-   LinkProp(m_d.m_height, Height);
+   // Gates used to be uniformly scaled by their length: keep this as the initial height scale.
+   m_d.m_heightScale = m_d.m_length;
+   LinkProp(m_d.m_zOffset, Height);
    LinkProp(m_d.m_rotation, Rotation);
    LinkProp(m_d.m_showBracket, ShowBracket);
    LinkProp(m_d.m_collidable, Collidable);
@@ -125,7 +146,7 @@ void Gate::WriteRegDefaults()
 {
 #define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsGate_##prop(field, false)
    LinkProp(m_d.m_length, Length);
-   LinkProp(m_d.m_height, Height);
+   LinkProp(m_d.m_zOffset, Height);
    LinkProp(m_d.m_rotation, Rotation);
    LinkProp(m_d.m_showBracket, ShowBracket);
    LinkProp(m_d.m_collidable, Collidable);
@@ -221,7 +242,7 @@ void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
       for (int i = 0; i < 4; i++)
       {
          const Vertex2D p = m_d.m_vCenter + tangent * ((i >= 2) ? halfLength : -halfLength) + normal * ((i == 1 || i == 2) ? halfWidth : -halfWidth);
-         rgv3D[i] = uiSpace * Vertex3Ds(p.x, p.y, height + m_d.m_height);
+         rgv3D[i] = uiSpace * Vertex3Ds(p.x, p.y, height + m_d.m_zOffset);
       }
       Hit3DPoly *const ph3dpoly = new Hit3DPoly(this, rgv3D, 4);
       ph3dpoly->m_ObjType = eGate;
@@ -230,7 +251,7 @@ void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
    else
    {
       const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
-      const float h = m_d.m_height; // relative height of the gate
+      const float h = m_d.m_zOffset; // relative height of the gate
 
       const float halflength = m_d.m_length * 0.5f;
 
@@ -313,20 +334,20 @@ void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
    }
 }
 
-// V10_9: the bracket side plates holding the axle (src/meshes/gateBracket*, scaled by the length): vertical plates across the
-// axis at 0.335..0.349 length on each side, from 0.069 length before (-normal) to 0.111 behind the axis, from 0.050 length below
-// to 0.088 above the axle. Each plate is its two faces, edges and corners (a ball passing below usually touches it with its upper
-// half). Not modeled: the feet bending outward to the mounting tabs, and the tabs. V10_8: a post on each axis end, from the
-// surface to the axle height
+// V10_9: the bracket side plates holding the axle: vertical plates across the axis at 0.335..0.349 length on each side,
+// from 0.069 length before (-normal) to 0.111 behind the axis, from 0.050 height scale below to 0.088 above the axle.
+// Each plate is its two faces, edges and corners (a ball passing below usually touches it with its upper half). Not modeled:
+// the feet bending outward to the mounting tabs, and the tabs. V10_8: a post on each axis end, from the surface to the axle height
 void Gate::AddBracketColliders(PhysicsEngine* physics, const float height)
 {
    const float L = m_d.m_length;
+   const float H = m_d.m_heightScale;
    const float radangle = ANGTORAD(m_d.m_rotation);
    const Vertex2D tangent(cosf(radangle), sinf(radangle));
    const Vertex2D normal(-tangent.y, tangent.x);
-   const float axleZ = height + m_d.m_height;
+   const float axleZ = height + m_d.m_zOffset;
    const float s0 = -0.069f * L, s1 = 0.111f * L;
-   const float z0 = axleZ - kBracketBelowAxle * L, z1 = axleZ + kBracketAboveAxle * L;
+   const float z0 = axleZ - kBracketBelowAxle * H, z1 = axleZ + kBracketAboveAxle * H;
    const auto setup = [this, physics](HitObject *const ho)
    {
       ho->m_elasticity = m_d.m_elasticity;
@@ -420,6 +441,27 @@ void Gate::UpdateAnimation(const float diff_time_msec)
    }
 }
 
+Matrix3D Gate::GetMeshTransform(const float swingAngle) const
+{
+   // The legacy meshes use X for their span, Y for their thickness and negative Z for their hanging depth. Remap them
+   // to gate space, where X is scaled by the length, Y by the height scale, and Z (thickness) stays tied to the length.
+   const float rightAngle = (float)(M_PI * 0.5);
+   const Matrix3D meshToGateSpace = Matrix3D::MatrixRotateX(rightAngle);
+   const Matrix3D scale = Matrix3D::MatrixScale(m_d.m_length, m_d.m_heightScale, m_d.m_length);
+   const Matrix3D orientation = Matrix3D::MatrixRotateX(swingAngle - rightAngle) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
+   return meshToGateSpace * scale * orientation * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_d.m_zOffset + m_baseHeight);
+}
+
+Matrix3D Gate::GetMeshNormalTransform(const float swingAngle) const
+{
+   const auto inverseScale = [](const float scale) { return fabsf(scale) > 1e-6f ? 1.f / scale : 0.f; };
+   const float rightAngle = (float)(M_PI * 0.5);
+   const Matrix3D meshToGateSpace = Matrix3D::MatrixRotateX(rightAngle);
+   const Matrix3D scale = Matrix3D::MatrixScale(inverseScale(m_d.m_length), inverseScale(m_d.m_heightScale), inverseScale(m_d.m_length));
+   const Matrix3D orientation = Matrix3D::MatrixRotateX(swingAngle - rightAngle) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
+   return meshToGateSpace * scale * orientation;
+}
+
 void Gate::Render(const unsigned int renderMask)
 {
    assert(m_renderer != nullptr);
@@ -436,9 +478,7 @@ void Gate::Render(const unsigned int renderMask)
       return;
 
    const float angle = m_phitgate ? m_phitgate->m_gateMover.m_angle : 0.f;
-   const Matrix3D fullMatrix = Matrix3D::MatrixRotateX(m_d.m_twoWay ? angle : -angle) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
-   const Matrix3D vertMatrix
-      = (fullMatrix * Matrix3D::MatrixScale(m_d.m_length, m_d.m_length, m_d.m_length)) * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_d.m_height + m_baseHeight);
+   const Matrix3D vertMatrix = GetMeshTransform(m_d.m_twoWay ? angle : -angle);
 
    const Vertex3Ds pos(m_d.m_vCenter.x, m_d.m_vCenter.y, m_baseHeight);
 
@@ -514,19 +554,9 @@ void Gate::ExportMesh(ObjLoader &loader)
    delete[] buf;
 }
 
-void Gate::GenerateBracketMesh(Vertex3D_NoTex2 *buf) const
-{
-   const Matrix3D rotMatrix = Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
-   const Matrix3D vertMatrix = rotMatrix * Matrix3D::MatrixScale(m_d.m_length) * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_d.m_height + m_baseHeight);
-   vertMatrix.TransformPositions(gateBracket, buf, gateBracketNumVertices);
-   rotMatrix.TransformNormals(gateBracket, buf, gateBracketNumVertices);
-}
+void Gate::GenerateBracketMesh(Vertex3D_NoTex2 *buf) const { TransformMesh(GetMeshTransform(0.f), GetMeshNormalTransform(0.f), gateBracket, buf, gateBracketNumVertices); }
 
-void Gate::GenerateWireMesh(Vertex3D_NoTex2 *buf) const
-{
-   const Matrix3D world = Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation)) * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_d.m_height + m_baseHeight);
-   world.TransformVertices(m_vertices, buf, m_numVertices);
-}
+void Gate::GenerateWireMesh(Vertex3D_NoTex2 *buf) const { TransformMesh(GetMeshTransform(0.f), GetMeshNormalTransform(0.f), m_vertices, buf, m_numVertices); }
 
 void Gate::Translate(const Vertex2D &offset)
 {
@@ -543,7 +573,9 @@ void Gate::Save(IObjectWriter& writer, const bool saveForUndo)
 {
    writer.WriteVector2(FID(VCEN), m_d.m_vCenter);
    writer.WriteFloat(FID(LGTH), m_d.m_length);
-   writer.WriteFloat(FID(HGTH), m_d.m_height);
+   writer.WriteFloat(FID(HISC), m_d.m_heightScale);
+   // HGTH is the legacy Height field. It keeps its name for file compatibility but stores the pivot Z offset above the surface.
+   writer.WriteFloat(FID(HGTH), m_d.m_zOffset);
    writer.WriteFloat(FID(ROTA), m_d.m_rotation);
    writer.WriteString(FID(MATR), m_d.m_szMaterial);
    writer.WriteBool(FID(TMON), m_timerEnabled);
@@ -570,8 +602,9 @@ void Gate::Load(IObjectReader& reader)
 {
    SetDefaults(false);
    m_d.m_twoWay = false; // to keep old VP8/9 behavior when loading .vpt files
+   bool hasHeightScale = false;
    reader.AsObject(
-      [this](int tag, IObjectReader& reader)
+      [this, &hasHeightScale](int tag, IObjectReader &reader)
       {
          switch (tag)
          {
@@ -585,7 +618,11 @@ void Gate::Load(IObjectReader& reader)
          }
          case FID(VCEN): m_d.m_vCenter = reader.AsVector2(); break;
          case FID(LGTH): m_d.m_length = reader.AsFloat(); break;
-         case FID(HGTH): m_d.m_height = reader.AsFloat(); break;
+         case FID(HISC):
+            m_d.m_heightScale = reader.AsFloat();
+            hasHeightScale = true;
+            break;
+         case FID(HGTH): m_d.m_zOffset = reader.AsFloat(); break;
          case FID(ROTA): m_d.m_rotation = reader.AsFloat(); break;
          case FID(MATR): m_d.m_szMaterial = reader.AsString(); break;
          case FID(TMON): m_timerEnabled = reader.AsBool(); break;
@@ -607,6 +644,9 @@ void Gate::Load(IObjectReader& reader)
          }
          return true;
       });
+   // Tables saved before HISC used the length as a uniform scale: migrate it to the new Y-axis scale.
+   if (!hasHeightScale)
+      m_d.m_heightScale = m_d.m_length;
 }
 
 STDMETHODIMP Gate::InterfaceSupportsErrorInfo(REFIID riid)
@@ -637,13 +677,13 @@ STDMETHODIMP Gate::put_Length(float newVal)
 
 STDMETHODIMP Gate::get_Height(float *pVal)
 {
-   *pVal = m_d.m_height;
+   *pVal = m_d.m_zOffset;
    return S_OK;
 }
 
 STDMETHODIMP Gate::put_Height(float newVal)
 {
-   m_d.m_height = newVal;
+   m_d.m_zOffset = newVal;
    return S_OK;
 }
 
