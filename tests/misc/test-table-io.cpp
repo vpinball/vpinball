@@ -2127,6 +2127,13 @@ TEST_CASE("VPZ pack inventory classification")
       // The files consumed by the load are the format files (the deletion authority)
       CHECK(inventory.ClassOf(PathFromUTF8("table.json"s)) == PackFileClass::Format);
       CHECK(inventory.ClassOf(PathFromUTF8("manifest.json"s)) == PackFileClass::Format);
+      // Every part file of the pack was consumed by the load: they are all format files (parts load in parallel, the recording must not lose any)
+      for (const auto &entry : std::filesystem::directory_iterator(packPath / "parts", ec))
+         if (entry.path().extension() == ".json"s)
+         {
+            INFO("part file: ", PathToUTF8(entry.path().filename()));
+            CHECK(inventory.ClassOf(std::filesystem::path("parts") / entry.path().filename()) == PackFileClass::Format);
+         }
       // Foreign files are unclassified and reported; hidden ones are not
       CHECK(inventory.ClassOf(PathFromUTF8("notes.txt"s)) == PackFileClass::Unknown);
       CHECK(inventory.ClassOf(PathFromUTF8("parts/backup.txt"s)) == PackFileClass::Unknown);
