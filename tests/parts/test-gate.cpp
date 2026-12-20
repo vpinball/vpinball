@@ -93,7 +93,7 @@ TEST_CASE("Gate part")
       copy->Release();
    }
 
-   SUBCASE("BIFF without a height scale migrates it from the legacy uniform length")
+   SUBCASE("BIFF without a height scale migrates the legacy uniform length to the real height it produced")
    {
       Gate* const gate = Gate::COMCreate();
       gate->Init(100.f, 200.f, false);
@@ -101,13 +101,14 @@ TEST_CASE("Gate part")
       gate->m_d.m_length = 110.f;
       gate->m_d.m_heightScale = 75.f;
       gate->m_d.m_zOffset = 60.f;
+      gate->m_d.m_type = GateWireW;
 
       const InMemStream legacy = WithoutFloatField(SavePartToStream(gate), FID(HISC));
       Gate* const copy = Gate::COMCreate();
       LoadPartFromStream(copy, legacy);
 
       CHECK(copy->m_d.m_length == 110.f);
-      CHECK(copy->m_d.m_heightScale == 110.f);
+      CHECK(copy->m_d.m_heightScale == doctest::Approx(110.f * Gate::GetReferenceHeight(GateWireW)));
       CHECK(copy->m_d.m_zOffset == 60.f);
 
       copy->Release();

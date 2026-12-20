@@ -201,7 +201,7 @@ TEST_CASE("PhysicsProfileMigration: gate angle limit finding")
       gate->m_d.m_type = GateWireW;
       gate->m_d.m_zOffset = 50.f;
       gate->m_d.m_length = 100.f;
-      gate->m_d.m_heightScale = 100.f;
+      gate->m_d.m_heightScale = 100.f * Gate::GetReferenceHeight(GateWireW);
       gate->m_d.m_angleMin = 0.f;
       gate->m_d.m_angleMax = ANGTORAD(maxDeg);
       gate->m_d.m_showBracket = true;
@@ -226,7 +226,7 @@ TEST_CASE("PhysicsProfileMigration: gates raised so that their bracket plates cl
       gate->m_d.m_type = GateWireW;
       gate->m_d.m_zOffset = height;
       gate->m_d.m_length = 100.f;
-      gate->m_d.m_heightScale = 100.f;
+      gate->m_d.m_heightScale = 100.f * Gate::GetReferenceHeight(GateWireW);
       gate->m_d.m_showBracket = true;
       gate->m_d.m_visible = visible;
       return gate;

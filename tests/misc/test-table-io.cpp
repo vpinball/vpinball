@@ -1901,6 +1901,7 @@ TEST_CASE("Gate size serialization")
    gate->m_d.m_length = 110.f;
    gate->m_d.m_heightScale = 75.f;
    gate->m_d.m_zOffset = 60.f;
+   gate->m_d.m_type = GateWireW;
 
    const auto findGate = [](const PinTable *reloaded) -> Gate *
    {
@@ -1960,7 +1961,7 @@ TEST_CASE("Gate size serialization")
       std::filesystem::remove_all(packPath, ec);
    }
 
-   SUBCASE("missing VPZ height scale migrates from the legacy uniform length")
+   SUBCASE("missing VPZ height scale migrates the legacy uniform length to the real height it produced")
    {
       const std::filesystem::path packPath = GetTmpDir() / "gate-size-legacy.vpz";
       std::filesystem::remove_all(packPath, ec);
@@ -1986,7 +1987,7 @@ TEST_CASE("Gate size serialization")
       const Gate *const reloadedGate = findGate(reloaded);
       REQUIRE(reloadedGate != nullptr);
       CHECK(reloadedGate->m_d.m_length == 110.f);
-      CHECK(reloadedGate->m_d.m_heightScale == 110.f);
+      CHECK(reloadedGate->m_d.m_heightScale == doctest::Approx(110.f * Gate::GetReferenceHeight(GateWireW)));
       CHECK(reloadedGate->m_d.m_zOffset == 60.f);
       reloaded->Release();
       std::filesystem::remove_all(packPath, ec);

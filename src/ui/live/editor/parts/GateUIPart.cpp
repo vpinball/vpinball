@@ -16,7 +16,7 @@ GateUIPart::GateUIPart(Gate* gate)
 
 GateUIPart::TransformMask GateUIPart::GetTransform(Matrix3D& transform)
 {
-   const Matrix3D Smatrix = Matrix3D::MatrixScale(m_part->m_d.m_length, m_part->m_d.m_heightScale, m_part->m_d.m_length);
+   const Matrix3D Smatrix = Matrix3D::MatrixScale(m_part->m_d.m_length, m_part->m_d.m_heightScale / Gate::GetReferenceHeight(m_part->m_d.m_type), m_part->m_d.m_length);
    const float height = m_part->GetPTable()->GetSurfaceHeight(m_part->m_d.m_szSurface, m_part->m_d.m_vCenter.x, m_part->m_d.m_vCenter.y) + m_part->m_d.m_zOffset;
    const Matrix3D Tmatrix = Matrix3D::MatrixTranslate(m_part->m_d.m_vCenter.x, m_part->m_d.m_vCenter.y, height);
    const Matrix3D Rmatrix = Matrix3D::MatrixRotateZ(ANGTORAD(m_part->m_d.m_rotation));
@@ -30,7 +30,7 @@ void GateUIPart::SetTransform(const vec3& pos, const vec3& scale, const vec3& ro
    m_part->m_d.m_vCenter.y = pos.y;
    m_part->m_d.m_zOffset = pos.z - m_part->GetPTable()->GetSurfaceHeight(m_part->m_d.m_szSurface, m_part->m_d.m_vCenter.x, m_part->m_d.m_vCenter.y);
    m_part->m_d.m_length = scale.x;
-   m_part->m_d.m_heightScale = scale.y;
+   m_part->m_d.m_heightScale = scale.y * Gate::GetReferenceHeight(m_part->m_d.m_type);
    m_part->m_d.m_rotation = rot.z;
 }
 

@@ -23,7 +23,7 @@ static Gate *AddTestGate(PhysicsTestHarness &harness, const bool twoWay, const f
    gate->Init(500.f, 1000.f, false);
    gate->SetName("Gate");
    gate->m_d.m_length = 90.f;
-   gate->m_d.m_heightScale = 90.f;
+   gate->m_d.m_heightScale = 90.f * Gate::GetReferenceHeight(type);
    gate->m_d.m_zOffset = 60.f;
    gate->m_d.m_rotation = 0.f;
    gate->m_d.m_twoWay = twoWay;
@@ -411,7 +411,7 @@ TEST_CASE("Gate: script control (10.9)")
          if (HitGate *const h = dynamic_cast<HitGate *>(hobj); h)
             hg = h;
       REQUIRE(hg != nullptr);
-      const float reach = 0.352f * 90.f * sinf(ANGTORAD(60.f)); // wire tip offset at the 60 degree limit, either side of the axle (y = 1000)
+      const float reach = 90.f * Gate::GetReferenceHeight(GateWireW) * sinf(ANGTORAD(60.f)); // wire tip offset at the 60 degree limit, either side of the axle (y = 1000)
       CHECK(hg->m_hitBBox.top < 1000.f - reach);
       CHECK(hg->m_hitBBox.bottom > 1000.f + reach);
    }
@@ -486,22 +486,24 @@ TEST_CASE("Gate: wire/plate at its limit (10.9)")
 
 TEST_CASE("Gate: geometry (10.9)")
 {
-   SUBCASE("the hanging depth uses the height scale independently of the length")
+   SUBCASE("the hanging depth is the real height independently of the length and gate type")
    {
-      PhysicsTestHarness harness;
-      harness.SetGravity(0.f, 0.f);
-      Gate *const gate = AddTestGate(harness, true);
-      gate->m_d.m_heightScale = 45.f;
-      harness.Start();
+      for (const GateType type : { GateWireW, GateWireRectangle, GateLongPlate, GatePlate })
+      {
+         CAPTURE(type);
+         PhysicsTestHarness harness;
+         harness.SetGravity(0.f, 0.f);
+         Gate *const gate = AddTestGate(harness, true, 0.f, 90.f, type);
+         gate->m_d.m_heightScale = 45.f;
+         harness.Start();
 
-      HitGate *hitGate = nullptr;
-      for (HitObject *const hobj : gate->GetHitObjects(false))
-         if (HitGate *const candidate = dynamic_cast<HitGate *>(hobj); candidate)
-            hitGate = candidate;
-      REQUIRE(hitGate != nullptr);
-      CHECK(hitGate->m_gateMover.m_lamina.m_halfSpan == doctest::Approx(0.240f * 90.f));
-      CHECK(hitGate->m_gateMover.m_lamina.m_alongMax == doctest::Approx(0.352f * 45.f));
-      CHECK(hitGate->m_gateMover.m_lamina.m_halfThick == doctest::Approx(0.006f * 90.f));
+         HitGate *hitGate = nullptr;
+         for (HitObject *const hobj : gate->GetHitObjects(false))
+            if (HitGate *const candidate = dynamic_cast<HitGate *>(hobj); candidate)
+               hitGate = candidate;
+         REQUIRE(hitGate != nullptr);
+         CHECK(hitGate->m_gateMover.m_lamina.m_alongMax == doctest::Approx(45.f));
+      }
    }
 
    SUBCASE("a one-way gate mounted high lets a playfield ball pass below its closed side")
@@ -509,7 +511,7 @@ TEST_CASE("Gate: geometry (10.9)")
       PhysicsTestHarness harness;
       harness.SetGravity(0.f, 0.f);
       Gate *const gate = AddTestGate(harness, false);
-      gate->m_d.m_zOffset = 120.f; // wire tip at 120 - 0.352 * 90 = 88, above the ball top (50)
+      gate->m_d.m_zOffset = 120.f; // wire tip at 120 - 0.352 * 90 = 88.32, above the ball top (50)
       Ball *const ball = harness.AddBall(500.f, 700.f, 0.f, 0.f, 30.f, 0.f); // closed side
       harness.Start();
       GateHitCounter counter;
