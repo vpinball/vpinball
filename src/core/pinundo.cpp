@@ -147,6 +147,18 @@ PinUndo::PinUndo(PinTable *table)
 
 PinUndo::~PinUndo() { }
 
+void PinUndo::SetTable(PinTable *const table)
+{
+   if (table == m_table)
+      return;
+   m_nUndoLayer = 0;
+   m_undoRecords.clear();
+   m_redoRecords.clear();
+   m_table = table;
+   m_dirtyState = table->GetPropDirtyState();
+   m_cleanpoint = m_dirtyState == SaveDirtyState::Clean ? 0 : NoCleanPoint;
+}
+
 bool PinUndo::HasUndo() const { return !m_undoRecords.empty(); }
 
 uint64_t PinUndo::TopRecordId() const { return m_undoRecords.empty() ? 0 : m_undoRecords.back()->m_id; }

@@ -14,6 +14,9 @@ public:
    PinUndo(PinTable* table);
    ~PinUndo();
 
+   PinTable *GetTable() const { return m_table; }
+   void SetTable(PinTable *table);
+
    void BeginUndo();
    void MarkForUndo(IEditable * const pie, const bool saveForUndo = true);
    void MarkForCreate(IEditable *const pie);
@@ -71,7 +74,7 @@ private:
    static bool IsInvertible(const UndoRecord &record);
    void UpdateDirtyAfterMove();
 
-   PinTable *const m_table;
+   PinTable *m_table;
    vector<std::unique_ptr<UndoRecord>> m_undoRecords;
    vector<std::unique_ptr<UndoRecord>> m_redoRecords; // Undone records (the last one is the next to redo)
    uint64_t m_lastRecordId = 0;

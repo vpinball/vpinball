@@ -239,6 +239,8 @@ void EditorUI::SetTable(PinTable *const table)
    assert(table != nullptr);
    // The editor state is bound to the previous table's editables: drop it all, whatever the relation between the tables
    m_table = table;
+   if (table->m_liveBaseTable != m_undo.GetTable())
+      m_undo.SetTable(table);
 
    // Drop all the state bound to the previous table's editables
    m_lastOp.type = LastOperation::Type::None;
