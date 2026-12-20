@@ -13,6 +13,7 @@
 #include "editor/EditorAreaView.h"
 #include "editor/parts/EditorUIPart.h"
 #include "editor/Selection.h"
+#include "editor/TableDataActions.h"
 #include "editor/EditorChrome.h"
 #include "editor/ElementTableDialog.h"
 #include "editor/OutlinerPanel.h"
@@ -81,6 +82,7 @@ class EditorUI final
    friend class BlueprintPane;
    friend class ViewportPane;
    friend class VPZFolderWatcher;
+   friend class TableDataActions;
    friend class ViewportSidebar;
    friend class SetOriginOp;
    friend class CurveEditOp;
@@ -161,6 +163,7 @@ private:
    PartLibraryPanel m_partLibrary;
    ScriptPanel m_scriptPanel;
    VPZFolderWatcher m_packWatcher;
+   TableDataActions m_tableDataActions;
 
    Selection m_selection;
 

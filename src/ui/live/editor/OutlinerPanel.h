@@ -94,7 +94,9 @@ private:
    // Render a resource list (images, sounds, materials) with ctrl/shift multi selection.
    // multiSel holds all the selected items, anchor is the last clicked one for range selection.
    // When asTree is set, the list is wrapped in a twirl-down node labelled label.
-   template <class T> void RenderResourceList(const char *label, const char *icon, vector<T *> &items, vector<T *> &multiSel, T *&anchor, const std::function<string(T *)> &nameOf);
+   template <class T>
+   void RenderResourceList(
+      const char *label, const char *icon, vector<T *> &items, vector<T *> &multiSel, T *&anchor, const std::function<string(T *)> &nameOf, const std::function<void(T *)> &menuItems);
 
    string m_filter;
    bool m_focusFilter = false;

@@ -1123,12 +1123,6 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
             editor.m_selection = Selection(rangeTarget);
          }
       }
-      if (m_deferredMenuAction)
-      {
-         const std::function<void()> action = std::move(m_deferredMenuAction);
-         m_deferredMenuAction = nullptr;
-         action();
-      }
    }
    else
    {
@@ -1141,25 +1135,35 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
          snprintf(label, sizeof(label), "%s %s (%d)###%s", icon, name, (int)count, name);
          return label;
       };
+      const auto deferMenuAction = [this](std::function<void()> action) { m_deferredMenuAction = std::move(action); };
       const std::function<string(Material *)> materialName = [](Material *material) -> string { return material->m_name; };
+      const std::function<void(Material *)> materialMenu = [this, &deferMenuAction](Material *item) { m_editor.m_tableDataActions.RenderMaterialMenuItems(item, deferMenuAction); };
       const Selection::SelectionType selType = editor.m_selection.GetType();
       if (m_revealResource && selType == Selection::S_MATERIAL)
          ImGui::SetNextItemOpen(true);
       RenderResourceList(categoryLabel(ICON_LC_DROPLET, "Materials", editor.m_table->m_materials.size()), ICON_LC_DROPLET, editor.m_table->m_materials, editor.m_multiSelMaterials,
-         editor.m_outlinerMaterialAnchor, materialName);
+         editor.m_outlinerMaterialAnchor, materialName, materialMenu);
       const std::function<string(Texture *)> imageName = [](Texture *image) -> string { return image->m_name; };
+      const std::function<void(Texture *)> imageMenu = [this, &deferMenuAction](Texture *item) { m_editor.m_tableDataActions.RenderImageMenuItems(item, deferMenuAction); };
       if (m_revealResource && selType == Selection::S_IMAGE)
          ImGui::SetNextItemOpen(true);
-      RenderResourceList(
-         categoryLabel(ICON_LC_IMAGE, "Images", editor.m_table->m_vimage.size()), ICON_LC_IMAGE, editor.m_table->m_vimage, editor.m_multiSelImages, editor.m_outlinerImageAnchor, imageName);
+      RenderResourceList(categoryLabel(ICON_LC_IMAGE, "Images", editor.m_table->m_vimage.size()), ICON_LC_IMAGE, editor.m_table->m_vimage, editor.m_multiSelImages,
+         editor.m_outlinerImageAnchor, imageName, imageMenu);
       const std::function<string(VPX::Sound *)> soundName = [](VPX::Sound *sound) -> string { return sound->GetName(); };
+      const std::function<void(VPX::Sound *)> soundMenu = [this, &deferMenuAction](VPX::Sound *item) { m_editor.m_tableDataActions.RenderSoundMenuItems(item, deferMenuAction); };
       if (m_revealResource && selType == Selection::S_SOUND)
          ImGui::SetNextItemOpen(true);
-      RenderResourceList(
-         categoryLabel(ICON_LC_DISC, "Sounds", editor.m_table->m_vsound.size()), ICON_LC_DISC, editor.m_table->m_vsound, editor.m_multiSelSounds, editor.m_outlinerSoundAnchor, soundName);
+      RenderResourceList(categoryLabel(ICON_LC_DISC, "Sounds", editor.m_table->m_vsound.size()), ICON_LC_DISC, editor.m_table->m_vsound, editor.m_multiSelSounds,
+         editor.m_outlinerSoundAnchor, soundName, soundMenu);
       if (m_revealResource && selType == Selection::S_RENDERPROBE)
          ImGui::SetNextItemOpen(true);
-      if (ChevronTreeNode(categoryLabel(ICON_LC_LENS, "Render Probes", editor.m_table->m_vrenderprobe.size())))
+      const bool renderProbesOpened = ChevronTreeNode(categoryLabel(ICON_LC_LENS, "Render Probes", editor.m_table->m_vrenderprobe.size()));
+      if (const MenuPopupPadding menuPad; ImGui::BeginPopupContextItem())
+      {
+         editor.m_tableDataActions.RenderRenderProbeMenuItems(nullptr, deferMenuAction);
+         ImGui::EndPopup();
+      }
+      if (renderProbesOpened)
       {
          int pos = 0;
          for (RenderProbe *probe : editor.m_table->m_vrenderprobe)
@@ -1172,6 +1176,11 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
                editor.SetSelection(sel);
             if (m_revealResource && editor.m_selection == sel && !ImGui::IsItemVisible())
                ImGui::SetScrollHereY();
+            if (const MenuPopupPadding menuPad; ImGui::BeginPopupContextItem())
+            {
+               editor.m_tableDataActions.RenderRenderProbeMenuItems(probe, deferMenuAction);
+               ImGui::EndPopup();
+            }
             ImGui::PopID();
          }
          ImGui::TreePop();
@@ -1183,16 +1192,11 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
       const bool collectionsOpened = ChevronTreeNode(categoryLabel(ICON_LC_LAYERS, "Collections", editor.m_table->GetCollections().size()));
       if (const MenuPopupPadding menuPad; ImGui::BeginPopupContextItem())
       {
-         ImGui::BeginDisabled(!canEditCollections);
-         if (ImGui::MenuItem("New Collection"))
-            editor.CreateCollection(false);
+         editor.m_tableDataActions.RenderCollectionMenuItems(nullptr, deferMenuAction);
          const bool hasScriptableSel = std::ranges::any_of(
             editor.m_multiSel, [](const std::shared_ptr<EditorUIPart> &part) { return part->GetEditable() != nullptr && part->GetEditable()->GetIScriptable() != nullptr; });
-         ImGui::BeginDisabled(!hasScriptableSel);
-         if (ImGui::MenuItem("New Collection From Selection"))
-            editor.CreateCollection(true);
-         ImGui::EndDisabled();
-         ImGui::EndDisabled();
+         if (ImGui::MenuItem("New Collection From Selection", nullptr, false, canEditCollections && hasScriptableSel))
+            m_deferredMenuAction = [&editor] { editor.CreateCollection(true); };
          ImGui::EndPopup();
       }
       if (collectionsOpened)
@@ -1203,10 +1207,17 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
             if (!MatchesFilter(collection->m_name))
                continue;
             const Selection sel(collection);
+            ImGui::PushID(collection);
             if (ImGui::Selectable((ICON_LC_LAYERS " "s + collection->m_name + "##collection"s).c_str(), editor.m_selection == sel))
                editor.SetSelection(sel);
             if (m_revealResource && editor.m_selection == sel && !ImGui::IsItemVisible())
                ImGui::SetScrollHereY();
+            if (const MenuPopupPadding menuPad; ImGui::BeginPopupContextItem())
+            {
+               editor.m_tableDataActions.RenderCollectionMenuItems(collection, deferMenuAction);
+               ImGui::EndPopup();
+            }
+            ImGui::PopID();
          }
          ImGui::TreePop();
       }
@@ -1246,6 +1257,13 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
       }
       m_revealResource = false;
       ImGui::PopID();
+   }
+   if (m_deferredMenuAction)
+   {
+      // Context menu actions mutate the resource/part lists: they only run once tree iteration is over
+      const std::function<void()> action = std::move(m_deferredMenuAction);
+      m_deferredMenuAction = nullptr;
+      action();
    }
    ImGui::EndChild();
    if (dropRequested)
@@ -1287,9 +1305,16 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
 }
 
 template <class T>
-void OutlinerPanel::RenderResourceList(const char *label, const char *icon, vector<T *> &items, vector<T *> &multiSel, T *&anchor, const std::function<string(T *)> &nameOf)
+void OutlinerPanel::RenderResourceList(
+   const char *label, const char *icon, vector<T *> &items, vector<T *> &multiSel, T *&anchor, const std::function<string(T *)> &nameOf, const std::function<void(T *)> &menuItems)
 {
-   if (!ChevronTreeNode(label))
+   const bool opened = ChevronTreeNode(label);
+   if (const MenuPopupPadding menuPad; ImGui::BeginPopupContextItem())
+   {
+      menuItems(nullptr);
+      ImGui::EndPopup();
+   }
+   if (!opened)
       return;
    EditorUI &editor = m_editor;
    const std::vector<T *> sorted = SortedCaseInsensitive(items, nameOf);
@@ -1308,6 +1333,11 @@ void OutlinerPanel::RenderResourceList(const char *label, const char *icon, vect
          ImGui::PopStyleColor(3);
       if (m_revealResource && editor.m_selection == Selection(item) && !ImGui::IsItemVisible())
          ImGui::SetScrollHereY();
+      if (const MenuPopupPadding menuPad; ImGui::BeginPopupContextItem())
+      {
+         menuItems(item);
+         ImGui::EndPopup();
+      }
       ImGui::PopID();
       if (!clicked)
          continue;

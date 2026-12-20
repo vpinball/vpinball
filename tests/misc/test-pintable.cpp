@@ -1157,6 +1157,52 @@ TEST_CASE("PinTable image import and removal with the lookup table in use")
    table->Release();
 }
 
+TEST_CASE("PinTable render probe ownership keeps the lookup table synchronized")
+{
+   PinTable* const table = CreateTestTable();
+   RenderProbe* const initial = table->NewRenderProbe();
+   table->RenameRenderProbe(initial, "initial"s);
+   table->SetupLookUpTables(true);
+   CHECK(table->GetRenderProbe("initial"s) == initial);
+
+   // Probes added while the lookup table is in use (live editor) must be visible right away
+   RenderProbe* const probe = table->NewRenderProbe();
+   table->RenameRenderProbe(probe, "probe"s);
+   CHECK(table->GetRenderProbe("probe"s) == probe);
+
+   table->RenameRenderProbe(probe, "renamed"s);
+   CHECK(table->GetRenderProbe("probe"s) == nullptr);
+   CHECK(table->GetRenderProbe("renamed"s) == probe);
+
+   // Probe names are case-insensitive identifiers: the built-in playfield reflection probe name is reserved
+   table->RenameRenderProbe(probe, "playfield reflections"s);
+   CHECK(table->GetRenderProbe("renamed"s) == probe);
+
+   table->RemoveRenderProbe(probe); // Deletes 'probe': do not touch it anymore
+   CHECK(table->GetRenderProbe("renamed"s) == nullptr);
+   CHECK(table->GetRenderProbeList().size() == 1);
+
+   RenderProbe* const outside = new RenderProbe();
+   table->RenameRenderProbe(outside, "outside"s);
+   CHECK(outside->GetName() != "outside"s);
+   delete outside;
+
+   RenderProbe* const builtin = table->NewRenderProbe();
+   builtin->SetName(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
+   table->SetupLookUpTables(true);
+   table->RenameRenderProbe(builtin, "renamed builtin"s);
+   CHECK(builtin->GetName() == RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
+   table->RemoveRenderProbe(builtin);
+   CHECK(table->GetRenderProbe(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME) == builtin);
+   CHECK(table->GetRenderProbeList().size() == 2);
+
+   table->RemoveRenderProbe(initial); // Deletes 'initial': do not touch it anymore
+   CHECK(table->GetRenderProbe(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME) == builtin);
+   CHECK(table->GetRenderProbeList().size() == 1);
+
+   table->Release();
+}
+
 TEST_CASE("ScriptInterpreter syntax check parses the table script without running it")
 {
    PinTable* const table = CreateTestTable();

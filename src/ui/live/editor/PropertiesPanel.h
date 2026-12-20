@@ -109,20 +109,7 @@ private:
    static const char *TabIcon(PaneTab tab);
    static const char *TabKindName(PaneTab tab);
 
-   // Resource actions offered at the top of the image/sound/material property panes,
-   // matching the actions of the corresponding Win32 manager dialogs
-   void ImageActions(PropertyPane &props);
-   void SoundActions(PropertyPane &props);
-   void MaterialActions(PropertyPane &props);
-   // Results of the actions' asynchronous file dialogs, applied every frame whichever tab is shown
-   // (the pane that requested the action may not be rendered at the time the dialog answers)
-   void ApplyPendingImageActions();
-   void ApplyPendingSoundActions();
-   void ApplyPendingMaterialActions();
-   void ReplaceImageInSelection(Texture *oldImage, Texture *newImage);
-   void RequestConfirm(const string &message, const std::function<void()> &action);
    void UsersSection(PropertyPane &props, const vector<WhereUsedInfo> &whereUsed);
-   void RenderPopups();
    PaneTab m_tab = PaneTab::Item; // Active rail tab (resource tabs are identified by kind + m_tabResource)
    string m_tabResource; // Name of the resource shown by the active resource tab (empty otherwise)
    bool m_inspectShowStartup = false; // Startup/Live side of the inner tab bar while inspecting, mirrored for the rail's resource list
@@ -132,32 +119,6 @@ private:
    ImGuiID m_prevActiveId = 0; // Item active on the previous frame (a different item taking the interaction ends the undo chain)
    size_t m_editChainRecord = 0; // Undo count just after the current interaction's record was kept (it is still the latest record while equal)
    int m_customInfoSelected = -1;
-
-   // Results of the asynchronous SDL file dialogs used by the resource actions. Since the dialogs are
-   // asynchronous, the item selection at the time the action was requested is captured along the way.
-   std::shared_ptr<vector<string>> m_pendingImageImport;
-   std::shared_ptr<string> m_pendingImageReimport;
-   Texture *m_pendingImageReimportTarget = nullptr;
-   std::shared_ptr<string> m_pendingImageExport;
-   vector<Texture *> m_pendingImageExportSel;
-   std::shared_ptr<vector<string>> m_pendingSoundImport;
-   std::shared_ptr<string> m_pendingSoundReimport;
-   VPX::Sound *m_pendingSoundReimportTarget = nullptr;
-   std::shared_ptr<string> m_pendingSoundExport;
-   vector<VPX::Sound *> m_pendingSoundExportSel;
-   std::shared_ptr<string> m_pendingMaterialImport;
-   std::shared_ptr<string> m_pendingMaterialExport;
-   vector<Material *> m_pendingMaterialExportSel;
-
-   // Pending destructive action confirmation popup
-   string m_confirmMessage;
-   std::function<void()> m_confirmAction;
-   bool m_confirmRequested = false; // RequestConfirm was called: RenderPopups opens the popup
-
-   // When enabled, exported resource files are named after the object name instead of the import file name
-   bool m_exportUseNames = false;
-   // Last resource action result displayed in the actions section (e.g. files not found on reimport)
-   string m_actionStatus;
 
    // Sound preview state: the sound whose playback was started from the pane, and whether
    // playback was actually observed (PlaySound commands are dispatched asynchronously)
