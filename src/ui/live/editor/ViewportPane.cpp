@@ -2613,7 +2613,7 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
             const ImVec2 pos = ctx.Project(pointEditToView * m_editor.m_pointEditPart->GetEditCenter());
             if (pos.x != FLT_MAX)
             {
-               const ImU32 color = m_editor.m_centerSelected ? IM_COL32(255, 128, 0, 255) : IM_COL32(80, 160, 255, 255);
+               const ImU32 color = m_editor.m_centerSelected ? IM_COL32(192, 64, 255, 255) : IM_COL32(80, 160, 255, 255);
                const float radius = 5.f * m_editor.m_liveUI.GetDPI();
                overlayDrawList->AddCircleFilled(pos, radius, color, 12);
                overlayDrawList->AddCircle(pos, radius + m_editor.m_liveUI.GetDPI(), IM_COL32(0, 0, 0, 255), 12, 1.5f);
@@ -2628,7 +2628,7 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
                if (pos.x == FLT_MAX)
                   continue;
                const ImU32 color
-                  = m_editor.IsPointSelected(points[i].get()) ? IM_COL32(255, 128, 0, 255) : (points[i]->IsSmooth() ? IM_COL32(80, 160, 255, 255) : IM_COL32(255, 96, 96, 255));
+                  = m_editor.IsPointSelected(points[i].get()) ? IM_COL32(192, 64, 255, 255) : (points[i]->IsSmooth() ? IM_COL32(80, 160, 255, 255) : IM_COL32(255, 96, 96, 255));
                const float radius = (i == 0 ? 5.f : 4.f) * m_editor.m_liveUI.GetDPI(); // First point is drawn slightly larger to mark the curve start
                overlayDrawList->AddCircleFilled(pos, radius, color, 12);
                overlayDrawList->AddCircle(pos, radius + m_editor.m_liveUI.GetDPI(), IM_COL32(0, 0, 0, 255), 12, 1.5f);
