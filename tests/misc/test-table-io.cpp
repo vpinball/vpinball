@@ -777,33 +777,45 @@ TEST_CASE("VPZ pack save/load round-trip")
       std::filesystem::remove_all(packPath, ec);
    }
 
-   SUBCASE("saving a folder pack replaces its previous content")
+   SUBCASE("saving a folder pack reconciles in place, never deleting foreign files")
    {
       const std::filesystem::path packPath = GetTmpDir() / "replace.vpz";
-      std::filesystem::remove_all(packPath, ec);
+      for (const char *const suffix : { "", ".tmp", ".tmp1", ".bak", ".bak1" }) // also leftovers of an earlier failed run
+         std::filesystem::remove_all(std::filesystem::path(packPath) += suffix, ec);
       REQUIRE(std::filesystem::create_directories(packPath, ec));
-      const std::filesystem::path firstTempPath = std::filesystem::path(packPath) += ".tmp";
-      std::filesystem::remove_all(firstTempPath, ec);
-      REQUIRE(std::filesystem::create_directories(firstTempPath, ec));
-      std::ofstream(firstTempPath / "keep.txt", std::ios::binary) << "keep";
 
       TestFileFeedback saveFeedback;
-      REQUIRE(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+      REQUIRE(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+      REQUIRE(table->m_packInventory != nullptr); // Saving to a folder pack starts the pack session
+
+      // Foreign content appearing in the pack (DCC backups, user notes, a git repository) is never touched by a save:
+      // the golden rules only allow deleting files previously identified as pack format files or marked deletable
       std::filesystem::create_directories(packPath / "stale-folder", ec);
       std::ofstream(packPath / "stale-folder" / "stale.txt", std::ios::binary) << "stale";
       std::ofstream(packPath / "parts" / "stale.json", std::ios::binary) << "{}";
       std::ofstream(packPath / "stale-root.txt", std::ios::binary) << "stale";
-
-      CHECK(SUCCEEDED(table->SaveToJSON(packPath / "", saveFeedback)));
-      CHECK(!std::filesystem::exists(packPath / "stale-folder"));
-      CHECK(!std::filesystem::exists(packPath / "parts" / "stale.json"));
-      CHECK(!std::filesystem::exists(packPath / "stale-root.txt"));
+      std::filesystem::create_directories(packPath / ".git", ec);
+      std::ofstream(packPath / ".git" / "HEAD", std::ios::binary) << "ref";
+      CHECK(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+      CHECK(std::filesystem::exists(packPath / "stale-folder" / "stale.txt"));
+      CHECK(std::filesystem::exists(packPath / "parts" / "stale.json"));
+      CHECK(std::filesystem::exists(packPath / "stale-root.txt"));
+      CHECK(std::filesystem::exists(packPath / ".git" / "HEAD"));
       CHECK(std::filesystem::exists(packPath / "manifest.json"));
       CHECK(std::filesystem::exists(packPath / "table.json"));
-      CHECK(std::filesystem::exists(firstTempPath / "keep.txt"));
-      const std::filesystem::path usedTempPath = std::filesystem::path(packPath) += ".tmp1";
-      CHECK(!std::filesystem::exists(usedTempPath));
-      std::filesystem::remove_all(firstTempPath, ec);
+      // The pack folder itself is never swapped: no backup, and the temporary folder is cleaned up
+      CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".bak"));
+      CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".tmp"));
+
+      // The deletion authority is the inventory: a file written by a previous save but no longer written is removed,
+      // foreign content next to it is still untouched
+      REQUIRE(!table->m_vsound.empty());
+      REQUIRE(std::filesystem::exists(packPath / "sounds" / "test_sound.json"));
+      delete table->m_vsound.front();
+      table->m_vsound.erase(table->m_vsound.begin());
+      CHECK(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+      CHECK(!std::filesystem::exists(packPath / "sounds" / "test_sound.json"));
+      CHECK(std::filesystem::exists(packPath / "stale-root.txt"));
       std::filesystem::remove_all(packPath, ec);
    }
 
@@ -816,26 +828,27 @@ TEST_CASE("VPZ pack save/load round-trip")
       REQUIRE(std::filesystem::create_directories(packPath, ec));
       std::ofstream(packPath / "notes.txt", std::ios::binary) << "notes";
       TestFileFeedback saveFeedback;
-      REQUIRE(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+      REQUIRE(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
       CHECK(std::filesystem::exists(packPath / "notes.txt"));
       CHECK(std::filesystem::exists(packPath / "manifest.json"));
 
-      // Once it holds a pack, it is replaced, keeping its hidden entries
+      // Once it holds a pack, saves are reconciled in place: foreign and hidden content is never touched, no backup is ever made
       std::filesystem::create_directories(packPath / ".git", ec);
       std::ofstream(packPath / ".git" / "HEAD", std::ios::binary) << "ref";
-      CHECK(SUCCEEDED(table->SaveToJSON(packPath, saveFeedback)));
+      CHECK(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
       CHECK(std::filesystem::exists(packPath / ".git" / "HEAD"));
+      CHECK(std::filesystem::exists(packPath / "notes.txt"));
       CHECK(std::filesystem::exists(packPath / "table.json"));
       CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".bak"));
       CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".tmp"));
 
 #ifdef _WIN32
-      // A file of the pack held open without delete sharing (e.g. by a git tool) keeps the pack folder from being moved: the save
-      // fails (after the retries) and leaves the pack as it was, its hidden entries included
+      // A hidden file held open (e.g. by a git tool) cannot block the save: hidden content is never even touched
       {
-         std::ifstream held(packPath / ".git" / "HEAD", std::ios::binary);
-         REQUIRE(held.is_open());
-         CHECK(FAILED(table->SaveToJSON(packPath, saveFeedback)));
+         const HANDLE held = CreateFileW((packPath / ".git" / "HEAD").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+         REQUIRE(held != INVALID_HANDLE_VALUE);
+         CHECK(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+         CloseHandle(held);
       }
       CHECK(std::filesystem::exists(packPath / ".git" / "HEAD"));
       CHECK(std::filesystem::exists(packPath / "table.json"));
@@ -843,6 +856,85 @@ TEST_CASE("VPZ pack save/load round-trip")
       CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".tmp"));
 #endif
       std::filesystem::remove_all(packPath, ec);
+   }
+
+#ifdef _WIN32
+   SUBCASE("locked files of a folder pack save on Windows")
+   {
+      const std::filesystem::path packPath = GetTmpDir() / "locked.vpz";
+      for (const char *const suffix : { "", ".tmp", ".tmp1" })
+         std::filesystem::remove_all(std::filesystem::path(packPath) += suffix, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+
+      // A file held open whose content is unchanged is skipped, not rewritten: the save succeeds (the DCC tool case)
+      {
+         const HANDLE held = CreateFileW((packPath / "script.vbs").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+         REQUIRE(held != INVALID_HANDLE_VALUE);
+         const HRESULT hr = table->SaveAs(packPath / "", saveFeedback);
+         for (const auto &[f, m] : table->m_packSaveReport.fileFailures)
+            MESSAGE("failure: ", PathToUTF8(f), " -> ", m);
+         MESSAGE("identicalSkipped: ", table->m_packSaveReport.identicalSkipped);
+         CHECK(SUCCEEDED(hr));
+         CHECK(table->m_packSaveReport.identicalSkipped > 0);
+         CHECK(std::filesystem::exists(packPath / "table.json"));
+         CloseHandle(held);
+      }
+      CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".tmp"));
+
+      // A file held open whose content changed is a per file failure: the save partly fails, the other files are
+      // updated, and the temporary folder is preserved as the complete copy of the saved pack
+      {
+         const HANDLE held = CreateFileW((packPath / "table.json").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+         REQUIRE(held != INVALID_HANDLE_VALUE);
+         CHECK(FAILED(table->SaveAs(packPath / "", saveFeedback)));
+         CloseHandle(held);
+         CHECK(!table->m_packSaveReport.fileFailures.empty());
+         REQUIRE(table->m_packSaveReport.tempPreserved);
+         const std::filesystem::path tempPath = table->m_packSaveReport.tempPath;
+         CHECK(std::filesystem::exists(tempPath / "table.json"));
+         CHECK(std::filesystem::exists(tempPath / "manifest.json"));
+         CHECK(std::filesystem::exists(tempPath / "parts"));
+         std::filesystem::remove_all(tempPath, ec);
+      }
+      std::filesystem::remove_all(packPath, ec);
+   }
+#endif
+
+   SUBCASE("save as copies the kept files of the pack along")
+   {
+      const std::filesystem::path packPath = GetTmpDir() / "keptsrc.vpz";
+      const std::filesystem::path targetPath = GetTmpDir() / "keptcopy.vpz";
+      for (const std::filesystem::path &base : { packPath, targetPath })
+         for (const char *const suffix : { "", ".tmp", ".tmp1" })
+            std::filesystem::remove_all(std::filesystem::path(base) += suffix, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+      REQUIRE(table->m_packInventory != nullptr);
+
+      // A foreign file marked as kept is integrated with the pack: never deleted, copied along on save as, and
+      // the classification travels in the pack sidecar
+      std::ofstream(packPath / "notes.txt", std::ios::binary) << "my notes";
+      REQUIRE(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+      table->m_packInventory->MarkFile("notes.txt", PackFileClass::Kept);
+      CHECK(std::filesystem::exists(packPath / ".vpinball-pack.json"));
+      REQUIRE(SUCCEEDED(table->SaveAs(targetPath / "", saveFeedback)));
+      CHECK(std::filesystem::exists(targetPath / "notes.txt"));
+      CHECK(std::filesystem::exists(targetPath / ".vpinball-pack.json"));
+      CHECK(std::filesystem::exists(targetPath / "table.json"));
+      // The classification is loaded back with the copy
+      CComObject<PinTable> *reloaded;
+      CComObject<PinTable>::CreateInstance(&reloaded);
+      reloaded->AddRef();
+      TestFileFeedback loadFeedback;
+      REQUIRE(SUCCEEDED(reloaded->LoadGameFromFilename(targetPath / "", loadFeedback)));
+      REQUIRE(reloaded->m_packInventory != nullptr);
+      CHECK(reloaded->m_packInventory->ClassOf("notes.txt") == PackFileClass::Kept);
+      reloaded->Release();
+      std::filesystem::remove_all(packPath, ec);
+      std::filesystem::remove_all(targetPath, ec);
    }
 
    SUBCASE("save as names the table after the saved file only once saved")

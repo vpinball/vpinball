@@ -609,6 +609,11 @@ public:
    // user-marked kept/deletable, which are unclassified): the deletion authority of a pack save
    std::unique_ptr<PackInventory> m_packInventory;
 
+   // Snapshot of the inventory taken by PrepareSave (on the UI thread) for a worker thread save
+   std::optional<PackInventory::Snapshot> m_packSaveSnapshot;
+   // Outcome of the last pack save, written by the save (possibly on a worker thread), consumed after completion
+   PackSaveReport m_packSaveReport;
+
    // Flag that disables all table edition. Lock toggles are counted to identify version changes in a table (for example to guarantee untouched table for tournament)
    bool IsLocked() const { return (m_tablelocked & 1) != 0; }
    void ToggleLock() { m_tablelocked++; }
