@@ -27,7 +27,17 @@ void BumperUIPart::SetTransform(const vec3& pos, const vec3& scale, const vec3& 
    m_part->m_d.m_vCenter.y = pos.y;
 }
 
-void BumperUIPart::RenderOverlay(const EditorRenderContext& ctx) { ctx.DrawWireframe(m_part); }
+void BumperUIPart::RenderOverlay(const EditorRenderContext& ctx)
+{
+   m_part->m_d.m_baseVisible = GetVisibility(m_part, &Data::m_baseVisible);
+   m_part->m_d.m_capVisible = GetVisibility(m_part, &Data::m_capVisible);
+   m_part->m_d.m_skirtVisible = GetVisibility(m_part, &Data::m_skirtVisible);
+   m_part->m_d.m_ringVisible = GetVisibility(m_part, &Data::m_ringVisible);
+   if (m_part->m_d.m_baseVisible || m_part->m_d.m_capVisible || m_part->m_d.m_skirtVisible || m_part->m_d.m_ringVisible)
+      ctx.DrawWireframe(m_part);
+   else
+      ctx.DrawHitObjects(m_part);
+}
 
 void BumperUIPart::RenderBlueprint(const BlueprintRenderContext& ctx)
 {

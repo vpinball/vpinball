@@ -3,6 +3,8 @@
 #include "core/stdafx.h"
 #include "bumper.h"
 
+#include "imgui/imgui.h"
+
 #include "core/VPApp.h"
 #include "math/matrix.h"
 #include "meshes/bumperBaseMesh.h"
@@ -18,6 +20,268 @@
 #include "renderer/trace.h"
 #include "renderer/VertexBuffer.h"
 #include "utils/objloader.h"
+
+namespace
+{
+
+class BumperUIHitObject final : public HitObject
+{
+public:
+   struct PartMesh
+   {
+      bool BumperData::* visibleField;
+      vector<Vertex3Ds> vertices;
+      vector<WORD> indices;
+   };
+
+   BumperUIHitObject(Bumper* const bumper, const Matrix3D& refToPlayfield, const Vertex2D& center, const float radius, const float zlow, const float zhigh, vector<PartMesh>&& parts)
+      : HitObject(bumper)
+      , m_bumper(bumper)
+      , m_refToPlayfield(refToPlayfield)
+      , m_playfieldToRef(Matrix3D::MatrixInverse(refToPlayfield))
+      , m_center(center)
+      , m_radius(radius)
+      , m_zlow(zlow)
+      , m_zhigh(zhigh)
+      , m_parts(std::move(parts))
+   {
+   }
+
+   float HitTest(const BallS& ball, const float dtime, CollisionEvent& coll) const override
+   {
+      if (!m_enabled)
+         return -1.f;
+
+      const Vertex3Ds rayPos = m_playfieldToRef * ball.m_pos;
+      const Vertex3Ds rayDir = m_playfieldToRef.MultiplyVectorNoTranslate(ball.m_vel);
+      if (!HasVisibleParts())
+         return HitCappedCylinder(rayPos, rayDir, dtime, coll);
+
+      float bestTime = FLT_MAX;
+      Vertex3Ds bestNormal;
+      for (const PartMesh& part : m_parts)
+      {
+         if (!(m_bumper->m_d.*part.visibleField))
+            continue;
+         for (size_t i = 0; i + 2 < part.indices.size(); i += 3)
+         {
+            const Vertex3Ds& v0 = part.vertices[part.indices[i]];
+            const Vertex3Ds& v1 = part.vertices[part.indices[i + 1]];
+            const Vertex3Ds& v2 = part.vertices[part.indices[i + 2]];
+            float hitTime;
+            Vertex3Ds hitNormal;
+            if (RayTriangle(rayPos, rayDir, v0, v1, v2, min(dtime, bestTime), hitTime, hitNormal))
+            {
+               bestTime = hitTime;
+               bestNormal = hitNormal;
+            }
+         }
+      }
+      if (bestTime == FLT_MAX)
+         return -1.f;
+      SetHitNormal(coll, bestNormal);
+      coll.m_hitdistance = bestTime * rayDir.Length();
+      coll.m_isContact = false;
+      return bestTime;
+   }
+
+   int GetType() const override { return ePrimitive; }
+   void Collide(const CollisionEvent&) override { }
+
+   void CalcHitBBox() override
+   {
+      m_hitBBox.Clear();
+      for (const PartMesh& part : m_parts)
+         for (const Vertex3Ds& v : part.vertices)
+            ExtendBounds(m_refToPlayfield * v);
+      for (const float x : { -1.f, 1.f })
+         for (const float y : { -1.f, 1.f })
+            for (const float z : { m_zlow, m_zhigh })
+               ExtendBounds(m_refToPlayfield * Vertex3Ds(m_center.x + x * m_radius, m_center.y + y * m_radius, z));
+   }
+
+   void DrawUI(std::function<Vertex2D(Vertex3Ds)> project, ImDrawList* drawList, bool fill) const override
+   {
+      if (!m_enabled)
+         return;
+      const ImU32 lineColor = ImGui::GetColorU32(ImGuiCol_PlotLines);
+      const ImU32 fillColor = ImGui::GetColorU32(ImGuiCol_PlotHistogram);
+      if (!HasVisibleParts())
+      {
+         DrawCappedCylinder(project, drawList, fill, lineColor, fillColor);
+         return;
+      }
+      for (const PartMesh& part : m_parts)
+      {
+         if (!(m_bumper->m_d.*part.visibleField))
+            continue;
+         for (size_t i = 0; i + 2 < part.indices.size(); i += 3)
+         {
+            const Vertex2D p0 = project(m_refToPlayfield * part.vertices[part.indices[i]]);
+            const Vertex2D p1 = project(m_refToPlayfield * part.vertices[part.indices[i + 1]]);
+            const Vertex2D p2 = project(m_refToPlayfield * part.vertices[part.indices[i + 2]]);
+            if (p0.x == FLT_MAX || p1.x == FLT_MAX || p2.x == FLT_MAX)
+               continue;
+            if (fill)
+               drawList->AddTriangleFilled(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), ImVec2(p2.x, p2.y), fillColor);
+            drawList->AddLine(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), lineColor);
+            drawList->AddLine(ImVec2(p1.x, p1.y), ImVec2(p2.x, p2.y), lineColor);
+            drawList->AddLine(ImVec2(p2.x, p2.y), ImVec2(p0.x, p0.y), lineColor);
+         }
+      }
+   }
+
+private:
+   static bool RayTriangle(const Vertex3Ds& pos, const Vertex3Ds& dir, const Vertex3Ds& v0, const Vertex3Ds& v1, const Vertex3Ds& v2, const float maxTime, float& hitTime,
+      Vertex3Ds& hitNormal)
+   {
+      const Vertex3Ds edge1 = v1 - v0;
+      const Vertex3Ds edge2 = v2 - v0;
+      const Vertex3Ds pvec = CrossProduct(dir, edge2);
+      const float det = edge1.Dot(pvec);
+      if (fabsf(det) < 1e-10f)
+         return false;
+      const float invDet = 1.f / det;
+      const Vertex3Ds tvec = pos - v0;
+      const float u = tvec.Dot(pvec) * invDet;
+      if (u < 0.f || u > 1.f)
+         return false;
+      const Vertex3Ds qvec = CrossProduct(tvec, edge1);
+      const float v = dir.Dot(qvec) * invDet;
+      if (v < 0.f || u + v > 1.f)
+         return false;
+      const float t = edge2.Dot(qvec) * invDet;
+      if (t < 0.f || t > maxTime)
+         return false;
+      hitTime = t;
+      hitNormal = CrossProduct(edge1, edge2);
+      hitNormal.NormalizeSafe();
+      if (hitNormal.Dot(dir) > 0.f)
+         hitNormal = -hitNormal;
+      return true;
+   }
+
+   bool HasVisibleParts() const
+   {
+      for (const PartMesh& part : m_parts)
+         if (m_bumper->m_d.*part.visibleField)
+            return true;
+      return false;
+   }
+
+   float HitCappedCylinder(const Vertex3Ds& pos, const Vertex3Ds& dir, const float dtime, CollisionEvent& coll) const
+   {
+      float bestTime = FLT_MAX;
+      Vertex3Ds bestNormal;
+      const float ox = pos.x - m_center.x;
+      const float oy = pos.y - m_center.y;
+      const float a = dir.x * dir.x + dir.y * dir.y;
+      if (a > 1e-10f)
+      {
+         const float b = 2.f * (ox * dir.x + oy * dir.y);
+         const float c = ox * ox + oy * oy - m_radius * m_radius;
+         const float discriminant = b * b - 4.f * a * c;
+         if (discriminant >= 0.f)
+         {
+            const float sqrtDiscriminant = sqrtf(discriminant);
+            for (const float sign : { -1.f, 1.f })
+            {
+               const float t = (-b + sign * sqrtDiscriminant) / (2.f * a);
+               const float z = pos.z + t * dir.z;
+               if (t >= 0.f && t <= dtime && t < bestTime && z >= m_zlow && z <= m_zhigh)
+               {
+                  bestTime = t;
+                  bestNormal = Vertex3Ds((ox + t * dir.x) / m_radius, (oy + t * dir.y) / m_radius, 0.f);
+               }
+            }
+         }
+      }
+      if (fabsf(dir.z) > 1e-10f)
+      {
+         for (const float zcap : { m_zlow, m_zhigh })
+         {
+            const float t = (zcap - pos.z) / dir.z;
+            const float x = ox + t * dir.x;
+            const float y = oy + t * dir.y;
+            if (t >= 0.f && t <= dtime && t < bestTime && x * x + y * y <= m_radius * m_radius)
+            {
+               bestTime = t;
+               bestNormal = Vertex3Ds(0.f, 0.f, zcap == m_zlow ? -1.f : 1.f);
+            }
+         }
+      }
+      if (bestTime == FLT_MAX)
+         return -1.f;
+      SetHitNormal(coll, bestNormal);
+      coll.m_hitdistance = bestTime * dir.Length();
+      coll.m_isContact = false;
+      return bestTime;
+   }
+
+   void SetHitNormal(CollisionEvent& coll, Vertex3Ds normal) const
+   {
+      normal = m_refToPlayfield.MultiplyVectorNoTranslate(normal);
+      normal.NormalizeSafe();
+      coll.m_hitnormal = normal;
+   }
+
+   void ExtendBounds(const Vertex3Ds& v)
+   {
+      m_hitBBox.left = min(m_hitBBox.left, v.x);
+      m_hitBBox.right = max(m_hitBBox.right, v.x);
+      m_hitBBox.top = min(m_hitBBox.top, v.y);
+      m_hitBBox.bottom = max(m_hitBBox.bottom, v.y);
+      m_hitBBox.zlow = min(m_hitBBox.zlow, v.z);
+      m_hitBBox.zhigh = max(m_hitBBox.zhigh, v.z);
+   }
+
+   Vertex3Ds CylinderPoint(const float angle, const float z) const
+   {
+      return Vertex3Ds(m_center.x + m_radius * cosf(angle), m_center.y + m_radius * sinf(angle), z);
+   }
+
+   void DrawCappedCylinder(std::function<Vertex2D(Vertex3Ds)> project, ImDrawList* drawList, const bool fill, const ImU32 lineColor, const ImU32 fillColor) const
+   {
+      constexpr int n = 32;
+      Vertex2D low[n + 1], high[n + 1];
+      for (int i = 0; i <= n; i++)
+      {
+         const float angle = (float)i * (float)(2. * M_PI / n);
+         low[i] = project(m_refToPlayfield * CylinderPoint(angle, m_zlow));
+         high[i] = project(m_refToPlayfield * CylinderPoint(angle, m_zhigh));
+      }
+      const Vertex2D centerLow = project(m_refToPlayfield * Vertex3Ds(m_center.x, m_center.y, m_zlow));
+      const Vertex2D centerHigh = project(m_refToPlayfield * Vertex3Ds(m_center.x, m_center.y, m_zhigh));
+      for (int i = 1; i <= n; i++)
+      {
+         if (low[i - 1].x != FLT_MAX && low[i].x != FLT_MAX)
+         {
+            if (fill && centerLow.x != FLT_MAX)
+               drawList->AddTriangleFilled(ImVec2(centerLow.x, centerLow.y), ImVec2(low[i - 1].x, low[i - 1].y), ImVec2(low[i].x, low[i].y), fillColor);
+            drawList->AddLine(ImVec2(low[i - 1].x, low[i - 1].y), ImVec2(low[i].x, low[i].y), lineColor);
+         }
+         if (high[i - 1].x != FLT_MAX && high[i].x != FLT_MAX)
+         {
+            if (fill && centerHigh.x != FLT_MAX)
+               drawList->AddTriangleFilled(ImVec2(centerHigh.x, centerHigh.y), ImVec2(high[i - 1].x, high[i - 1].y), ImVec2(high[i].x, high[i].y), fillColor);
+            drawList->AddLine(ImVec2(high[i - 1].x, high[i - 1].y), ImVec2(high[i].x, high[i].y), lineColor);
+         }
+         if (low[i].x != FLT_MAX && high[i].x != FLT_MAX)
+            drawList->AddLine(ImVec2(low[i].x, low[i].y), ImVec2(high[i].x, high[i].y), lineColor);
+      }
+   }
+
+   Bumper* const m_bumper;
+   const Matrix3D m_refToPlayfield;
+   const Matrix3D m_playfieldToRef;
+   const Vertex2D m_center;
+   const float m_radius;
+   const float m_zlow;
+   const float m_zhigh;
+   vector<PartMesh> m_parts;
+};
+
+}
 
 Bumper::~Bumper()
 {
@@ -117,10 +381,28 @@ void Bumper::PhysicSetup(PhysicsEngine* physics, const bool isUI)
    {
       // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
       const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
-      const Vertex3Ds c0 = uiSpace * Vertex3Ds(m_d.m_vCenter.x, m_d.m_vCenter.y, height);
-      const Vertex3Ds c1 = uiSpace * Vertex3Ds(m_d.m_vCenter.x, m_d.m_vCenter.y, height + m_d.m_heightScale);
-      HitCircle *const pcircle = new HitCircle(this, Vertex2D(c0.x, c0.y), m_d.m_radius, c0.z, c1.z);
-      AddHitObject(physics, pcircle, isUI);
+      m_baseHeight = height;
+      m_fullMatrix = Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_orientation));
+      const auto createMesh = [this](bool BumperData::* visibleField, const unsigned int vertexCount, const WORD* indices, const unsigned int indexCount,
+         void (Bumper::*generate)(Vertex3D_NoTex2*) const)
+      {
+         vector<Vertex3D_NoTex2> generated(vertexCount);
+         (this->*generate)(generated.data());
+         BumperUIHitObject::PartMesh mesh;
+         mesh.visibleField = visibleField;
+         mesh.vertices.reserve(vertexCount);
+         for (const Vertex3D_NoTex2& vertex : generated)
+            mesh.vertices.emplace_back(vertex.x, vertex.y, vertex.z);
+         mesh.indices.assign(indices, indices + indexCount);
+         return mesh;
+      };
+      vector<BumperUIHitObject::PartMesh> parts;
+      parts.push_back(createMesh(&BumperData::m_baseVisible, bumperBaseNumVertices, bumperBaseIndices, bumperBaseNumIndices, &Bumper::GenerateBaseMesh));
+      parts.push_back(createMesh(&BumperData::m_capVisible, bumperCapNumVertices, bumperCapIndices, bumperCapNumIndices, &Bumper::GenerateCapMesh));
+      parts.push_back(createMesh(&BumperData::m_ringVisible, bumperRingNumVertices, bumperRingIndices, bumperRingNumIndices, &Bumper::GenerateRingMesh));
+      parts.push_back(createMesh(&BumperData::m_skirtVisible, bumperSocketNumVertices, bumperSocketIndices, bumperSocketNumIndices, &Bumper::GenerateSocketMesh));
+      HitObject *const picker = new BumperUIHitObject(this, uiSpace, m_d.m_vCenter, m_d.m_radius, height, height + m_d.m_heightScale, std::move(parts));
+      AddHitObject(physics, picker, isUI);
    }
    else
    {
