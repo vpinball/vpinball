@@ -115,7 +115,7 @@ private:
    Matrix3D GetMeshNormalTransform(const float swingAngle) const;
    void GenerateBracketMesh(Vertex3D_NoTex2 *buf) const;
    void AddBracketColliders(PhysicsEngine* physics, const float height); // V10_9 physics profile only
-   void GenerateWireMesh(Vertex3D_NoTex2 *buf) const;
+   void GenerateWireMesh(Vertex3D_NoTex2 *buf, float swingAngle = 0.f) const;
 
    Renderer *m_renderer = nullptr;
 
