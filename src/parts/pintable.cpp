@@ -783,6 +783,11 @@ HRESULT PinTable::SaveAs(const std::filesystem::path &target, VPXFileFeedback &f
 
 void PinTable::PrepareSave()
 {
+   // Snapshot the pack inventory now (UI thread): the save itself may run on a worker thread
+   if (m_packInventory)
+      m_packSaveSnapshot = m_packInventory->TakeSnapshot();
+   else
+      m_packSaveSnapshot.reset();
    RemoveInvalidReferences();
    // Match the in-memory order to the saved one (part groups first, see SaveToStorage)
    std::ranges::stable_partition(m_vedit.begin(), m_vedit.end(), [](IEditable *p) { return p->GetItemType() == ItemTypeEnum::eItemPartGroup; });
@@ -867,6 +872,23 @@ void PinTable::OnSaved(const std::filesystem::path &savedPath)
    if (IsLocked())
       if (unsigned int checksum; VPX::TournamentFile::TableChecksum(m_filename, checksum))
          m_loadedFileChecksum = checksum;
+
+   // The written files are the new deletion authority of the pack. On 'Save As' to another folder, the inventory follows
+   // the table (the classifications traveled with the saved sidecar); a zip save ends the folder pack session
+   if (!m_packSaveReport.writtenFiles.empty() && JSONSerializer::IsPack(savedPath) && std::filesystem::is_directory(savedPath))
+   {
+      const bool samePack = m_packInventory
+         && lowerCase(PathToUTF8(std::filesystem::absolute(m_packInventory->Root()).lexically_normal())) == lowerCase(PathToUTF8(std::filesystem::absolute(savedPath).lexically_normal()));
+      if (!samePack)
+      {
+         m_packInventory = std::make_unique<PackInventory>(savedPath);
+         m_packInventory->LoadSidecar();
+      }
+      m_packInventory->SetFormatFiles(m_packSaveReport.writtenFiles);
+      m_packInventory->SaveSidecar();
+   }
+   else if (m_packInventory && !std::filesystem::is_directory(savedPath) && JSONSerializer::IsPack(savedPath))
+      m_packInventory.reset();
 
    // Save user custom settings file (if any) along the table file, only once saved (a failed 'Save As' must not leave an orphan settings file)
    // Force saving as we may have upgraded the table version (from pre 10.8 to 10.8) or changed the file path
@@ -3102,7 +3124,16 @@ HRESULT PinTable::SaveToJSON(const std::filesystem::path &path, VPXFileFeedback 
 {
    const SavingScope savingScope(m_savingActive);
 
-   const auto pack = JSONSerializer::CreateWriter(path, true);
+   m_packSaveReport = PackSaveReport();
+   // The inventory snapshot is taken by PrepareSave when the save runs on a worker thread; direct callers (synchronous saves) take it here
+   std::optional<PackInventory::Snapshot> snapshot;
+   if (m_packSaveSnapshot)
+      snapshot = std::move(m_packSaveSnapshot);
+   else if (m_packInventory)
+      snapshot = m_packInventory->TakeSnapshot();
+   m_packSaveSnapshot.reset();
+   const PackInventory::Snapshot *packSnapshot = snapshot ? &*snapshot : nullptr;
+   const auto pack = JSONSerializer::CreateWriter(path, true, packSnapshot, &m_packSaveReport);
    int csaveditems = 0;
    feedback.SetLength(static_cast<unsigned int>(m_vedit.size() + m_vsound.size() + m_vimage.size() + m_vfont.size() + m_vcollection.size()));
 

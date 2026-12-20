@@ -6,6 +6,7 @@
 
 #include "core/ieditable.h"
 #include "utils/fileio.h"
+#include "utils/PackInventory.h"
 
 #include <set>
 
@@ -92,10 +93,12 @@ public:
    };
 
    // Creates a pack writer: a folder serializer when path is an existing directory or has no
-   // extension, a zip serializer otherwise (".vpz" extension expected). With replacePack, an existing folder pack (or an
-   // empty folder) is replaced once the new one is complete, keeping its hidden entries (e.g. '.git'). Otherwise, or for a
-   // folder not holding a pack, the saved items are merged into it
-   static std::unique_ptr<Serializer> CreateWriter(const std::filesystem::path& path, const bool replacePack);
+   // extension, a zip serializer otherwise (".vpz" extension expected). With replacePack and an inventory snapshot of the target
+   // pack, the save is written to a sibling temporary folder then reconciled into the live pack file by file (never touching
+   // unknown, kept or hidden content), report being filled with the outcome. Otherwise the saved items are written directly
+   // into the folder, without deleting anything
+   static std::unique_ptr<Serializer> CreateWriter(
+      const std::filesystem::path& path, const bool replacePack, const PackInventory::Snapshot* snapshot = nullptr, PackSaveReport* report = nullptr);
    // Creates a pack reader: a folder deserializer for a directory, a zip deserializer for a file.
    static std::unique_ptr<Deserializer> CreateReader(const std::filesystem::path& path);
 

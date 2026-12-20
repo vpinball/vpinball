@@ -219,6 +219,14 @@ std::optional<std::map<std::string, VPZFolderWatcher::FileState>> VPZFolderWatch
    std::filesystem::recursive_directory_iterator it(m_root, std::filesystem::directory_options::skip_permission_denied, ec), end;
    while (!ec && it != end)
    {
+      // Hidden entries (dot prefixed, e.g. '.git' or the classification sidecar) are not pack content: never watched
+      if (PathToUTF8(it->path().filename()).starts_with('.'))
+      {
+         if (it->is_directory(ec))
+            it.disable_recursion_pending();
+         it.increment(ec);
+         continue;
+      }
       if (it->is_regular_file(ec) && !ec)
       {
          std::error_code sizeEc, timeEc;
@@ -282,6 +290,7 @@ void VPZFolderWatcher::ApplyChanges(const std::vector<std::pair<std::string, boo
    std::ranges::stable_sort(ordered, [&rank](const auto &a, const auto &b) { return rank(a.first) < rank(b.first); });
 
    std::set<std::string> handledAssets;
+   std::vector<std::filesystem::path> unknownFiles;
    bool structureChanged = false;
    for (const auto &[rel, isNew] : ordered)
    {
@@ -335,7 +344,19 @@ void VPZFolderWatcher::ApplyChanges(const std::vector<std::pair<std::string, boo
          updated = UpdateTable();
 
       structureChanged |= updated && (folder == "collections" || folder == "parts");
+
+      // Files which are not shaped like pack format content are not the watcher's business: they are reported
+      // for classification (kept/deletable), the inventory deduplicates within the session
+      const bool formatShaped = ((folder == "images" || folder == "sounds" || folder == "fonts" || folder == "meshes") && !nested)
+         || ((folder == "materials" || folder == "renderprobes" || folder == "collections" || folder == "parts") && !nested && extension == ".json") || rel == "script.vbs"
+         || rel == "table.json" || rel == "manifest.json";
+      if (!formatShaped)
+         unknownFiles.push_back(relPath);
    }
+
+   if (!unknownFiles.empty())
+      if (PinTable *const table = m_editor.m_table; table != nullptr && table->m_packInventory != nullptr)
+         table->m_packInventory->ReportUnclassified(unknownFiles, false);
 
    if (structureChanged)
       m_editor.UpdateEditableList();

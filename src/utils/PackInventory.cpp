@@ -118,6 +118,7 @@ bool PackInventory::SaveSidecar() const
 
 void PackInventory::MarkFormatFiles(const std::vector<std::filesystem::path>& files)
 {
+   std::lock_guard lock(m_mutex);
    for (const std::filesystem::path& file : files)
       if (!IsHiddenPath(file))
          m_formatFiles.insert(CanonicalKey(file));
@@ -125,8 +126,11 @@ void PackInventory::MarkFormatFiles(const std::vector<std::filesystem::path>& fi
 
 void PackInventory::SetFormatFiles(const std::vector<std::filesystem::path>& files)
 {
+   std::lock_guard lock(m_mutex);
    m_formatFiles.clear();
-   MarkFormatFiles(files);
+   for (const std::filesystem::path& file : files)
+      if (!IsHiddenPath(file))
+         m_formatFiles.insert(CanonicalKey(file));
 }
 
 PackFileClass PackInventory::ClassOf(const std::filesystem::path& relPath) const
@@ -143,6 +147,7 @@ PackFileClass PackInventory::ClassOf(const std::filesystem::path& relPath) const
 
 void PackInventory::MarkFile(const std::filesystem::path& relPath, const PackFileClass fileClass)
 {
+   std::lock_guard lock(m_mutex);
    const std::string key = CanonicalKey(relPath);
    m_pendingUnclassified.erase(std::ranges::remove(m_pendingUnclassified, relPath).begin(), m_pendingUnclassified.end());
    m_dismissedFiles.erase(key);
@@ -172,6 +177,7 @@ std::vector<std::filesystem::path> PackInventory::KeptFiles() const
 
 size_t PackInventory::ReportUnclassified(const std::vector<std::filesystem::path>& scanned, const bool includeSessionDismissed)
 {
+   std::lock_guard lock(m_mutex);
    // A dismissed file which disappeared is forgotten: recreating it is a new encounter
    for (auto it = m_dismissedFiles.begin(); it != m_dismissedFiles.end();)
    {
@@ -211,13 +217,18 @@ size_t PackInventory::ReportUnclassified(const std::vector<std::filesystem::path
 
 void PackInventory::DismissUnclassified()
 {
+   std::lock_guard lock(m_mutex);
    for (const std::filesystem::path& file : m_pendingUnclassified)
       if (ClassOf(file) == PackFileClass::Unknown)
          m_dismissedFiles.insert(CanonicalKey(file));
    m_pendingUnclassified.clear();
 }
 
-std::vector<std::filesystem::path> PackInventory::PendingUnclassified() const { return m_pendingUnclassified; }
+std::vector<std::filesystem::path> PackInventory::PendingUnclassified() const
+{
+   std::lock_guard lock(m_mutex);
+   return m_pendingUnclassified;
+}
 
 void PackInventory::AddSink(IPackClassificationSink* sink)
 {
@@ -229,7 +240,9 @@ void PackInventory::RemoveSink(IPackClassificationSink* sink) { m_sinks.erase(st
 
 PackInventory::Snapshot PackInventory::TakeSnapshot() const
 {
+   std::lock_guard lock(m_mutex);
    Snapshot snapshot;
+   snapshot.packRoot = m_root;
    snapshot.formatFiles = m_formatFiles;
    snapshot.deletableFiles = m_deletableFiles;
    for (const std::string& key : m_keptFiles)

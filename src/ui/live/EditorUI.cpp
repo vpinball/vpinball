@@ -687,11 +687,17 @@ void EditorUI::FinishFileOp()
       break;
 
    case AsyncFileOp::Type::Save:
-      // Failures are already reported by PinTable::WriteTableFile
+      PinTable *const savedTable = op->saveTable != nullptr ? op->saveTable : m_table;
+      // Failures are already reported by PinTable::WriteTableFile; a partial pack save also keeps the complete copy in its temp folder
+      if (FAILED(result) && savedTable->m_packSaveReport.tempPreserved)
+         m_liveUI.PushNotification("The save partly failed: the complete saved pack is kept in '" + PathToUTF8(savedTable->m_packSaveReport.tempPath) + "'", 15000);
       if (SUCCEEDED(result))
       {
          m_liveUI.PushNotification("Saved '" + PathToUTF8(op->savedPath) + '\'', 5000);
-         (op->saveTable != nullptr ? op->saveTable : m_table)->OnSaved(op->savedPath);
+         savedTable->OnSaved(op->savedPath);
+         // Files which appeared in the pack during the save are reported for classification (a save is a new encounter)
+         if (savedTable->m_packInventory != nullptr && !savedTable->m_packSaveReport.spuriousFiles.empty())
+            savedTable->m_packInventory->ReportUnclassified(savedTable->m_packSaveReport.spuriousFiles, true);
          m_undo.SetCleanPoint(SaveDirtyState::Clean);
          // Start a new undo record on next edit (instead of merging it with the previous one), so that the table gets marked dirty again
          m_lastUndoPart = nullptr;
@@ -742,6 +748,54 @@ void EditorUI::RenderFileOpModal()
          ImGui::Text("%u / %u", progress, length);
       ImGui::EndPopup();
    }
+}
+
+// The foreign files of the edited folder pack, reported by the load, the folder watcher or the save, are classified
+// here per file: kept (integrated, preserved, copied along with the pack) or deletable. Unanswered files are never
+// deleted; 'Decide later' dismisses them until their next encounter (reload, save, or recreation)
+void EditorUI::RenderPackClassificationUI()
+{
+   if (m_table == nullptr || m_table->m_packInventory == nullptr)
+      return;
+   PackInventory *const inventory = m_table->m_packInventory.get();
+   const std::vector<std::filesystem::path> pending = inventory->PendingUnclassified();
+   if (pending.empty())
+      return;
+   ImGui::SetNextWindowPos(ImVec2(60.f, 120.f), ImGuiCond_FirstUseEver);
+   if (ImGui::Begin("Pack files to classify###PackClassify", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse))
+   {
+      ImGui::TextWrapped("These files of the pack folder are not part of the table format. They are preserved as they are, unless marked deletable.");
+      ImGui::Separator();
+      for (const std::filesystem::path &file : pending)
+      {
+         ImGui::PushID(PathToUTF8(file).c_str());
+         ImGui::TextUnformatted(PathToUTF8(file).c_str());
+         ImGui::SameLine();
+         if (ImGui::SmallButton("Keep"))
+            inventory->MarkFile(file, PackFileClass::Kept);
+         ImGui::SameLine();
+         if (ImGui::SmallButton("Deletable"))
+            inventory->MarkFile(file, PackFileClass::Deletable);
+         ImGui::PopID();
+      }
+      if (pending.size() > 1)
+      {
+         ImGui::Separator();
+         if (ImGui::Button("Keep all"))
+            for (const std::filesystem::path &file : pending)
+               inventory->MarkFile(file, PackFileClass::Kept);
+         ImGui::SameLine();
+         if (ImGui::Button("Deletable all"))
+            for (const std::filesystem::path &file : pending)
+               inventory->MarkFile(file, PackFileClass::Deletable);
+         ImGui::SameLine();
+      }
+      else
+         ImGui::Separator();
+      if (ImGui::Button("Decide later"))
+         inventory->DismissUnclassified();
+   }
+   ImGui::End();
 }
 
 bool EditorUI::CanFrameSelection() const
@@ -1009,6 +1063,9 @@ void EditorUI::RenderUI()
    ImGui::End();
    ImGui::PopStyleVar();
    ImGui::PopStyleColor(2);
+
+   // Classification of the foreign files of the edited folder pack (kept/deletable), a floating window while some are pending
+   RenderPackClassificationUI();
 
    // 3D viewport interaction (camera moves, picking, box & point drags) and overlays (selection,
    // drag points, physic colliders): processed by the bound viewport pane through its camera

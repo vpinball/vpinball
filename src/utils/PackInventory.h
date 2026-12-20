@@ -3,8 +3,21 @@
 #pragma once
 
 #include <filesystem>
+#include <mutex>
 #include <set>
 #include <vector>
+
+// The outcome of a folder pack save, written by the save (possibly on a worker thread) and consumed
+// on the UI thread after completion (same synchronization as the file operation result).
+struct PackSaveReport
+{
+   std::vector<std::filesystem::path> writtenFiles; // pack-relative format files written (the new deletion authority)
+   std::vector<std::pair<std::filesystem::path, std::string>> fileFailures; // per-file reconcile failures (file, error)
+   std::vector<std::filesystem::path> spuriousFiles; // unclassified files discovered during the save
+   std::filesystem::path tempPath; // the temp folder of the save (empty when none was used)
+   bool tempPreserved = false; // partial failure: the temp folder holds the (complete or partial) saved pack
+   size_t identicalSkipped = 0; // files not rewritten because their content was already identical
+};
 
 // Classification of a file of a VPZ folder pack. Hidden content (dot prefixed entries such as '.git'
 // or the classification sidecar itself) is invisible to the inventory and has no class.
@@ -28,8 +41,8 @@ public:
 // Tracks which files of a VPZ folder pack belong to the pack format or were classified by the user,
 // persisting the user marks in a hidden sidecar file inside the pack. This is the only deletion
 // authority of a pack save: a file outside of it (unknown, kept, hidden) must never be deleted.
-// Meant for single threaded use (the UI thread, or a load worker while the UI is blocked): a save
-// on a worker thread snapshots what it needs before starting (see Snapshot).
+// Thread safe (a load/save worker may report while the UI polls the pending queue); a worker thread
+// save snapshots what it needs before starting (see Snapshot) as classifications must not change mid save.
 class PackInventory
 {
 public:
@@ -83,6 +96,7 @@ public:
    // A snapshot of the state a worker thread save needs (taken on the UI thread before starting it)
    struct Snapshot
    {
+      std::filesystem::path packRoot; // the pack folder the inventory belongs to
       std::set<std::string> formatFiles; // canonical keys: the deletion authority
       std::set<std::string> deletableFiles; // canonical keys: user-marked disposable
       std::vector<std::pair<std::filesystem::path, std::filesystem::path>> keptFiles; // (relative, absolute source)
@@ -90,6 +104,7 @@ public:
    Snapshot TakeSnapshot() const;
 
 private:
+   mutable std::mutex m_mutex;
    const std::filesystem::path m_root;
    std::set<std::string> m_formatFiles; // canonical keys, the deletion authority
    std::set<std::string> m_keptFiles; // canonical keys
