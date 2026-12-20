@@ -259,9 +259,9 @@ public:
    bool m_forcedMove;   // True if the table logic is opening/closing the gate
    bool m_hitDirection; // For the direction of the little bounce-back
 
-   // Wire/plate shape & interaction zone (object space is scaled by the gate
-   // length): drives the ball-tracking animation under all profiles and the
-   // contact collider model under the 10.9 profile
+   // Wire/plate shape & interaction zone (its span and thickness scale with the gate length,
+   // its hanging depth with the gate height scale): drives the ball-tracking animation under
+   // all profiles and the contact collider model under the 10.9 profile
    SwingLamina m_lamina;
    float m_axisHalfSpan = 0.f; // axis segment half length, the ball radius is added (crossing Hit events, 10.9)
    vector<HitBall*> m_balls;   // balls inside the crossing region (10.9 only)

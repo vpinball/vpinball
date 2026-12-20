@@ -23,7 +23,8 @@ static Gate *AddTestGate(PhysicsTestHarness &harness, const bool twoWay, const f
    gate->Init(500.f, 1000.f, false);
    gate->SetName("Gate");
    gate->m_d.m_length = 90.f;
-   gate->m_d.m_height = 60.f;
+   gate->m_d.m_heightScale = 90.f;
+   gate->m_d.m_zOffset = 60.f;
    gate->m_d.m_rotation = 0.f;
    gate->m_d.m_twoWay = twoWay;
    gate->m_d.m_collidable = true;
@@ -485,12 +486,30 @@ TEST_CASE("Gate: wire/plate at its limit (10.9)")
 
 TEST_CASE("Gate: geometry (10.9)")
 {
+   SUBCASE("the hanging depth uses the height scale independently of the length")
+   {
+      PhysicsTestHarness harness;
+      harness.SetGravity(0.f, 0.f);
+      Gate *const gate = AddTestGate(harness, true);
+      gate->m_d.m_heightScale = 45.f;
+      harness.Start();
+
+      HitGate *hitGate = nullptr;
+      for (HitObject *const hobj : gate->GetHitObjects(false))
+         if (HitGate *const candidate = dynamic_cast<HitGate *>(hobj); candidate)
+            hitGate = candidate;
+      REQUIRE(hitGate != nullptr);
+      CHECK(hitGate->m_gateMover.m_lamina.m_halfSpan == doctest::Approx(0.240f * 90.f));
+      CHECK(hitGate->m_gateMover.m_lamina.m_alongMax == doctest::Approx(0.352f * 45.f));
+      CHECK(hitGate->m_gateMover.m_lamina.m_halfThick == doctest::Approx(0.006f * 90.f));
+   }
+
    SUBCASE("a one-way gate mounted high lets a playfield ball pass below its closed side")
    {
       PhysicsTestHarness harness;
       harness.SetGravity(0.f, 0.f);
       Gate *const gate = AddTestGate(harness, false);
-      gate->m_d.m_height = 120.f; // wire tip at 120 - 0.352 * 90 = 88, above the ball top (50)
+      gate->m_d.m_zOffset = 120.f; // wire tip at 120 - 0.352 * 90 = 88, above the ball top (50)
       Ball *const ball = harness.AddBall(500.f, 700.f, 0.f, 0.f, 30.f, 0.f); // closed side
       harness.Start();
       GateHitCounter counter;
@@ -512,7 +531,7 @@ TEST_CASE("Gate: geometry (10.9)")
          PhysicsTestHarness harness;
          harness.SetGravity(0.f, 0.f);
          Gate *const gate = AddTestGate(harness, true);
-         gate->m_d.m_height = 40.f;
+         gate->m_d.m_zOffset = 40.f;
          gate->m_d.m_showBracket = bracket != 0;
          gate->m_d.m_visible = bracket != 2;
          Ball *const ball = harness.AddBall(550.f, 1300.f, 0.f, 0.f, -30.f, 0.f);

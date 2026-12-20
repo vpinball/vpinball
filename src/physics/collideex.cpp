@@ -171,10 +171,10 @@ HitGate::HitGate(Gate* const pgate, const float height, PhysicProfile profile)
    lm.m_tangent = Vertex2D(cs, sn);
    lm.m_normal = Vertex2D(-sn, cs); // a positive applied angle tips the wire/plate toward this side
    lm.m_center = pgate->m_d.m_vCenter;
-   lm.m_pivotZ = height + pgate->m_d.m_height;
+   lm.m_pivotZ = height + pgate->m_d.m_zOffset;
    lm.m_halfSpan = halfSpan * pgate->m_d.m_length;
    lm.m_alongMin = 0.f;
-   lm.m_alongMax = depth * pgate->m_d.m_length;
+   lm.m_alongMax = depth * pgate->m_d.m_heightScale;
    lm.m_halfThick = halfThick * pgate->m_d.m_length;
    lm.m_zoneZLow = height;
    lm.m_zoneZHigh = height + (float)(2.0 * PHYS_SKIN);
@@ -653,7 +653,7 @@ void HitGate::Collide(const CollisionEvent& coll)
    }
 
    const float dot = coll.m_hitnormal.Dot(coll.m_ball->m_d.m_vel);
-   const float h = m_pgate->m_d.m_height*0.5f;
+   const float h = m_pgate->m_d.m_zOffset * 0.5f;
 
    // linear speed = ball speed
    // angular speed = linear/radius (height of hit)
@@ -802,7 +802,7 @@ void GateMoverObject::UpdateDisplacements(const float dtime)
                if (!profile109)
                {
                   // V10_8: no faster than the axis kick, and only slowed down or reversed when the ball holds it
-                  const float hAxis = m_pgate->m_d.m_height * 0.5f;
+                  const float hAxis = m_pgate->m_d.m_zOffset * 0.5f;
                   const float vs = pball->m_d.m_vel.x * m_lamina.m_normal.x + pball->m_d.m_vel.y * m_lamina.m_normal.y;
                   const float kick = fabsf(hAxis) > 1.0f ? fabsf(vs / hAxis) : fabsf(vs);
                   wPushed = clamp(wPushed, -kick, kick);

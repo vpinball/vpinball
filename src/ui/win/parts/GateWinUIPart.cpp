@@ -20,7 +20,8 @@ void GateWinUIPart::UpdateStatusBarObjectPos()
 
 void GateWinUIPart::UpdateStatusBarInfo()
 {
-   const string tbuf = std::format("Length: {:.3f} | Height: {:.3f}", m_editor->m_vpxEditor->ConvertToUnit(m_gate->m_d.m_length), m_editor->m_vpxEditor->ConvertToUnit(m_gate->m_d.m_height));
+   const string tbuf = std::format("Length: {:.3f} | Height: {:.3f} | Z Offset: {:.3f}", m_editor->m_vpxEditor->ConvertToUnit(m_gate->m_d.m_length),
+      m_editor->m_vpxEditor->ConvertToUnit(m_gate->m_d.m_heightScale), m_editor->m_vpxEditor->ConvertToUnit(m_gate->m_d.m_zOffset));
    m_editor->m_vpxEditor->SetStatusBarUnitInfo(tbuf, true);
 }
 

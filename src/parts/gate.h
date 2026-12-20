@@ -16,8 +16,11 @@ class GateData final : public BaseProperty
 {
 public:
    Vertex2D m_vCenter;
+   // Gate-plane size: the length scales its X axis, the height scale its Y axis. Both are in VP units as the source meshes are normalized.
    float m_length;
-   float m_height;
+   float m_heightScale;
+   // Height in the legacy file format and scripting API: the pivot's Z offset above the surface, not the gate's vertical size.
+   float m_zOffset;
    float m_rotation;
    float m_damping;
    float m_gravityfactor;
@@ -99,11 +102,13 @@ public:
 
    GateData m_d;
 
-   // V10_9 bracket side plate colliders (units of the gate length): height range relative to the axle
+   // V10_9 bracket side plate colliders (fractions of the gate height scale): height range relative to the axle
    static constexpr float kBracketBelowAxle = 0.050f;
    static constexpr float kBracketAboveAxle = 0.088f;
 
 private:
+   Matrix3D GetMeshTransform(const float swingAngle) const;
+   Matrix3D GetMeshNormalTransform(const float swingAngle) const;
    void GenerateBracketMesh(Vertex3D_NoTex2 *buf) const;
    void AddBracketColliders(PhysicsEngine* physics, const float height); // V10_9 physics profile only
    void GenerateWireMesh(Vertex3D_NoTex2 *buf) const;

@@ -24,6 +24,7 @@ private:
     EditBox   m_xposEdit;
     EditBox   m_yposEdit;
     EditBox   m_lengthEdit;
+    EditBox m_heightScaleEdit;
     EditBox   m_heightEdit;
     EditBox   m_rotationEdit;
     EditBox   m_openAngleEdit;

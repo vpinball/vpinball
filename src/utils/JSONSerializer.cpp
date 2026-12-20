@@ -229,6 +229,7 @@ static const ankerl::unordered_dense::map<int, FieldMap>& GetFieldMaps()
          { FID(GSUP), "show_bracket" },
          { FID(GVSB), "visible" },
          { FID(HGTH), "height" },
+         { FID(HISC), "height_scale" },
          { FID(LGTH), "length" },
          { FID(MATR), "material" },
          { FID(REEN), "reflection_enabled" },

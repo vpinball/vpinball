@@ -18,6 +18,7 @@ GateVisualsProperty::GateVisualsProperty(const vector<IWinUIPart *> *pvsel) : Ba
     m_xposEdit.SetDialog(this);
     m_yposEdit.SetDialog(this);
     m_lengthEdit.SetDialog(this);
+    m_heightScaleEdit.SetDialog(this);
     m_heightEdit.SetDialog(this);
     m_rotationEdit.SetDialog(this);
     m_openAngleEdit.SetDialog(this);
@@ -45,8 +46,10 @@ void GateVisualsProperty::UpdateVisuals(const int dispid/*=-1*/)
             PropertyDialog::SetFloatTextbox(m_yposEdit, gate->m_d.m_vCenter.y);
         if (dispid == DISPID_Gate_Length || dispid == -1)
             PropertyDialog::SetFloatTextbox(m_lengthEdit, gate->m_d.m_length);
+        if (dispid == IDC_GATE_HEIGHT_SCALE || dispid == -1)
+           PropertyDialog::SetFloatTextbox(m_heightScaleEdit, gate->m_d.m_heightScale);
         if (dispid == DISPID_Gate_Height1 || dispid == -1)
-            PropertyDialog::SetFloatTextbox(m_heightEdit, gate->m_d.m_height);
+           PropertyDialog::SetFloatTextbox(m_heightEdit, gate->m_d.m_zOffset);
         if (dispid == DISPID_Gate_Rotation || dispid == -1)
             PropertyDialog::SetFloatTextbox(m_rotationEdit, gate->m_d.m_rotation);
         if (dispid == 2145 || dispid == -1)
@@ -88,9 +91,8 @@ void GateVisualsProperty::UpdateProperties(const int dispid)
             case DISPID_Gate_Length:
                 CHECK_UPDATE_ITEM(gate->m_d.m_length, PropertyDialog::GetFloatTextbox(m_lengthEdit), gate);
                 break;
-            case DISPID_Gate_Height1:
-                CHECK_UPDATE_ITEM(gate->m_d.m_height, PropertyDialog::GetFloatTextbox(m_heightEdit), gate);
-                break;
+            case IDC_GATE_HEIGHT_SCALE: CHECK_UPDATE_ITEM(gate->m_d.m_heightScale, PropertyDialog::GetFloatTextbox(m_heightScaleEdit), gate); break;
+            case DISPID_Gate_Height1: CHECK_UPDATE_ITEM(gate->m_d.m_zOffset, PropertyDialog::GetFloatTextbox(m_heightEdit), gate); break;
             case DISPID_Gate_Rotation:
                 CHECK_UPDATE_ITEM(gate->m_d.m_rotation, PropertyDialog::GetFloatTextbox(m_rotationEdit), gate);
                 break;
@@ -117,6 +119,7 @@ BOOL GateVisualsProperty::OnInitDialog()
     m_yposEdit.AttachItem(6);
     m_materialCombo.AttachItem(IDC_MATERIAL_COMBO);
     m_lengthEdit.AttachItem(DISPID_Gate_Length);
+    m_heightScaleEdit.AttachItem(IDC_GATE_HEIGHT_SCALE);
     m_heightEdit.AttachItem(DISPID_Gate_Height1);
     m_rotationEdit.AttachItem(DISPID_Gate_Rotation);
     m_openAngleEdit.AttachItem(2145);
@@ -140,12 +143,14 @@ BOOL GateVisualsProperty::OnInitDialog()
     m_resizer.AddChild(GetDlgItem(IDC_STATIC10), CResizer::topleft, 0);
     m_resizer.AddChild(GetDlgItem(IDC_STATIC11), CResizer::topleft, 0);
     m_resizer.AddChild(GetDlgItem(IDC_STATIC12), CResizer::topleft, 0);
+    m_resizer.AddChild(GetDlgItem(IDC_STATIC13), CResizer::topleft, 0);
     m_resizer.AddChild(m_typeCombo, CResizer::topleft, RD_STRETCH_WIDTH);
     m_resizer.AddChild(m_surfaceCombo, CResizer::topleft, RD_STRETCH_WIDTH);
     m_resizer.AddChild(m_xposEdit, CResizer::topleft, RD_STRETCH_WIDTH);
     m_resizer.AddChild(m_yposEdit, CResizer::topleft, RD_STRETCH_WIDTH);
     m_resizer.AddChild(m_materialCombo, CResizer::topleft, RD_STRETCH_WIDTH);
     m_resizer.AddChild(m_lengthEdit, CResizer::topleft, RD_STRETCH_WIDTH);
+    m_resizer.AddChild(m_heightScaleEdit, CResizer::topleft, RD_STRETCH_WIDTH);
     m_resizer.AddChild(m_heightEdit, CResizer::topleft, RD_STRETCH_WIDTH);
     m_resizer.AddChild(m_rotationEdit, CResizer::topleft, RD_STRETCH_WIDTH);
     m_resizer.AddChild(m_openAngleEdit, CResizer::topleft, RD_STRETCH_WIDTH);
