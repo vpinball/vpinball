@@ -127,6 +127,24 @@ bool FilesContentEqual(const std::filesystem::path &a, const std::filesystem::pa
    return inA.eof() && inB.eof();
 }
 
+bool SameFolder(const std::filesystem::path &a, const std::filesystem::path &b)
+{
+   std::error_code ec;
+   if (!std::filesystem::equivalent(a, b, ec) || ec)
+   {
+      // The identity check needs both entries to exist: fall back to a normalized lexical compare
+      ec.clear();
+      const std::filesystem::path absA = std::filesystem::absolute(a, ec).lexically_normal();
+      const std::filesystem::path absB = std::filesystem::absolute(b, ec).lexically_normal();
+#ifdef _WIN32
+      return lowerCase(PathToUTF8(absA)) == lowerCase(PathToUTF8(absB));
+#else
+      return absA == absB;
+#endif
+   }
+   return true;
+}
+
 bool IsReparsePoint(const std::filesystem::path &p)
 {
 #ifdef _WIN32

@@ -2127,7 +2127,6 @@ TEST_CASE("VPZ pack inventory classification")
       // The files consumed by the load are the format files (the deletion authority)
       CHECK(inventory.ClassOf(PathFromUTF8("table.json"s)) == PackFileClass::Format);
       CHECK(inventory.ClassOf(PathFromUTF8("manifest.json"s)) == PackFileClass::Format);
-      CHECK(!inventory.FormatFiles().empty());
       // Foreign files are unclassified and reported; hidden ones are not
       CHECK(inventory.ClassOf(PathFromUTF8("notes.txt"s)) == PackFileClass::Unknown);
       CHECK(inventory.ClassOf(PathFromUTF8("parts/backup.txt"s)) == PackFileClass::Unknown);

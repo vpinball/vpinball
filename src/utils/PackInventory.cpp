@@ -88,6 +88,12 @@ void PackInventory::LoadSidecar()
 
 bool PackInventory::SaveSidecar() const
 {
+   std::lock_guard lock(m_mutex);
+   return SaveSidecarUnlocked();
+}
+
+bool PackInventory::SaveSidecarUnlocked() const
+{
    nlohmann::ordered_json doc;
    doc["file_format"] = "vpinball-pack-annotations";
    doc["file_version"] = 1;
@@ -135,6 +141,12 @@ void PackInventory::SetFormatFiles(const std::vector<std::filesystem::path>& fil
 
 PackFileClass PackInventory::ClassOf(const std::filesystem::path& relPath) const
 {
+   std::lock_guard lock(m_mutex);
+   return ClassOfUnlocked(relPath);
+}
+
+PackFileClass PackInventory::ClassOfUnlocked(const std::filesystem::path& relPath) const
+{
    const std::string key = CanonicalKey(relPath);
    if (m_formatFiles.contains(key))
       return PackFileClass::Format;
@@ -163,11 +175,12 @@ void PackInventory::MarkFile(const std::filesystem::path& relPath, const PackFil
    }
    else
       return;
-   SaveSidecar();
+   SaveSidecarUnlocked();
 }
 
 std::vector<std::filesystem::path> PackInventory::KeptFiles() const
 {
+   std::lock_guard lock(m_mutex);
    std::vector<std::filesystem::path> files;
    files.reserve(m_keptFiles.size());
    for (const std::string& key : m_keptFiles)
@@ -191,7 +204,7 @@ size_t PackInventory::ReportUnclassified(const std::vector<std::filesystem::path
    std::vector<std::filesystem::path> unclassified;
    for (const std::filesystem::path& file : scanned)
    {
-      if (IsHiddenPath(file) || ClassOf(file) != PackFileClass::Unknown)
+      if (IsHiddenPath(file) || ClassOfUnlocked(file) != PackFileClass::Unknown)
          continue;
       if (!includeSessionDismissed && m_dismissedFiles.contains(CanonicalKey(file)))
          continue;
@@ -200,7 +213,7 @@ size_t PackInventory::ReportUnclassified(const std::vector<std::filesystem::path
    // Files answered since the previous report are dropped from the pending queue
    for (auto it = m_pendingUnclassified.begin(); it != m_pendingUnclassified.end();)
    {
-      if (ClassOf(*it) != PackFileClass::Unknown)
+      if (ClassOfUnlocked(*it) != PackFileClass::Unknown)
          it = m_pendingUnclassified.erase(it);
       else
          ++it;
@@ -219,7 +232,7 @@ void PackInventory::DismissUnclassified()
 {
    std::lock_guard lock(m_mutex);
    for (const std::filesystem::path& file : m_pendingUnclassified)
-      if (ClassOf(file) == PackFileClass::Unknown)
+      if (ClassOfUnlocked(file) == PackFileClass::Unknown)
          m_dismissedFiles.insert(CanonicalKey(file));
    m_pendingUnclassified.clear();
 }
