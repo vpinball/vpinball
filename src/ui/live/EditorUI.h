@@ -472,7 +472,8 @@ private:
    {
       None,
       Selected,
-      All
+      All,
+      PhysicsOnly
    };
    PhysicOverlay m_physOverlay = PhysicOverlay::None;
    bool m_selectionOverlay = true;

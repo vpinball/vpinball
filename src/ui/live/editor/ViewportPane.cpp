@@ -1284,6 +1284,8 @@ void ViewportPane::RenderPane(const AreaRect& rect, const int leafId)
             editor.m_physOverlay = EditorUI::PhysicOverlay::Selected;
          if (ImGui::RadioButton("All", editor.m_physOverlay == EditorUI::PhysicOverlay::All))
             editor.m_physOverlay = EditorUI::PhysicOverlay::All;
+         if (ImGui::RadioButton("Physics Only", editor.m_physOverlay == EditorUI::PhysicOverlay::PhysicsOnly))
+            editor.m_physOverlay = EditorUI::PhysicOverlay::PhysicsOnly;
          ImGui::EndPopup();
       }
       ImGui::SameLine();
@@ -1782,6 +1784,9 @@ void ViewportPane::Render3D()
    LiveRenderContext ctx(m_editor.m_player, nullptr, m_viewType, m_viewType == ViewMode::PreviewCam ? Renderer::ShadeMode::Default : m_shadeMode,
       (m_editor.m_table->m_liveBaseTable != nullptr) && m_editor.m_player->IsPlaying(), m_viewType != ViewMode::PreviewCam && !m_editor.IsSaveInProgress());
    const bool backdrop = m_viewType == ViewMode::DesktopBackdrop;
+   // Physics-only editor views leave the visual meshes out entirely: the 2D collider overlay is
+   // drawn on the empty scene instead of competing with the visual wireframe/shading.
+   const bool physicsOnly = m_viewType == ViewMode::EditorCam && m_editor.m_physOverlay == EditorUI::PhysicOverlay::PhysicsOnly;
 
    // Reference space axes: the origin axes (and playfield/glass bounds) of the space shared by the
    // selection. When the selection does not define a single space (empty, mixed or holding backdrop
@@ -1873,11 +1878,12 @@ void ViewportPane::Render3D()
       m_view->SetSpaceReference(PartGroupData::SpaceReference::Playfield, true);
    }
 
-   RenderSceneParts(ctx);
+   if (!physicsOnly)
+      RenderSceneParts(ctx);
    // Selection overlay: the parts' 3D-rendered selection wireframes must be recorded into this
    // pane's view (drawn with its MVP), suspended while a save is running (the part renders would
    // write into the parts' data being serialized on the worker thread)
-   if (m_viewType != ViewMode::PreviewCam && !m_editor.m_multiSel.empty() && !m_editor.IsSaveInProgress())
+   if (!physicsOnly && m_viewType != ViewMode::PreviewCam && !m_editor.m_multiSel.empty() && !m_editor.IsSaveInProgress())
    {
       if (m_editor.m_renderer->m_renderDevice->GetCurrentRenderTarget()->HasDepth())
          m_editor.m_renderer->m_renderDevice->Clear(clearType::ZBUFFER, 0);
@@ -2636,7 +2642,9 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
          }
       }
 
-      if (m_editor.m_physOverlay == EditorUI::PhysicOverlay::All || (m_editor.m_physOverlay == EditorUI::PhysicOverlay::Selected && !m_editor.m_multiSel.empty()))
+      const bool physicsOnly = m_viewType == ViewMode::EditorCam && m_editor.m_physOverlay == EditorUI::PhysicOverlay::PhysicsOnly;
+      const bool allPhysics = m_editor.m_physOverlay == EditorUI::PhysicOverlay::All || physicsOnly;
+      if (allPhysics || (m_editor.m_physOverlay == EditorUI::PhysicOverlay::Selected && !m_editor.m_multiSel.empty()))
       {
          // The game colliders are playfield-space data: re-express them in the view's space
          ctx.SetSpaceTransform(Matrix3D::MatrixInverse(ViewSpaceTransform()));
@@ -2648,9 +2656,7 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
          ImGui::PushStyleColor(ImGuiCol_PlotLines, IM_COL32(255, 0, 0, 255)); // We abuse ImGui colors to pass render colors
          ImGui::PushStyleColor(ImGuiCol_PlotHistogram, IM_COL32(255, 0, 0, 64));
          for (auto pho : m_editor.m_player->m_physics->GetHitObjects())
-            if (pho != nullptr
-               && (m_editor.IsEditableSelected(pho->m_editable)
-                  || (m_editor.m_physOverlay == EditorUI::PhysicOverlay::All && (pho->m_editable == nullptr || pho->m_editable->IsUIVisible(true)))))
+            if (pho != nullptr && (m_editor.IsEditableSelected(pho->m_editable) || (allPhysics && (pho->m_editable == nullptr || pho->m_editable->IsUIVisible(true)))))
             {
                const bool selected = m_editor.IsEditableSelected(pho->m_editable);
                if (selected)
