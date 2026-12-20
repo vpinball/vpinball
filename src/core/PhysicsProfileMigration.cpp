@@ -56,7 +56,7 @@ namespace
       const float pivotZ = surface + gate.m_d.m_zOffset;
       const float angleMin = min(gate.m_d.m_angleMin, gate.m_d.m_angleMax);
       const float angleMax = max(gate.m_d.m_angleMin, gate.m_d.m_angleMax);
-      const float restBottom = pivotZ - depth * heightScale * cosf(angleMin) - halfThick * length; // Lowest point of the resting wire/plate
+      const float restBottom = pivotZ - heightScale * cosf(angleMin) - halfThick * length; // Lowest point of the resting wire/plate
       const string name = gate.GetName();
 
       // Also invisible gates and gates without a shown bracket: their plates collide once shown
@@ -68,7 +68,7 @@ namespace
          TableAuditItem &item = AddFinding(findings, TableAuditItem::Severity::Warning, "Gate '" + name + "' is mounted above the ball: balls now pass below it",
             Fmt("The lowest point of its resting wire/plate is %.1f VPU above its surface, higher than a ball (%.0f VPU). 10.9 uses the actual wire/plate height, "
                 "so balls pass below it without touching it or firing its Hit event. 10.8 used a fixed window from the surface up to the ball height: "
-                "%s. Lower the gate (Height) if balls must still hit it.",
+                "%s. Lower the gate (Z Offset) if balls must still hit it.",
                restBottom - surface, 2.f * kBallRadius, gate.m_d.m_twoWay ? "such balls fired its Hit event" : "such balls were blocked by its closed side or fired its Hit event"));
          item.part = &gate;
       }
@@ -77,7 +77,7 @@ namespace
          // The wire/plate end at the open limit must clear the ball top. From 90 degrees on it lies flat (or rises) over the ball:
          // a touch only presses the ball onto the surface, it passes (also with the axle well below the ball top, e.g. a gate at
          // the former default height: axle at 50, wire bottom at 49.4)
-         const float limitBottom = pivotZ - depth * heightScale * cosf(angleMax) - halfThick * length;
+         const float limitBottom = pivotZ - heightScale * cosf(angleMax) - halfThick * length;
          if (angleMax < (float)(M_PI / 2.0) - ANGTORAD(0.5f) && limitBottom < surface + 2.f * kBallRadius)
          {
             TableAuditItem &item = AddFinding(findings, TableAuditItem::Severity::Warning, "Gate '" + name + "': its angle limit keeps the wire/plate from clearing the ball",
@@ -251,15 +251,16 @@ float PhysicsProfileMigration::GateClearanceHeight(const Gate &gate)
    // Relative to the gate surface: bracket side plates as Gate::AddBracketColliders, resting wire/plate as HitGate
    const float length = gate.m_d.m_length;
    const float heightScale = gate.m_d.m_heightScale;
-   const float bracketBottom = gate.m_d.m_zOffset - Gate::kBracketBelowAxle * heightScale;
-   const float bracketTop = gate.m_d.m_zOffset + Gate::kBracketAboveAxle * heightScale;
+   const float verticalScale = heightScale / Gate::GetReferenceHeight(gate.m_d.m_type);
+   const float bracketBottom = gate.m_d.m_zOffset - Gate::kBracketBelowAxle * verticalScale;
+   const float bracketTop = gate.m_d.m_zOffset + Gate::kBracketAboveAxle * verticalScale;
    if (bracketBottom >= 2.f * kBallRadius || bracketTop <= 0.f)
       return 0.f;
-   const float raised = ceilf((2.f * kBallRadius + Gate::kBracketBelowAxle * heightScale + kGateBracketClearance) * 10.f) / 10.f;
+   const float raised = ceilf((2.f * kBallRadius + Gate::kBracketBelowAxle * verticalScale + kGateBracketClearance) * 10.f) / 10.f;
    float halfSpan, depth, halfThick;
    HitGate::GetLaminaShape(gate.m_d.m_type, halfSpan, depth, halfThick);
    const float angleMin = min(gate.m_d.m_angleMin, gate.m_d.m_angleMax);
-   const float raisedRestBottom = raised - depth * heightScale * cosf(angleMin) - halfThick * length;
+   const float raisedRestBottom = raised - heightScale * cosf(angleMin) - halfThick * length;
    return raisedRestBottom < 2.f * kBallRadius ? raised : 0.f;
 }
 

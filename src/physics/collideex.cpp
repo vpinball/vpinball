@@ -174,7 +174,7 @@ HitGate::HitGate(Gate* const pgate, const float height, PhysicProfile profile)
    lm.m_pivotZ = height + pgate->m_d.m_zOffset;
    lm.m_halfSpan = halfSpan * pgate->m_d.m_length;
    lm.m_alongMin = 0.f;
-   lm.m_alongMax = depth * pgate->m_d.m_heightScale;
+   lm.m_alongMax = pgate->m_d.m_heightScale; // Real wire/plate height along its hanging direction
    lm.m_halfThick = halfThick * pgate->m_d.m_length;
    lm.m_zoneZLow = height;
    lm.m_zoneZHigh = height + (float)(2.0 * PHYS_SKIN);

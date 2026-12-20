@@ -92,6 +92,13 @@ void Gate::SetGateType(GateType type)
     }
 }
 
+float Gate::GetReferenceHeight(const GateType type)
+{
+   float halfSpan, depth, halfThick;
+   HitGate::GetLaminaShape(type, halfSpan, depth, halfThick);
+   return depth;
+}
+
 HRESULT Gate::Init(const float x, const float y, const bool fromMouseClick, const bool forPlay)
 {
    SetDefaults(fromMouseClick);
@@ -104,8 +111,9 @@ HRESULT Gate::Init(const float x, const float y, const bool fromMouseClick, cons
 void Gate::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_length, Length);
-   // Gates used to be uniformly scaled by their length: keep this as the initial height scale.
-   m_d.m_heightScale = m_d.m_length;
+   LinkProp(m_d.m_type, GateType);
+   // Gates used to be uniformly scaled by their length: keep the same wire/plate height for new gates.
+   m_d.m_heightScale = m_d.m_length * GetReferenceHeight(m_d.m_type);
    LinkProp(m_d.m_zOffset, Height);
    LinkProp(m_d.m_rotation, Rotation);
    LinkProp(m_d.m_showBracket, ShowBracket);
@@ -115,7 +123,6 @@ void Gate::SetDefaults(const bool fromMouseClick)
    LinkProp(m_d.m_visible, Visible);
    LinkProp(m_d.m_szSurface, Surface);
    LinkProp(m_d.m_twoWay, TwoWay);
-   LinkProp(m_d.m_type, GateType);
    LinkProp(m_d.m_reflectionEnabled, ReflectionEnabled);
    LinkProp(m_timerEnabled, TimerEnabled);
    LinkProp(m_timerInterval, TimerInterval);
@@ -341,7 +348,7 @@ void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 void Gate::AddBracketColliders(PhysicsEngine* physics, const float height)
 {
    const float L = m_d.m_length;
-   const float H = m_d.m_heightScale;
+   const float H = m_d.m_heightScale / GetReferenceHeight(m_d.m_type);
    const float radangle = ANGTORAD(m_d.m_rotation);
    const Vertex2D tangent(cosf(radangle), sinf(radangle));
    const Vertex2D normal(-tangent.y, tangent.x);
@@ -444,10 +451,12 @@ void Gate::UpdateAnimation(const float diff_time_msec)
 Matrix3D Gate::GetMeshTransform(const float swingAngle) const
 {
    // The legacy meshes use X for their span, Y for their thickness and negative Z for their hanging depth. Remap them
-   // to gate space, where X is scaled by the length, Y by the height scale, and Z (thickness) stays tied to the length.
+   // to gate space, where X is scaled by the length, Y is normalized to the real wire/plate height, and Z (thickness)
+   // stays tied to the length.
    const float rightAngle = (float)(M_PI * 0.5);
    const Matrix3D meshToGateSpace = Matrix3D::MatrixRotateX(rightAngle);
-   const Matrix3D scale = Matrix3D::MatrixScale(m_d.m_length, m_d.m_heightScale, m_d.m_length);
+   const float verticalScale = m_d.m_heightScale / GetReferenceHeight(m_d.m_type);
+   const Matrix3D scale = Matrix3D::MatrixScale(m_d.m_length, verticalScale, m_d.m_length);
    const Matrix3D orientation = Matrix3D::MatrixRotateX(swingAngle - rightAngle) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
    return meshToGateSpace * scale * orientation * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_d.m_zOffset + m_baseHeight);
 }
@@ -457,7 +466,8 @@ Matrix3D Gate::GetMeshNormalTransform(const float swingAngle) const
    const auto inverseScale = [](const float scale) { return fabsf(scale) > 1e-6f ? 1.f / scale : 0.f; };
    const float rightAngle = (float)(M_PI * 0.5);
    const Matrix3D meshToGateSpace = Matrix3D::MatrixRotateX(rightAngle);
-   const Matrix3D scale = Matrix3D::MatrixScale(inverseScale(m_d.m_length), inverseScale(m_d.m_heightScale), inverseScale(m_d.m_length));
+   const float verticalScale = m_d.m_heightScale / GetReferenceHeight(m_d.m_type);
+   const Matrix3D scale = Matrix3D::MatrixScale(inverseScale(m_d.m_length), inverseScale(verticalScale), inverseScale(m_d.m_length));
    const Matrix3D orientation = Matrix3D::MatrixRotateX(swingAngle - rightAngle) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
    return meshToGateSpace * scale * orientation;
 }
@@ -644,9 +654,9 @@ void Gate::Load(IObjectReader& reader)
          }
          return true;
       });
-   // Tables saved before HISC used the length as a uniform scale: migrate it to the new Y-axis scale.
+   // Tables saved before HISC used the length as a uniform scale: migrate it to the real wire/plate height it produced.
    if (!hasHeightScale)
-      m_d.m_heightScale = m_d.m_length;
+      m_d.m_heightScale = m_d.m_length * GetReferenceHeight(m_d.m_type);
 }
 
 STDMETHODIMP Gate::InterfaceSupportsErrorInfo(REFIID riid)
