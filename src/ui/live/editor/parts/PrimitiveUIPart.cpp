@@ -231,6 +231,11 @@ void PrimitiveUIPart::UpdatePropertyPane(PropertyPane& props)
             [](const Primitive* primitive) { return primitive->m_d.m_drawTexturesInside; }, //
             [](Primitive* primitive, bool v) { primitive->m_d.m_drawTexturesInside = v; }, "Render the image on the inside faces of the primitive");
       }
+      props.InputFloat<Primitive>(
+         m_part, "Editor Detail"s, //
+         [](const Primitive* primitive) { return primitive->m_d.m_edgeFactorUI; }, //
+         [](Primitive* primitive, float v) { primitive->m_d.m_edgeFactorUI = v; }, PropertyPane::Unit::None, 2,
+         "Mesh edge detail drawn in the blueprint view (lower values draw fewer edges)");
 
       props.Separator("Render Options"s);
       props.Checkbox<Primitive>(
