@@ -1082,14 +1082,6 @@ private:
       return false;
    }
 
-   static bool SameFolder(const std::filesystem::path& a, const std::filesystem::path& b)
-   {
-      std::error_code ec;
-      const std::filesystem::path absA = std::filesystem::absolute(a, ec).lexically_normal();
-      const std::filesystem::path absB = std::filesystem::absolute(b, ec).lexically_normal();
-      return lowerCase(PathToUTF8(absA)) == lowerCase(PathToUTF8(absB));
-   }
-
    // Kept files are part of every saved pack: copied into the written folder (hardlinked when possible).
    // In reconcile mode they join the temp, making it a complete recovery artifact; they are never overwritten in the live pack
    void CopyKeptFiles()

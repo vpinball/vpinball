@@ -877,8 +877,7 @@ void PinTable::OnSaved(const std::filesystem::path &savedPath)
    // the table (the classifications traveled with the saved sidecar); a zip save ends the folder pack session
    if (!m_packSaveReport.writtenFiles.empty() && JSONSerializer::IsPack(savedPath) && std::filesystem::is_directory(savedPath))
    {
-      const bool samePack = m_packInventory
-         && lowerCase(PathToUTF8(std::filesystem::absolute(m_packInventory->Root()).lexically_normal())) == lowerCase(PathToUTF8(std::filesystem::absolute(savedPath).lexically_normal()));
+      const bool samePack = m_packInventory && SameFolder(m_packInventory->Root(), savedPath);
       if (!samePack)
       {
          m_packInventory = std::make_unique<PackInventory>(savedPath);

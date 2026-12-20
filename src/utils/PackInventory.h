@@ -62,7 +62,8 @@ public:
    const std::filesystem::path& Root() const { return m_root; }
 
    // Reads the sidecar classifications. A missing sidecar means nothing is classified yet; a corrupt
-   // one is only logged (it is hidden content the pack does not own, so it is never removed)
+   // one is only logged (it is hidden content the pack does not own, so it is never removed).
+   // Setup phase only: call right after construction, before the inventory is shared with worker threads
    void LoadSidecar();
    // Persists the user classifications atomically (a complete temporary file, then replaced in place)
    bool SaveSidecar() const;
@@ -71,8 +72,6 @@ public:
    void MarkFormatFiles(const std::vector<std::filesystem::path>& files);
    // Replaces the format file set (after a successful save, the written files are the new authority)
    void SetFormatFiles(const std::vector<std::filesystem::path>& files);
-   // Canonical keys of the files identified as part of the pack format
-   const std::set<std::string>& FormatFiles() const { return m_formatFiles; }
 
    PackFileClass ClassOf(const std::filesystem::path& relPath) const;
    void MarkFile(const std::filesystem::path& relPath, PackFileClass fileClass); // Kept or Deletable, persisted
@@ -90,6 +89,7 @@ public:
    // The unclassified files of the last report not yet marked nor dismissed
    std::vector<std::filesystem::path> PendingUnclassified() const;
 
+   // Setup phase only: register the sinks before the inventory is shared with worker threads
    void AddSink(IPackClassificationSink* sink);
    void RemoveSink(IPackClassificationSink* sink);
 
@@ -104,6 +104,10 @@ public:
    Snapshot TakeSnapshot() const;
 
 private:
+   // Unlocked implementations backing the thread safe entry points (already locked callers)
+   PackFileClass ClassOfUnlocked(const std::filesystem::path& relPath) const;
+   bool SaveSidecarUnlocked() const;
+
    mutable std::mutex m_mutex;
    const std::filesystem::path m_root;
    std::set<std::string> m_formatFiles; // canonical keys, the deletion authority
