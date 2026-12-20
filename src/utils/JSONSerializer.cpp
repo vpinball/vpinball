@@ -965,7 +965,8 @@ std::filesystem::path FindUnusedSiblingPath(const std::filesystem::path& basePat
       filename += index == 0 ? suffix : suffix + std::to_string(index);
       const std::filesystem::path candidate = basePath.parent_path() / filename;
       std::error_code ec;
-      if (!std::filesystem::exists(candidate, ec) && !ec)
+      // A dangling symlink passes the existence check but would redirect everything written into it: links are never used
+      if (!std::filesystem::exists(candidate, ec) && !ec && !IsReparsePoint(candidate))
          return candidate;
    }
    return {};
@@ -1067,6 +1068,20 @@ public:
    bool HasError() const override { return m_hasError; }
 
 private:
+   // Whether any component of the pack relative path exists as a reparse point (symlink, junction, mount point, ...)
+   bool HasLinkBelow(const std::filesystem::path& relPath) const
+   {
+      std::filesystem::path current = m_basePath;
+      for (const std::filesystem::path& component : relPath)
+      {
+         current /= component;
+         std::error_code ec;
+         if (IsReparsePoint(current))
+            return true;
+      }
+      return false;
+   }
+
    static bool SameFolder(const std::filesystem::path& a, const std::filesystem::path& b)
    {
       std::error_code ec;
@@ -1151,6 +1166,13 @@ private:
             continue;
          const std::filesystem::path dst = m_basePath / rel;
          std::error_code ec;
+         if (HasLinkBelow(rel))
+         {
+            // A symlink/junction/reparse point along the destination path leads outside of the pack: writing would
+            // land in foreign territory, so the file is not written (the complete copy is in the temp folder)
+            recordFailure(rel, "the path is obstructed by a link or reparse point"s);
+            continue;
+         }
          if (!std::filesystem::exists(dst, ec))
          {
             std::filesystem::create_directories(dst.parent_path(), ec);
@@ -1223,6 +1245,8 @@ private:
    {
       const std::filesystem::path target = m_basePath / PathFromUTF8(canonicalKey);
       std::error_code ec;
+      if (IsReparsePoint(target))
+         return; // a reparse point at a pack path is foreign content: never touched (removal would not follow it, but it is not ours)
       if (!std::filesystem::is_regular_file(target, ec))
          return;
       std::filesystem::remove(target, ec);
@@ -1245,8 +1269,16 @@ private:
          std::filesystem::remove(file, ec);
       vector<std::filesystem::path> dirs;
       for (auto it = std::filesystem::recursive_directory_iterator(m_writePath, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+      {
+         // Reparse points (junctions target foreign folders) are never recursed into nor removed
+         if (IsReparsePoint(it->path()))
+         {
+            it.disable_recursion_pending();
+            continue;
+         }
          if (it->is_directory(ec) && !it->is_symlink(ec))
             dirs.push_back(it->path());
+      }
       std::ranges::sort(dirs, [](const std::filesystem::path& a, const std::filesystem::path& b) { return a.generic_string().length() > b.generic_string().length(); });
       for (const std::filesystem::path& dir : dirs)
          std::filesystem::remove(dir, ec);
