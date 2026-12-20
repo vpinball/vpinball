@@ -2430,9 +2430,11 @@ void PropertiesPanel::ApplyPendingSoundActions()
       int failed = 0;
       for (VPX::Sound *sound : m_pendingSoundExportSel)
       {
-         const std::filesystem::path file = (m_pendingSoundExportSel.size() > 1)
+         std::filesystem::path file = (m_pendingSoundExportSel.size() > 1)
             ? path.parent_path() / (m_exportUseNames ? (PathFromString(sound->GetName()) += sound->GetImportPath().extension()) : sound->GetImportPath().filename())
             : path;
+         if (m_pendingSoundExportSel.size() == 1 && file.extension().empty())
+            file += sound->GetImportPath().extension();
          if (!table->ExportSound(sound, file))
             failed++;
       }
