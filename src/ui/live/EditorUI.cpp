@@ -2308,16 +2308,12 @@ void EditorUI::LockElements()
 
 void EditorUI::MoveSelectionInDrawOrder(const bool toFront)
 {
-   // Draw In Front / Draw In Back of the win32 context menu (non undoable, like the win32 command)
-   int locked = 0;
+   // Draw In Front / Draw In Back of the win32 context menu (non undoable, like the win32 command).
+   // Unlike geometry edits, changing the draw order is allowed on locked parts: it controls visual
+   // stacking and click selectability without unlocking the part's shape or transform.
    for (const auto &part : m_multiSel)
    {
       IEditable *const editable = part->GetEditable();
-      if (editable->IsUILocked())
-      {
-         ++locked;
-         continue;
-      }
       if (editable->GetItemType() == eItemPartGroup)
          continue;
       if (toFront)
@@ -2325,7 +2321,6 @@ void EditorUI::MoveSelectionInDrawOrder(const bool toFront)
       else
          m_table->MovePartToBack(editable);
    }
-   NotifyLockedParts(locked);
 }
 
 void EditorUI::ToggleCollectionMembership(const int collectionIndex)
