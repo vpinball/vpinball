@@ -165,6 +165,10 @@ bool ReplaceFileWith(const std::filesystem::path &target, const std::filesystem:
 // Whether two regular files have the exact same content (size, then streamed byte compare)
 bool FilesContentEqual(const std::filesystem::path &a, const std::filesystem::path &b);
 
+// Whether the entry itself is a reparse point: symlink, junction, mount point, ... std::filesystem::is_symlink only detects
+// symlinks, missing Windows junctions and mount points, so defensive code must never rely on it. Non existing paths return false
+bool IsReparsePoint(const std::filesystem::path &p);
+
 // Replaces target by a copy of source, which is kept unchanged: the copy is written completely next to target before replacing it.
 // Returns false (logged) on failure, in which case target is unchanged or partially written (a locked target overwritten in place)
 bool CopyFileReplacing(const std::filesystem::path &target, const std::filesystem::path &source);

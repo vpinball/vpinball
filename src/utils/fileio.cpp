@@ -111,20 +111,31 @@ bool FilesContentEqual(const std::filesystem::path &a, const std::filesystem::pa
    std::ifstream inB(b, std::ios::binary);
    if (!inA || !inB)
       return false;
-   char bufA[64 * 1024], bufB[64 * 1024];
+   std::vector<char> bufA(64 * 1024), bufB(64 * 1024);
    while (inA && inB)
    {
-      inA.read(bufA, sizeof(bufA));
-      inB.read(bufB, sizeof(bufB));
+      inA.read(bufA.data(), static_cast<std::streamsize>(bufA.size()));
+      inB.read(bufB.data(), static_cast<std::streamsize>(bufB.size()));
       const std::streamsize count = inA.gcount();
       if (count != inB.gcount())
          return false;
       if (count == 0)
          return true;
-      if (memcmp(bufA, bufB, static_cast<size_t>(count)) != 0)
+      if (memcmp(bufA.data(), bufB.data(), static_cast<size_t>(count)) != 0)
          return false;
    }
    return inA.eof() && inB.eof();
+}
+
+bool IsReparsePoint(const std::filesystem::path &p)
+{
+#ifdef _WIN32
+   const DWORD attrs = GetFileAttributesW(p.c_str());
+   return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+   std::error_code ec;
+   return std::filesystem::is_symlink(p, ec);
+#endif
 }
 
 bool CopyFileReplacing(const std::filesystem::path &target, const std::filesystem::path &source)

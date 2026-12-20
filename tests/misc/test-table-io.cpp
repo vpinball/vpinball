@@ -902,6 +902,51 @@ TEST_CASE("VPZ pack save/load round-trip")
    }
 #endif
 
+#ifdef _WIN32
+   SUBCASE("a junction inside the pack is never written through")
+   {
+      const std::filesystem::path packPath = GetTmpDir() / "junctioned.vpz";
+      const std::filesystem::path victimPath = GetTmpDir() / "junction-victim";
+      for (const char *const suffix : { "", ".tmp", ".tmp1" })
+         std::filesystem::remove_all(std::filesystem::path(packPath) += suffix, ec);
+      std::filesystem::remove_all(victimPath, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      REQUIRE(std::filesystem::create_directories(victimPath, ec));
+      std::ofstream(victimPath / "victim.txt", std::ios::binary) << "victim";
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+
+      // A format folder replaced by a junction targeting a folder outside of the pack: the save must not write
+      // anything through it (a junctioned 'parts' would otherwise receive every part file in the victim tree)
+      std::filesystem::remove_all(packPath / "parts", ec);
+      const string mklink = "cmd /c mklink /J \"" + PathToString(packPath / "parts") + "\" \"" + PathToString(victimPath) + "\" >nul 2>&1";
+      REQUIRE(std::system(mklink.c_str()) == 0);
+      REQUIRE(IsReparsePoint(packPath / "parts"));
+      CHECK(FAILED(table->SaveAs(packPath / "", saveFeedback)));
+      CHECK(!table->m_packSaveReport.fileFailures.empty());
+      // The victim is strictly unchanged: no file written through the junction, its content intact
+      CHECK(std::filesystem::exists(victimPath / "victim.txt"));
+      char content[16] = {};
+      std::ifstream(victimPath / "victim.txt", std::ios::binary).read(content, sizeof(content));
+      CHECK(string(content) == "victim"s);
+      int victimFiles = 0;
+      for (const auto &entry : std::filesystem::directory_iterator(victimPath, ec))
+         victimFiles++;
+      CHECK(victimFiles == 1);
+      // The failed save left its complete copy in the preserved temp folder
+      CHECK(table->m_packSaveReport.tempPreserved);
+      std::filesystem::remove_all(table->m_packSaveReport.tempPath, ec);
+
+      // Once the junction is removed and the folder restored, the save succeeds again
+      std::filesystem::remove(packPath / "parts", ec); // removes the junction itself, not its target
+      CHECK(std::filesystem::exists(victimPath / "victim.txt"));
+      CHECK(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+      CHECK(std::filesystem::exists(packPath / "parts"));
+      std::filesystem::remove_all(packPath, ec);
+      std::filesystem::remove_all(victimPath, ec);
+   }
+#endif
+
    SUBCASE("save as copies the kept files of the pack along")
    {
       const std::filesystem::path packPath = GetTmpDir() / "keptsrc.vpz";
