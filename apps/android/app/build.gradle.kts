@@ -56,6 +56,7 @@ tasks {
             from(repoDir.resolve("plugins/nixie/layouts")) { into("plugins/nixie/layouts") }
             from(repoDir.resolve("plugins/flexdmd/assets")) { into("plugins/flexdmd/assets") }
             from(repoDir.resolve("plugins/inspector/assets")) { into("plugins/inspector/assets") }
+            from(repoDir.resolve("build/android-arm64-v8a/plugins")) { into("plugins") }
             into(destinationDir)
         }
 

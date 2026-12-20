@@ -86,6 +86,13 @@ MSGPI_EXPORT void MSGPIAPI VNIPluginLoad(const uint32_t sessionId, const MsgPlug
 MSGPI_EXPORT void MSGPIAPI VNIPluginUnload();
 MSGPI_EXPORT void MSGPIAPI WMPPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
 MSGPI_EXPORT void MSGPIAPI WMPPluginUnload();
+#ifdef VPX_EXTRA_STATIC_PLUGINS
+#define VPX_EXTRA_STATIC_PLUGIN(id) \
+   MSGPI_EXPORT void MSGPIAPI id##PluginLoad(const uint32_t sessionId, const MsgPluginAPI* api); \
+   MSGPI_EXPORT void MSGPIAPI id##PluginUnload();
+VPX_EXTRA_STATIC_PLUGINS
+#undef VPX_EXTRA_STATIC_PLUGIN
+#endif
 #endif
 
 // MSVC Concurrency Viewer support
@@ -188,6 +195,11 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
       { "UpscaleDMD", &UpscaleDMDPluginLoad, &UpscaleDMDPluginUnload },
       { "VNI",        &VNIPluginLoad,        &VNIPluginUnload        },
       { "WMP",        &WMPPluginLoad,        &WMPPluginUnload        }
+#ifdef VPX_EXTRA_STATIC_PLUGINS
+#define VPX_EXTRA_STATIC_PLUGIN(id) , { #id, &id##PluginLoad, &id##PluginUnload }
+      VPX_EXTRA_STATIC_PLUGINS
+#undef VPX_EXTRA_STATIC_PLUGIN
+#endif
    };
    for (const auto& p : plugins)
       m_pluginManager.RegisterPlugin(p.id, p.id, p.id, "", "", "", p.load, p.unload);
