@@ -2651,7 +2651,17 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
             if (pho != nullptr
                && (m_editor.IsEditableSelected(pho->m_editable)
                   || (m_editor.m_physOverlay == EditorUI::PhysicOverlay::All && (pho->m_editable == nullptr || pho->m_editable->IsUIVisible(true)))))
+            {
+               const bool selected = m_editor.IsEditableSelected(pho->m_editable);
+               if (selected)
+               {
+                  ImGui::PushStyleColor(ImGuiCol_PlotLines, IM_COL32(192, 64, 255, 255));
+                  ImGui::PushStyleColor(ImGuiCol_PlotHistogram, IM_COL32(192, 64, 255, 64));
+               }
                pho->DrawUI(project, overlayDrawList, true);
+               if (selected)
+                  ImGui::PopStyleColor(2);
+            }
          ImGui::PopStyleColor(2);
       }
       if (clipToPane)
