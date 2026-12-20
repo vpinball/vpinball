@@ -86,7 +86,6 @@ MSGPI_EXPORT void MSGPIAPI VNIPluginLoad(const uint32_t sessionId, const MsgPlug
 MSGPI_EXPORT void MSGPIAPI VNIPluginUnload();
 MSGPI_EXPORT void MSGPIAPI WMPPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
 MSGPI_EXPORT void MSGPIAPI WMPPluginUnload();
-// Static plugins from outside VPX's tree (VPX_EXTRA_STATIC_PLUGINS in make/CMakeLists_app.txt)
 #ifdef VPX_EXTRA_STATIC_PLUGINS
 #define VPX_EXTRA_STATIC_PLUGIN(id) \
    MSGPI_EXPORT void MSGPIAPI id##PluginLoad(const uint32_t sessionId, const MsgPluginAPI* api); \

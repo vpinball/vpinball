@@ -387,6 +387,78 @@ python3 -m http.server -d build/wasm-wasm64
 
 Some older tables need their scripts patched to run with the Wine VBScript engine. A patched script named after the table and placed next to it is used instead of the embedded one (see [File Layout](../docs/FileLayout.md)). Community patches are collected in the [vpx-standalone-scripts](https://github.com/jsm174/vpx-standalone-scripts) repository.
 
+## Adding a plugin from outside this repository on iOS, Android and the web
+
+On desktop a plugin is a folder dropped into `plugins`, found and loaded when VPX starts. On iOS, Android and the web
+VPX loads nothing at run time: every plugin is part of the application. A plugin that lives in another repository is
+therefore added when VPX itself is built, with one option:
+
+```bash
+cmake -DPLATFORM=android -DARCH=arm64-v8a -DCMAKE_BUILD_TYPE=Release \
+      -DVPX_EXTRA_STATIC_PLUGIN_DIRS=/path/to/myplugin \
+      -B build/android-arm64-v8a
+```
+
+Several folders are separated by `;`. The rest of the build, and the Gradle and Xcode steps after it, are unchanged.
+
+### What the plugin's folder holds
+
+The folder is what the plugin's own build produces for that platform:
+
+| | |
+|---|---|
+| The plugin's library | It defines `<Id>PluginLoad` and `<Id>PluginUnload`, as on desktop. Either a static library, which becomes part of VPX's library, or a shared library (`.so` on Android, a `.framework` on iOS), which VPX's library links against and the application packages |
+| Assets (optional) | Folders of files the plugin reads when it runs |
+| `vpx-static-plugin.cmake` | Written by the plugin. It tells VPX's build what to do with the above |
+
+`vpx-static-plugin.cmake` is included by VPX's build and appends to four lists. `PLATFORM` and `ARCH` are set, and
+`CMAKE_CURRENT_LIST_DIR` is the plugin's folder:
+
+```cmake
+list(APPEND VPX_EXTRA_STATIC_PLUGINS MyPlugin)
+list(APPEND VPX_EXTRA_STATIC_PLUGIN_LIBS "${CMAKE_CURRENT_LIST_DIR}/libMyPlugin.a")
+list(APPEND VPX_EXTRA_STATIC_PLUGIN_ASSETS "myplugin=${CMAKE_CURRENT_LIST_DIR}/assets")
+```
+
+A plugin that is a shared library names it in two lists, to link it and to package it:
+
+```cmake
+list(APPEND VPX_EXTRA_STATIC_PLUGINS MyPlugin)
+if(PLATFORM STREQUAL "android")
+   list(APPEND VPX_EXTRA_STATIC_PLUGIN_LIBS "${CMAKE_CURRENT_LIST_DIR}/libMyPlugin.so")
+   list(APPEND VPX_EXTRA_STATIC_PLUGIN_RUNTIME_FILES "${CMAKE_CURRENT_LIST_DIR}/libMyPlugin.so")
+else()
+   list(APPEND VPX_EXTRA_STATIC_PLUGIN_LIBS "${CMAKE_CURRENT_LIST_DIR}/MyPlugin.framework/MyPlugin")
+   list(APPEND VPX_EXTRA_STATIC_PLUGIN_RUNTIME_FILES "${CMAKE_CURRENT_LIST_DIR}/MyPlugin.framework")
+endif()
+```
+
+### What VPX's build does with it
+
+| List | Effect |
+|---|---|
+| `VPX_EXTRA_STATIC_PLUGINS` | Plugin ids. Each is registered after VPX's own plugins, under that id, and is enabled like them with `[Plugin.<Id>] Enable` |
+| `VPX_EXTRA_STATIC_PLUGIN_LIBS` | Linked into VPX's library (`libvpinball` on iOS and Android, the executable on the web) |
+| `VPX_EXTRA_STATIC_PLUGIN_LINK_OPTIONS` | Further link options, such as `--preload-file` on the web |
+| `VPX_EXTRA_STATIC_PLUGIN_RUNTIME_FILES` | Copied next to `libvpinball` in the build folder. Gradle packages every `.so` it finds there, and Xcode's *Copy Frameworks* phase embeds and signs every `.framework` |
+| `VPX_EXTRA_STATIC_PLUGIN_ASSETS` | Each `<plugin>=<folder>` is copied to `plugins/<plugin>/<folder name>` in the build folder. The applications package that `plugins` folder with the assets of VPX's own plugins, and the web build preloads it |
+
+The lists can also be given on the command line without a plugin folder.
+
+### What the plugin has to take care of
+
+* **Built for the same target.** Same platform, architecture and toolchain as VPX: the Android NDK version of
+  `platforms/android-arm64-v8a`, and an iOS deployment target no higher than the application's.
+* **Position independent code.** A static plugin ends up inside the shared `libvpinball` on iOS and Android.
+* **Libraries VPX already has.** A static plugin shares VPX's copies of SDL, FreeType, zlib and the others. If it
+  brings its own copy of one of them, the link fails or mixes two versions. Such a plugin has to be a shared library
+  that exports only its two entry points and keeps everything else hidden.
+* **Shared library names.** On Android the file name is the library's soname. On iOS the framework's install name is
+  `@rpath/<Name>.framework/<Name>`; the application's run path already covers its `Frameworks` folder.
+* **Where its assets are.** Not next to the plugin as on desktop: under `plugins/<plugin>` of the application path
+  that `GetVpxInfo` reports, where VPX's own plugins find theirs on these platforms.
+* **No `plugin.cfg`.** It is only read where plugins are loaded from a folder.
+
 ## Continuous Integration
 
 Inspecting the [CI workflows](../.github/workflows) is also a good way to understand how everything is built.

@@ -59,6 +59,13 @@ MSGPI_EXPORT void MSGPIAPI WMPPluginLoad(const uint32_t sessionId, const MsgPlug
 MSGPI_EXPORT void MSGPIAPI WMPPluginUnload();
 MSGPI_EXPORT void MSGPIAPI VNIPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
 MSGPI_EXPORT void MSGPIAPI VNIPluginUnload();
+#ifdef VPX_EXTRA_STATIC_PLUGINS
+#define VPX_EXTRA_STATIC_PLUGIN(id) \
+   MSGPI_EXPORT void MSGPIAPI id##PluginLoad(const uint32_t sessionId, const MsgPluginAPI* api); \
+   MSGPI_EXPORT void MSGPIAPI id##PluginUnload();
+VPX_EXTRA_STATIC_PLUGINS
+#undef VPX_EXTRA_STATIC_PLUGIN
+#endif
 
 
 namespace VPinballLib {
@@ -345,6 +352,11 @@ void VPinballLib::SetupStaticPlugins(MsgPI::MsgPluginManager& manager)
       { "WMP",           &WMPPluginLoad,           &WMPPluginUnload           },
       { "UpscaleDMD",    &UpscaleDMDPluginLoad,    &UpscaleDMDPluginUnload    },
       { "VNI",           &VNIPluginLoad,           &VNIPluginUnload           }
+#ifdef VPX_EXTRA_STATIC_PLUGINS
+#define VPX_EXTRA_STATIC_PLUGIN(id) , { #id, &id##PluginLoad, &id##PluginUnload }
+      VPX_EXTRA_STATIC_PLUGINS
+#undef VPX_EXTRA_STATIC_PLUGIN
+#endif
    };
 
    for (size_t i = 0; i < std::size(plugins); ++i) {
