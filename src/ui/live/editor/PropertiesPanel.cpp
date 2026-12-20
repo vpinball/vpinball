@@ -2186,9 +2186,11 @@ void PropertiesPanel::ApplyPendingImageActions()
       int failed = 0;
       for (Texture *tex : m_pendingImageExportSel)
       {
-         const std::filesystem::path file = (m_pendingImageExportSel.size() > 1)
+         std::filesystem::path file = (m_pendingImageExportSel.size() > 1)
             ? path.parent_path() / (m_exportUseNames ? (PathFromString(tex->m_name) += tex->GetFilePath().extension()) : tex->GetFilePath().filename())
             : path;
+         if (m_pendingImageExportSel.size() == 1 && file.extension().empty())
+            file += tex->GetFilePath().extension();
          if (!tex->SaveFile(file))
             failed++;
       }
