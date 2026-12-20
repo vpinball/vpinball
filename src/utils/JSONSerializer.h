@@ -8,6 +8,7 @@
 #include "utils/fileio.h"
 #include "utils/PackInventory.h"
 
+#include <mutex>
 #include <set>
 
 // Support for the VPZ file format: a JSON based pack stored either as a folder or as a zip archive.
@@ -82,6 +83,8 @@ public:
       {
          if (!m_decorated.ReadBinaryFile(path, data))
             return false;
+         // Parts of a pack load in parallel on a thread pool: the recording must be synchronized
+         std::lock_guard lock(m_mutex);
          m_readFiles.insert(path.lexically_normal());
          return true;
       }
@@ -89,6 +92,7 @@ public:
 
    private:
       const Deserializer& m_decorated;
+      mutable std::mutex m_mutex;
       mutable std::set<std::filesystem::path> m_readFiles;
    };
 
