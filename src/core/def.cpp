@@ -1,6 +1,7 @@
 // license:GPLv3+
 
 #include "core/stdafx.h"
+#include "plugins/ThreadName.h"
 
 #ifndef __STANDALONE__
 #include <Intshcut.h>
@@ -490,17 +491,20 @@ char* MakeCharArray(const WCHAR* const wz, const int length)
 
 //
 
+static thread_local string t_threadName; // Name given by SetThreadName, for the log (see Logger.cpp)
+
+const string& GetCurrentThreadName() { return t_threadName; }
+
 #ifdef _WIN32
 void SetThreadName(const std::string& name)
 {
-   const wstring wname = MakeWString(name);
-   if (wname.empty())
-      return;
-   HRESULT hr = SetThreadDescription(GetCurrentThread(), wname.c_str());
+   t_threadName = name;
+   PinballPlugin::SetCurrentThreadName(name);
 }
 #else
 void SetThreadName(const std::string& name)
 {
+   t_threadName = name;
 #ifdef __APPLE__
    pthread_setname_np(name.c_str());
 #elif defined(__linux__) || defined(__ANDROID__)

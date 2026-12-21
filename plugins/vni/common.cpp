@@ -10,6 +10,7 @@
 #if defined(__APPLE__) || defined(__linux__) || defined(__ANDROID__)
 #include <pthread.h>
 #endif
+#include "plugins/ThreadName.h"
 
 namespace Vni {
 
@@ -24,13 +25,7 @@ namespace Vni {
 #include <locale>
 void SetThreadName(const std::string& name)
 {
-   const int size_needed = MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, nullptr, 0);
-   if (size_needed <= 1)
-      return;
-   std::wstring wstr(size_needed - 1, L'\0');
-   if (MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, wstr.data(), size_needed) == 0)
-      return;
-   HRESULT hr = SetThreadDescription(GetCurrentThread(), wstr.c_str());
+   PinballPlugin::SetCurrentThreadName(name);
 }
 #else
 void SetThreadName(const std::string& name)

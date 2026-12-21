@@ -29,6 +29,7 @@
 #include "mmpx/mmpx.h"
 
 #include "plugins/ResURIResolver.h"
+#include "plugins/ThreadName.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -121,13 +122,7 @@ LPI_IMPLEMENT_CPP // Implement shared log support
 #ifdef _WIN32
 static void SetThreadName(const std::string& name)
 {
-   const int size_needed = MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, nullptr, 0);
-   if (size_needed <= 1)
-      return;
-   std::wstring wstr(size_needed - 1, L'\0');
-   if (MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, wstr.data(), size_needed) == 0)
-      return;
-   SetThreadDescription(GetCurrentThread(), wstr.c_str());
+   PinballPlugin::SetCurrentThreadName(name);
 }
 #else
 static void SetThreadName(const std::string& name)

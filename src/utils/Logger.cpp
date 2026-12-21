@@ -107,13 +107,22 @@ public:
          << PLOG_NSTR(' ');
       ss << std::setfill(PLOG_NSTR(' ')) << std::setw(5) << std::left << severityToString(record.getSeverity()) << PLOG_NSTR(' ');
       #ifdef _WIN32
+         // Records are formatted on their thread (synchronous appenders): the name given by SetThreadName, else the one given by plugins
+         // through SetThreadDescription (Windows 10 1607+, so looked up at runtime)
          bool logged = false;
-         HANDLE hThread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, record.getTid());
+         if (record.getTid() == GetCurrentThreadId() && !GetCurrentThreadName().empty())
+         {
+            ss << '[' << GetCurrentThreadName() << "] ";
+            logged = true;
+         }
+         using GetThreadDescriptionFn = HRESULT(WINAPI*)(HANDLE, PWSTR*);
+         static const auto getThreadDescription
+            = reinterpret_cast<GetThreadDescriptionFn>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription")));
+         HANDLE hThread = (logged || getThreadDescription == nullptr) ? nullptr : OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, record.getTid());
          if (hThread != nullptr)
          {
             PWSTR data;
-            HRESULT hr = GetThreadDescription(hThread, &data);
-            if (SUCCEEDED(hr))
+            if (SUCCEEDED(getThreadDescription(hThread, &data)))
             {
                if (data[0] != 0)
                {

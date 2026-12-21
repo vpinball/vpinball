@@ -601,6 +601,9 @@ FIXES:
 - add Visual Studio 2026 support
 - no need anymore to download the DirectX9 SDK/dlls, its all packaged into VPX now
 
+- Windows 8 is now the minimum required version, but we recommend Windows 10, even better Windows 11
+  (note that compiling for Windows 7 is still supported in principle, by using Visual Studio 2022)
+
 - note that the vast majority of the code base is now available under GPLv3+ (see license.txt for all details)
 
 VP 10.8.0 Changelog

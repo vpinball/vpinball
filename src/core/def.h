@@ -966,6 +966,7 @@ CONSTEXPR inline size_t StrFindNoCase(const string& strA, const string& strB)
 }
 
 void SetThreadName(const string& name);
+const string& GetCurrentThreadName(); // Name given by SetThreadName to the calling thread, empty if none
 
 /**
  * @brief Detect whether the program is running on the Wine compatibility layer
