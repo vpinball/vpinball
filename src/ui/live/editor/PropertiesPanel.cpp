@@ -151,6 +151,8 @@ void PropertiesPanel::RenderPane(const AreaRect &rect, const int leafId)
          ImGui::SetItemTooltip("Collections");
       else if (tab.kind == PaneTab::Info)
          ImGui::SetItemTooltip("Table Info");
+      else if (tab.kind == PaneTab::Notes)
+         ImGui::SetItemTooltip("Table Notes");
       else
          ImGui::SetItemTooltip("%s: %s (%s)", TabKindName(tab.kind), tab.name.c_str(), tab.role.c_str());
       ImGui::PopStyleColor(4);
@@ -167,6 +169,7 @@ void PropertiesPanel::RenderPane(const AreaRect &rect, const int leafId)
    {
    case PaneTab::Item: RenderItemTab(props, uniformPartSel); break;
    case PaneTab::Info: RenderTableInfoTab(props); break;
+   case PaneTab::Notes: RenderTableNotesTab(props); break;
    case PaneTab::Collections:
       if (editor.IsInspectMode())
          WithStartupLiveTabs(props, [this, &props](bool isLive) { RenderCollectionsTab(props, isLive); });
@@ -256,6 +259,7 @@ const char *PropertiesPanel::TabIcon(const PaneTab tab)
    case PaneTab::Sound: return ICON_LC_DISC;
    case PaneTab::Font: return ICON_LC_TYPE;
    case PaneTab::Info: return ICON_LC_INFO;
+   case PaneTab::Notes: return ICON_LC_SQUARE_TEXT;
    }
    return ICON_LC_TAG;
 }
@@ -270,6 +274,7 @@ const char *PropertiesPanel::TabKindName(const PaneTab tab)
    case PaneTab::Sound: return "Sound";
    case PaneTab::Font: return "Font";
    case PaneTab::Info: return "Table Info";
+   case PaneTab::Notes: return "Table Notes";
    default: return "Item";
    }
 }
@@ -284,6 +289,7 @@ vector<PropertiesPanel::UsedResource> PropertiesPanel::BuildTabs(const PropertyP
       if (m_editor.m_selection.GetType() == Selection::S_NONE || m_editor.m_table->IsLocked())
       {
          tabs.push_back({ PaneTab::Info, ""s, ""s });
+         tabs.push_back({ PaneTab::Notes, ""s, ""s });
          CollectTableResources(props.GetEditedPart<PinTable>(m_editor.m_table), tabs);
       }
       return tabs;
@@ -879,6 +885,25 @@ void PropertiesPanel::RenderTableInfoTab(PropertyPane &props)
       displayed->SetNonUndoableDirty(SaveDirtyState::Dirty);
 }
 
+void PropertiesPanel::RenderTableNotesTab(PropertyPane &props)
+{
+   if (m_editor.IsInspectMode())
+      props.SetShowStartup(true);
+   PinTable *const displayed = props.GetEditedPart<PinTable>(m_editor.m_table);
+   if (props.BeginSection("Table Notes"s))
+   {
+      ImGui::BeginDisabled(displayed->IsLocked());
+      props.InputMultilineString<PinTable>(
+         m_editor.m_table, "Notes"s, //
+         [](const PinTable *table) { return table->GetNotesText(); }, //
+         [](PinTable *table, const string &v) { table->SetNotesText(v); }, 20, "Free-form notes about this table (authoring reminders, credits, modding instructions, ...)", true);
+      ImGui::EndDisabled();
+      props.EndSection();
+   }
+   if (props.GetModifiedField() > 0)
+      displayed->SetNonUndoableDirty(SaveDirtyState::Dirty);
+}
+
 bool PropertiesPanel::TableInfoProperties(PropertyPane &props)
 {
    PinTable *const table = props.GetEditedPart<PinTable>(m_editor.m_table);
@@ -1403,18 +1428,25 @@ void PropertiesPanel::CameraProperties(PropertyPane &props, ViewSetupID bgSet)
          vs, "View Mode"s, vector { "Legacy"s, "Camera"s, "Window"s }, //
          [](const ViewSetup *viewSetup) { return static_cast<int>(viewSetup->mMode); }, //
          [](ViewSetup *viewSetup, int v) { viewSetup->mMode = static_cast<ViewLayoutMode>(v); }, "How the view is computed: legacy fixed projection, camera parameters, or window mapping");
-      props.InputFloat<ViewSetup>(
-         vs, "Field of View"s, //
-         [](const ViewSetup *viewSetup) { return viewSetup->mFOV; }, //
-         [](ViewSetup *viewSetup, float v) { viewSetup->mFOV = v; }, PropertyPane::Unit::Degree, 1);
-      props.InputFloat<ViewSetup>(
-         vs, "Layback"s, //
-         [](const ViewSetup *viewSetup) { return viewSetup->mLayback; }, //
-         [](ViewSetup *viewSetup, float v) { viewSetup->mLayback = v; }, PropertyPane::Unit::Degree, 1, "Fake tilt of the table toward the viewer (legacy view only)");
-      props.InputFloat<ViewSetup>(
-         vs, "Look At"s, //
-         [](const ViewSetup *viewSetup) { return viewSetup->mLookAt; }, //
-         [](ViewSetup *viewSetup, float v) { viewSetup->mLookAt = v; }, PropertyPane::Unit::None, 2, "Height along the table the camera is aimed at");
+      const bool isLegacy = vs->mMode == ViewLayoutMode::Legacy;
+      const bool isCamera = vs->mMode == ViewLayoutMode::Camera;
+      const bool isWindow = vs->mMode == ViewLayoutMode::Window;
+      if (!isWindow)
+         props.InputFloat<ViewSetup>(
+            vs, "Field of View"s, //
+            [](const ViewSetup *viewSetup) { return viewSetup->mFOV; }, //
+            [](ViewSetup *viewSetup, float v) { viewSetup->mFOV = v; }, PropertyPane::Unit::Degree, 1);
+      if (isLegacy)
+         props.InputFloat<ViewSetup>(
+            vs, "Layback"s, //
+            [](const ViewSetup *viewSetup) { return viewSetup->mLayback; }, //
+            [](ViewSetup *viewSetup, float v) { viewSetup->mLayback = v; }, PropertyPane::Unit::Degree, 1, "Fake tilt of the table toward the viewer (legacy view only)");
+      if (!isWindow)
+         props.InputFloat<ViewSetup>(
+            vs, "Look At"s, //
+            [](const ViewSetup *viewSetup) { return viewSetup->mLookAt; }, //
+            [](ViewSetup *viewSetup, float v) { viewSetup->mLookAt = v; }, PropertyPane::Unit::None, 2,
+            isLegacy ? "View angle inclination against the playfield (0 is straight up)" : "Height along the table the camera is aimed at");
       props.InputFloat<ViewSetup>(
          vs, "X Offset"s, //
          [](const ViewSetup *viewSetup) { return viewSetup->mViewX; }, //
@@ -1431,14 +1463,28 @@ void PropertiesPanel::CameraProperties(PropertyPane &props, ViewSetupID bgSet)
          vs, "Rotation"s, //
          [](const ViewSetup *viewSetup) { return viewSetup->mViewportRotation; }, //
          [](ViewSetup *viewSetup, float v) { viewSetup->mViewportRotation = ViewSetup::NormalizeViewportRotation(v); }, PropertyPane::Unit::Degree, 0);
-      props.InputFloat<ViewSetup>(
-         vs, "View X Offset"s, //
-         [](const ViewSetup *viewSetup) { return viewSetup->mViewHOfs; }, //
-         [](ViewSetup *viewSetup, float v) { viewSetup->mViewHOfs = v; }, PropertyPane::Unit::None, 1);
-      props.InputFloat<ViewSetup>(
-         vs, "View Y Offset"s, //
-         [](const ViewSetup *viewSetup) { return viewSetup->mViewVOfs; }, //
-         [](ViewSetup *viewSetup, float v) { viewSetup->mViewVOfs = v; }, PropertyPane::Unit::None, 1);
+      if (isCamera || isWindow)
+      {
+         props.InputFloat<ViewSetup>(
+            vs, "View X Offset"s, //
+            [](const ViewSetup *viewSetup) { return viewSetup->mViewHOfs; }, //
+            [](ViewSetup *viewSetup, float v) { viewSetup->mViewHOfs = v; }, PropertyPane::Unit::None, 1, "Horizontal frustum offset");
+         props.InputFloat<ViewSetup>(
+            vs, "View Y Offset"s, //
+            [](const ViewSetup *viewSetup) { return viewSetup->mViewVOfs; }, //
+            [](ViewSetup *viewSetup, float v) { viewSetup->mViewVOfs = v; }, PropertyPane::Unit::None, 1, "Vertical frustum offset");
+      }
+      if (isWindow)
+      {
+         props.InputFloat<ViewSetup>(
+            vs, "Window Top Z"s, //
+            [](const ViewSetup *viewSetup) { return viewSetup->mWindowTopZOfs; }, //
+            [](ViewSetup *viewSetup, float v) { viewSetup->mWindowTopZOfs = v; }, PropertyPane::Unit::VPLength, 1, "Z coordinate of the window upper border, relative to the playfield");
+         props.InputFloat<ViewSetup>(
+            vs, "Window Bottom Z"s, //
+            [](const ViewSetup *viewSetup) { return viewSetup->mWindowBottomZOfs; }, //
+            [](ViewSetup *viewSetup, float v) { viewSetup->mWindowBottomZOfs = v; }, PropertyPane::Unit::VPLength, 1, "Z coordinate of the window lower border, relative to the playfield");
+      }
       props.InputFloat<ViewSetup>(
          vs, "X Scale"s, //
          [](const ViewSetup *viewSetup) { return viewSetup->mSceneScaleX; }, //
@@ -1447,10 +1493,11 @@ void PropertiesPanel::CameraProperties(PropertyPane &props, ViewSetupID bgSet)
          vs, "Y Scale"s, //
          [](const ViewSetup *viewSetup) { return viewSetup->mSceneScaleY; }, //
          [](ViewSetup *viewSetup, float v) { viewSetup->mSceneScaleY = v; }, PropertyPane::Unit::Percent, 3);
-      props.InputFloat<ViewSetup>(
-         vs, "Z Scale"s, //
-         [](const ViewSetup *viewSetup) { return viewSetup->mSceneScaleZ; }, //
-         [](ViewSetup *viewSetup, float v) { viewSetup->mSceneScaleZ = v; }, PropertyPane::Unit::Percent, 3);
+      if (!isWindow) // Window mode uses real world scale: its vertical scale is the horizontal one (uniform scaling)
+         props.InputFloat<ViewSetup>(
+            vs, "Z Scale"s, //
+            [](const ViewSetup *viewSetup) { return viewSetup->mSceneScaleZ; }, //
+            [](ViewSetup *viewSetup, float v) { viewSetup->mSceneScaleZ = v; }, PropertyPane::Unit::Percent, 3);
       props.EndSection();
    }
 }

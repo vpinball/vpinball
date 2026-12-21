@@ -14,6 +14,7 @@ public:
 
    TransformMask GetTransform(Matrix3D& transform) override;
    void SetTransform(const vec3& pos, const vec3& scale, const vec3& rot) override;
+   std::function<void()> CaptureTransformState() override;
 
    void Render(const EditorRenderContext& ctx) override;
    void RenderBlueprint(const BlueprintRenderContext& ctx) override;

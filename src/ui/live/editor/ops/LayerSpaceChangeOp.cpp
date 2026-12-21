@@ -105,7 +105,7 @@ bool LayerSpaceChangeOp::TransformForSpace(EditorUIPart &uiPart, const Matrix3D 
 {
    Matrix3D initial;
    if (uiPart.GetTransform(initial) == EditorUIPart::TM_None)
-      return true; // Nothing spatial to convert (e.g. timers)
+      return true; // Nothing spatial to convert (e.g. part groups)
    const Matrix3D target = initial * delta;
    vec3 pos, scale, rot;
    ExtractTRS(target, pos, scale, rot);
