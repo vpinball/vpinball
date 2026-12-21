@@ -225,46 +225,17 @@ Gate *Gate::CopyForPlay() const
    return dst;
 }
 
-void Gate::SetGateType(GateType type)
+Gate::WireMesh Gate::GetWireMesh(const GateType type)
 {
-    switch (type)
-    {
-    case GateWireW:
-    {
-        m_vertices = gateWire;
-        m_indices = gateWireIndices;
-        m_numIndices = gateWireNumIndices;
-        m_numVertices = gateWireNumVertices;
-        break;
-    }
-    case GateWireRectangle:
-    {
-        m_vertices = gateWireRectangleMesh;
-        m_indices = gateWireRectangleIndices;
-        m_numIndices = gateWireRectangleNumIndices;
-        m_numVertices = gateWireRectangleNumVertices;
-        break;
-    }
-    case GateLongPlate:
-    {
-        m_vertices = gateLongPlateMesh;
-        m_indices = gateLongPlateIndices;
-        m_numIndices = gateLongPlateNumIndices;
-        m_numVertices = gateLongPlateVertices;
-        break;
-    }
-    case GatePlate:
-    {
-        m_vertices = gatePlateMesh;
-        m_indices = gatePlateIndices;
-        m_numIndices = gatePlateNumIndices;
-        m_numVertices = gatePlateNumVertices;
-        break;
-    }
-    default:
-        ShowError("Unknown Gate type");
-        break;
-    }
+   switch (type)
+   {
+   case GateWireRectangle: return { gateWireRectangleMesh, gateWireRectangleIndices, gateWireRectangleNumVertices, gateWireRectangleNumIndices, GateWireRectangle };
+   case GateLongPlate: return { gateLongPlateMesh, gateLongPlateIndices, gateLongPlateVertices, gateLongPlateNumIndices, GateLongPlate };
+   case GatePlate: return { gatePlateMesh, gatePlateIndices, gatePlateNumVertices, gatePlateNumIndices, GatePlate };
+   case GateWireW: break;
+   default: PLOGE << "Unknown gate type " << static_cast<int>(type) << ", using the wire mesh"; break;
+   }
+   return { gateWire, gateWireIndices, gateWireNumVertices, gateWireNumIndices, GateWireW };
 }
 
 float Gate::GetReferenceHeight(const GateType type)
@@ -415,8 +386,8 @@ void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
       const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
       // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
       const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
-      SetGateType(m_d.m_type);
-      m_baseHeight = height;
+      // Built from the current type and surface, leaving the render setup state alone (its buffers hold its own mesh)
+      const WireMesh wireMesh = GetWireMesh(m_d.m_type);
       const auto createMesh = [](const Vertex3D_NoTex2 *meshVertices, const unsigned int vertexCount, const WORD *meshIndices, const unsigned int indexCount, const bool bracket)
       {
          GateUIHitObject::PartMesh mesh;
@@ -427,13 +398,13 @@ void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
          mesh.indices.assign(meshIndices, meshIndices + indexCount);
          return mesh;
       };
-      vector<Vertex3D_NoTex2> generatedWire(m_numVertices);
+      vector<Vertex3D_NoTex2> generatedWire(wireMesh.numVertices);
       const float restAngle = m_phitgate ? (m_d.m_twoWay ? m_phitgate->m_gateMover.m_angle : -m_phitgate->m_gateMover.m_angle) : 0.f;
-      GenerateWireMesh(generatedWire.data(), restAngle);
+      GenerateWireMesh(generatedWire.data(), wireMesh, height, restAngle);
       vector<Vertex3D_NoTex2> generatedBracket(gateBracketNumVertices);
-      GenerateBracketMesh(generatedBracket.data());
+      GenerateBracketMesh(generatedBracket.data(), height);
       vector<GateUIHitObject::PartMesh> parts;
-      parts.push_back(createMesh(generatedWire.data(), m_numVertices, m_indices, m_numIndices, false));
+      parts.push_back(createMesh(generatedWire.data(), wireMesh.numVertices, wireMesh.indices, wireMesh.numIndices, false));
       parts.push_back(createMesh(generatedBracket.data(), gateBracketNumVertices, gateBracketIndices, gateBracketNumIndices, true));
 
       const float radangle = ANGTORAD(m_d.m_rotation);
@@ -538,13 +509,13 @@ void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 }
 
 // V10_9: the bracket side plates holding the axle: vertical plates across the axis at 0.335..0.349 length on each side,
-// from 0.069 length before (-normal) to 0.111 behind the axis, from 0.050 height scale below to 0.088 above the axle.
+// from 0.069 length before (-normal) to 0.111 behind the axis, from 0.050 length below to 0.088 above the axle.
 // Each plate is its two faces, edges and corners (a ball passing below usually touches it with its upper half). Not modeled:
 // the feet bending outward to the mounting tabs, and the tabs. V10_8: a post on each axis end, from the surface to the axle height
 void Gate::AddBracketColliders(PhysicsEngine* physics, const float height)
 {
    const float L = m_d.m_length;
-   const float H = m_d.m_heightScale / GetReferenceHeight(m_d.m_type);
+   const float H = GetBracketScale();
    const float radangle = ANGTORAD(m_d.m_rotation);
    const Vertex2D tangent(cosf(radangle), sinf(radangle));
    const Vertex2D normal(-tangent.y, tangent.x);
@@ -605,20 +576,20 @@ void Gate::RenderSetup(Renderer *renderer)
    assert(m_renderer == nullptr);
    m_renderer = renderer;
 
-   SetGateType(m_d.m_type);
+   m_renderWire = GetWireMesh(m_d.m_type);
    m_baseHeight = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
 
    std::shared_ptr<IndexBuffer> bracketIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, gateBracketNumIndices, gateBracketIndices);
    std::shared_ptr<VertexBuffer> bracketVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, gateBracketNumVertices);
    Vertex3D_NoTex2 *buf;
    bracketVertexBuffer->Lock(buf);
-   GenerateBracketMesh(buf);
+   GenerateBracketMesh(buf, m_baseHeight);
    bracketVertexBuffer->Unlock();
    m_bracketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Bracket"s, bracketVertexBuffer, bracketIndexBuffer, true);
 
    // The wire animation is applied through the object transform, so the vertex buffer holds the mesh in object space and is static
-   std::shared_ptr<IndexBuffer> wireIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_numIndices, m_indices);
-   std::shared_ptr<VertexBuffer> wireVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, m_numVertices, (float *)m_vertices);
+   std::shared_ptr<IndexBuffer> wireIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_renderWire.numIndices, m_renderWire.indices);
+   std::shared_ptr<VertexBuffer> wireVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, m_renderWire.numVertices, (float *)m_renderWire.vertices);
    m_wireMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Wire"s, wireVertexBuffer, wireIndexBuffer, true);
 }
 
@@ -644,25 +615,23 @@ void Gate::UpdateAnimation(const float diff_time_msec)
    }
 }
 
-Matrix3D Gate::GetMeshTransform(const float swingAngle) const
+Matrix3D Gate::GetMeshTransform(const float swingAngle, const float verticalScale, const float baseHeight) const
 {
    // The legacy meshes use X for their span, Y for their thickness and negative Z for their hanging depth. Remap them
-   // to gate space, where X is scaled by the length, Y is normalized to the real wire/plate height, and Z (thickness)
-   // stays tied to the length.
+   // to gate space, where X and Z (thickness) are scaled by the length and Y (hanging depth) by verticalScale (see
+   // GetWireVerticalScale and GetBracketScale)
    const float rightAngle = (float)(M_PI * 0.5);
    const Matrix3D meshToGateSpace = Matrix3D::MatrixRotateX(rightAngle);
-   const float verticalScale = m_d.m_heightScale / GetReferenceHeight(m_d.m_type);
    const Matrix3D scale = Matrix3D::MatrixScale(m_d.m_length, verticalScale, m_d.m_length);
    const Matrix3D orientation = Matrix3D::MatrixRotateX(swingAngle - rightAngle) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
-   return meshToGateSpace * scale * orientation * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_d.m_zOffset + m_baseHeight);
+   return meshToGateSpace * scale * orientation * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_d.m_zOffset + baseHeight);
 }
 
-Matrix3D Gate::GetMeshNormalTransform(const float swingAngle) const
+Matrix3D Gate::GetMeshNormalTransform(const float swingAngle, const float verticalScale) const
 {
    const auto inverseScale = [](const float scale) { return fabsf(scale) > 1e-6f ? 1.f / scale : 0.f; };
    const float rightAngle = (float)(M_PI * 0.5);
    const Matrix3D meshToGateSpace = Matrix3D::MatrixRotateX(rightAngle);
-   const float verticalScale = m_d.m_heightScale / GetReferenceHeight(m_d.m_type);
    const Matrix3D scale = Matrix3D::MatrixScale(inverseScale(m_d.m_length), inverseScale(verticalScale), inverseScale(m_d.m_length));
    const Matrix3D orientation = Matrix3D::MatrixRotateX(swingAngle - rightAngle) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
    return meshToGateSpace * scale * orientation;
@@ -684,21 +653,21 @@ void Gate::Render(const unsigned int renderMask)
       return;
 
    const float angle = m_phitgate ? m_phitgate->m_gateMover.m_angle : 0.f;
-   const Matrix3D vertMatrix = GetMeshTransform(m_d.m_twoWay ? angle : -angle);
+   const Matrix3D vertMatrix = GetMeshTransform(m_d.m_twoWay ? angle : -angle, GetWireVerticalScale(m_renderWire.type), m_baseHeight);
 
    const Vertex3Ds pos(m_d.m_vCenter.x, m_d.m_vCenter.y, m_baseHeight);
 
    RenderMeshDesc wire;
    wire.mesh = m_wireMeshBuffer;
-   wire.indexCount = m_numIndices;
+   wire.indexCount = m_renderWire.numIndices;
    wire.sortCenter = pos;
    wire.transform = &vertMatrix;
    wire.uiEdgeMesh = &m_wireEdgeMeshBuffer;
    wire.edgeMode = UIEdgeMode::Outline;
-   wire.edgeTriIndices = m_indices;
-   wire.edgeTriCount = m_numIndices;
+   wire.edgeTriIndices = m_renderWire.indices;
+   wire.edgeTriCount = m_renderWire.numIndices;
    wire.edgeTriIndices16 = true;
-   wire.edgeVertices = m_vertices;
+   wire.edgeVertices = m_renderWire.vertices;
 
    RenderMeshDesc bracket;
    bracket.mesh = m_bracketMeshBuffer;
@@ -728,14 +697,14 @@ void Gate::Render(const unsigned int renderMask)
 void Gate::ExportMesh(ObjLoader &loader)
 {
    const string &name = m_name;
-   m_baseHeight = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
+   const float baseHeight = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
 
    if (m_d.m_showBracket)
    {
       const string subName = name + "Bracket";
       loader.WriteObjectName(subName);
       Vertex3D_NoTex2* const buf = new Vertex3D_NoTex2[gateBracketNumVertices];
-      GenerateBracketMesh(buf);
+      GenerateBracketMesh(buf, baseHeight);
       loader.WriteVertexInfo(buf, gateBracketNumVertices);
       const Material * const mat = m_ptable->GetMaterial(m_d.m_szMaterial);
       loader.WriteMaterial(m_d.m_szMaterial, string(), mat);
@@ -745,26 +714,30 @@ void Gate::ExportMesh(ObjLoader &loader)
       delete[] buf;
    }
 
-   SetGateType(m_d.m_type);
-
+   const WireMesh wireMesh = GetWireMesh(m_d.m_type);
    const string subName = name + "Wire";
    loader.WriteObjectName(subName);
-   Vertex3D_NoTex2* const buf = new Vertex3D_NoTex2[m_numVertices];
-   GenerateWireMesh(buf);
-   loader.WriteVertexInfo(buf, m_numVertices);
+   Vertex3D_NoTex2* const buf = new Vertex3D_NoTex2[wireMesh.numVertices];
+   GenerateWireMesh(buf, wireMesh, baseHeight);
+   loader.WriteVertexInfo(buf, wireMesh.numVertices);
    const Material * const mat = m_ptable->GetMaterial(m_d.m_szMaterial);
    loader.WriteMaterial(m_d.m_szMaterial, string(), mat);
    loader.UseTexture(m_d.m_szMaterial);
-   loader.WriteFaceInfoList(m_indices, m_numIndices);
-   loader.UpdateFaceOffset(m_numVertices);
+   loader.WriteFaceInfoList(wireMesh.indices, wireMesh.numIndices);
+   loader.UpdateFaceOffset(wireMesh.numVertices);
    delete[] buf;
 }
 
-void Gate::GenerateBracketMesh(Vertex3D_NoTex2 *buf) const { TransformMesh(GetMeshTransform(0.f), GetMeshNormalTransform(0.f), gateBracket, buf, gateBracketNumVertices); }
-
-void Gate::GenerateWireMesh(Vertex3D_NoTex2 *buf, const float swingAngle) const
+void Gate::GenerateBracketMesh(Vertex3D_NoTex2 *buf, const float baseHeight) const
 {
-   TransformMesh(GetMeshTransform(swingAngle), GetMeshNormalTransform(swingAngle), m_vertices, buf, m_numVertices);
+   const float scale = GetBracketScale();
+   TransformMesh(GetMeshTransform(0.f, scale, baseHeight), GetMeshNormalTransform(0.f, scale), gateBracket, buf, gateBracketNumVertices);
+}
+
+void Gate::GenerateWireMesh(Vertex3D_NoTex2 *buf, const WireMesh &mesh, const float baseHeight, const float swingAngle) const
+{
+   const float scale = GetWireVerticalScale(mesh.type);
+   TransformMesh(GetMeshTransform(swingAngle, scale, baseHeight), GetMeshNormalTransform(swingAngle, scale), mesh.vertices, buf, mesh.numVertices);
 }
 
 void Gate::Translate(const Vertex2D &offset)

@@ -213,6 +213,34 @@ TEST_CASE("PhysicsProfileMigration: gate angle limit finding")
    }
 }
 
+TEST_CASE("PhysicsProfileMigration: the gate bracket clearance only depends on the gate length")
+{
+   // The bracket is the same hardware for every wire/plate type and height: it scales with the length only, exactly as
+   // before the gate height scale existed
+   PinTable *const table = CreateTestTable();
+   Gate *const gate = Gate::COMCreate();
+   gate->Init(500.f, 1000.f, false);
+   gate->SetName("Gate1");
+   table->AddPart(gate);
+   gate->Release();
+   gate->m_d.m_zOffset = 30.f;
+   gate->m_d.m_length = 100.f;
+   gate->m_d.m_type = GateWireW;
+   gate->m_d.m_heightScale = 100.f * Gate::GetReferenceHeight(GateWireW);
+   const float reference = PhysicsProfileMigration::GateClearanceHeight(*gate);
+   CHECK(reference == ceilf((2.f * (float)PHYS_SKIN + Gate::kBracketBelowAxle * 100.f + PhysicsProfileMigration::kGateBracketClearance) * 10.f) / 10.f);
+   for (const GateType type : { GateWireRectangle, GateLongPlate, GatePlate })
+   {
+      CAPTURE(static_cast<int>(type));
+      gate->m_d.m_type = type;
+      CHECK(PhysicsProfileMigration::GateClearanceHeight(*gate) == reference);
+   }
+   gate->m_d.m_type = GateWireW;
+   gate->m_d.m_heightScale = 60.f;
+   CHECK(PhysicsProfileMigration::GateClearanceHeight(*gate) == reference);
+   table->Release();
+}
+
 TEST_CASE("PhysicsProfileMigration: gates raised so that their bracket plates clear the ball")
 {
    PinTable *const table = CreateTestTable();

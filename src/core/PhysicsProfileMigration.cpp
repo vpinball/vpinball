@@ -251,12 +251,12 @@ float PhysicsProfileMigration::GateClearanceHeight(const Gate &gate)
    // Relative to the gate surface: bracket side plates as Gate::AddBracketColliders, resting wire/plate as HitGate
    const float length = gate.m_d.m_length;
    const float heightScale = gate.m_d.m_heightScale;
-   const float verticalScale = heightScale / Gate::GetReferenceHeight(gate.m_d.m_type);
-   const float bracketBottom = gate.m_d.m_zOffset - Gate::kBracketBelowAxle * verticalScale;
-   const float bracketTop = gate.m_d.m_zOffset + Gate::kBracketAboveAxle * verticalScale;
+   const float bracketScale = gate.GetBracketScale();
+   const float bracketBottom = gate.m_d.m_zOffset - Gate::kBracketBelowAxle * bracketScale;
+   const float bracketTop = gate.m_d.m_zOffset + Gate::kBracketAboveAxle * bracketScale;
    if (bracketBottom >= 2.f * kBallRadius || bracketTop <= 0.f)
       return 0.f;
-   const float raised = ceilf((2.f * kBallRadius + Gate::kBracketBelowAxle * verticalScale + kGateBracketClearance) * 10.f) / 10.f;
+   const float raised = ceilf((2.f * kBallRadius + Gate::kBracketBelowAxle * bracketScale + kGateBracketClearance) * 10.f) / 10.f;
    float halfSpan, depth, halfThick;
    HitGate::GetLaminaShape(gate.m_d.m_type, halfSpan, depth, halfThick);
    const float angleMin = min(gate.m_d.m_angleMin, gate.m_d.m_angleMax);

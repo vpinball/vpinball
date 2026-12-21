@@ -57,8 +57,6 @@ public:
    Gate() { }
    virtual ~Gate();
 
-   void SetGateType(GateType type);
-
    BEGIN_COM_MAP(Gate)
       COM_INTERFACE_ENTRY(IDispatch)
       COM_INTERFACE_ENTRY(IGate)
@@ -106,16 +104,33 @@ public:
    // height: dividing it by this reference gives the vertical mesh scale for each gate type.
    static float GetReferenceHeight(GateType type);
 
-   // V10_9 bracket side plate colliders (fractions of the gate vertical scale): height range relative to the axle
+   // V10_9 bracket side plate colliders (fractions of the bracket scale): height range relative to the axle
    static constexpr float kBracketBelowAxle = 0.050f;
    static constexpr float kBracketAboveAxle = 0.088f;
 
+   // The bracket is the same hardware for every wire/plate type and height: it scales with the length only, as before the
+   // height scale existed (mesh, V10_9 colliders and the migration clearance)
+   float GetBracketScale() const { return m_d.m_length; }
+
 private:
-   Matrix3D GetMeshTransform(const float swingAngle) const;
-   Matrix3D GetMeshNormalTransform(const float swingAngle) const;
-   void GenerateBracketMesh(Vertex3D_NoTex2 *buf) const;
+   // The legacy wire/plate mesh of a gate type (an unknown type falls back to the default wire)
+   struct WireMesh
+   {
+      const Vertex3D_NoTex2 *vertices;
+      const WORD *indices;
+      unsigned int numVertices;
+      unsigned int numIndices;
+      GateType type;
+   };
+   static WireMesh GetWireMesh(GateType type);
+
+   // The height scale is an actual height: the reference height of the mesh's type turns it into a mesh scale
+   float GetWireVerticalScale(GateType meshType) const { return m_d.m_heightScale / GetReferenceHeight(meshType); }
+   Matrix3D GetMeshTransform(const float swingAngle, const float verticalScale, const float baseHeight) const;
+   Matrix3D GetMeshNormalTransform(const float swingAngle, const float verticalScale) const;
+   void GenerateBracketMesh(Vertex3D_NoTex2 *buf, const float baseHeight) const;
    void AddBracketColliders(PhysicsEngine* physics, const float height); // V10_9 physics profile only
-   void GenerateWireMesh(Vertex3D_NoTex2 *buf, float swingAngle = 0.f) const;
+   void GenerateWireMesh(Vertex3D_NoTex2 *buf, const WireMesh &mesh, const float baseHeight, const float swingAngle = 0.f) const;
 
    Renderer *m_renderer = nullptr;
 
@@ -128,11 +143,9 @@ private:
    std::shared_ptr<MeshBuffer> m_wireEdgeMeshBuffer;
    std::shared_ptr<MeshBuffer> m_bracketEdgeMeshBuffer;
 
-   const Vertex3D_NoTex2 *m_vertices = nullptr;
-   const WORD            *m_indices = nullptr;
-   unsigned int m_numVertices = 0;
-   unsigned int m_numIndices = 0;
-
+   // The wire/plate mesh and surface height of the render setup: the render keeps the mesh its buffers hold, even if a
+   // script changes the type afterward (the physics also keeps the type of its own setup)
+   WireMesh m_renderWire = GetWireMesh(GateWireW);
    float m_baseHeight = 0.f;
 
    // IGate
