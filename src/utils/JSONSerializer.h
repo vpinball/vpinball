@@ -8,6 +8,8 @@
 #include "utils/fileio.h"
 #include "utils/PackInventory.h"
 
+#include <algorithm>
+#include <iterator>
 #include <mutex>
 #include <set>
 
@@ -47,6 +49,9 @@ public:
       virtual bool Finalize() { return !HasError(); }
       // True when a file could not be written
       virtual bool HasError() const { return false; }
+      // Declares that the pack's existing file at path stays as it is: it could not be rewritten (e.g. a mesh failing to
+      // export), so a save replacing the pack must not remove it
+      virtual void KeepExisting(const std::filesystem::path&) { }
    };
 
    // Read side of a pack (a folder or a zip archive).
@@ -58,6 +63,8 @@ public:
       // All files of the pack, as paths relative to the pack root
       virtual std::vector<std::filesystem::path> ListFiles() const = 0;
       virtual bool ReadBinaryFile(const std::filesystem::path& path, std::vector<uint8_t>& data) const = 0;
+      // Declares that a file which was read could not be used (invalid content): it is not consumed by the load
+      virtual void MarkUnconsumed(const std::filesystem::path&) const { }
       bool ReadTextFile(const std::filesystem::path& path, std::string& content) const
       {
          std::vector<uint8_t> data;
@@ -68,8 +75,9 @@ public:
       }
    };
 
-   // Decorates a deserializer, recording every file it successfully reads: the files a load actually
-   // consumes, which are the pack format files known to the session (see PackInventory)
+   // Decorates a deserializer, recording every file it successfully reads and the load does not reject: the files
+   // a load actually consumes, which are the pack format files known to the session (see PackInventory). A rejected
+   // file is not part of what the table will write back, so it must not become a deletion candidate of the next save
    class RecordingDeserializer final : public Deserializer
    {
    public:
@@ -88,12 +96,24 @@ public:
          m_readFiles.insert(path.lexically_normal());
          return true;
       }
-      const std::set<std::filesystem::path>& ReadFiles() const { return m_readFiles; }
+      void MarkUnconsumed(const std::filesystem::path& path) const override
+      {
+         std::lock_guard lock(m_mutex);
+         m_rejectedFiles.insert(path.lexically_normal());
+      }
+      std::vector<std::filesystem::path> ReadFiles() const
+      {
+         std::lock_guard lock(m_mutex);
+         std::vector<std::filesystem::path> files;
+         std::ranges::copy_if(m_readFiles, std::back_inserter(files), [this](const std::filesystem::path& file) { return !m_rejectedFiles.contains(file); });
+         return files;
+      }
 
    private:
       const Deserializer& m_decorated;
       mutable std::mutex m_mutex;
       mutable std::set<std::filesystem::path> m_readFiles;
+      mutable std::set<std::filesystem::path> m_rejectedFiles;
    };
 
    // Creates a pack writer: a folder serializer when path is an existing directory or has no

@@ -1043,15 +1043,28 @@ public:
          Fail(path);
    }
 
+   void KeepExisting(const std::filesystem::path& path) override
+   {
+      if (PackInventory::IsPackRelative(path))
+         m_keepExisting.push_back(path.lexically_normal());
+   }
+
    // A reconciled save completes the temp folder with the kept files, then updates the live pack file by file
    // (see Reconcile). Other saves are written directly and never delete anything.
    bool Finalize() override
    {
       m_finalized = true;
-      // The format files written so far are the new deletion authority of the pack (the sidecar and the kept copies added below are not)
+      // The format files written so far are the new deletion authority of the pack (the sidecar and the kept copies added below are not).
+      // A live file the save keeps as it is (see KeepExisting) stays part of the format: it is deleted once the table stops referencing it
       if (m_report)
+      {
          for (const std::filesystem::path& file : m_written)
             m_report->writtenFiles.push_back(file.lexically_relative(m_writePath));
+         if (m_reconcile)
+            for (const std::filesystem::path& rel : m_keepExisting)
+               if (std::error_code ec; std::filesystem::is_regular_file(m_basePath / rel, ec) && !HasLinkBelow(rel))
+                  m_report->writtenFiles.push_back(rel);
+      }
       if (m_hasError)
       {
          // The write itself failed: nothing was reconciled, the temp folder is the (partial) saved pack
@@ -1083,8 +1096,9 @@ private:
       return false;
    }
 
-   // Kept files are part of every saved pack: copied into the written folder (hardlinked when possible).
-   // In reconcile mode they join the temp, making it a complete recovery artifact; they are never overwritten in the live pack
+   // Kept files are part of every saved pack: copied into the written folder. In reconcile mode they join the temp (hardlinked when
+   // possible, the live file is never overwritten), making it a complete recovery artifact. Any other save gets an independent copy:
+   // a hardlink would share the file between two packs, an in place edit of one changing the other
    void CopyKeptFiles()
    {
       if (m_snapshot == nullptr)
@@ -1095,7 +1109,17 @@ private:
          if (!std::filesystem::is_regular_file(source, ec))
             continue;
          const std::filesystem::path target = m_writePath / rel;
-         if (LinkOrCopyFile(target, source))
+         bool copied;
+         if (m_reconcile)
+            copied = LinkOrCopyFile(target, source);
+         else
+         {
+            std::filesystem::create_directories(target.parent_path(), ec);
+            copied = std::filesystem::copy_file(source, target, ec);
+            if (!copied)
+               PLOGW << "Failed to copy " << PathToUTF8(source) << " to " << PathToUTF8(target) << " (" << ec.message() << ')';
+         }
+         if (copied)
             m_keptCopies.push_back(target.lexically_normal());
       }
    }
@@ -1110,11 +1134,11 @@ private:
       doc["file_version"] = 1;
       nlohmann::json kept = nlohmann::json::array();
       for (const auto& [rel, source] : m_snapshot->keptFiles)
-         kept.push_back(PathToUTF8(rel));
+         kept.push_back(PackInventory::PathString(rel));
       doc["kept"] = kept;
       nlohmann::json deletable = nlohmann::json::array();
-      for (const std::string& key : m_snapshot->deletableFiles)
-         deletable.push_back(key);
+      for (const auto& [key, rel] : m_snapshot->deletableFiles)
+         deletable.push_back(PackInventory::PathString(rel));
       doc["deletable"] = deletable;
       const std::filesystem::path rel = std::filesystem::path(PackInventory::kSidecarFileName);
       std::ofstream out = Create(rel);
@@ -1147,9 +1171,11 @@ private:
 
       // Copy phase: add or update the written files. Identical content is skipped, so a file held open by another
       // application without having changed never causes a lock conflict. Kept files are only ever added, never overwritten
-      auto recordFailure = [this](const std::filesystem::path& rel, const std::string& message)
+      bool copyFailed = false;
+      auto recordFailure = [this, &copyFailed](const std::filesystem::path& rel, const std::string& message)
       {
          PLOGE << "Failed to update pack file " << PathToUTF8(m_basePath / rel) << " (" << message << ')';
+         copyFailed = true;
          if (m_report)
             m_report->fileFailures.emplace_back(rel, message);
       };
@@ -1187,34 +1213,58 @@ private:
             recordFailure(rel, "replace failed"s);
       }
 
-      // Delete phase: single file removals of the deletion authority only, rebuilt from the snapshot rather than scanned
-      for (const std::string& key : m_snapshot->formatFiles)
+      // Delete phase: single file removals of the deletion authority only, rebuilt from the snapshot rather than scanned. Skipped
+      // after any copy failure: the file a failed update was meant to replace (e.g. the old name of a renamed image) must survive
+      std::set<std::string> keepKeys;
+      for (const std::filesystem::path& rel : m_keepExisting)
+         keepKeys.insert(PackInventory::CanonicalKey(rel));
+      if (!copyFailed)
       {
-         if (writtenFormatKeys.contains(key))
-            continue;
-         RemoveAuthorityFile(key);
-      }
-      for (const std::string& key : m_snapshot->deletableFiles)
-      {
-         if (writtenFormatKeys.contains(key))
-            continue;
-         RemoveAuthorityFile(key);
-      }
+         // Keys only fold ASCII case: a non ASCII case change (or a NFC/NFD spelling on macOS) gives a different key for the
+         // very file the copy phase just updated in place, so such a candidate is checked against the written files on disk
+         vector<std::filesystem::path> nonAsciiWritten;
+         for (const auto& [rel, src] : written)
+            if (const std::string key = PackInventory::CanonicalKey(rel); std::ranges::any_of(key, [](const char c) { return static_cast<unsigned char>(c) >= 0x80; }))
+               nonAsciiWritten.push_back(rel);
+         const auto isWrittenFile = [this, &nonAsciiWritten](const std::string& key, const std::filesystem::path& rel)
+         {
+            if (std::ranges::none_of(key, [](const char c) { return static_cast<unsigned char>(c) >= 0x80; }))
+               return false;
+            return std::ranges::any_of(nonAsciiWritten, [this, &rel](const std::filesystem::path& writtenRel)
+               {
+                  std::error_code ec;
+                  return std::filesystem::equivalent(m_basePath / rel, m_basePath / writtenRel, ec) && !ec;
+               });
+         };
+         for (const PackInventory::PathMap* const authority : { &m_snapshot->formatFiles, &m_snapshot->deletableFiles })
+            for (const auto& [key, rel] : *authority)
+            {
+               if (writtenFormatKeys.contains(key) || keptKeys.contains(key) || keepKeys.contains(key) || isWrittenFile(key, rel))
+                  continue;
+               RemoveAuthorityFile(rel);
+            }
 
-      // Empty format folders may go away: a non recursive removal only succeeds on an empty folder, so foreign content inside is safe
-      for (const char* const folder : { "parts", "collections", "materials", "renderprobes", "images", "sounds", "fonts", "meshes" })
-      {
-         std::error_code ec;
-         std::filesystem::remove(m_basePath / folder, ec);
+         // Empty format folders may go away: a non recursive removal only succeeds on an empty folder, so foreign content inside is
+         // safe. A link at a format folder path is not ours (removing it would drop the link itself)
+         for (const char* const folder : { "parts", "collections", "materials", "renderprobes", "images", "sounds", "fonts", "meshes" })
+         {
+            const std::filesystem::path path = m_basePath / folder;
+            std::error_code ec;
+            if (!IsReparsePoint(path))
+               std::filesystem::remove(path, ec);
+         }
       }
 
       // Spurious scan: files which appeared during the save are reported for classification, never touched
       if (m_report)
       {
-         std::set<std::string> classified = m_snapshot->formatFiles;
-         classified.insert(m_snapshot->deletableFiles.begin(), m_snapshot->deletableFiles.end());
+         std::set<std::string> classified;
+         for (const PackInventory::PathMap* const authority : { &m_snapshot->formatFiles, &m_snapshot->deletableFiles })
+            for (const auto& [key, rel] : *authority)
+               classified.insert(key);
          classified.insert(keptKeys.begin(), keptKeys.end());
          classified.insert(writtenFormatKeys.begin(), writtenFormatKeys.end());
+         classified.insert(keepKeys.begin(), keepKeys.end());
          for (const std::filesystem::path& rel : PackInventory::ListVisibleFiles(m_basePath))
             if (!classified.contains(PackInventory::CanonicalKey(rel)))
                m_report->spuriousFiles.push_back(rel);
@@ -1234,12 +1284,18 @@ private:
       return true;
    }
 
-   void RemoveAuthorityFile(const std::string& canonicalKey)
+   // Removes a single file of the deletion authority, addressed by its path as spelled on disk (keys are lowercase, which names
+   // another file or none on a case sensitive filesystem)
+   void RemoveAuthorityFile(const std::filesystem::path& rel)
    {
-      const std::filesystem::path target = m_basePath / PathFromUTF8(canonicalKey);
+      // The authority comes from pack content (JSON references, the sidecar): a path leading outside the pack is never followed
+      if (!PackInventory::IsPackRelative(rel) || PackInventory::IsHiddenPath(rel))
+         return;
+      // A link anywhere along the path (a junction at 'images', a symlink to a shared library, ...) leads to foreign content: never touched
+      if (HasLinkBelow(rel))
+         return;
+      const std::filesystem::path target = m_basePath / rel;
       std::error_code ec;
-      if (IsReparsePoint(target))
-         return; // a reparse point at a pack path is foreign content: never touched (removal would not follow it, but it is not ours)
       if (!std::filesystem::is_regular_file(target, ec))
          return;
       std::filesystem::remove(target, ec);
@@ -1247,7 +1303,7 @@ private:
       {
          PLOGW << "Failed to remove pack file " << PathToUTF8(target) << " (" << ec.message() << "), it is kept";
          if (m_report)
-            m_report->fileFailures.emplace_back(PathFromUTF8(canonicalKey), ec.message());
+            m_report->fileFailures.emplace_back(rel, ec.message());
       }
    }
 
@@ -1300,6 +1356,7 @@ private:
    std::filesystem::path m_writePath;
    vector<std::filesystem::path> m_written; // format files written through this serializer
    vector<std::filesystem::path> m_keptCopies; // copies of the user-marked kept files
+   vector<std::filesystem::path> m_keepExisting; // pack relative live files the save could not rewrite, never removed (see KeepExisting)
    bool m_isExistingPack = false;
    bool m_finalized = false;
    bool m_hasError = false;

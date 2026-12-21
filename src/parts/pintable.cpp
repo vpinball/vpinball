@@ -2538,7 +2538,11 @@ static void WritePackMesh(JSONSerializer::Serializer &pack, PackFilePool &pool, 
       doc["mesh"] = PackPathToJSON(meshFile);
    }
    else
+   {
+      // E.g. a mesh which failed to load: the pack's mesh file is kept as it is (the reload looks for it by the part name)
       PLOGE << "Failed to save the mesh of \"" << part->GetName() << '"';
+      pack.KeepExisting(meshFile);
+   }
 }
 
 // Writes an image to the pack: the original file bytes alongside a JSON sidecar holding the import metadata
@@ -2657,7 +2661,7 @@ HRESULT PinTable::LoadGameFromJSONPack(VPXFileFeedback &feedback)
    {
       m_packInventory = std::make_unique<PackInventory>(m_filename);
       m_packInventory->LoadSidecar();
-      m_packInventory->MarkFormatFiles(vector<std::filesystem::path>(recording.ReadFiles().begin(), recording.ReadFiles().end()));
+      m_packInventory->MarkFormatFiles(recording.ReadFiles());
       m_packInventory->ReportUnclassified(PackInventory::ListVisibleFiles(m_filename), true);
    }
    return hr;
@@ -2788,6 +2792,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
          if (reader.HasError())
          {
             PLOGE << "Errors while loading material \"" << PathToUTF8(file) << '"';
+            pack->MarkUnconsumed(file);
             delete mat;
          }
          else
@@ -2796,6 +2801,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
       catch (const std::exception &e)
       {
          PLOGE << "Failed to load material \"" << PathToUTF8(file) << "\": " << e.what();
+         pack->MarkUnconsumed(file);
       }
    }
 
@@ -2815,6 +2821,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
          if (reader.HasError())
          {
             PLOGE << "Errors while loading render probe \"" << PathToUTF8(file) << '"';
+            pack->MarkUnconsumed(file);
             delete probe;
          }
          else
@@ -2823,6 +2830,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
       catch (const std::exception &e)
       {
          PLOGE << "Failed to load render probe \"" << PathToUTF8(file) << "\": " << e.what();
+         pack->MarkUnconsumed(file);
       }
    }
 
@@ -2856,6 +2864,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
       catch (const std::exception &e)
       {
          PLOGE << "Failed to load collection \"" << PathToUTF8(collectionFile) << "\": " << e.what();
+         pack->MarkUnconsumed(collectionFile);
       }
       feedback.SetProgress(++nLoadedItems);
    }
@@ -2883,6 +2892,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
                   if (piedit == nullptr)
                   {
                      PLOGE << "Unsupported part type \"" << doc.value("$type", ""s) << "\" in \"" << PathToUTF8(partFile) << '"';
+                     pack->MarkUnconsumed(partFile);
                      return;
                   }
                   piedit->m_onLoadExpectedPartGroup.clear();
@@ -2891,6 +2901,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
                   if (reader.HasError())
                   {
                      PLOGE << "Errors while loading part \"" << PathToUTF8(partFile) << '"';
+                     pack->MarkUnconsumed(partFile);
                      delete piedit;
                      return;
                   }
@@ -2908,6 +2919,8 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
                         if (meshFile.empty() || !pack->ReadBinaryFile(meshFile, meshData) || !prim->m_mesh.LoadGLB(meshData.data(), meshData.size()))
 			{
                            PLOGE << "Failed to load the mesh of \"" << partName << "\" from \"" << PathToUTF8(meshFile) << '"';
+                           if (!meshFile.empty())
+                              pack->MarkUnconsumed(meshFile);
 			}
                      }
                   }
@@ -2916,6 +2929,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
                catch (const std::exception &e)
                {
                   PLOGE << "Failed to load part \"" << PathToUTF8(partFile) << "\": " << e.what();
+                  pack->MarkUnconsumed(partFile);
                }
             });
       }
@@ -2955,6 +2969,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
             if (imageBuffer == nullptr)
             {
                PLOGE << "Failed to load image \"" << name << "\": invalid image data";
+               pack->MarkUnconsumed(dataFile);
                return;
             }
             texDoc["width"] = imageBuffer->m_realWidth;
@@ -2978,6 +2993,8 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
 	 }
          if (tex != nullptr)
             m_vimage.push_back(tex);
+         else
+            pack->MarkUnconsumed(dataFile);
       };
       for (const std::filesystem::path &entry : imageEntries)
       {
@@ -2991,6 +3008,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
             if (dataFile.empty())
             {
                PLOGE << "Missing data file for image sidecar \"" << PathToUTF8(entry) << '"';
+               pack->MarkUnconsumed(entry);
             }
             else
                loadImage(sidecar, dataFile, PathToUTF8(entry.stem()));
@@ -2998,6 +3016,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
          catch (const std::exception &e)
          {
             PLOGE << "Failed to load image \"" << PathToUTF8(entry) << "\": " << e.what();
+            pack->MarkUnconsumed(entry);
          }
          feedback.SetProgress(++nLoadedItems);
       }
@@ -3044,6 +3063,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
             if (dataFile.empty())
             {
                PLOGE << "Missing data file for sound sidecar \"" << PathToUTF8(entry) << '"';
+               pack->MarkUnconsumed(entry);
             }
             else
                loadSound(sidecar, dataFile, PathToUTF8(entry.stem()));
@@ -3051,6 +3071,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
          catch (const std::exception &e)
          {
             PLOGE << "Failed to load sound \"" << PathToUTF8(entry) << "\": " << e.what();
+            pack->MarkUnconsumed(entry);
          }
          feedback.SetProgress(++nLoadedItems);
       }
@@ -3094,6 +3115,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
             if (dataFile.empty())
             {
                PLOGE << "Missing data file for font sidecar \"" << PathToUTF8(entry) << '"';
+               pack->MarkUnconsumed(entry);
             }
             else
                loadFont(sidecar, dataFile, PathToUTF8(entry.stem()));
@@ -3101,6 +3123,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
          catch (const std::exception &e)
          {
             PLOGE << "Failed to load font \"" << PathToUTF8(entry) << "\": " << e.what();
+            pack->MarkUnconsumed(entry);
          }
          feedback.SetProgress(++nLoadedItems);
       }

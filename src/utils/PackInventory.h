@@ -3,6 +3,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <mutex>
 #include <set>
 #include <vector>
@@ -53,8 +54,18 @@ public:
    // A path is hidden when any of its components is dot prefixed ('.git', '.vpinball-pack.json', ...)
    static bool IsHiddenPath(const std::filesystem::path& relPath);
 
-   // The case insensitive canonical form used for all path comparisons (lowercase UTF-8, '/' separators)
+   // The case insensitive canonical form used for all path comparisons (lowercase UTF-8, '/' separators). Only ASCII
+   // letters are folded: a key identifies a file for comparisons, the file itself is always addressed by its real path
    static std::string CanonicalKey(const std::filesystem::path& relPath);
+   // The pack relative path as stored in the sidecar: '/' separators, case kept
+   static std::string PathString(const std::filesystem::path& relPath);
+
+   // Whether a path stays inside the pack: relative, without root, '..' component or (Windows) stream/drive colon.
+   // Paths read from pack content (JSON references, sidecar entries) are untrusted: any other path is never recorded
+   static bool IsPackRelative(const std::filesystem::path& relPath);
+
+   // Canonical key -> pack relative path as spelled on disk (the path a deletion or copy uses)
+   using PathMap = std::map<std::string, std::filesystem::path>;
 
    // All non hidden regular files below root, as paths relative to it (shared by the load scan and the folder watcher)
    static std::vector<std::filesystem::path> ListVisibleFiles(const std::filesystem::path& root);
@@ -81,8 +92,9 @@ public:
 
    // Reports the files of scanned which are neither format, classified nor hidden through the sinks.
    // Files the user dismissed without marking are skipped, unless includeSessionDismissed (a new
-   // encounter: a load or a save; watcher scans pass false). A dismissed file which disappears from
-   // the scan is forgotten, so recreating it is a new encounter. Returns the number of files reported.
+   // encounter: a load or a save; watcher scans pass false). scanned may be partial (changed files only):
+   // a dismissed file is only forgotten once it is gone from the disk, so recreating it is a new encounter.
+   // Returns the number of files reported.
    size_t ReportUnclassified(const std::vector<std::filesystem::path>& scanned, bool includeSessionDismissed);
    // Marks the currently queued unclassified files as dismissed for this detection session
    void DismissUnclassified();
@@ -97,8 +109,8 @@ public:
    struct Snapshot
    {
       std::filesystem::path packRoot; // the pack folder the inventory belongs to
-      std::set<std::string> formatFiles; // canonical keys: the deletion authority
-      std::set<std::string> deletableFiles; // canonical keys: user-marked disposable
+      PathMap formatFiles; // the deletion authority
+      PathMap deletableFiles; // user-marked disposable
       std::vector<std::pair<std::filesystem::path, std::filesystem::path>> keptFiles; // (relative, absolute source)
    };
    Snapshot TakeSnapshot() const;
@@ -110,10 +122,10 @@ private:
 
    mutable std::mutex m_mutex;
    const std::filesystem::path m_root;
-   std::set<std::string> m_formatFiles; // canonical keys, the deletion authority
-   std::set<std::string> m_keptFiles; // canonical keys
-   std::set<std::string> m_deletableFiles; // canonical keys
-   std::set<std::string> m_dismissedFiles; // canonical keys, dismissed without marking in this session
+   PathMap m_formatFiles; // the deletion authority
+   PathMap m_keptFiles;
+   PathMap m_deletableFiles;
+   PathMap m_dismissedFiles; // dismissed without marking in this session
    std::vector<std::filesystem::path> m_pendingUnclassified; // last reported, not yet answered
    std::vector<IPackClassificationSink*> m_sinks;
 };

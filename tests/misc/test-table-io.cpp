@@ -885,12 +885,18 @@ TEST_CASE("VPZ pack save/load round-trip")
       CHECK(!std::filesystem::exists(std::filesystem::path(packPath) += ".tmp"));
 
       // A file held open whose content changed is a per file failure: the save partly fails, the other files are
-      // updated, and the temporary folder is preserved as the complete copy of the saved pack
+      // updated, and the temporary folder is preserved as the complete copy of the saved pack. Nothing is deleted after
+      // a failure: the file of a removed sound stays (a failed update may be the one replacing it)
       {
+         REQUIRE(!table->m_vsound.empty());
+         REQUIRE(std::filesystem::exists(packPath / "sounds" / "test_sound.json"));
+         delete table->m_vsound.front();
+         table->m_vsound.erase(table->m_vsound.begin());
          const HANDLE held = CreateFileW((packPath / "table.json").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
          REQUIRE(held != INVALID_HANDLE_VALUE);
          CHECK(FAILED(table->SaveAs(packPath / "", saveFeedback)));
          CloseHandle(held);
+         CHECK(std::filesystem::exists(packPath / "sounds" / "test_sound.json"));
          CHECK(!table->m_packSaveReport.fileFailures.empty());
          REQUIRE(table->m_packSaveReport.tempPreserved);
          const std::filesystem::path tempPath = table->m_packSaveReport.tempPath;
@@ -948,6 +954,59 @@ TEST_CASE("VPZ pack save/load round-trip")
    }
 #endif
 
+   SUBCASE("a folder pack save only deletes files of the pack")
+   {
+      const std::filesystem::path packPath = GetTmpDir() / "contained.vpz";
+      const std::filesystem::path outsidePath = GetTmpDir() / "contained-outside";
+      for (const char *const suffix : { "", ".tmp", ".tmp1" })
+         std::filesystem::remove_all(std::filesystem::path(packPath) += suffix, ec);
+      std::filesystem::remove_all(outsidePath, ec);
+      REQUIRE(std::filesystem::create_directories(packPath, ec));
+      REQUIRE(std::filesystem::create_directories(outsidePath, ec));
+      std::ofstream(outsidePath / "victim.txt", std::ios::binary) << "victim";
+      TestFileFeedback saveFeedback;
+      REQUIRE(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
+
+      // Pack content is untrusted: sidecar entries (and JSON references) leading outside of the pack are never recorded
+      const std::filesystem::path relVictim = std::filesystem::path("..") / "contained-outside" / "victim.txt";
+      nlohmann::json sidecar;
+      sidecar["file_format"] = "vpinball-pack-annotations";
+      sidecar["file_version"] = 1;
+      sidecar["kept"] = nlohmann::json::array();
+      sidecar["deletable"] = { PathToUTF8(relVictim), PathToUTF8(outsidePath / "victim.txt") };
+      std::ofstream(packPath / ".vpinball-pack.json", std::ios::binary) << sidecar.dump();
+      // A part file the load rejects is not consumed: the table does not write it back, the save must not delete it
+      std::ofstream(packPath / "parts" / "broken.json", std::ios::binary) << "not json";
+
+      CComObject<PinTable> *reloaded;
+      CComObject<PinTable>::CreateInstance(&reloaded);
+      reloaded->AddRef();
+      TestFileFeedback loadFeedback;
+      REQUIRE(SUCCEEDED(reloaded->LoadGameFromFilename(packPath / "", loadFeedback)));
+      REQUIRE(reloaded->m_packInventory != nullptr);
+      PackInventory &inventory = *reloaded->m_packInventory;
+      CHECK(inventory.ClassOf(PathFromUTF8("parts/broken.json"s)) == PackFileClass::Unknown);
+      inventory.MarkFormatFiles({ relVictim, outsidePath / "victim.txt" });
+      CHECK(inventory.ClassOf(relVictim) == PackFileClass::Unknown);
+      CHECK(inventory.ClassOf(outsidePath / "victim.txt") == PackFileClass::Unknown);
+#ifdef _WIN32
+      // A link inside the pack leads to foreign content: a deletable file behind it is never removed
+      const string mklink = "cmd /c mklink /J \"" + PathToString(packPath / "linked") + "\" \"" + PathToString(outsidePath) + "\" >nul 2>&1";
+      REQUIRE(std::system(mklink.c_str()) == 0);
+      inventory.MarkFile(PathFromUTF8("linked/victim.txt"s), PackFileClass::Deletable);
+#endif
+      CHECK(SUCCEEDED(reloaded->SaveAs(packPath / "", saveFeedback)));
+      CHECK(std::filesystem::exists(outsidePath / "victim.txt"));
+      CHECK(std::filesystem::exists(packPath / "parts" / "broken.json"));
+      reloaded->Release();
+#ifdef _WIN32
+      std::filesystem::remove(packPath / "linked", ec); // removes the junction itself, not its target
+      CHECK(std::filesystem::exists(outsidePath / "victim.txt"));
+#endif
+      std::filesystem::remove_all(packPath, ec);
+      std::filesystem::remove_all(outsidePath, ec);
+   }
+
    SUBCASE("save as copies the kept files of the pack along")
    {
       const std::filesystem::path packPath = GetTmpDir() / "keptsrc.vpz";
@@ -968,6 +1027,7 @@ TEST_CASE("VPZ pack save/load round-trip")
       CHECK(std::filesystem::exists(packPath / ".vpinball-pack.json"));
       REQUIRE(SUCCEEDED(table->SaveAs(targetPath / "", saveFeedback)));
       CHECK(std::filesystem::exists(targetPath / "notes.txt"));
+      CHECK(std::filesystem::hard_link_count(targetPath / "notes.txt", ec) == 1); // an independent copy, not shared with the source pack
       CHECK(std::filesystem::exists(targetPath / ".vpinball-pack.json"));
       CHECK(std::filesystem::exists(targetPath / "table.json"));
       // The classification is loaded back with the copy
@@ -2135,6 +2195,22 @@ TEST_CASE("VPZ pack inventory classification")
       CHECK(!PackInventory::IsHiddenPath(PathFromUTF8("table.json"s)));
    }
 
+   SUBCASE("pack relative path predicate")
+   {
+      CHECK(PackInventory::IsPackRelative(PathFromUTF8("parts/Foo.json"s)));
+      CHECK(PackInventory::IsPackRelative(PathFromUTF8("meshes/../parts/Foo.json"s)));
+      CHECK(!PackInventory::IsPackRelative(PathFromUTF8("../outside.txt"s)));
+      CHECK(!PackInventory::IsPackRelative(PathFromUTF8("parts/../../outside.txt"s)));
+      CHECK(!PackInventory::IsPackRelative(PathFromUTF8("/etc/passwd"s)));
+      CHECK(!PackInventory::IsPackRelative(PathFromUTF8(""s)));
+      CHECK(!PackInventory::IsPackRelative(PathFromUTF8("."s)));
+#ifdef _WIN32
+      CHECK(!PackInventory::IsPackRelative(PathFromUTF8("C:/Windows/win.ini"s)));
+      CHECK(!PackInventory::IsPackRelative(PathFromUTF8("C:win.ini"s)));
+      CHECK(!PackInventory::IsPackRelative(PathFromUTF8("parts/Foo.json:stream"s)));
+#endif
+   }
+
    SUBCASE("sidecar round-trip")
    {
       const std::filesystem::path root = GetTmpDir() / "inventory-sidecar";
@@ -2187,6 +2263,7 @@ TEST_CASE("VPZ pack inventory classification")
       REQUIRE(std::filesystem::create_directories(root, ec));
       PackInventory inventory(root);
       inventory.MarkFormatFiles({ PathFromUTF8("table.json"s) });
+      std::ofstream(root / "foreign.txt", std::ios::binary) << "foreign";
       const std::vector<std::filesystem::path> scan = {
          PathFromUTF8("table.json"s), // format: not reported
          PathFromUTF8("foreign.txt"s),
@@ -2200,7 +2277,16 @@ TEST_CASE("VPZ pack inventory classification")
       inventory.DismissUnclassified();
       CHECK(inventory.PendingUnclassified().empty());
       CHECK(inventory.ReportUnclassified(scan, false) == 0);
+      // A partial scan (a watcher change set) does not forget the dismissal of a file still on disk
+      CHECK(inventory.ReportUnclassified({ PathFromUTF8("table.json"s) }, false) == 0);
+      CHECK(inventory.ReportUnclassified(scan, false) == 0);
       CHECK(inventory.ReportUnclassified(scan, true) == 1);
+      inventory.DismissUnclassified();
+      // Once the file is gone, its dismissal is forgotten: recreating it is a new encounter
+      std::filesystem::remove(root / "foreign.txt", ec);
+      CHECK(inventory.ReportUnclassified({}, false) == 0);
+      std::ofstream(root / "foreign.txt", std::ios::binary) << "foreign again";
+      CHECK(inventory.ReportUnclassified(scan, false) == 1);
 
       // Once marked, a file is no longer reported
       inventory.MarkFile(PathFromUTF8("foreign.txt"s), PackFileClass::Kept);
