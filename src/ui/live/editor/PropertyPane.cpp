@@ -69,19 +69,19 @@ void PropertyPane::PropertyLabel(const string& label, const char* tooltip)
    m_syncPos = ImVec2(pos.x + xWidth + xWidth, pos.y);
 }
 
-void PropertyPane::Header(const string& typeName, const std::function<string()>& getName, const std::function<void(const string&)>& setName)
+void PropertyPane::Header(const string& typeName, const std::function<string()>& getName, const std::function<void(const string&)>& setName, const bool nameDisabled)
 {
    ImGui::NewLine();
    LiveUI::CenteredText(IsMultiEdit() ? typeName + " x" + std::to_string(GetEditCount()) : typeName);
-   NameField(getName, setName);
+   NameField(getName, setName, nameDisabled);
    ImGui::Separator();
 }
 
-void PropertyPane::NameField(const std::function<string()>& getName, const std::function<void(const string&)>& setName)
+void PropertyPane::NameField(const std::function<string()>& getName, const std::function<void(const string&)>& setName, const bool nameDisabled)
 {
    m_modifyFieldId++;
    // Do not edit name of live objects as it would break the script, nor of multi selections (no bulk renaming)
-   ImGui::BeginDisabled(m_table->m_liveBaseTable || IsMultiEdit());
+   ImGui::BeginDisabled(nameDisabled || m_table->m_liveBaseTable || IsMultiEdit());
    PropertyLabel("Name"s);
    const string current = getName();
    string name = current;

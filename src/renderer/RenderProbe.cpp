@@ -51,6 +51,22 @@ void RenderProbe::Load(IObjectReader& reader)
 
 void RenderProbe::SetName(const string& name) { m_name = name; }
 
+void RenderProbe::SetType(const ProbeType type)
+{
+   if (m_type == type)
+      return;
+   m_type = type;
+   ReleaseAllRenderTargets();
+}
+
+void RenderProbe::SetRoughness(const int roughness)
+{
+   const int clamped = std::clamp(roughness, 0, 12);
+   if (GetRoughnessDownscale(m_roughness) != GetRoughnessDownscale(clamped))
+      ReleaseAllRenderTargets();
+   m_roughness = clamped;
+}
+
 RenderProbe::ViewState& RenderProbe::State(const RenderView* view) { return m_viewState[view]; }
 
 RenderProbe::ViewState& RenderProbe::State() { return m_viewState[m_renderer->GetActiveView()]; }
@@ -116,7 +132,7 @@ void RenderProbe::MarkDirtyStatics(RenderView* view)
    vs.staticAccumCount = 0;
 }
 
-void RenderProbe::ReleaseRenderTargets(RenderView* view)
+void RenderProbe::ReleaseRenderTargets(const RenderView* view)
 {
    if (m_renderer == nullptr)
       return;
@@ -136,6 +152,12 @@ void RenderProbe::ReleaseRenderTargets(RenderView* view)
          });
    // Drop the whole entry: the released renders must be rebuilt anyway on next use
    m_viewState.erase(it);
+}
+
+void RenderProbe::ReleaseAllRenderTargets()
+{
+   while (!m_viewState.empty())
+      ReleaseRenderTargets(m_viewState.begin()->first);
 }
 
 RenderTarget* RenderProbe::Render(const unsigned int renderMask)
@@ -320,8 +342,10 @@ void RenderProbe::SetReflectionPlaneDistance(float distance) { m_reflection_plan
 
 void RenderProbe::SetReflectionMode(ReflectionMode mode)
 {
-   assert(m_reflection_mode == mode || m_viewState.empty()); // Reflection mode may not be changed between RenderSetup/RenderRelease
+   if (m_reflection_mode == mode)
+      return;
    m_reflection_mode = mode;
+   ReleaseAllRenderTargets();
 }
 
 RenderTarget* RenderProbe::GetRenderTarget(bool isStaticRT)

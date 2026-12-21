@@ -212,9 +212,19 @@ void PropertiesPanel::RenderPane(const AreaRect &rect, const int leafId)
             [this, &props, activeTab](bool isLive)
             {
                RenderResourceTab(props, *activeTab);
-               if (isLive && activeTab->kind == PaneTab::Material && props.GetModifiedField() > 0)
-                  if (Material *const material = m_editor.m_table->GetMaterial(activeTab->name))
-                     m_editor.m_liveEditedMaterials.insert(material);
+               if (isLive && props.GetModifiedField() > 0)
+               {
+                  if (activeTab->kind == PaneTab::Material)
+                  {
+                     if (Material *const material = m_editor.m_table->GetMaterial(activeTab->name))
+                        m_editor.m_liveEditedMaterials.insert(material);
+                  }
+                  else if (activeTab->kind == PaneTab::RenderProbe)
+                  {
+                     if (RenderProbe *const probe = m_editor.m_table->GetRenderProbe(activeTab->name))
+                        m_editor.m_liveEditedRenderProbes.insert(probe);
+                  }
+               }
             });
       }
       else
@@ -519,6 +529,8 @@ void PropertiesPanel::RenderItemTab(PropertyPane &props, const bool uniformPartS
             {
                if (editor.m_selection.GetType() == Selection::S_MATERIAL)
                   editor.m_liveEditedMaterials.insert(editor.m_selection.GetMaterial());
+               else if (editor.m_selection.GetType() == Selection::S_RENDERPROBE)
+                  editor.m_liveEditedRenderProbes.insert(editor.m_selection.GetProbe());
                else if (editor.m_selection.GetType() == Selection::S_EDITABLE)
                   editor.m_liveEditedParts.insert(editor.m_selection.GetPart()->GetEditable());
             }
@@ -1526,6 +1538,7 @@ void PropertiesPanel::RenderProbeProperties(PropertyPane &props, RenderProbe *pr
    RenderProbe *editedProbe = props.GetEditedPart<RenderProbe>(probe);
    PinTable *const table = editor.m_table;
    PinTable *const editedTable = (editedProbe == probe) ? table : table->m_liveBaseTable;
+   const bool isPlayfieldReflection = StrCompareNoCase(editedProbe->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
    props.Header(
       "Render Probe"s, [editedProbe]() { return editedProbe->GetName(); },
       [editedTable, editedProbe](const string &v)
@@ -1535,7 +1548,8 @@ void PropertiesPanel::RenderProbeProperties(PropertyPane &props, RenderProbe *pr
             || StrCompareNoCase(v, RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME))
             return;
          editedTable->RenameRenderProbe(editedProbe, v);
-      });
+      },
+      isPlayfieldReflection);
 
    ImGui::BeginDisabled(editor.m_table->m_liveBaseTable != nullptr);
    if (!m_inResourceTab)
@@ -1544,11 +1558,31 @@ void PropertiesPanel::RenderProbeProperties(PropertyPane &props, RenderProbe *pr
 
    if (props.BeginSection("Visuals"s))
    {
+      ImGui::BeginDisabled(isPlayfieldReflection);
       props.Combo<RenderProbe>(
          probe, "Type"s, vector { "Reflection"s, "Refraction"s }, //
          [](const RenderProbe *probe) { return static_cast<int>(probe->GetType()); }, //
          [](RenderProbe *probe, int v) { probe->SetType(static_cast<RenderProbe::ProbeType>(v)); },
          "Reflection renders the scene mirrored on a plane; Refraction renders what is behind the surface");
+      ImGui::EndDisabled();
+      props.SliderInt<RenderProbe>(
+         probe, "Roughness"s, 0, 12, //
+         [](const RenderProbe *probe) { return probe->GetRoughness(); }, //
+         [](RenderProbe *probe, int v) { probe->SetRoughness(v); }, "Amount of blur applied to the probe render (0 = sharp, 12 = roughest)");
+      props.EndSection();
+   }
+
+   if (props.BeginSection("Reflection"s))
+   {
+      const bool isReflection = editedProbe->GetType() == RenderProbe::PLANE_REFLECTION;
+      ImGui::BeginDisabled(!isReflection);
+      props.Combo<RenderProbe>(
+         probe, "Max Quality"s, vector { "Disabled"s, "Balls Only"s, "Static Only"s, "Static & Balls"s, "Static & Unsynced Dynamic"s, "Dynamic"s }, //
+         [](const RenderProbe *probe) { return static_cast<int>(probe->GetReflectionMode()); }, //
+         [](RenderProbe *probe, int v) { probe->SetReflectionMode(static_cast<RenderProbe::ReflectionMode>(v)); },
+         "Limit the quality of reflections for better performance; Dynamic gives the best results at the highest cost");
+      ImGui::EndDisabled();
+      ImGui::BeginDisabled(!isReflection || isPlayfieldReflection);
       props.InputFloat3<RenderProbe>(
          probe, "Normal"s, //
          [](const RenderProbe *probe) { return probe->GetReflectionPlaneNormal(); }, //
@@ -1557,6 +1591,11 @@ void PropertiesPanel::RenderProbeProperties(PropertyPane &props, RenderProbe *pr
          probe, "Distance"s, //
          [](const RenderProbe *probe) { return probe->GetReflectionPlaneDistance(); }, //
          [](RenderProbe *probe, float v) { probe->SetReflectionPlaneDistance(v); }, PropertyPane::Unit::VPLength, 1, "Distance of the reflection plane along its normal");
+      props.Checkbox<RenderProbe>(
+         probe, "Disable Lightmap Reflection"s, //
+         [](const RenderProbe *probe) { return probe->GetReflectionNoLightmaps(); }, //
+         [](RenderProbe *probe, bool v) { probe->SetReflectionNoLightmaps(v); }, "Do not render lightmaps into this reflection probe");
+      ImGui::EndDisabled();
       props.EndSection();
    }
 
