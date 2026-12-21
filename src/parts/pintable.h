@@ -789,7 +789,11 @@ public:
    vector<RenderProbe *> m_vrenderprobe;
    void RemoveRenderProbe(RenderProbe *pb);
    RenderProbe *NewRenderProbe();
-   void RenameRenderProbe(RenderProbe *pb, const string &name);
+   // Renames a probe of the table. Refused (false) for the built-in probe, its name, and a name used by another probe:
+   // probes are looked up by name, a duplicate would make the other probe unreachable
+   bool RenameRenderProbe(RenderProbe *pb, const string &name);
+   // The first of baseName, "baseName 2", "baseName 3", ... that no probe of the table uses
+   string GetUniqueRenderProbeName(const string &baseName) const;
    const vector<RenderProbe *> &GetRenderProbeList() const { return m_vrenderprobe; }
    vector<RenderProbe *> GetRenderProbeList(RenderProbe::ProbeType type) const
    {

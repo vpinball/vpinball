@@ -1175,8 +1175,16 @@ TEST_CASE("PinTable render probe ownership keeps the lookup table synchronized")
    CHECK(table->GetRenderProbe("renamed"s) == probe);
 
    // Probe names are case-insensitive identifiers: the built-in playfield reflection probe name is reserved
-   table->RenameRenderProbe(probe, "playfield reflections"s);
+   CHECK(!table->RenameRenderProbe(probe, "playfield reflections"s));
    CHECK(table->GetRenderProbe("renamed"s) == probe);
+
+   // A name used by another probe is refused: the lookup would make one of them unreachable
+   CHECK(!table->RenameRenderProbe(probe, "INITIAL"s));
+   CHECK(table->GetRenderProbe("initial"s) == initial);
+   CHECK(table->GetRenderProbe("renamed"s) == probe);
+   CHECK(table->RenameRenderProbe(probe, "Renamed"s)); // its own name, another case
+   CHECK(table->GetUniqueRenderProbeName("fresh"s) == "fresh"s);
+   CHECK(table->GetUniqueRenderProbeName("initial"s) == "initial 2"s);
 
    table->RemoveRenderProbe(probe); // Deletes 'probe': do not touch it anymore
    CHECK(table->GetRenderProbe("renamed"s) == nullptr);

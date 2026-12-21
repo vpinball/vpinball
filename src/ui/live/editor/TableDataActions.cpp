@@ -119,6 +119,28 @@ void TableDataActions::Update()
    ApplyPendingMaterialActions();
 }
 
+void TableDataActions::OnTableSwitch()
+{
+   // A dialog still open keeps its own result holder: dropping ours discards its result once it completes
+   m_pendingImageImport = nullptr;
+   m_pendingImageReimport = nullptr;
+   m_pendingImageReimportTarget = nullptr;
+   m_pendingImageExport = nullptr;
+   m_pendingImageExportSel.clear();
+   m_pendingSoundImport = nullptr;
+   m_pendingSoundReimport = nullptr;
+   m_pendingSoundReimportTarget = nullptr;
+   m_pendingSoundExport = nullptr;
+   m_pendingSoundExportSel.clear();
+   m_pendingMaterialImport = nullptr;
+   m_pendingMaterialExport = nullptr;
+   m_pendingMaterialExportSel.clear();
+   // An open confirmation modal stays until dismissed, but no longer acts
+   m_confirmAction = nullptr;
+   m_confirmRequested = false;
+   m_actionStatus.clear();
+}
+
 void TableDataActions::RequestConfirm(const string &message, const std::function<void()> &action)
 {
    m_confirmMessage = message;
@@ -954,7 +976,8 @@ void TableDataActions::DeleteRenderProbe(RenderProbe *probe)
       {
          EditorUI &editor = m_editor;
          PinTable *const table = editor.m_table;
-         if (probe == nullptr || StrCompareNoCase(probe->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME) || !ContainsItem(table->m_vrenderprobe, probe))
+         // Membership first: the probe is only dereferenced once known to be alive
+         if (probe == nullptr || !ContainsItem(table->m_vrenderprobe, probe) || StrCompareNoCase(probe->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME))
             return;
          if (editor.m_selection == Selection(probe))
             editor.m_selection = Selection();

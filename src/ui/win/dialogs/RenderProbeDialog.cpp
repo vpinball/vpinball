@@ -102,7 +102,8 @@ INT_PTR RenderProbeDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
          // prohibit editing core playfield reflection probe name (or creating a duplicate)
          if (StrCompareNoCase(pb->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME) || StrCompareNoCase(new_name, RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME))
             return FALSE;
-         m_tableEditor->m_table->RenameRenderProbe(pb, new_name);
+         if (!m_tableEditor->m_table->RenameRenderProbe(pb, new_name)) // e.g. the name of another probe
+            return FALSE;
          lvitem.mask = LVIF_TEXT;
          lvitem.pszText = pinfo->item.pszText;
          ListView_SetItem(hListHwnd, &lvitem);
@@ -255,7 +256,7 @@ BOOL RenderProbeDialog::OnCommand(WPARAM wParam, LPARAM lParam)
    case IDC_NEW:
    {
       RenderProbe* rp = pt->NewRenderProbe();
-      pt->RenameRenderProbe(rp, "New Render Probe"s);
+      pt->RenameRenderProbe(rp, pt->GetUniqueRenderProbeName("New Render Probe"s));
       pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
       UpdateList();
       break;

@@ -5098,20 +5098,35 @@ RenderProbe *PinTable::NewRenderProbe()
    return probe;
 }
 
-void PinTable::RenameRenderProbe(RenderProbe *const probe, const string &name)
+bool PinTable::RenameRenderProbe(RenderProbe *const probe, const string &name)
 {
+   // Membership first: the probe is only dereferenced once known to be one of the table's
+   if (probe == nullptr || std::ranges::find(m_vrenderprobe, probe) == m_vrenderprobe.end())
+      return false;
    // The built-in probe is essential to playfield reflections and looked up by its well-known name
-   const bool isBuiltin = probe != nullptr && StrCompareNoCase(probe->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
-   const bool targetsBuiltin = StrCompareNoCase(name, RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
-   if (probe == nullptr || isBuiltin || targetsBuiltin || std::ranges::find(m_vrenderprobe, probe) == m_vrenderprobe.end())
-      return;
+   if (StrCompareNoCase(probe->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME) || StrCompareNoCase(name, RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME))
+      return false;
+   if (std::ranges::any_of(m_vrenderprobe, [probe, &name](const RenderProbe *other) { return other != probe && StrCompareNoCase(other->GetName(), name); }))
+      return false;
    probe->SetName(name);
    SyncRenderProbeLookup();
+   return true;
+}
+
+string PinTable::GetUniqueRenderProbeName(const string &baseName) const
+{
+   const auto isUsed = [this](const string &name) { return std::ranges::any_of(m_vrenderprobe, [&name](const RenderProbe *probe) { return StrCompareNoCase(probe->GetName(), name); }); };
+   if (!isUsed(baseName))
+      return baseName;
+   for (int suffix = 2;; suffix++)
+      if (string name = baseName + ' ' + std::to_string(suffix); !isUsed(name))
+         return name;
 }
 
 void PinTable::RemoveRenderProbe(RenderProbe *const probe)
 {
-   if (probe == nullptr || StrCompareNoCase(probe->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME) || std::ranges::find(m_vrenderprobe, probe) == m_vrenderprobe.end())
+   // Membership first: the probe is only dereferenced once known to be one of the table's
+   if (probe == nullptr || std::ranges::find(m_vrenderprobe, probe) == m_vrenderprobe.end() || StrCompareNoCase(probe->GetName(), RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME))
       return;
    RemoveFromVectorSingle(m_vrenderprobe, probe);
    SyncRenderProbeLookup();

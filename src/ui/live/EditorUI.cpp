@@ -265,6 +265,7 @@ void EditorUI::SetTable(PinTable *const table)
    m_partLibrary.CancelPlacement();
    m_auditDialog.OnTableSwitch(); // Its findings reference the previous table's parts and assets
    m_elementTableDialog.OnTableSwitch();
+   m_tableDataActions.OnTableSwitch();
    m_physicsProfileWizard.OnTableSwitch();
 }
 

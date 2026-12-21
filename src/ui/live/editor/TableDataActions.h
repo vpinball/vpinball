@@ -36,6 +36,8 @@ public:
 
    void Update();
    void RenderModal();
+   // Drops the pending dialog results and the pending confirmation: they target the previous table's items
+   void OnTableSwitch();
 
    void RenderImageActions(PropertyPane &props);
    void RenderSoundActions(PropertyPane &props);
