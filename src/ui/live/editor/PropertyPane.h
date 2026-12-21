@@ -96,8 +96,8 @@ public:
    template <class T>
    void InputString(T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter, const char* tooltip = nullptr);
    template <class T>
-   void InputMultilineString(
-      T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter, int lines, const char* tooltip = nullptr);
+   void InputMultilineString(T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter, int lines,
+      const char* tooltip = nullptr, bool fullWidth = false);
    template <class T>
    void InputResURI(T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter, ResURIKind kind,
       const char* tooltip = nullptr, DisplayFamily displayFamily = DisplayFamily::Any, int semanticType = -1, bool writableOnly = false, int dataFormat = CTLPI_STATE_FORMAT_FLOAT);
@@ -634,12 +634,24 @@ inline void PropertyPane::InputString(T* obj, const string& label, const std::fu
 }
 
 template <class T>
-inline void PropertyPane::InputMultilineString(
-   T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter, const int lines, const char* tooltip)
+inline void PropertyPane::InputMultilineString(T* obj, const string& label, const std::function<string(const T*)>& getter, const std::function<void(T*, const string&)>& setter,
+   const int lines, const char* tooltip, const bool fullWidth)
 {
    assert(m_inSection);
    m_modifyFieldId++;
-   PropertyLabel(label, tooltip);
+   if (fullWidth)
+   {
+      // Long free-form text: the label goes on its own line, the input spans the pane's width
+      ImGui::TextUnformatted(label.c_str());
+      if (tooltip != nullptr)
+         ImGui::SetItemTooltip("%s", tooltip);
+      const ImVec2 pos = ImGui::GetCursorScreenPos();
+      const float width = ImGui::GetContentRegionAvail().x - m_syncWidth;
+      ImGui::SetNextItemWidth(width);
+      m_syncPos = ImVec2(pos.x + width, pos.y);
+   }
+   else
+      PropertyLabel(label, tooltip);
    const SyncField<T> sync = BeginSyncField(obj);
    const vector<CoTarget<T>> targets = GetCoTargets(sync, obj);
    ImGui::PushID(label.c_str());

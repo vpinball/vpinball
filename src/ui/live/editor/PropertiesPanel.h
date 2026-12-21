@@ -53,6 +53,7 @@ private:
    void TableProperties(PropertyPane &props);
    bool TableInfoProperties(PropertyPane &props);
    void RenderTableInfoTab(PropertyPane &props);
+   void RenderTableNotesTab(PropertyPane &props);
    bool RenderCustomInfoEditor(PropertyPane &props, PinTable *table);
    void ImageProperties(PropertyPane &props, Texture *image);
    void RenderProbeProperties(PropertyPane &props, RenderProbe *probe);
@@ -82,7 +83,8 @@ private:
       RenderProbe,
       Sound,
       Font,
-      Info
+      Info,
+      Notes
    };
    // A rail tab: kind selects the icon and the rendered pane. Resource tabs (Material through Font)
    // are identified by the resource's name (a reimported or deleted object just falls back to the Item
