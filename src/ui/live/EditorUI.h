@@ -433,6 +433,7 @@ private:
    // (the startup table is the one written to disk; live values are otherwise discarded when the session ends)
    // FIXME Only cleared by 'Save': pointers of an ended session stay (harmless, they are only used as lookup keys)
    ankerl::unordered_dense::set<Material *> m_liveEditedMaterials;
+   ankerl::unordered_dense::set<RenderProbe *> m_liveEditedRenderProbes;
    ankerl::unordered_dense::set<IEditable *> m_liveEditedParts;
    std::unique_ptr<AsyncFileOp> m_fileOp; // Running asynchronous file operation (all editor interaction is blocked while set)
    void StartFileOp(std::unique_ptr<AsyncFileOp> op);

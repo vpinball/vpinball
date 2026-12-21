@@ -325,7 +325,7 @@ void PrimitiveUIPart::UpdatePropertyPane(PropertyPane& props)
       props.RenderProbeCombo<Primitive>(
          m_part, "Reflection Probe"s, //
          [](const Primitive* primitive) { return primitive->m_d.m_szReflectionProbe; }, //
-         [](Primitive* primitive, const string& v) { primitive->m_d.m_szReflectionProbe = v; }, "Render probe providing this part's reflection image");
+         [](Primitive* primitive, const string& v) { primitive->m_d.m_szReflectionProbe = v; }, RenderProbe::PLANE_REFLECTION, "Render probe providing this part's reflection image");
       props.InputFloat<Primitive>(
          m_part, "Reflection Strength"s, //
          [](const Primitive* primitive) { return primitive->IsPlayfield() ? primitive->m_ptable->m_playfieldReflectionStrength : primitive->m_d.m_reflectionStrength; }, //
@@ -342,7 +342,8 @@ void PrimitiveUIPart::UpdatePropertyPane(PropertyPane& props)
       props.RenderProbeCombo<Primitive>(
          m_part, "Refraction Probe"s, //
          [](const Primitive* primitive) { return primitive->m_d.m_szRefractionProbe; }, //
-         [](Primitive* primitive, const string& v) { primitive->m_d.m_szRefractionProbe = v; }, "Render probe providing the image seen through this part");
+         [](Primitive* primitive, const string& v) { primitive->m_d.m_szRefractionProbe = v; }, RenderProbe::SCREEN_SPACE_TRANSPARENCY,
+         "Render probe providing the image seen through this part");
       props.InputFloat<Primitive>(
          m_part, "Refraction Thickness"s, //
          [](const Primitive* primitive) { return primitive->m_d.m_refractionThickness; }, //

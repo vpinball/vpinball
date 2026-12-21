@@ -352,6 +352,9 @@ void EditorUI::SaveTable()
             *startup = *live;
             startup->m_name = name;
          }
+      for (RenderProbe *const live : m_liveEditedRenderProbes)
+         if (RenderProbe *const startup = m_table->GetStartupFromLive<RenderProbe>(live))
+            startup->CopySerializedStateFrom(*live);
       for (IEditable *const live : m_liveEditedParts)
       {
          IEditable *const startup = m_table->GetStartupFromLive<IEditable>(live);
@@ -365,6 +368,7 @@ void EditorUI::SaveTable()
             skipped++;
       }
       m_liveEditedMaterials.clear();
+      m_liveEditedRenderProbes.clear();
       m_liveEditedParts.clear();
       if (skipped > 0)
          m_liveUI.PushNotification(std::to_string(skipped) + " edited part(s) of types other than primitive or light were NOT copied to the startup table", 8000);

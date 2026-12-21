@@ -38,9 +38,9 @@ public:
    const string& GetName() const { return m_name; }
    void SetName(const string& name);
    ProbeType GetType() const { return m_type; }
-   void SetType(const ProbeType type) { m_type = type; }
+   void SetType(const ProbeType type);
    int GetRoughness() const { return m_roughness; }
-   void SetRoughness(const int roughness) { m_roughness = roughness; }
+   void SetRoughness(const int roughness);
 
    // Reflection plane properties
    void GetReflectionPlane(vec4& plane) const;
@@ -77,7 +77,7 @@ public:
    bool IsRendering() const { return m_rendering; }
    bool IsStaticAccumulationPending() const; // True while this probe still has samples to accumulate for its static parts prerender (for the active view)
    void MarkDirtyStatics(RenderView* view); // Mark the view's prerendered static parts as dirty, they are lazily accumulated again over the next frames
-   void ReleaseRenderTargets(RenderView* view); // Release the render targets sized after the given view's render (on resize), recreated on next use
+   void ReleaseRenderTargets(const RenderView* view); // Release the render targets sized after the given view's render (on resize), recreated on next use
    RenderTarget* Render(const unsigned int renderMask); // Lazily update render probe and returns it
    void RenderRelease();
 
@@ -87,6 +87,7 @@ private:
    int GetRoughnessDownscale(const int roughness) const;
    float GetBlurKernelSize(const int roughness) const;
    void ApplyRoughness(RenderTarget* probe, const int roughness);
+   void ReleaseAllRenderTargets();
 
    void RenderScreenSpaceTransparency();
 
