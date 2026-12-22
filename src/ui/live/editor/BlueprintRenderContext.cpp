@@ -216,6 +216,24 @@ void BlueprintDrawContext::PolygonImage(const vector<RenderVertex>& rgv, Texture
    m_drawList->PopTexture();
 }
 
+void BlueprintDrawContext::TrianglesImage(const vector<RenderVertex>& rgv, Texture* const image, const float left, const float top, const float right, const float bottom) const
+{
+   const ImTextureID sampler = TextureSampler(image);
+   if (sampler == nullptr || rgv.size() < 3 || right == left || bottom == top)
+      return;
+   const int count = (int)(rgv.size() - rgv.size() % 3);
+   const float invW = 1.f / (right - left), invH = 1.f / (bottom - top);
+   m_drawList->PushTexture(ImTextureRef(sampler));
+   m_drawList->PrimReserve(count, count);
+   for (int i = 0; i < count; ++i)
+   {
+      const ImVec2 p = SurfaceToScreen(Vertex2D(rgv[i].x, rgv[i].y));
+      m_drawList->PrimWriteIdx((ImDrawIdx)m_drawList->_VtxCurrentIdx);
+      m_drawList->PrimWriteVtx(p, ImVec2((rgv[i].x - left) * invW, (rgv[i].y - top) * invH), IM_COL32_WHITE);
+   }
+   m_drawList->PopTexture();
+}
+
 void BlueprintDrawContext::Polyline(const Vertex2D* const rgv, const int count) const
 {
    if (rgv == nullptr || count < 2 || m_lineWidth <= 0.f)
@@ -448,6 +466,29 @@ void BlueprintHitContext::Polygon(const vector<RenderVertex>& rgv) const
 }
 
 void BlueprintHitContext::PolygonImage(const vector<RenderVertex>& rgv, Texture*, const float, const float, const float, const float) const { Polygon(rgv); }
+
+void BlueprintHitContext::TrianglesImage(const vector<RenderVertex>& rgv, Texture*, const float, const float, const float, const float) const
+{
+   if (m_cur == nullptr)
+      return;
+   if (m_rectMode)
+   {
+      bool inside = true;
+      for (const RenderVertex& vertex : rgv)
+         inside &= PtInRect(SurfaceToScreen(Vertex2D(vertex.x, vertex.y)));
+      Inside(inside);
+      return;
+   }
+   for (size_t i = 0; i + 2 < rgv.size(); i += 3)
+   {
+      const Vertex2D triangle[3] = { Vertex2D(rgv[i].x, rgv[i].y), Vertex2D(rgv[i + 1].x, rgv[i + 1].y), Vertex2D(rgv[i + 2].x, rgv[i + 2].y) };
+      if (PtInPolygon(triangle, 3))
+      {
+         Record();
+         break;
+      }
+   }
+}
 
 void BlueprintHitContext::Polyline(const Vertex2D* const rgv, const int count) const
 {

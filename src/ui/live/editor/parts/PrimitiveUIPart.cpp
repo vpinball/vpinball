@@ -84,7 +84,7 @@ void PrimitiveUIPart::RenderBlueprint(const BlueprintRenderContext& ctx)
             rv.y = v.y;
             vvertex.push_back(rv);
          }
-         ctx.PolygonImage(vvertex, ppi, m_part->m_ptable->m_left, m_part->m_ptable->m_top, m_part->m_ptable->m_right, m_part->m_ptable->m_bottom);
+         ctx.TrianglesImage(vvertex, ppi, m_part->m_ptable->m_left, m_part->m_ptable->m_top, m_part->m_ptable->m_right, m_part->m_ptable->m_bottom);
       }
    }
 }
