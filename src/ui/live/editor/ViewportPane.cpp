@@ -2555,9 +2555,9 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
             char label[64];
             switch (m_editor.m_units)
             {
-            case EditorUI::Units::Metric: snprintf(label, sizeof(label), "%.1f mm", VPUTOMM(d)); break;
-            case EditorUI::Units::Imperial: snprintf(label, sizeof(label), "%.1f in", VPUTOINCHES(d)); break;
-            default: snprintf(label, sizeof(label), "%.1f units", d); break;
+            case EditorUI::Units::Metric: snprintf(label, sizeof(label), "%.2f mm", VPUTOMM(d)); break;
+            case EditorUI::Units::Imperial: snprintf(label, sizeof(label), "%.2f in", VPUTOINCHES(d)); break;
+            default: snprintf(label, sizeof(label), "%.2f units", d); break;
             }
             const ImU32 col = IM_COL32(255, 200, 40, 255);
             const float dr = m_editor.m_liveUI.GetDPI();
