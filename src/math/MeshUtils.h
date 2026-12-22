@@ -540,6 +540,7 @@ void PolygonToTriangles(const RenderVertexCont& rgv, vector<unsigned int>& pvpol
    for (size_t l = 0; l < tricount; ++l)
       //while (pvpoly->Size() > 2)
    {
+      bool earFound = false;
       for (size_t i = 0; i < pvpoly.size(); ++i)
       {
          const size_t s = pvpoly.size();
@@ -554,9 +555,12 @@ void PolygonToTriangles(const RenderVertexCont& rgv, vector<unsigned int>& pvpol
             pvtri.push_back(c);
             pvtri.push_back(b);
             pvpoly.erase(pvpoly.begin() + ((i < s - 1) ? (i + 1) : 0)); // b
+            earFound = true;
             break;
          }
       }
+      if (!earFound)
+         break;
    }
 }
 
