@@ -105,6 +105,13 @@ LRESULT PinTableMDI::OnMDIActivate(UINT msg, WPARAM wparam, LPARAM lparam)
    return CMDIChild::OnMDIActivate(msg, wparam, lparam);
 }
 
+LRESULT PinTableMDI::OnWindowPosChanged(UINT msg, WPARAM wparam, LPARAM lparam)
+{
+   const LRESULT result = CMDIChild::OnWindowPosChanged(msg, wparam, lparam);
+   m_vpxEditor->UpdateWindowTitle();
+   return result;
+}
+
 BOOL PinTableMDI::OnEraseBkgnd(CDC& dc)
 {
    return TRUE;

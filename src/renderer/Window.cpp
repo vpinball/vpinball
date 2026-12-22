@@ -112,6 +112,7 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
    : m_windowId(windowId)
    , m_isVR(false)
 {
+   m_title = title;
 #ifdef __EMSCRIPTEN__
    m_windowMode = WindowMode::Windowed;
 #else
@@ -487,7 +488,16 @@ void Window::SetFocusable(const bool focusable)
       return;
    SDL_SetWindowFocusable(m_nwnd, focusable);
 }
- 
+
+void Window::SetTitle(const string& title)
+{
+   if (m_title == title)
+      return;
+   m_title = title;
+   if (!m_isVR && m_nwnd != nullptr)
+      SDL_SetWindowTitle(m_nwnd, title.c_str());
+}
+
 void Window::GetPos(int& x, int& y)const
 {
    if (m_isVR)

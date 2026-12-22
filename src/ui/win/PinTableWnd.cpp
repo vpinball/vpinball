@@ -127,6 +127,8 @@ void PinTableWnd::SetCaption(const string &szCaption)
    m_pcv->SetCaption(szCaption);
 }
 
+void PinTableWnd::UpdateCaption() { SetCaption(m_table->GetDirtyState() > SaveDirtyState::Clean ? m_table->m_title + '*' : m_table->m_title); }
+
 int PinTableWnd::ShowMessageBox(const char *text) const
 {
    return m_mdiTable->MessageBox(text, "Visual Pinball", MB_YESNO);
@@ -766,7 +768,7 @@ void PinTableWnd::OnInitialUpdate()
 {
    BeginAutoSaveCounter();
    SetWindowText(PathToString(m_table->m_filename).c_str());
-   SetCaption(m_table->m_title);
+   UpdateCaption();
    m_vpxEditor->SetEnableMenuItems();
 }
 
@@ -2288,7 +2290,11 @@ void PinTableWnd::OnScriptableRemoved(IScriptable *scriptable) { m_pcv->RemoveIt
 
 void PinTableWnd::OnScriptableRenamed(IScriptable *scriptable, const string &newName) { m_pcv->ReplaceName(scriptable, newName); }
 
-void PinTableWnd::OnDirtyStateChanged(const SaveDirtyState sds) { SetCaption(sds > SaveDirtyState::Clean ? m_table->m_title + '*' : m_table->m_title); }
+void PinTableWnd::OnDirtyStateChanged(const SaveDirtyState)
+{
+   UpdateCaption();
+   m_vpxEditor->UpdateWindowTitle();
+}
 
 void PinTableWnd::OnTableBoundsChanged() { SetMyScrollInfo(); }
 

@@ -531,6 +531,17 @@ bool PinTable::IsPlayerSessionObject(const IEditable *part) const
    return part == g_pplayer->m_implicitPlayfieldMesh || part == g_pplayer->m_implicitVRBackglass || (part->GetItemType() == eItemBall && static_cast<const Ball *>(part)->m_runtimeBall);
 }
 
+string PinTable::GetFileDisplayName() const
+{
+   if (m_filename.empty())
+      return m_title;
+   const std::filesystem::path filename = m_filename.has_filename() ? m_filename.filename() : m_filename.parent_path().filename();
+   string displayName = PathToUTF8(filename);
+   if (m_title.ends_with(" [READ ONLY]"sv))
+      displayName += " [READ ONLY]"s;
+   return displayName;
+}
+
 PinTable* PinTable::CopyForPlay() const
 {
    const PinTable * const src = this;
