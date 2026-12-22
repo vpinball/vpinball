@@ -279,7 +279,7 @@ PropInt(Frontend, CaptureVideoLength, "Capture Video Length"s, "Maximum target v
 PropInt(Frontend, CaptureVideoFPS, "Capture Video FPS"s, "Frames per second of captured videos"s, 1, 120, 30);
 PropInt(Frontend, CaptureVideoCRF, "Capture Video CRF"s, "x264 constant rate factor (lower is higher quality/larger files)"s, 0, 51, 20);
 PropEnum(Frontend, CaptureVideoPreset, "Capture Video Preset"s, "x264 compression preset (slower presets compress better)"s, int, 5, "ultrafast"s, "superfast"s, "veryfast"s, "faster"s, "fast"s, "medium"s, "slow"s, "slower"s, "veryslow"s);
-PropEnum(Frontend, CapturePlayfieldViewMode, "Capture Playfield View"s, "Playfield view mode override used for captures"s, int, 0, "Table default"s, "Desktop"s, "Cabinet"s, "Full single screen"s);
+PropEnum(Frontend, CapturePlayfieldViewMode, "Capture Playfield View"s, "Playfield view mode override used for captures"s, int, 2, "System play mode"s, "Desktop"s, "Cabinet"s, "Full single screen"s);
 PropBool(Frontend, CapturePlayfieldEnabled, "Capture Playfield"s, "Include the playfield in table media captures"s, true);
 PropInt(Frontend, CapturePlayfieldWidth, "Capture Playfield Width"s, "Playfield capture width in pixels (0 = automatic/current output size)"s, 0, 8192, 0);
 PropInt(Frontend, CapturePlayfieldHeight, "Capture Playfield Height"s, "Playfield capture height in pixels (0 = automatic/current output size)"s, 0, 8192, 0);

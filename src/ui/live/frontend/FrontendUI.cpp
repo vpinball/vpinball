@@ -68,41 +68,6 @@ static int CountMissingCaptureMedias(const TableCatalog::Entry &entry, const Set
    return missing;
 }
 
-static void ApplyCaptureSpecToTable(PinTable *table, const CaptureSpec &spec)
-{
-   Settings &tableSettings = table->GetSettings();
-   bool enabledOutput[4] = { false, false, false, false };
-   for (const CaptureSpec::Display &display : spec.displays)
-   {
-      const int output = static_cast<int>(CaptureSpec::GetWindowId(display.id));
-      enabledOutput[output] = true;
-      if (display.width > 0 && display.height > 0)
-      {
-         tableSettings.SetWindow_Width(output, display.width, true);
-         tableSettings.SetWindow_Height(output, display.height, true);
-      }
-   }
-   for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; output++)
-      tableSettings.SetWindow_Mode(output, enabledOutput[output] ? VPX::RenderOutput::OM_CAPTURE : VPX::RenderOutput::OM_DISABLED, true);
-
-   tableSettings.SetPlayer_Stereo3D(STEREO_OFF, true);
-   tableSettings.SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
-   tableSettings.SetPlayer_MaxFramerate(0.f, true);
-   tableSettings.SetPlayer_MusicVolume(0, true);
-   tableSettings.SetPlayer_SoundVolume(0, true);
-   tableSettings.SetPlayer_HapticVolume(0, true);
-
-   ViewSetupID viewOverride = ViewSetupID::Count;
-   if (spec.playfieldViewMode == "desktop"s)
-      viewOverride = ViewSetupID::Desktop;
-   else if (spec.playfieldViewMode == "cabinet"s)
-      viewOverride = ViewSetupID::Cabinet;
-   else if (spec.playfieldViewMode == "fullSingleScreen"s || spec.playfieldViewMode == "fss"s)
-      viewOverride = ViewSetupID::FullSingleScreen;
-   table->SetViewSetupOverride(viewOverride);
-}
-
-
 FrontendUI::FrontendUI(LiveUI &liveUI)
    : m_liveUI(liveUI)
 {
@@ -745,6 +710,7 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error, c
    spec->mode = settings.GetFrontend_CaptureMode() == 1 ? CaptureSpec::Mode::Still : CaptureSpec::Mode::Video;
    switch (settings.GetFrontend_CapturePlayfieldViewMode())
    {
+   case 0: spec->playfieldViewMode = "system"s; break;
    case 1: spec->playfieldViewMode = "desktop"s; break;
    case 2: spec->playfieldViewMode = "cabinet"s; break;
    case 3: spec->playfieldViewMode = "fullSingleScreen"s; break;
@@ -1781,7 +1747,7 @@ void FrontendUI::Update()
       if (table != nullptr)
       {
          if (load->captureSpec)
-            ApplyCaptureSpecToTable(table, *load->captureSpec);
+            load->captureSpec->ApplyToTable(table);
          m_player->RequestSessionRestart(table, load->playMode, load->vr, false, load->captureSpec);
       }
       else
