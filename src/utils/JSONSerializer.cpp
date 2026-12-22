@@ -1117,7 +1117,9 @@ private:
             std::filesystem::create_directories(target.parent_path(), ec);
             copied = std::filesystem::copy_file(source, target, ec);
             if (!copied)
+            {
                PLOGW << "Failed to copy " << PathToUTF8(source) << " to " << PathToUTF8(target) << " (" << ec.message() << ')';
+            }
          }
          if (copied)
             m_keptCopies.push_back(target.lexically_normal());
@@ -1333,7 +1335,9 @@ private:
          std::filesystem::remove(dir, ec);
       std::filesystem::remove(m_writePath, ec);
       if (std::filesystem::exists(m_writePath, ec))
+      {
          PLOGW << "Foreign content appeared in the save temporary folder " << PathToUTF8(m_writePath) << ": it is kept in place";
+      }
    }
 
    std::ofstream Create(const std::filesystem::path& path)
