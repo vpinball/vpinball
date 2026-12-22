@@ -339,32 +339,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
       else
       {
          m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield);
-
-         const float pfRefreshRate = m_playfieldWnd->GetRefreshRate();
-         m_maxFramerate = m_ptable->GetSettings().GetPlayer_MaxFramerate();
-         if (m_maxFramerate > 0.f && m_maxFramerate < 24.f) // at least 24 fps
-            m_maxFramerate = 24.f;
-         if (m_maxFramerate < 0.f) // Negative is display refresh rate
-            m_maxFramerate = pfRefreshRate;
-         if (m_maxFramerate == 0.f) // 0 is unbound refresh rate
-            m_maxFramerate = 10000.f;
-         m_videoSyncMode = static_cast<VideoSyncMode>(m_ptable->GetSettings().GetPlayer_SyncMode());
-         if (m_videoSyncMode != VideoSyncMode::VSM_NONE)
-         {
-            if (m_maxFramerate > pfRefreshRate)
-               // User requested a max framerate above display rate but using VSync => limit to display refresh rate
-               m_maxFramerate = pfRefreshRate;
-            else if (m_maxFramerate < pfRefreshRate)
-            {
-               // User requested a max framerate below display rate but using VSync => limit to an integral division of the display refresh rate (keeping the FPS above 24FPS)
-               float divider = 1.f;
-               while ((m_maxFramerate * divider > pfRefreshRate) && (24.f * divider <= pfRefreshRate))
-                  divider += 1.f;
-               m_maxFramerate = pfRefreshRate / divider;
-            }
-         }
-         assert(24.f <= m_maxFramerate && m_maxFramerate <= 10000.f); // We guarantee a target framerate from 24 FPS to unbound, expressed as 10000 FPS
-         PLOGI << "Synchronization mode: " << m_videoSyncMode << " with maximum FPS: " << m_maxFramerate << ", display FPS: " << pfRefreshRate;
+         ApplyFramePacingSettings();
       }
    }
 
@@ -499,6 +474,35 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
       ShowTouchControlsHint();
 
    SetPlayState(true);
+}
+
+void Player::ApplyFramePacingSettings()
+{
+   const float pfRefreshRate = m_playfieldWnd->GetRefreshRate();
+   m_maxFramerate = m_ptable->GetSettings().GetPlayer_MaxFramerate();
+   if (m_maxFramerate > 0.f && m_maxFramerate < 24.f) // at least 24 fps
+      m_maxFramerate = 24.f;
+   if (m_maxFramerate < 0.f) // Negative is display refresh rate
+      m_maxFramerate = pfRefreshRate;
+   if (m_maxFramerate == 0.f) // 0 is unbound refresh rate
+      m_maxFramerate = 10000.f;
+   m_videoSyncMode = static_cast<VideoSyncMode>(m_ptable->GetSettings().GetPlayer_SyncMode());
+   if (m_videoSyncMode != VideoSyncMode::VSM_NONE)
+   {
+      if (m_maxFramerate > pfRefreshRate)
+         // User requested a max framerate above display rate but using VSync => limit to display refresh rate
+         m_maxFramerate = pfRefreshRate;
+      else if (m_maxFramerate < pfRefreshRate)
+      {
+         // User requested a max framerate below display rate but using VSync => limit to an integral division of the display refresh rate (keeping the FPS above 24FPS)
+         float divider = 1.f;
+         while ((m_maxFramerate * divider > pfRefreshRate) && (24.f * divider <= pfRefreshRate))
+            divider += 1.f;
+         m_maxFramerate = pfRefreshRate / divider;
+      }
+   }
+   assert(24.f <= m_maxFramerate && m_maxFramerate <= 10000.f); // We guarantee a target framerate from 24 FPS to unbound, expressed as 10000 FPS
+   PLOGI << "Synchronization mode: " << m_videoSyncMode << " with maximum FPS: " << m_maxFramerate << ", display FPS: " << pfRefreshRate;
 }
 
 // First launches: present the touch controls by briefly showing their overlay (unless always shown)
@@ -1008,6 +1012,8 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
    assert(newTable != m_ptable); // Switching to the same table is pointless and would break the reference handling below
    PinTable *const oldTable = m_ptable;
    const PlayMode previousPlayMode = m_playMode;
+   const PinTable *const oldBaseTable = oldTable->m_liveBaseTable ? oldTable->m_liveBaseTable : oldTable;
+   const bool sharedBaseTable = (newTable == oldBaseTable) || (newTable->m_liveBaseTable == oldBaseTable);
 
    // Restoring a suspended session whose VR state differs from the current one can not be done
    // in-place (the render device configuration is bound at player creation): reroute the restore
@@ -1077,6 +1083,16 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
    g_settingsService.SetTableOverride(&m_ptable->GetSettings());
    m_pluginAPI.PluginUI().ReloadSettings();
    m_playMode = restore ? restore->playMode : playModeOverride ? *playModeOverride : (newTable->m_liveBaseTable ? PlayMode::Play : PlayMode::FullEdit);
+   if (!IsVR())
+      ApplyFramePacingSettings();
+   if (!sharedBaseTable)
+   {
+      // Renderer priorities are live session state seeded from the active table settings. Across unrelated tables
+      // they must be seeded again, not carried over (within a base table/live copy chain, live unsaved adjustments are kept).
+      for (auto &priorities : m_ancillaryWndRendererPriorities)
+         priorities.clear();
+      OnAuxRendererChanged(m_onAuxRendererChgId, this, nullptr);
+   }
 
    // Track the frontend table of the session chain: it is kept alive while playing so that ending a play
    // session can switch back to it in-place instead of ending the session chain (see SetCloseState)
@@ -1103,11 +1119,9 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
 
    // Texture preparation (preload, compression) is only needed when the image content changes: base tables and their
    // live copies share it, keeping their swap fast; unrelated tables get the full preparation, covered by the loading screen
-   const PinTable *const oldBaseTable = oldTable->m_liveBaseTable ? oldTable->m_liveBaseTable : oldTable;
-   const bool sharedImages = (newTable == oldBaseTable) || (newTable->m_liveBaseTable == oldBaseTable);
-   if (!sharedImages && newTable->m_vimage.empty())
+   if (!sharedBaseTable && newTable->m_vimage.empty())
       LoadUsedTextures(); // Not done by the preload (no images): the cache saved at the end of the session must be the new table's
-   m_gameSession.InitTableSession(*this, false, !sharedImages && !newTable->m_vimage.empty());
+   m_gameSession.InitTableSession(*this, false, !sharedBaseTable && !newTable->m_vimage.empty());
 #ifdef ENABLE_XR
    if (m_vrDevice)
       m_vrDevice->SetTable(m_ptable->GetSettings());
