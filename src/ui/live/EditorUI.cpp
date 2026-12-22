@@ -735,7 +735,10 @@ void EditorUI::FinishFileOp()
          m_lastUndoPart = nullptr;
          m_lastUndoId = 0;
          if (op->saveAs)
+         {
+            NoteRecentTable(op->savedPath);
             g_settingsService.GetAppSettings().SetRecentDir_LoadDir(PathToString(m_table->m_filename.parent_path()), false);
+         }
 #ifdef __EMSCRIPTEN__
          // The file actually written (.vpx for a .vpt or extensionless name). TODO editor exports stay in browser memory, and pack
          // folders outside an imported folder download file by file (see shell.html)
