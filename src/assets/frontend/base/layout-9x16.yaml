@@ -60,3 +60,7 @@ elements:
     color: [0.45, 0.45, 0.48, 0.902]
     padding: [0.006, 0.0, 0.006, 0.0]
     markdown: "{table-filename}"
+
+  # The bottom input hint bar (remove this item to hide it)
+  - type: hint-bar
+    attract: true

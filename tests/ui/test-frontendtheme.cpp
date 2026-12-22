@@ -129,6 +129,26 @@ TEST_CASE("FrontendTheme::ParseLayout bundled vertical carousel theme")
    }
 }
 
+TEST_CASE("FrontendTheme::ParseLayout bundled themes end with the hint bar")
+{
+   using VPX::Frontend::FrontendTheme;
+   const vector<string> files { "frontend/base/layout-21x9.yaml"s, "frontend/base/layout-9x16.yaml"s, "frontend/vertical-carousel/layout-16x9.yaml"s,
+      "frontend/vertical-carousel/layout-9x16.yaml"s };
+   for (const string &file : files)
+   {
+      const std::filesystem::path path = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, file);
+      REQUIRE(FileExists(path));
+      std::ifstream stream(path);
+      std::stringstream buffer;
+      buffer << stream.rdbuf();
+      FrontendTheme::Layout layout;
+      CHECK(FrontendTheme::ParseLayout(buffer.str(), layout));
+      REQUIRE(!layout.elements.empty());
+      CHECK(layout.elements.back().type == FrontendTheme::Element::Type::HintBar);
+      CHECK(layout.elements.back().showInAttract);
+   }
+}
+
 TEST_CASE("FrontendTheme::ParseLayout elements")
 {
    using VPX::Frontend::FrontendTheme;
@@ -166,10 +186,12 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
                                               "      - [1, 0.1, 0.9]\n"
                                               "  - type: list\n"
                                               "    rect: [0.3, 0.2, 0.4, 0.5]\n"
-                                              "    font: 0.03\n",
+                                              "    font: 0.03\n"
+                                              "  - type: hint-bar\n"
+                                              "    attract: true\n",
       layout);
    CHECK(ok);
-   REQUIRE(layout.elements.size() == 5);
+   REQUIRE(layout.elements.size() == 6);
 
    REQUIRE(layout.elements[0].type == FrontendTheme::Element::Type::Media);
    CHECK(layout.elements[0].media.themeFile);
@@ -224,6 +246,9 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
    REQUIRE(layout.elements[4].type == FrontendTheme::Element::Type::List);
    CHECK(layout.elements[4].list.fontFile.empty());
    CHECK(layout.elements[4].list.fontSize == doctest::Approx(0.03f));
+
+   REQUIRE(layout.elements[5].type == FrontendTheme::Element::Type::HintBar);
+   CHECK(layout.elements[5].showInAttract);
 }
 
 TEST_CASE("FrontendTheme::ParseLayout score view media type")

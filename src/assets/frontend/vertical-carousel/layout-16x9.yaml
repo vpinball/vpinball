@@ -56,3 +56,7 @@ elements:
     padding: 0.008
     h1: { file: builtin:bold, scale: 1.7, color: [1, 1, 1, 1], separator: true }
     markdown: "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}{#description}\n\n{description}{/description}"
+
+  # The bottom input hint bar (remove this item to hide it)
+  - type: hint-bar
+    attract: true

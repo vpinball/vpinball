@@ -253,6 +253,8 @@ elements:
     rect: [0.3, 0.2, 0.4, 0.5]
     attract: false
     font: 0.03
+  - type: hint-bar
+    attract: true
 ```
 
 All element types accept the optional boolean `attract` field. When jukebox attract mode is
@@ -352,6 +354,8 @@ The element types are:
   drawn instead with the table name overlaid
 - `list`: a vertical scrolling list of the table titles, the selection highlighted and kept
   visible, rows clickable for selection. Its fields are `rect` and `font`
+- `hint-bar`: the standard bottom input hint bar, drawn full width at the display's bottom edge
+  when the draw sequence reaches the item. It has no `rect`; omitting the item hides the bar
 
 The `font` of text and list elements is either a size or a `{ file: name.ttf, size: 0.03 }`
 mapping, the file being a ttf/otf font of the theme folder (the built-in UI font when empty)

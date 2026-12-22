@@ -13,9 +13,10 @@ namespace VPX::Frontend
 // A frontend theme: a folder holding a layout description ('layout.yaml', with per aspect ratio
 // variants 'layout-WxH.yaml') plus the media and font files it references. The layout is a simple
 // YAML document listing the elements to draw, in order, in a normalized design canvas (fractions
-// of the canvas, top-left origin). The canvas aspect is the one of the variant suffix (the exact
-// display aspect for the unsuffixed fallback); it is fit on the display height and center cropped
-// on width, like the former color keyed layout maps.
+// of the canvas, top-left origin). Besides the placed media/text/wheel/list elements, a 'hint-bar'
+// item draws the standard bottom input hint bar at its point of the draw sequence. The canvas
+// aspect is the one of the variant suffix (the exact display aspect for the unsuffixed fallback);
+// it is fit on the display height and center cropped on width, like the former color keyed layout maps.
 class FrontendTheme final
 {
 public:
@@ -140,7 +141,8 @@ public:
          Media,
          Text,
          Wheel,
-         List
+         List,
+         HintBar
       };
       Type type;
       bool showInAttract = false; // Opt-in visibility of the element while jukebox attract mode is active
