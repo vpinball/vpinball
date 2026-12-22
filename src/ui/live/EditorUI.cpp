@@ -458,6 +458,35 @@ void EditorUI::SaveTableAsPackFolder()
       m_player->m_playfieldWnd->GetCore(), location.empty() ? nullptr : location.c_str(), false);
 }
 
+void EditorUI::ExportTableMesh()
+{
+   if (IsInspectMode() || m_fileOp != nullptr || m_player->m_playfieldWnd == nullptr)
+      return;
+   m_pendingTableMeshExport = std::make_shared<string>();
+   m_tableMeshExportBackdrop = IsBackdropEditMode();
+   std::filesystem::path defaultLocation = m_table->m_filename;
+   if (defaultLocation.empty())
+      defaultLocation = PathFromString(m_table->GetSettings().GetRecentDir_LoadDir()) / "new_table.obj";
+   else
+   {
+      if (!defaultLocation.has_filename()) // A trailing separator marks a folder pack
+         defaultLocation = defaultLocation.parent_path();
+      defaultLocation.replace_extension(".obj");
+   }
+   const string location = PathToUTF8(defaultLocation); // SDL expects UTF-8
+   const SDL_DialogFileFilter filters[] = { { "Wavefront obj file", "obj" } };
+   ShowSaveFileDialog(
+      [](void *userdata, const char *const *filelist, int filter)
+      {
+         auto *res = static_cast<std::shared_ptr<string> *>(userdata);
+         if (filelist != nullptr && filelist[0] != nullptr)
+            **res = filelist[0];
+         delete res;
+      },
+      new std::shared_ptr<string>(m_pendingTableMeshExport), //
+      m_player->m_playfieldWnd->GetCore(), filters, 1, location.empty() ? nullptr : location.c_str());
+}
+
 void EditorUI::LoadTable() { LoadTableDialog(false); }
 
 void EditorUI::LoadTableFolder() { LoadTableDialog(true); }
@@ -939,6 +968,20 @@ void EditorUI::RenderUI()
          m_confirmSaveAsFolder = true;
       if (!m_confirmSaveAsFolder)
          StartSaveAsFileOp();
+   }
+
+   // Apply the file picked by the asynchronous table mesh export dialog (deferred to the main thread, in edit mode)
+   if (!IsInspectMode() && m_pendingTableMeshExport && !m_pendingTableMeshExport->empty() && m_fileOp == nullptr)
+   {
+      std::filesystem::path file = PathFromUTF8(*m_pendingTableMeshExport);
+      if (lowerCase(PathToUTF8(file.extension())) != ".obj"s)
+         file += ".obj";
+      m_pendingTableMeshExport = nullptr;
+      RestorePartsVisibility(); // Export the authored visibility, not the editor display state
+      if (m_table->ExportTableMesh(file, m_tableMeshExportBackdrop))
+         m_liveUI.PushNotification("Exported table mesh to '" + PathToUTF8(file) + '\'', 5000);
+      else
+         m_liveUI.PushNotification("The file \"" + PathToUTF8(file) + "\" could not be written.", 10000);
    }
 
    // Apply the file picked by the asynchronous 'Load' file dialog (deferred to the main thread, in edit mode):

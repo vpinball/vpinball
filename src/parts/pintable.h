@@ -404,6 +404,7 @@ public:
    // Expected by CodeViewer
    void SetDirtyScript(SaveDirtyState sds);
 
+   bool ExportTableMesh(const std::filesystem::path &filename, bool desktopBackdrop);
    void ExportMesh(ObjLoader &loader) final;
 
 #pragma region IEditable

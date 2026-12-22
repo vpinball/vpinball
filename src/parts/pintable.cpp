@@ -4635,6 +4635,19 @@ Vertex2D PinTable::EvaluateGlassHeight() const
    return result;
 }
 
+bool PinTable::ExportTableMesh(const std::filesystem::path &filename, const bool desktopBackdrop)
+{
+   ObjLoader loader;
+   if (!loader.ExportStart(filename))
+      return false;
+   ExportMesh(loader);
+   for (const auto part : GetParts())
+      if (part->IsUIVisible(false) && part->m_desktopBackdrop == desktopBackdrop)
+         part->ExportMesh(loader);
+   loader.ExportEnd();
+   return true;
+}
+
 void PinTable::ExportMesh(ObjLoader& loader)
 {
    const string& name = m_name;
