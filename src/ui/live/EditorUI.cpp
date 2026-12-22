@@ -73,6 +73,7 @@ EditorUI::EditorUI(LiveUI &liveUI)
    , m_renderer(m_player->m_renderer)
    , m_chrome(*this)
    , m_auditDialog(*this)
+   , m_dimensionManagerDialog(*this)
    , m_elementTableDialog(*this)
    , m_physicsProfileWizard(*this)
    , m_inspectionModal(*this)
@@ -222,6 +223,7 @@ void EditorUI::Close()
    ExitPointEditMode(false);
    RestorePartsVisibility();
    m_auditDialog.Close();
+   m_dimensionManagerDialog.Close();
    m_elementTableDialog.Close();
    m_physicsProfileWizard.Close();
    m_inspectionModal.Close();
@@ -264,6 +266,7 @@ void EditorUI::SetTable(PinTable *const table)
    m_addPartType = eItemInvalid;
    m_partLibrary.CancelPlacement();
    m_auditDialog.OnTableSwitch(); // Its findings reference the previous table's parts and assets
+   m_dimensionManagerDialog.OnTableSwitch();
    m_elementTableDialog.OnTableSwitch();
    m_tableDataActions.OnTableSwitch();
    m_physicsProfileWizard.OnTableSwitch();
@@ -991,6 +994,7 @@ void EditorUI::RenderUI()
             vp->SetRendering(false);
    }
    m_auditDialog.Render();
+   m_dimensionManagerDialog.Render();
    m_elementTableDialog.Render();
    m_physicsProfileWizard.Render();
    m_inspectionModal.Render();

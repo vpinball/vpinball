@@ -15,6 +15,7 @@
 #include "editor/Selection.h"
 #include "editor/TableDataActions.h"
 #include "editor/EditorChrome.h"
+#include "editor/DimensionManagerDialog.h"
 #include "editor/ElementTableDialog.h"
 #include "editor/OutlinerPanel.h"
 #include "editor/PartLibraryPanel.h"
@@ -68,6 +69,7 @@ class EditorUI final
    // The editor's UI is split between sub components which, for the time being, access
    // the shared editor state directly (to be refined as domain objects are extracted)
    friend class AuditDialog;
+   friend class DimensionManagerDialog;
    friend class ElementTableDialog;
    friend class PhysicsProfileWizard;
    friend class EditorChrome;
@@ -157,6 +159,7 @@ private:
    // Sub components (UI panels & modals)
    EditorChrome m_chrome;
    AuditDialog m_auditDialog;
+   DimensionManagerDialog m_dimensionManagerDialog;
    ElementTableDialog m_elementTableDialog;
    PhysicsProfileWizard m_physicsProfileWizard;
    RendererInspectionModal m_inspectionModal;

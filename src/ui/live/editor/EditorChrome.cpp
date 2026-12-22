@@ -365,6 +365,8 @@ void EditorChrome::RenderMenuBar()
             editor.m_auditDialog.Show();
          if (ImGui::MenuItem(ICON_LC_LIST " Element Table..."))
             editor.m_elementTableDialog.Show();
+         if (ImGui::MenuItem(ICON_LC_RULER " Dimensions Manager..."))
+            editor.m_dimensionManagerDialog.Show();
          if (ImGui::MenuItem(ICON_LC_EYE " Inspect Renderer..."))
             editor.m_inspectionModal.Show();
          ImGui::EndMenu();
