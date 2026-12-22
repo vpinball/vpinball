@@ -385,10 +385,11 @@ private:
       LightSeq
    };
 
-   // File operations (the 'Save As' and 'Load' file dialogs are asynchronous: their result is applied in RenderUI)
+   // File operations (the file dialogs are asynchronous: their result is applied in RenderUI)
    void SaveTable();
    void SaveTableAs();
    void SaveTableAsPackFolder(); // Save as a VPZ folder pack
+   void ExportTableMesh(); // Export the table and its visible parts as a Wavefront OBJ mesh
    void LoadTable();
    void LoadTableFolder(); // Load a VPZ folder pack
    void LoadTable(const std::filesystem::path &path); // Load the given table file or pack folder (File > Open Recent)
@@ -402,7 +403,9 @@ private:
    void NoteRecentTable(const std::filesystem::path &path);
    vector<std::filesystem::path> m_recentTables; // Scratch copy of the shared list, refreshed by GetRecentTables()
    std::shared_ptr<string> m_pendingSaveAsPath;
+   std::shared_ptr<string> m_pendingTableMeshExport;
    std::shared_ptr<string> m_pendingLoadPath;
+   bool m_tableMeshExportBackdrop = false; // View domain captured when the table mesh export was requested
    bool m_pendingSaveAsFolder = false; // Pending 'Save As' result is a folder pack, not a file
    bool m_confirmSaveAsFolder = false;
    bool m_pendingLoadFolder = false; // Pending 'Load' result is a folder pack, not a file

@@ -37,7 +37,6 @@
 #include "ui/win/resource.h"
 #include "ui/win/WinUIPartRegistry.h"
 #include "utils/fileio.h"
-#include "utils/objloader.h"
 
 #include <iostream>
 #include "FreeImage.h"
@@ -2173,17 +2172,11 @@ void WinEditor::ExportTableMesh()
    if (ret == 0)
       return;
 
-   ObjLoader loader;
-   if (!loader.ExportStart(PathFromString(szObjFileName))) // Native narrow path from the dialog
+   if (!ptCur->ExportTableMesh(PathFromString(szObjFileName), m_desktopBackdropView)) // Native narrow path from the dialog
    {
       ShowError("The file \"" + PathToUTF8(PathFromString(szObjFileName)) + "\" could not be written.");
       return;
    }
-   ptCur->ExportMesh(loader);
-   for (const auto pedit : ptCur->GetParts())
-      if (pedit->IsUIVisible(false) && pedit->m_desktopBackdrop == m_desktopBackdropView)
-         pedit->ExportMesh(loader);
-   loader.ExportEnd();
 
    MessageBox("Export finished!", "Info", MB_OK | MB_ICONEXCLAMATION);
 }
