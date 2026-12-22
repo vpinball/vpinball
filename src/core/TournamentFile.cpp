@@ -338,6 +338,13 @@ void GenerateTournamentFile()
             dmd_data[i] = (((data[i] >> 11) & 0x1F) * 255 / 31 + ((data[i] >> 5) & 0x3F) * 255 / 63 + (data[i] & 0x1F) * 255 / 31) / 3;
          break;
       }
+      case CTLPI_DISPLAY_FORMAT_SBGRA8888:
+      {
+         const uint8_t *const __restrict data = static_cast<const uint8_t *>(display.state.frame);
+         for (unsigned int i = 0; i < dmd_size; ++i)
+            dmd_data[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
+         break;
+      }
       default: break;
       }
    }

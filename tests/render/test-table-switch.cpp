@@ -32,6 +32,8 @@ struct SwitchTestState
    bool sawTimeAdvance = false;
 };
 
+int MSGPIAPI NullAncillaryRender(VPXRenderContext2D*, void*) { return 0; }
+
 } // namespace
 
 TEST_CASE("In-place table switch across unrelated tables [render]")
@@ -59,6 +61,27 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
    TestFileFeedback feedbackB;
    CHECK(SUCCEEDED(tableB->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedbackB)));
 
+   // Table overrides must be re-evaluated by each in-place session instead of surviving in player runtime caches
+   // Contextual placeholder, redefined with its UI metadata when the ancillary renderer is collected
+   const auto testPriorityProp
+      = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::IntPropertyDef>("ScoreView"s, "Priority.VPX.SwitchTest"s, "Switch Test"s, ""s, true, 0, 100, 0));
+   tableA->GetSettings().Set(testPriorityProp, 20, true);
+   tableB->GetSettings().Set(testPriorityProp, 80, true);
+   tableA->GetSettings().SetPlayer_MusicVolume(20, true);
+   tableA->GetSettings().SetPlayer_SoundVolume(40, true);
+   tableA->GetSettings().SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_FRAME_PACING), true);
+   tableA->GetSettings().SetPlayer_MaxFramerate(0.f, true);
+   tableA->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_EMBEDDED, true);
+   tableA->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, 320, true);
+   tableA->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Backglass, 220, true);
+   tableB->GetSettings().SetPlayer_MusicVolume(70, true);
+   tableB->GetSettings().SetPlayer_SoundVolume(90, true);
+   tableB->GetSettings().SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
+   tableB->GetSettings().SetPlayer_MaxFramerate(60.f, true);
+   tableB->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_EMBEDDED, true);
+   tableB->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, 360, true);
+   tableB->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Backglass, 240, true);
+
    SwitchTestState state;
    state.tableA = tableA;
    state.tableB = tableB;
@@ -84,6 +107,9 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
          if (frame < 30)
             break;
          CHECK(player->m_ptable == state->tableA);
+         CHECK(player->GetAncillaryRendererPriority(VPXWindowId::VPXWINDOW_ScoreView, "VPX.SwitchTest"s) == 20);
+         CHECK(player->m_backglassVolume == doctest::Approx(0.2f));
+         CHECK(player->m_playfieldVolume == doctest::Approx(0.4f));
          state->tableB->AddRef(); // Reference adopted by the session switch
          player->RequestSessionRestart(state->tableB, Player::PlayMode::Play, Player::VROverride::Auto, false, nullptr);
          state->phase = 1;
@@ -94,6 +120,13 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
             break;
          CHECK(player->m_physics != nullptr);
          CHECK(player->m_scriptInterpreter != nullptr);
+         CHECK(player->GetVideoSyncMode() == VideoSyncMode::VSM_NONE);
+         CHECK(player->GetTargetRefreshRate() == doctest::Approx(60.f));
+         CHECK(player->GetAncillaryRendererPriority(VPXWindowId::VPXWINDOW_ScoreView, "VPX.SwitchTest"s) == 80);
+         CHECK(player->m_backglassVolume == doctest::Approx(0.7f));
+         CHECK(player->m_playfieldVolume == doctest::Approx(0.9f));
+         CHECK(player->m_backglassOutput.GetWidth() == 360);
+         CHECK(player->m_backglassOutput.GetHeight() == 240);
          state->timeAfterSwitch = player->m_time_msec;
          state->phaseFrame = frame;
          state->phase = 2;
@@ -105,6 +138,7 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
          if (frame < state->phaseFrame + 30)
             break;
          CHECK(state->sawTimeAdvance);
+         player->SetAncillaryRendererPriority(VPXWindowId::VPXWINDOW_ScoreView, "VPX.SwitchTest"s, 42);
          state->tableA->AddRef(); // Reference adopted by the session switch
          player->RequestSessionRestart(state->tableA, Player::PlayMode::Play, Player::VROverride::Auto, false, nullptr);
          state->phase = 3;
@@ -115,6 +149,13 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
             break;
          CHECK(player->m_physics != nullptr);
          CHECK(player->m_scriptInterpreter != nullptr);
+         CHECK(player->GetVideoSyncMode() == VideoSyncMode::VSM_FRAME_PACING);
+         CHECK(player->GetTargetRefreshRate() == doctest::Approx(player->m_playfieldWnd->GetRefreshRate()));
+         CHECK(player->GetAncillaryRendererPriority(VPXWindowId::VPXWINDOW_ScoreView, "VPX.SwitchTest"s) == 20);
+         CHECK(player->m_backglassVolume == doctest::Approx(0.2f));
+         CHECK(player->m_playfieldVolume == doctest::Approx(0.4f));
+         CHECK(player->m_backglassOutput.GetWidth() == 320);
+         CHECK(player->m_backglassOutput.GetHeight() == 220);
          state->timeAfterSwitch = player->m_time_msec;
          state->phaseFrame = frame;
          state->sawTimeAdvance = false;
@@ -135,13 +176,31 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
       }
    };
 
+   msgpi_msg_callback onGetAuxRenderer = [](const unsigned int msgId, void* context, void* msgData)
+   {
+      auto* msg = static_cast<GetAncillaryRendererMsg*>(msgData);
+      if (msg->window != VPXWindowId::VPXWINDOW_ScoreView)
+         return;
+      static AncillaryRendererDef renderer { "VPX.SwitchTest", "Switch Test", "In-place table switch test renderer", nullptr, &NullAncillaryRender };
+      if (msg->count < msg->maxEntryCount)
+         msg->entries[msg->count] = renderer;
+      msg->count++;
+   };
+
    LoadProgress loadProgress;
    auto player = std::make_unique<Player>(tableA, Player::PlayMode::Play, loadProgress);
    const unsigned int onPrepareFrameMsgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+   const unsigned int getAuxRendererMsgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
+   const unsigned int auxRendererChgMsgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
    player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), onPrepareFrameMsgId, onPrepareFrame, &state);
+   player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), getAuxRendererMsgId, onGetAuxRenderer, nullptr);
+   player->m_pluginManager.GetMsgAPI().BroadcastMsg(player->m_pluginAPI.GetVPXEndPointId(), auxRendererChgMsgId, nullptr);
    player->GameLoop();
    player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(onPrepareFrameMsgId, onPrepareFrame, &state);
+   player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(getAuxRendererMsgId, onGetAuxRenderer, nullptr);
    player->m_pluginManager.GetMsgAPI().ReleaseMsgID(onPrepareFrameMsgId);
+   player->m_pluginManager.GetMsgAPI().ReleaseMsgID(getAuxRendererMsgId);
+   player->m_pluginManager.GetMsgAPI().ReleaseMsgID(auxRendererChgMsgId);
    player = nullptr;
 
    // The test orchestration must have run its full course: a shorter path means a switch either

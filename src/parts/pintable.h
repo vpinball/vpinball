@@ -404,6 +404,7 @@ public:
    // Expected by CodeViewer
    void SetDirtyScript(SaveDirtyState sds);
 
+   bool ExportTableMesh(const std::filesystem::path &filename, bool desktopBackdrop);
    void ExportMesh(ObjLoader &loader) final;
 
 #pragma region IEditable
@@ -604,6 +605,7 @@ private:
 public:
    std::filesystem::path m_filename;
    string m_title;
+   string GetFileDisplayName() const;
 
    // Classification of the files of a folder pack session (which files belong to the format, which are
    // user-marked kept/deletable, which are unclassified): the deletion authority of a pack save

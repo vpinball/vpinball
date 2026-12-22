@@ -68,41 +68,6 @@ static int CountMissingCaptureMedias(const TableCatalog::Entry &entry, const Set
    return missing;
 }
 
-static void ApplyCaptureSpecToTable(PinTable *table, const CaptureSpec &spec)
-{
-   Settings &tableSettings = table->GetSettings();
-   bool enabledOutput[4] = { false, false, false, false };
-   for (const CaptureSpec::Display &display : spec.displays)
-   {
-      const int output = static_cast<int>(CaptureSpec::GetWindowId(display.id));
-      enabledOutput[output] = true;
-      if (display.width > 0 && display.height > 0)
-      {
-         tableSettings.SetWindow_Width(output, display.width, true);
-         tableSettings.SetWindow_Height(output, display.height, true);
-      }
-   }
-   for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; output++)
-      tableSettings.SetWindow_Mode(output, enabledOutput[output] ? VPX::RenderOutput::OM_CAPTURE : VPX::RenderOutput::OM_DISABLED, true);
-
-   tableSettings.SetPlayer_Stereo3D(STEREO_OFF, true);
-   tableSettings.SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
-   tableSettings.SetPlayer_MaxFramerate(0.f, true);
-   tableSettings.SetPlayer_MusicVolume(0, true);
-   tableSettings.SetPlayer_SoundVolume(0, true);
-   tableSettings.SetPlayer_HapticVolume(0, true);
-
-   ViewSetupID viewOverride = ViewSetupID::Count;
-   if (spec.playfieldViewMode == "desktop"s)
-      viewOverride = ViewSetupID::Desktop;
-   else if (spec.playfieldViewMode == "cabinet"s)
-      viewOverride = ViewSetupID::Cabinet;
-   else if (spec.playfieldViewMode == "fullSingleScreen"s || spec.playfieldViewMode == "fss"s)
-      viewOverride = ViewSetupID::FullSingleScreen;
-   table->SetViewSetupOverride(viewOverride);
-}
-
-
 FrontendUI::FrontendUI(LiveUI &liveUI)
    : m_liveUI(liveUI)
 {
@@ -745,6 +710,7 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error, c
    spec->mode = settings.GetFrontend_CaptureMode() == 1 ? CaptureSpec::Mode::Still : CaptureSpec::Mode::Video;
    switch (settings.GetFrontend_CapturePlayfieldViewMode())
    {
+   case 0: spec->playfieldViewMode = "system"s; break;
    case 1: spec->playfieldViewMode = "desktop"s; break;
    case 2: spec->playfieldViewMode = "cabinet"s; break;
    case 3: spec->playfieldViewMode = "fullSingleScreen"s; break;
@@ -1781,7 +1747,7 @@ void FrontendUI::Update()
       if (table != nullptr)
       {
          if (load->captureSpec)
-            ApplyCaptureSpecToTable(table, *load->captureSpec);
+            load->captureSpec->ApplyToTable(table);
          m_player->RequestSessionRestart(table, load->playMode, load->vr, false, load->captureSpec);
       }
       else
@@ -2322,6 +2288,12 @@ void FrontendUI::MakeDefaultLayout()
    wheel.wheel.rect = { 0.f, 0.78f, 1.f, 0.18f };
    wheel.wheel.band = { { 0.f, 0.1f, 0.9f }, { 1.f, 0.1f, 0.9f } };
    layout.elements.push_back(wheel);
+
+   // The bottom input hint bar is part of every default layout, as the last drawn item
+   FrontendTheme::Element hintBar;
+   hintBar.type = FrontendTheme::Element::Type::HintBar;
+   hintBar.showInAttract = true;
+   layout.elements.push_back(hintBar);
    m_themeLayout = layout;
 }
 
@@ -2338,7 +2310,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
       size = ImVec2(r.w * m_themeAspect * scale, r.h * scale);
    };
 
-   // The draw sequence: media, text, table wheel and table list elements in authored order
+   // The draw sequence: media, text, table wheel, table list and hint bar elements in authored order
    for (size_t i = 0; i < m_themeLayout.elements.size(); i++)
    {
       const FrontendTheme::Element &element = m_themeLayout.elements[i];
@@ -2364,13 +2336,10 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
          mapRect(element.list.rect, pos, size);
          DrawListElement(i, element.list, pos, size);
          break;
+      case FrontendTheme::Element::Type::HintBar: DrawInfoBand(); break;
       }
       ImGui::PopID();
    }
-
-   // Bottom chrome bar: the InGameUI desktop renderer's hint bar, drawn by its shared
-   // rendering at the display's bottom edge — the theme layout does not place it
-   DrawInfoBand();
 }
 
 void FrontendUI::DrawMediaElement(const size_t index, const TableCatalog::Entry *const selected, const ImVec2 &pos, const ImVec2 &size)

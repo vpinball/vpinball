@@ -86,6 +86,8 @@ public:
    virtual void Polygon(const Vertex2D* rgv, int count) const = 0;
    virtual void Polygon(const vector<RenderVertex>& rgv) const = 0;
    virtual void PolygonImage(const vector<RenderVertex>& rgv, Texture* image, float left, float top, float right, float bottom) const = 0;
+   // Textured triangle list (3 consecutive vertices per triangle), unlike PolygonImage whose vertices form one outline
+   virtual void TrianglesImage(const vector<RenderVertex>& rgv, Texture* image, float left, float top, float right, float bottom) const = 0;
    virtual void Polyline(const Vertex2D* rgv, int count) const = 0;
    virtual void Lines(const Vertex2D* rgv, int count) const = 0;
    virtual void Arc(float x, float y, float radius, const Vertex2D& p1, const Vertex2D& p2) const = 0;
@@ -131,6 +133,7 @@ public:
    void Polygon(const Vertex2D* rgv, int count) const override;
    void Polygon(const vector<RenderVertex>& rgv) const override;
    void PolygonImage(const vector<RenderVertex>& rgv, Texture* image, float left, float top, float right, float bottom) const override;
+   void TrianglesImage(const vector<RenderVertex>& rgv, Texture* image, float left, float top, float right, float bottom) const override;
    void Polyline(const Vertex2D* rgv, int count) const override;
    void Lines(const Vertex2D* rgv, int count) const override;
    void Arc(float x, float y, float radius, const Vertex2D& p1, const Vertex2D& p2) const override;
@@ -200,6 +203,7 @@ public:
    void Polygon(const Vertex2D* rgv, int count) const override;
    void Polygon(const vector<RenderVertex>& rgv) const override;
    void PolygonImage(const vector<RenderVertex>& rgv, Texture* image, float left, float top, float right, float bottom) const override;
+   void TrianglesImage(const vector<RenderVertex>& rgv, Texture* image, float left, float top, float right, float bottom) const override;
    void Polyline(const Vertex2D* rgv, int count) const override;
    void Lines(const Vertex2D* rgv, int count) const override;
    void Arc(float x, float y, float radius, const Vertex2D& p1, const Vertex2D& p2) const override { } // No-op like HitSur

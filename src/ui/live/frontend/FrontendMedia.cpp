@@ -579,7 +579,7 @@ void FrontendMedia::Pump()
       // The decode bound can change mid session (a fullscreen consumer upgrading a stream that
       // was opened for a cell): reallocate the sampler when the frame size changes
       if (target == nullptr || target->GetWidth() != static_cast<int>(frame->width()) || target->GetHeight() != static_cast<int>(frame->height()))
-         target = std::make_shared<Sampler>(m_rd, "Frontend Video"s, frame, false);
+         target = std::make_shared<Sampler>(m_rd, "Frontend Video"s, frame, false, true); // dynamic: a new frame each time
       else
          target->UpdateTexture(frame, false);
       const size_t frameBytes = static_cast<size_t>(frame->width()) * frame->height() * 4;

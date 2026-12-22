@@ -15,6 +15,7 @@
 #include "editor/Selection.h"
 #include "editor/TableDataActions.h"
 #include "editor/EditorChrome.h"
+#include "editor/DimensionManagerDialog.h"
 #include "editor/ElementTableDialog.h"
 #include "editor/OutlinerPanel.h"
 #include "editor/PartLibraryPanel.h"
@@ -68,6 +69,7 @@ class EditorUI final
    // The editor's UI is split between sub components which, for the time being, access
    // the shared editor state directly (to be refined as domain objects are extracted)
    friend class AuditDialog;
+   friend class DimensionManagerDialog;
    friend class ElementTableDialog;
    friend class PhysicsProfileWizard;
    friend class EditorChrome;
@@ -157,6 +159,7 @@ private:
    // Sub components (UI panels & modals)
    EditorChrome m_chrome;
    AuditDialog m_auditDialog;
+   DimensionManagerDialog m_dimensionManagerDialog;
    ElementTableDialog m_elementTableDialog;
    PhysicsProfileWizard m_physicsProfileWizard;
    RendererInspectionModal m_inspectionModal;
@@ -382,10 +385,11 @@ private:
       LightSeq
    };
 
-   // File operations (the 'Save As' and 'Load' file dialogs are asynchronous: their result is applied in RenderUI)
+   // File operations (the file dialogs are asynchronous: their result is applied in RenderUI)
    void SaveTable();
    void SaveTableAs();
    void SaveTableAsPackFolder(); // Save as a VPZ folder pack
+   void ExportTableMesh(); // Export the table and its visible parts as a Wavefront OBJ mesh
    void LoadTable();
    void LoadTableFolder(); // Load a VPZ folder pack
    void LoadTable(const std::filesystem::path &path); // Load the given table file or pack folder (File > Open Recent)
@@ -399,8 +403,11 @@ private:
    void NoteRecentTable(const std::filesystem::path &path);
    vector<std::filesystem::path> m_recentTables; // Scratch copy of the shared list, refreshed by GetRecentTables()
    std::shared_ptr<string> m_pendingSaveAsPath;
+   std::shared_ptr<string> m_pendingTableMeshExport;
    std::shared_ptr<string> m_pendingLoadPath;
+   bool m_tableMeshExportBackdrop = false; // View domain captured when the table mesh export was requested
    bool m_pendingSaveAsFolder = false; // Pending 'Save As' result is a folder pack, not a file
+   bool m_confirmSaveAsFolder = false;
    bool m_pendingLoadFolder = false; // Pending 'Load' result is a folder pack, not a file
    std::optional<NewTableTemplate> m_pendingNewTable; // New table template awaiting the 'discard unsaved changes' confirmation
    std::optional<std::filesystem::path> m_pendingRecentPath; // 'Open Recent' path awaiting the 'discard unsaved changes' confirmation
@@ -436,6 +443,7 @@ private:
    ankerl::unordered_dense::set<RenderProbe *> m_liveEditedRenderProbes;
    ankerl::unordered_dense::set<IEditable *> m_liveEditedParts;
    std::unique_ptr<AsyncFileOp> m_fileOp; // Running asynchronous file operation (all editor interaction is blocked while set)
+   void StartSaveAsFileOp();
    void StartFileOp(std::unique_ptr<AsyncFileOp> op);
    void FinishFileOp();
    void RenderFileOpModal();

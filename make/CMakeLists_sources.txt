@@ -370,6 +370,8 @@ set(VPX_SOURCES
    src/ui/live/editor/ops/CurveEditOp.cpp
    src/ui/live/editor/parts/DecalUIPart.h
    src/ui/live/editor/parts/DecalUIPart.cpp
+   src/ui/live/editor/DimensionManagerDialog.h
+   src/ui/live/editor/DimensionManagerDialog.cpp
    src/ui/live/editor/parts/DispReelUIPart.h
    src/ui/live/editor/parts/DispReelUIPart.cpp
    src/ui/live/editor/EditorAreaView.h

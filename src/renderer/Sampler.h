@@ -39,7 +39,9 @@ enum class SurfaceType
 class Sampler final
 {
 public:
-   Sampler(RenderDevice* rd, string name, std::shared_ptr<const BaseTexture> surf, const bool force_linear_rgb);
+   // dynamic: content updated again and again (displays, videos), so OpenGL and DX9 do not compress it (the TextureManager sets it on
+   // the first content update). BGFX never compresses at upload, only uses table images precompressed by the TextureCompressor
+   Sampler(RenderDevice* rd, string name, std::shared_ptr<const BaseTexture> surf, const bool force_linear_rgb, const bool dynamic = false);
    // Texture with an explicit mip chain, uploaded as given (never regenerated): level 0 first, then each level half the size of the
    // previous one (rounded down, at least 1) down to 1x1, all in the same format: RGBA, SRGBA, RGBA_FP16 or RGBA_FP32
    Sampler(RenderDevice* rd, string name, const vector<std::shared_ptr<const BaseTexture>>& mips);
@@ -76,6 +78,7 @@ public:
    int GetWidth() const { return m_width; }
    int GetHeight() const { return m_height; }
    bool IsSRGB() const { return m_isSRGB; } // Sampling decodes sRGB to linear (on DX9, the effect sampler state decides instead)
+   bool IsDynamic() const { return m_dynamic; }
 
    const SurfaceType m_type;
    const string m_name;
@@ -86,6 +89,7 @@ private:
    unsigned int m_width;
    unsigned int m_height;
    bool m_isSRGB = false;
+   bool m_dynamic = false; // See constructor (OpenGL and DX9: excluded from texture compression)
 
 #if defined(ENABLE_BGFX)
    bgfx::TextureFormat::Enum m_bgfx_format = bgfx::TextureFormat::Enum::Count;

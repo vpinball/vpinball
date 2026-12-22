@@ -157,7 +157,16 @@ std::shared_ptr<Sampler> TextureManager::LoadTexture(ITexManCacheable* const mem
    {
       entry.dirty[variant] = false; // Only the variant actually refreshed below, the other keeps waiting its turn
       std::shared_ptr<const BaseTexture> bitmap = m_rd.OrFallback(memtex->GetRawBitmap(false, m_maxTexDimension));
+#if defined(ENABLE_BGFX)
       sampler->UpdateTexture(bitmap, force_linear_rgb);
+#else
+      // Content updated after its upload (display frame, video): dynamic from now on, so recreated once uncompressed (see Sampler's
+      // constructor). Images never updated (backglass, artwork) keep their compression
+      if (sampler->IsDynamic())
+         sampler->UpdateTexture(bitmap, force_linear_rgb);
+      else
+         sampler = std::make_shared<Sampler>(&m_rd, memtex->GetName(), bitmap, force_linear_rgb, true);
+#endif
 #if defined(ENABLE_BGFX)
       const size_t est = bitmap->GetEstimatedGPUSize();
       m_managedBytes += static_cast<int64_t>(est) - static_cast<int64_t>(entry.gpuBytes[variant]);

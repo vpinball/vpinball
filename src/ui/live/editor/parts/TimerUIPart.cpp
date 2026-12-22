@@ -15,9 +15,23 @@ TimerUIPart::TimerUIPart(Timer* timer)
 {
 }
 
-TimerUIPart::TransformMask TimerUIPart::GetTransform(Matrix3D& transform) { return TM_None; }
+TimerUIPart::TransformMask TimerUIPart::GetTransform(Matrix3D& transform)
+{
+   // Timers are flat 2D markers in the table XY plane
+   transform = Matrix3D::MatrixTranslate(m_part->m_d.m_v.x, m_part->m_d.m_v.y, 0.f);
+   return static_cast<TransformMask>(TM_TransX | TM_TransY);
+}
 
-void TimerUIPart::SetTransform(const vec3& pos, const vec3& scale, const vec3& rot) { }
+void TimerUIPart::SetTransform(const vec3& pos, const vec3& scale, const vec3& rot) { m_part->Translate(Vertex2D(pos.x - m_part->m_d.m_v.x, pos.y - m_part->m_d.m_v.y)); }
+
+std::function<void()> TimerUIPart::CaptureTransformState()
+{
+   return [restoreBase = EditorUIPart::CaptureTransformState(), part = m_part, pos = m_part->m_d.m_v]()
+   {
+      restoreBase();
+      part->m_d.m_v = pos;
+   };
+}
 
 void TimerUIPart::Render(const EditorRenderContext& ctx)
 {
@@ -69,6 +83,15 @@ void TimerUIPart::RenderBlueprint(const BlueprintRenderContext& ctx)
 void TimerUIPart::UpdatePropertyPane(PropertyPane& props)
 {
    props.EditableHeader("Timer"s, m_part);
+
+   if (props.BeginSection("Position"s))
+   {
+      props.InputFloat2<Timer>(
+         m_part, "Position"s, //
+         [](const Timer* timer) { return timer->m_d.m_v; }, //
+         [](Timer* timer, const Vertex2D& v) { timer->Translate(Vertex2D(v.x - timer->m_d.m_v.x, v.y - timer->m_d.m_v.y)); }, PropertyPane::Unit::VPLength, 1);
+      props.EndSection();
+   }
 
    props.TimerSection(m_part);
 }

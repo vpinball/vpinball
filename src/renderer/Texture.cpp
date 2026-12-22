@@ -40,6 +40,7 @@ static inline int GetPixelSize(const BaseTexture::Format format)
    case BaseTexture::SRGB: return 3;
    case BaseTexture::SRGBA: return 4;
    case BaseTexture::SRGB565: return 2;
+   case BaseTexture::SBGRA: return 4;
    case BaseTexture::RGB_FP16: return 2 * 3;
    case BaseTexture::RGBA_FP16: return 2 * 4;
    case BaseTexture::RGB_FP32: return 4 * 3;
@@ -459,6 +460,8 @@ void BaseTexture::Update(std::shared_ptr<BaseTexture>& tex, const unsigned int w
          assert(tex->pitch() * tex->height() == width * height * pixelSize);
          if (tex->data() != image && image)
             memcpy(tex->data(), image, width * height * pixelSize);
+         // TODO the opacity of the previous content is kept (m_isOpaqueDirty not set again): an image turning transparent is still drawn
+         // without blending (DrawImage). Marking it dirty costs a full scan per update, only worth it for queried images with alpha
          {
             std::lock_guard lock(tex->m_aliasMutex);
             tex->m_aliases.clear();
@@ -665,6 +668,19 @@ std::shared_ptr<BaseTexture> BaseTexture::Convert(Format format) const
             copy_rgb565_rgba(reinterpret_cast<unsigned int*>(tex->data()), reinterpret_cast<const uint16_t*>(datac()), (size_t)width() * height());
             tex->SetIsOpaque(true);
          }
+         break;
+      default: break;
+      }
+      break;
+
+   case SBGRA:
+      switch (format)
+      {
+      case SRGBA:
+         tex = BaseTexture::Create(m_width, m_height, SRGBA);
+         if (tex == nullptr)
+            return nullptr;
+         copy_bgra_rgba<false>(reinterpret_cast<unsigned int*>(tex->data()), reinterpret_cast<const unsigned int*>(datac()), (size_t)width() * height());
          break;
       default: break;
       }
@@ -902,6 +918,7 @@ SDL_Surface* BaseTexture::ToSDLSurface() const
    case SRGB: format = SDL_PIXELFORMAT_RGB24; break;
    case SRGBA: format = SDL_PIXELFORMAT_RGBA32; break;
    case SRGB565: format = SDL_PIXELFORMAT_RGB565; break;
+   case SBGRA: format = SDL_PIXELFORMAT_BGRA32; break;
    case RGB_FP16: format = SDL_PIXELFORMAT_RGB48_FLOAT; break;
    case RGBA_FP16: format = SDL_PIXELFORMAT_RGBA64_FLOAT; break;
    case RGB_FP32: format = SDL_PIXELFORMAT_RGB96_FLOAT; break;
@@ -919,7 +936,7 @@ void BaseTexture::UpdateOpaque() const
    if (!m_isOpaqueDirty) // Computed meanwhile by another thread
       return;
    bool opaque = true;
-   if (m_format == RGBA || m_format == SRGBA)
+   if (m_format == RGBA || m_format == SRGBA || m_format == SBGRA) // alpha is the 4th byte in all of them
    {
       // RGBA_FP16/RGBA_FP32 could be transparent but for the time being, the alpha channel is always opaque, only added for driver's texture format support
       // Opaque if all alpha bytes are 255: branchless AND reduction by blocks (auto-vectorized), with an early exit per block
@@ -1167,7 +1184,7 @@ size_t BaseTexture::EstimateGPUSize(const Format format, const unsigned int widt
    case RGBA_FP16: texelBytes = 8; break;
    case RGB_FP32:
    case RGBA_FP32: texelBytes = 16; break;
-   default: texelBytes = 4; break; // BW_FP32, RGB, SRGB, RGBA, SRGBA, SRGB565
+   default: texelBytes = 4; break; // BW_FP32, RGB, SRGB, RGBA, SRGBA, SRGB565, SBGRA
    }
    // Base level plus ~1/3 for the mip chain, in 64 bits and clamped: a large float image overflows a 32-bit size_t
    const uint64_t bytes = (static_cast<uint64_t>(texelBytes) * width * height * 4) / 3;

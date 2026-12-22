@@ -112,6 +112,7 @@ public:
    void RaiseAndFocus();
    bool IsFocused() const;
    void SetFocusable(const bool focusable);
+   void SetTitle(const string& title);
 
    bool IsPositioningSupported() const { return m_isPositioningSupported; } // If false, GetPos/GetPixelPos/SetPos/SetPixelPos will all fail, thanks Wayland
 
@@ -176,6 +177,7 @@ private:
    class RenderTarget* m_backBuffer = nullptr;
 
    SDL_Window* m_nwnd = nullptr;
+   string m_title;
 };
 
 class RenderOutput final

@@ -106,6 +106,7 @@ public:
    int AddListBinary(HWND hwndListView, PinBinary *ppb);
 
    void Redraw() final;
+   void UpdateCaption();
    void SetDefaultView();
    void GetViewRect(FRect *pfrect) const;
    POINT GetScreenPoint() const;

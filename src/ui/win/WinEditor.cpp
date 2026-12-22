@@ -37,7 +37,6 @@
 #include "ui/win/resource.h"
 #include "ui/win/WinUIPartRegistry.h"
 #include "utils/fileio.h"
-#include "utils/objloader.h"
 
 #include <iostream>
 #include "FreeImage.h"
@@ -48,6 +47,10 @@
 #include "lib/src/VPinballLib.h"
 #endif
 
+namespace
+{
+constexpr UINT UWM_UPDATEWINDOWTITLE = WM_USER + 300;
+}
 
 #if defined(IMSPANISH)
 #define TOOLBAR_WIDTH 152
@@ -153,6 +156,28 @@ WinEditor::~WinEditor()
    FreeLibrary(m_scintillaDll);
 }
 
+string WinEditor::GetWindowTitleText()
+{
+   string title = LocalString(IDS_PROJNAME).m_szbuffer;
+   if (const PinTableWnd *const tableEditor = GetActiveTableEditor(); tableEditor != nullptr)
+   {
+      const PinTable *const table = tableEditor->m_table;
+      string documentTitle = table->GetFileDisplayName();
+      if (table->GetDirtyState() > SaveDirtyState::Clean)
+         documentTitle += '*';
+      title = documentTitle + " - " + title;
+   }
+   return title;
+}
+
+void WinEditor::ApplyWindowTitle()
+{
+   const wstring title = MakeWString(GetWindowTitleText());
+   ::DefWindowProcW(GetHwnd(), WM_SETTEXT, 0, reinterpret_cast<LPARAM>(title.c_str()));
+   RedrawWindow(RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+}
+
+void WinEditor::UpdateWindowTitle() { PostMessage(UWM_UPDATEWINDOWTITLE, 0, 0); }
 
 void WinEditor::SetAutoSaveMinutes(const int minutes)
 {
@@ -1536,6 +1561,8 @@ LRESULT WinEditor::WndProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
    switch (uMsg)
    {
+   case UWM_UPDATEWINDOWTITLE: ApplyWindowTitle(); return 0;
+
    case WM_ACTIVATE:
       if (LOWORD(wParam) != WA_INACTIVE)
          GetApp()->SetAccelerators(GetFrameAccel(), GetHwnd());
@@ -1598,14 +1625,18 @@ LRESULT WinEditor::OnMDIActivated(UINT msg, WPARAM wparam, LPARAM lparam)
 {
    if (m_dockNotes != nullptr)
       m_dockNotes->Refresh();
-   return CMDIFrameT::OnMDIActivated(msg, wparam, lparam);
+   const LRESULT result = CMDIFrameT::OnMDIActivated(msg, wparam, lparam);
+   UpdateWindowTitle();
+   return result;
 }
 
 LRESULT WinEditor::OnMDIDestroyed(UINT msg, WPARAM wparam, LPARAM lparam)
 {
    if (GetAllMDIChildren().size() == 1)
       GetLayersListDialog()->SetActiveTable(nullptr);
-   return CMDIFrameT::OnMDIDestroyed(msg, wparam, lparam);
+   const LRESULT result = CMDIFrameT::OnMDIDestroyed(msg, wparam, lparam);
+   UpdateWindowTitle();
+   return result;
 }
 
 Win32xx::DockPtr WinEditor::NewDockerFromID(int id)
@@ -2141,17 +2172,11 @@ void WinEditor::ExportTableMesh()
    if (ret == 0)
       return;
 
-   ObjLoader loader;
-   if (!loader.ExportStart(PathFromString(szObjFileName))) // Native narrow path from the dialog
+   if (!ptCur->ExportTableMesh(PathFromString(szObjFileName), m_desktopBackdropView)) // Native narrow path from the dialog
    {
       ShowError("The file \"" + PathToUTF8(PathFromString(szObjFileName)) + "\" could not be written.");
       return;
    }
-   ptCur->ExportMesh(loader);
-   for (const auto pedit : ptCur->GetParts())
-      if (pedit->IsUIVisible(false) && pedit->m_desktopBackdrop == m_desktopBackdropView)
-         pedit->ExportMesh(loader);
-   loader.ExportEnd();
 
    MessageBox("Export finished!", "Info", MB_OK | MB_ICONEXCLAMATION);
 }
@@ -2215,8 +2240,10 @@ bool WinEditor::SaveTable(CComObject<PinTable> *const ptCur, const bool saveAs)
    SetCursorCur(IDC_ARROW);
    if (hr != S_OK)
       return false;
+   if (PinTableWnd *const tableEditor = GetTableEditor(ptCur); tableEditor != nullptr)
+      tableEditor->UpdateCaption(); // Changed by 'Save As', or by saving a .vpt table as .vpx
    if (ptCur == GetActiveTable())
-      SetCaption(ptCur->m_title.c_str()); // Changed by 'Save As', or by saving a .vpt table as .vpx
+      UpdateWindowTitle();
    UpdateRecentFileList(ptCur->m_filename);
    if (renamed)
       g_settingsService.GetAppSettings().SetRecentDir_LoadDir(PathToString(ptCur->m_filename.parent_path()), false); // save as new default, truncated after folder(s)

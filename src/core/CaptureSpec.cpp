@@ -3,6 +3,8 @@
 #include "core/stdafx.h"
 #include "CaptureSpec.h"
 
+#include "parts/pintable.h"
+
 #include <fstream>
 #include <set>
 #include <nlohmann/json.hpp>
@@ -77,6 +79,46 @@ CaptureSpec CaptureSpec::CreateLegacy(const std::filesystem::path& table, int fr
    backglass.height = -1;
    spec.displays.push_back(backglass);
    return spec;
+}
+
+void CaptureSpec::ApplyToTable(PinTable* table) const
+{
+   Settings& tableSettings = table->GetSettings();
+   bool enabledOutput[4] = { false, false, false, false };
+   for (const CaptureSpec::Display& display : displays)
+   {
+      const int output = static_cast<int>(GetWindowId(display.id));
+      enabledOutput[output] = true;
+      if (display.width > 0 && display.height > 0)
+      {
+         tableSettings.SetWindow_Width(output, display.width, true);
+         tableSettings.SetWindow_Height(output, display.height, true);
+      }
+   }
+   for (int output = VPXWindowId::VPXWINDOW_Backglass; output <= VPXWindowId::VPXWINDOW_Topper; output++)
+      tableSettings.SetWindow_Mode(output, enabledOutput[output] ? VPX::RenderOutput::OM_CAPTURE : VPX::RenderOutput::OM_DISABLED, true);
+
+   tableSettings.SetPlayer_Stereo3D(STEREO_OFF, true);
+   tableSettings.SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
+   tableSettings.SetPlayer_MaxFramerate(0.f, true);
+   tableSettings.SetPlayer_MusicVolume(0, true);
+   tableSettings.SetPlayer_SoundVolume(0, true);
+   tableSettings.SetPlayer_HapticVolume(0, true);
+
+   ViewSetupID viewOverride = ViewSetupID::Count;
+   if (playfieldViewMode == "desktop"s)
+      viewOverride = ViewSetupID::Desktop;
+   else if (playfieldViewMode == "cabinet"s)
+      viewOverride = ViewSetupID::Cabinet;
+   else if (playfieldViewMode == "fullSingleScreen"s || playfieldViewMode == "fss"s)
+      viewOverride = ViewSetupID::FullSingleScreen;
+   else
+   {
+      tableSettings.ResetPlayer_BGSet();
+      if (!playfieldViewMode.empty() && playfieldViewMode != "default"s && playfieldViewMode != "system"s)
+         PLOGW << "Unknown capture playfield view mode '" << playfieldViewMode << "', using the system play mode";
+   }
+   table->SetViewSetupOverride(viewOverride);
 }
 
 CaptureSpec CaptureSpec::Load(const std::filesystem::path& filename)

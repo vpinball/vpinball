@@ -826,29 +826,28 @@ void ViewportPane::OrbitCamera(const float dx, const float dy)
    Matrix3D viewInverse(m_camView);
    viewInverse.Invert();
    vec3 dir = viewInverse.GetOrthoNormalDir();
-   const vec3 up = viewInverse.GetOrthoNormalUp();
+   vec3 up = viewInverse.GetOrthoNormalUp();
    const vec3 pos = viewInverse.GetOrthoNormalPos();
    const vec3 right = viewInverse.GetOrthoNormalRight();
    const vec3 camTarget = pos - dir * m_camDistance;
    const vec3 pivot = m_orbitDragging && m_orbitPivotValid ? m_orbitPivot : camTarget;
    m_predefinedView = PredefinedView::None;
    m_viewAnimFrames = 0;
-   const Matrix3D rx = Matrix3D::MatrixRotate(dx * 0.01f * m_editor.m_navOrbitSensitivity, up);
-   const Matrix3D ry = Matrix3D::MatrixRotate(dy * 0.01f * m_editor.m_navOrbitSensitivity, right);
-   const Matrix3D roll = rx * ry;
-   const vec3 offset = roll.MultiplyVectorNoPerspective(pos - pivot); // Rigid rotation of the camera about the pivot (no recentering)
-   dir = roll.MultiplyVectorNoPerspective(dir);
+   const vec3 tableUp(0.f, 0.f, -1.f);
+   const float yaw = dx * 0.01f * m_editor.m_navOrbitSensitivity;
+   const float pitch = dy * 0.01f * m_editor.m_navOrbitSensitivity;
+   const Matrix3D rx = Matrix3D::MatrixRotate(yaw, tableUp);
+   vec3 offset = pos - pivot;
+   offset = rx.MultiplyVectorNoPerspective(offset);
+   dir = rx.MultiplyVectorNoPerspective(dir);
+   up = rx.MultiplyVectorNoPerspective(up);
+   const vec3 pitchAxis = rx.MultiplyVectorNoPerspective(right);
+   const Matrix3D ry = Matrix3D::MatrixRotate(pitch, pitchAxis);
+   offset = ry.MultiplyVectorNoPerspective(offset); // Rigid rotation of the camera about the pivot (no recentering)
+   dir = ry.MultiplyVectorNoPerspective(dir);
+   up = ry.MultiplyVectorNoPerspective(up);
    dir.Normalize();
-
-   // clamp
-   vec3 planDir = CrossProduct(right, up);
-   planDir.y = 0.f;
-   planDir.Normalize();
-   if (const float dt = planDir.Dot(dir); dt < 0.0f)
-   {
-      dir += planDir * dt;
-      dir.Normalize();
-   }
+   up.Normalize();
 
    const vec3 newEye = pivot + offset;
    m_camView = Matrix3D::MatrixLookAtRH(newEye, newEye - dir * m_camDistance, up);
@@ -2556,9 +2555,9 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
             char label[64];
             switch (m_editor.m_units)
             {
-            case EditorUI::Units::Metric: snprintf(label, sizeof(label), "%.1f mm", VPUTOMM(d)); break;
-            case EditorUI::Units::Imperial: snprintf(label, sizeof(label), "%.1f in", VPUTOINCHES(d)); break;
-            default: snprintf(label, sizeof(label), "%.1f units", d); break;
+            case EditorUI::Units::Metric: snprintf(label, sizeof(label), "%.2f mm", VPUTOMM(d)); break;
+            case EditorUI::Units::Imperial: snprintf(label, sizeof(label), "%.2f in", VPUTOINCHES(d)); break;
+            default: snprintf(label, sizeof(label), "%.2f units", d); break;
             }
             const ImU32 col = IM_COL32(255, 200, 40, 255);
             const float dr = m_editor.m_liveUI.GetDPI();
@@ -3398,6 +3397,7 @@ void ViewportPane::RenderViewGizmo(ImDrawList* const drawList)
    if (!enabled)
    {
       m_viewGizmoDragging = false;
+      m_viewGizmoOrbiting = false;
       m_viewGizmoPressEnd = -1;
    }
    if (m_viewType != ViewMode::EditorCam || !m_cameraValid || m_flyMode || m_view == nullptr || !m_view->IsRenderingScene())
@@ -3461,12 +3461,18 @@ void ViewportPane::RenderViewGizmo(ImDrawList* const drawList)
    // the pressed axis end snaps to that axis aligned view (animated, see RenderUI)
    if (m_viewGizmoDragging)
    {
+      const float pdx = mouse.x - m_viewGizmoPress.x, pdy = mouse.y - m_viewGizmoPress.y;
       if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
-         OrbitCamera(io.MouseDelta.x, io.MouseDelta.y);
+      {
+         if (m_viewGizmoOrbiting || pdx * pdx + pdy * pdy > 16.f * dpi * dpi)
+         {
+            m_viewGizmoOrbiting = true;
+            OrbitCamera(io.MouseDelta.x, io.MouseDelta.y);
+         }
+      }
       else
       {
-         const float pdx = mouse.x - m_viewGizmoPress.x, pdy = mouse.y - m_viewGizmoPress.y;
-         if (enabled && m_viewGizmoPressEnd >= 0 && m_viewGizmoHoverEnd == m_viewGizmoPressEnd && pdx * pdx + pdy * pdy <= 16.f * dpi * dpi)
+         if (enabled && !m_viewGizmoOrbiting && m_viewGizmoPressEnd >= 0 && m_viewGizmoHoverEnd == m_viewGizmoPressEnd && pdx * pdx + pdy * pdy <= 16.f * dpi * dpi)
          {
             static const PredefinedView endView[6]
                = { PredefinedView::Right, PredefinedView::Left, PredefinedView::Front, PredefinedView::Back, PredefinedView::Top, PredefinedView::Bottom };
@@ -3476,12 +3482,14 @@ void ViewportPane::RenderViewGizmo(ImDrawList* const drawList)
             AnimateViewTo(endView[m_viewGizmoPressEnd ^ (aligned ? 1 : 0)]);
          }
          m_viewGizmoDragging = false;
+         m_viewGizmoOrbiting = false;
          m_viewGizmoPressEnd = -1;
       }
    }
    else if (enabled && m_viewGizmoHover && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
    {
       m_viewGizmoDragging = true;
+      m_viewGizmoOrbiting = false;
       m_viewGizmoPress = mouse;
       m_viewGizmoPressEnd = m_viewGizmoHoverEnd;
       CancelGizmoDrag(); // A selection gizmo handle of this pane under the corner must not drag along

@@ -30,7 +30,7 @@ class BaseTexture final : public ITexManCacheable
 {
 public:
    enum Format
-   { // RGB/RGBA formats must be ordered R, G, B (and optionally A)
+   { // RGB/RGBA formats must be ordered R, G, B (and optionally A), except SBGRA
       BW,        // Linear BW image, 1 byte per texel
       BW_FP32,   // Linear BW image, 1 float per texel
       RGB,       // Linear RGB without alpha channel, 1 byte per channel
@@ -42,6 +42,7 @@ public:
       RGBA_FP16, // Linear RGB with alpha channel, 1 half float per channel
       RGB_FP32,  // Linear RGB, 1 float per channel
       RGBA_FP32, // Linear RGB with alpha channel, 1 float per channel
+      SBGRA,     // sRGB with alpha channel, 1 byte per channel, ordered B, G, R, A (a little endian 0xAARRGGBB: plugin frames, SDL_ttf text)
    };
 
    ~BaseTexture() override;
@@ -54,7 +55,7 @@ public:
    static std::shared_ptr<BaseTexture> CreateFromData(const void *data, const size_t size, const bool isImageData = true, unsigned int maxTexDimension = 0, bool resizeOnLowMem = false) noexcept;
    static void Update(std::shared_ptr<BaseTexture>& texture, const unsigned int w, const unsigned int h, const Format format, const void *image); // Update eventually recreating the texture
 
-   static constexpr bool IsLinearFormat(const Format format) { return (format != SRGB && format != SRGBA && format != SRGB565); }
+   static constexpr bool IsLinearFormat(const Format format) { return (format != SRGB && format != SRGBA && format != SRGB565 && format != SBGRA); }
    static Format GetFormatWithAlpha(const Format format)
    {
       switch (format)
@@ -66,6 +67,7 @@ public:
          case SRGB:      return SRGBA;
          case SRGBA:     return SRGBA;
          case SRGB565:   return SRGBA;
+         case SBGRA:     return SBGRA;
          case RGB_FP16:  return RGBA_FP16;
          case RGBA_FP16: return RGBA_FP16;
          case RGB_FP32:  return RGBA_FP32;
@@ -75,8 +77,8 @@ public:
    }
    static const string& GetFormatString(const Format format)
    {
-      static const std::array<string, 11> FormatNames{ "BW"s, "BW FP32"s, "RGB"s, "RGBA"s, "sRGB"s, "sRGBA"s, "sRGB 565"s, "RGB FP16"s, "RGBA FP16"s, "RGB FP32"s, "RGBA FP32"s };
-      if (format >= BW && format <= RGBA_FP32)
+      static const std::array<string, 12> FormatNames{ "BW"s, "BW FP32"s, "RGB"s, "RGBA"s, "sRGB"s, "sRGBA"s, "sRGB 565"s, "RGB FP16"s, "RGBA FP16"s, "RGB FP32"s, "RGBA FP32"s, "sBGRA"s };
+      if (format >= BW && format <= SBGRA)
          return FormatNames[format];
       else
       {

@@ -241,6 +241,7 @@ static void UpdateVPXTextureInfo(VPXTextureBlock* tex)
    case BaseTexture::SRGB: tex->info.format = VPXTextureFormat::VPXTEXFMT_sRGB8; break;
    case BaseTexture::SRGBA: tex->info.format = VPXTextureFormat::VPXTEXFMT_sRGBA8; break;
    case BaseTexture::SRGB565: tex->info.format = VPXTextureFormat::VPXTEXFMT_sRGB565; break;
+   case BaseTexture::SBGRA: tex->info.format = VPXTextureFormat::VPXTEXFMT_sBGRA8; break;
    default: break; // FIXME what should we do ? reject texture ? have an unknown data format ?
    }
    tex->info.data = tex->tex->data();
@@ -289,6 +290,7 @@ void MSGPIAPI VPXPluginAPIImpl::UpdateTexture(VPXTexture* texture, int width, in
    case VPXTextureFormat::VPXTEXFMT_sRGB8: BaseTexture::Update((*tex)->tex, width, height, BaseTexture::SRGB, image); break;
    case VPXTextureFormat::VPXTEXFMT_sRGBA8: BaseTexture::Update((*tex)->tex, width, height, BaseTexture::SRGBA, image); break;
    case VPXTextureFormat::VPXTEXFMT_sRGB565: BaseTexture::Update((*tex)->tex, width, height, BaseTexture::SRGB565, image); break;
+   case VPXTextureFormat::VPXTEXFMT_sBGRA8: BaseTexture::Update((*tex)->tex, width, height, BaseTexture::SBGRA, image); break;
    default: assert(false);
    }
    UpdateVPXTextureInfo(*tex);

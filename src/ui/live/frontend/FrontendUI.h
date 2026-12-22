@@ -173,8 +173,8 @@ private:
    static string FormatRunTime(int64_t seconds);
 
    // Theming: when a theme is selected and provides a layout draw sequence for the window's
-   // aspect ratio, it drives the whole rendering as a sequence of media, text, table wheel and
-   // table list elements. When no theme provides a layout, a default one matching the presentation
+   // aspect ratio, it drives the whole rendering as a sequence of media, text, table wheel,
+   // table list and hint bar elements. When no theme provides a layout, a default one matching the presentation
    // is generated instead. Theme and variant are reloaded when the selection, the theme folders
    // or the aspect changes
    void UpdateTheme();

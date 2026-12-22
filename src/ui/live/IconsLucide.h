@@ -83,6 +83,7 @@
 #define ICON_LC_SLIDERS_HORIZONTAL "\xee\x8a\x9a" // U+E29A
 #define ICON_LC_SQUARE "\xee\x85\xa7" // U+E167
 #define ICON_LC_SQUARE_PEN "\xee\x85\xb2" // U+E172
+#define ICON_LC_SQUARE_TEXT "\xee\x9c\xb6" // U+E736
 #define ICON_LC_STAR "\xee\x85\xb6" // U+E176
 #define ICON_LC_STICKY_NOTE "\xee\x8c\x83" // U+E303
 #define ICON_LC_SUN "\xee\x85\xb8" // U+E178

@@ -48,6 +48,7 @@ TEST_CASE("Settings")
       CHECK(settings.GetFrontend_NavFilterValue().empty());
       CHECK(settings.GetFrontend_NavSort() == 0);
       CHECK(settings.GetFrontend_NavSortAscending() == true);
+      CHECK(settings.GetFrontend_CapturePlayfieldViewMode() == 2);
 
       const int askToTurnOn = Settings::GetPlayerVR_AskToTurnOn_Default() == 0 ? 1 : 0;
       settings.SetPlayerVR_AskToTurnOn(askToTurnOn, false);

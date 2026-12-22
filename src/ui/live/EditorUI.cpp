@@ -73,6 +73,7 @@ EditorUI::EditorUI(LiveUI &liveUI)
    , m_renderer(m_player->m_renderer)
    , m_chrome(*this)
    , m_auditDialog(*this)
+   , m_dimensionManagerDialog(*this)
    , m_elementTableDialog(*this)
    , m_physicsProfileWizard(*this)
    , m_inspectionModal(*this)
@@ -222,6 +223,7 @@ void EditorUI::Close()
    ExitPointEditMode(false);
    RestorePartsVisibility();
    m_auditDialog.Close();
+   m_dimensionManagerDialog.Close();
    m_elementTableDialog.Close();
    m_physicsProfileWizard.Close();
    m_inspectionModal.Close();
@@ -264,6 +266,7 @@ void EditorUI::SetTable(PinTable *const table)
    m_addPartType = eItemInvalid;
    m_partLibrary.CancelPlacement();
    m_auditDialog.OnTableSwitch(); // Its findings reference the previous table's parts and assets
+   m_dimensionManagerDialog.OnTableSwitch();
    m_elementTableDialog.OnTableSwitch();
    m_tableDataActions.OnTableSwitch();
    m_physicsProfileWizard.OnTableSwitch();
@@ -455,6 +458,35 @@ void EditorUI::SaveTableAsPackFolder()
       m_player->m_playfieldWnd->GetCore(), location.empty() ? nullptr : location.c_str(), false);
 }
 
+void EditorUI::ExportTableMesh()
+{
+   if (IsInspectMode() || m_fileOp != nullptr || m_player->m_playfieldWnd == nullptr)
+      return;
+   m_pendingTableMeshExport = std::make_shared<string>();
+   m_tableMeshExportBackdrop = IsBackdropEditMode();
+   std::filesystem::path defaultLocation = m_table->m_filename;
+   if (defaultLocation.empty())
+      defaultLocation = PathFromString(m_table->GetSettings().GetRecentDir_LoadDir()) / "new_table.obj";
+   else
+   {
+      if (!defaultLocation.has_filename()) // A trailing separator marks a folder pack
+         defaultLocation = defaultLocation.parent_path();
+      defaultLocation.replace_extension(".obj");
+   }
+   const string location = PathToUTF8(defaultLocation); // SDL expects UTF-8
+   const SDL_DialogFileFilter filters[] = { { "Wavefront obj file", "obj" } };
+   ShowSaveFileDialog(
+      [](void *userdata, const char *const *filelist, int filter)
+      {
+         auto *res = static_cast<std::shared_ptr<string> *>(userdata);
+         if (filelist != nullptr && filelist[0] != nullptr)
+            **res = filelist[0];
+         delete res;
+      },
+      new std::shared_ptr<string>(m_pendingTableMeshExport), //
+      m_player->m_playfieldWnd->GetCore(), filters, 1, location.empty() ? nullptr : location.c_str());
+}
+
 void EditorUI::LoadTable() { LoadTableDialog(false); }
 
 void EditorUI::LoadTableFolder() { LoadTableDialog(true); }
@@ -609,6 +641,27 @@ void EditorUI::LoadTableTemplate(const NewTableTemplate templateType)
    StartFileOp(std::move(op));
 }
 
+void EditorUI::StartSaveAsFileOp()
+{
+   if (m_pendingSaveAsPath == nullptr || m_pendingSaveAsPath->empty())
+      return;
+   // The table only takes the picked file as its file once saved (see PinTable::SaveAs)
+   auto op = std::make_unique<AsyncFileOp>();
+   op->type = AsyncFileOp::Type::Save;
+   op->saveAs = true;
+   op->filename = PathFromUTF8(*m_pendingSaveAsPath);
+   op->displayPath = PathToUTF8(op->filename);
+   m_pendingSaveAsPath = nullptr;
+   // A picked folder is a folder pack, created by the save if missing: a trailing separator marks it (a missing 'name.vpx'
+   // folder would otherwise be saved as a .vpx file)
+   if (m_pendingSaveAsFolder)
+   {
+      m_pendingSaveAsFolder = false;
+      op->filename /= "";
+   }
+   StartFileOp(std::move(op));
+}
+
 void EditorUI::StartFileOp(std::unique_ptr<AsyncFileOp> op)
 {
    assert(m_fileOp == nullptr);
@@ -711,7 +764,10 @@ void EditorUI::FinishFileOp()
          m_lastUndoPart = nullptr;
          m_lastUndoId = 0;
          if (op->saveAs)
+         {
+            NoteRecentTable(op->savedPath);
             g_settingsService.GetAppSettings().SetRecentDir_LoadDir(PathToString(m_table->m_filename.parent_path()), false);
+         }
 #ifdef __EMSCRIPTEN__
          // The file actually written (.vpx for a .vpt or extensionless name). TODO editor exports stay in browser memory, and pack
          // folders outside an imported folder download file by file (see shell.html)
@@ -906,21 +962,26 @@ void EditorUI::RenderUI()
    // Apply the file picked by the asynchronous 'Save As' file dialog (deferred to the main thread, in edit mode)
    if (!IsInspectMode() && m_pendingSaveAsPath && !m_pendingSaveAsPath->empty() && m_fileOp == nullptr)
    {
-      // The table only takes the picked file as its file once saved (see PinTable::SaveAs)
-      auto op = std::make_unique<AsyncFileOp>();
-      op->type = AsyncFileOp::Type::Save;
-      op->saveAs = true;
-      op->filename = PathFromUTF8(*m_pendingSaveAsPath);
-      op->displayPath = PathToUTF8(op->filename);
-      m_pendingSaveAsPath = nullptr;
-      // A picked folder is a folder pack, created by the save if missing: a trailing separator marks it (a missing 'name.vpx'
-      // folder would otherwise be saved as a .vpx file)
-      if (m_pendingSaveAsFolder)
-      {
-         m_pendingSaveAsFolder = false;
-         op->filename /= "";
-      }
-      StartFileOp(std::move(op));
+      const std::filesystem::path target = PathFromUTF8(*m_pendingSaveAsPath);
+      std::error_code ec;
+      if (m_pendingSaveAsFolder && !m_confirmSaveAsFolder && std::filesystem::is_directory(target, ec) && !std::filesystem::is_empty(target, ec))
+         m_confirmSaveAsFolder = true;
+      if (!m_confirmSaveAsFolder)
+         StartSaveAsFileOp();
+   }
+
+   // Apply the file picked by the asynchronous table mesh export dialog (deferred to the main thread, in edit mode)
+   if (!IsInspectMode() && m_pendingTableMeshExport && !m_pendingTableMeshExport->empty() && m_fileOp == nullptr)
+   {
+      std::filesystem::path file = PathFromUTF8(*m_pendingTableMeshExport);
+      if (lowerCase(PathToUTF8(file.extension())) != ".obj"s)
+         file += ".obj";
+      m_pendingTableMeshExport = nullptr;
+      RestorePartsVisibility(); // Export the authored visibility, not the editor display state
+      if (m_table->ExportTableMesh(file, m_tableMeshExportBackdrop))
+         m_liveUI.PushNotification("Exported table mesh to '" + PathToUTF8(file) + '\'', 5000);
+      else
+         m_liveUI.PushNotification("The file \"" + PathToUTF8(file) + "\" could not be written.", 10000);
    }
 
    // Apply the file picked by the asynchronous 'Load' file dialog (deferred to the main thread, in edit mode):
@@ -991,6 +1052,7 @@ void EditorUI::RenderUI()
             vp->SetRendering(false);
    }
    m_auditDialog.Render();
+   m_dimensionManagerDialog.Render();
    m_elementTableDialog.Render();
    m_physicsProfileWizard.Render();
    m_inspectionModal.Render();
@@ -1056,6 +1118,36 @@ void EditorUI::RenderUI()
          m_pendingNewTable.reset();
          m_pendingRecentPath.reset();
          m_pendingClose.reset();
+         ImGui::CloseCurrentPopup();
+      }
+      ImGui::EndPopup();
+   }
+
+   constexpr const char *saveAsFolderTitle = "Save As Pack Folder###ConfirmSaveAsFolder";
+   if (m_confirmSaveAsFolder && !ImGui::IsPopupOpen(saveAsFolderTitle))
+      ImGui::OpenPopup(saveAsFolderTitle);
+   if (ImGui::BeginPopupModal(saveAsFolderTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+   {
+      ImGui::TextWrapped("The selected folder is not empty. Saving the pack into it may overwrite existing files.");
+      if (m_pendingSaveAsPath)
+      {
+         ImGui::NewLine();
+         ImGui::TextDisabled("%s", m_pendingSaveAsPath->c_str());
+      }
+      ImGui::NewLine();
+      if (ImGui::Button("Save anyway"))
+      {
+         ImGui::CloseCurrentPopup();
+         m_confirmSaveAsFolder = false;
+         StartSaveAsFileOp();
+      }
+      ImGui::SameLine();
+      ImGui::SetItemDefaultFocus();
+      if (ImGui::Button("Cancel"))
+      {
+         m_confirmSaveAsFolder = false;
+         m_pendingSaveAsPath = nullptr;
+         m_pendingSaveAsFolder = false;
          ImGui::CloseCurrentPopup();
       }
       ImGui::EndPopup();

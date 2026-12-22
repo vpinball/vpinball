@@ -45,7 +45,7 @@ void PUPImage::Load(const std::filesystem::path& szFile)
    AbandonPendingLoad();
    m_pendingSurface = std::async(std::launch::async, [szFile]() {
       SurfacePtr surface(IMG_Load(PluginStrings::PathToUTF8(szFile).c_str()), SDL_DestroySurface);
-      if (surface && surface->format != SDL_PIXELFORMAT_RGBA32)
+      if (surface && !IsUploadableFormat(surface->format))
          surface = SurfacePtr(SDL_ConvertSurface(surface.get(), SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
       return surface;
    });

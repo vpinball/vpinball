@@ -7,6 +7,7 @@
 #include <charconv>
 #include <format>
 #include <algorithm>
+#include <vector>
 
 #include "plugins/VPXPlugin.h"
 #include "plugins/ColorSpace.h"
@@ -54,6 +55,7 @@ MSGPI_INT_VAL_SETTING(zeDMDSPIHeightProp, "ZeDMDSPIHeight", "ZeDMD SPI Height", 
 MSGPI_BOOL_VAL_SETTING(pixelcadeProp, "Pixelcade", "Enable Pixelcade", "Send the DMD to a Pixelcade display", true, false);
 MSGPI_STRING_VAL_SETTING(pixelcadeDeviceProp, "PixelcadeDevice", "Pixelcade Serial Port", "Serial port of the Pixelcade (empty = autodetect)", true, "", 1024);
 MSGPI_BOOL_VAL_SETTING(pin2dmdProp, "PIN2DMD", "Enable PIN2DMD", "Send the DMD to a PIN2DMD display (USB)", true, false);
+MSGPI_BOOL_VAL_SETTING(pinDMD2Prop, "PinDMD2", "Enable PinDMD2", "Send the DMD to a PinDMD2 display (USB)", true, false);
 MSGPI_BOOL_VAL_SETTING(pinDMD3Prop, "PinDMD3", "Enable PinDMD3", "Send the DMD to a PinDMD3 display", true, false);
 MSGPI_STRING_VAL_SETTING(pinDMD3DeviceProp, "PinDMD3Device", "PinDMD3 Serial Port", "Serial port of the PinDMD3 (empty = autodetect)", true, "", 1024);
 MSGPI_BOOL_VAL_SETTING(dmdExtStreamProp, "DMDExtStream", "Enable DMDExt Stream", "Stream the DMD to a WebSocket server", true, false);
@@ -104,6 +106,7 @@ public:
       pConfig->SetPixelcade(pixelcadeProp_Val);
       pConfig->SetPixelcadeDevice(pixelcadeDeviceProp_Get());
       pConfig->SetPIN2DMD(pin2dmdProp_Val);
+      pConfig->SetPinDMD2(pinDMD2Prop_Val);
       pConfig->SetPinDMD3(pinDMD3Prop_Val);
       pConfig->SetPinDMD3Device(pinDMD3DeviceProp_Get());
       pConfig->SetDMDExtStream(dmdExtStreamProp_Val);
@@ -229,7 +232,8 @@ private:
       case CTLPI_DISPLAY_FORMAT_LUM32F:
       {
          const float* const __restrict luminanceData = static_cast<const float*>(frame.frame);
-         uint8_t* const __restrict rgb24Data = new uint8_t[dmdSource.width * dmdSource.height * 3];
+         m_rgb24Data.resize(dmdSource.width * dmdSource.height * 3);
+         uint8_t* const __restrict rgb24Data = m_rgb24Data.data();
 
          const uint32_t tintR = (uint32_t)lumTintRProp_Val;
          const uint32_t tintG = (uint32_t)lumTintGProp_Val;
@@ -249,13 +253,28 @@ private:
          }
 
          m_pDmd->UpdateRGB24Data(rgb24Data, dmdSource.width, dmdSource.height);
-         delete[] rgb24Data;
       }
       break;
 
       case CTLPI_DISPLAY_FORMAT_SRGB888: m_pDmd->UpdateRGB24Data(static_cast<const uint8_t*>(frame.frame), dmdSource.width, dmdSource.height); break;
 
       case CTLPI_DISPLAY_FORMAT_SRGB565: m_pDmd->UpdateRGB16Data((const uint16_t*)frame.frame, dmdSource.width, dmdSource.height); break;
+
+      case CTLPI_DISPLAY_FORMAT_SBGRA8888:
+      {
+         const uint8_t* const __restrict bgra = static_cast<const uint8_t*>(frame.frame);
+         const unsigned int wh = dmdSource.width * dmdSource.height;
+         m_rgb24Data.resize(wh * 3);
+         uint8_t* const __restrict rgb24Data = m_rgb24Data.data();
+         for (unsigned int i = 0; i < wh; ++i)
+         {
+            rgb24Data[i * 3    ] = bgra[i * 4 + 2];
+            rgb24Data[i * 3 + 1] = bgra[i * 4 + 1];
+            rgb24Data[i * 3 + 2] = bgra[i * 4    ];
+         }
+         m_pDmd->UpdateRGB24Data(rgb24Data, dmdSource.width, dmdSource.height);
+      }
+      break;
       }
    }
 
@@ -286,6 +305,7 @@ private:
    std::thread m_dumpThread;
    std::atomic<bool> m_isRunning = true;
    int m_lastFrameID = 0;
+   std::vector<uint8_t> m_rgb24Data; // Conversion buffer for the frame formats DMDUtil does not take as they are, kept between frames
 };
 
 
@@ -408,6 +428,7 @@ MSGPI_EXPORT void MSGPIAPI DMDUtilPluginLoad(const uint32_t sessionId, const Msg
    msgApi->RegisterSetting(endpointId, &pixelcadeProp);
    msgApi->RegisterSetting(endpointId, &pixelcadeDeviceProp);
    msgApi->RegisterSetting(endpointId, &pin2dmdProp);
+   msgApi->RegisterSetting(endpointId, &pinDMD2Prop);
    msgApi->RegisterSetting(endpointId, &pinDMD3Prop);
    msgApi->RegisterSetting(endpointId, &pinDMD3DeviceProp);
    msgApi->RegisterSetting(endpointId, &dmdExtStreamProp);

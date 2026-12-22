@@ -15,6 +15,7 @@
 #include "parts/bumper.h"
 #include "parts/flasher.h"
 #include "parts/flipper.h"
+#include "parts/primitive.h"
 #include "parts/Collection.h"
 #include "parts/Material.h"
 #include "parts/Sound.h"
@@ -78,6 +79,26 @@ vector<uint8_t> MakeStereoSineWav(float durationS, int sampleRate = 44100)
 
 TEST_CASE("PinTable part")
 {
+   SUBCASE("file display name")
+   {
+      PinTable* const table = CreateTestTable();
+
+      table->m_title = "Table1"s;
+      table->m_filename.clear();
+      CHECK(table->GetFileDisplayName() == "Table1");
+
+      table->m_filename = std::filesystem::path("tables") / "test.vpx";
+      CHECK(table->GetFileDisplayName() == "test.vpx");
+
+      table->m_filename = std::filesystem::path("tables") / "pack.vpz" / "";
+      CHECK(table->GetFileDisplayName() == "pack.vpz");
+
+      table->m_title = "test [READ ONLY]"s;
+      CHECK(table->GetFileDisplayName() == "pack.vpz [READ ONLY]");
+
+      table->Release();
+   }
+
    SUBCASE("part add/remove lifecycle and name lookup")
    {
       PinTable* const table = CreateTestTable();
@@ -127,6 +148,54 @@ TEST_CASE("PinTable part")
       CHECK(table->GetParts()[0]->GetItemType() == eItemTimer);
       CHECK(table->GetParts()[1]->GetItemType() == eItemBumper);
 
+      table->Release();
+   }
+
+   SUBCASE("table OBJ export filters parts like the win32 editor")
+   {
+      PinTable* const table = CreateTestTable();
+      const auto addPrimitive = [table](const char* name, const bool backdrop, const bool uiVisible)
+      {
+         Primitive* const prim = Primitive::COMCreate();
+         prim->Init(0.f, 0.f, false);
+         prim->SetName(name);
+         prim->m_desktopBackdrop = backdrop;
+         prim->SetUIVisible(uiVisible);
+         prim->m_d.m_visible = true;
+         table->AddPart(prim);
+         prim->Release();
+         return prim;
+      };
+      addPrimitive("ExportVisible", false, true);
+      addPrimitive("ExportHidden", false, false);
+      addPrimitive("ExportBackdrop", true, true);
+
+      const auto objectNames = [](const std::filesystem::path& path)
+      {
+         vector<string> names;
+         std::ifstream file(path);
+         for (string line; std::getline(file, line);)
+            if (line.starts_with("o "))
+               names.push_back(line);
+         return names;
+      };
+      const auto hasObject = [](const vector<string>& names, const string& name) { return std::ranges::find(names, "o "s + name) != names.end(); };
+
+      const std::filesystem::path scenePath = GetTestTmpDir() / "table-scene.obj";
+      REQUIRE(table->ExportTableMesh(scenePath, false));
+      const vector<string> sceneObjects = objectNames(scenePath);
+      CHECK(hasObject(sceneObjects, "ExportVisible"s));
+      CHECK_FALSE(hasObject(sceneObjects, "ExportHidden"s));
+      CHECK_FALSE(hasObject(sceneObjects, "ExportBackdrop"s));
+
+      const std::filesystem::path backdropPath = GetTestTmpDir() / "table-backdrop.obj";
+      REQUIRE(table->ExportTableMesh(backdropPath, true));
+      const vector<string> backdropObjects = objectNames(backdropPath);
+      CHECK_FALSE(hasObject(backdropObjects, "ExportVisible"s));
+      CHECK_FALSE(hasObject(backdropObjects, "ExportHidden"s));
+      CHECK(hasObject(backdropObjects, "ExportBackdrop"s));
+
+      CHECK_FALSE(table->ExportTableMesh(GetTestTmpDir() / "missing_folder" / "table.obj", false));
       table->Release();
    }
 

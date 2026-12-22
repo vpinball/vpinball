@@ -926,6 +926,13 @@ std::vector<uint8_t> Controller::GetRawDmdPixels()
       for (int i = 0; i < size; i++)
          pixels[i] = VPXColorSpace::LinearToPercent(VPXColorSpace::SRGBToLuminance(framef[i * 3], framef[i * 3 + 1], framef[i * 3 + 2]));
    }
+   else if (m_defaultDmd.frameFormat == CTLPI_DISPLAY_FORMAT_SBGRA8888)
+   {
+      pixels.resize(size);
+      const uint8_t* const __restrict framef = static_cast<const uint8_t*>(frame.frame);
+      for (int i = 0; i < size; i++)
+         pixels[i] = VPXColorSpace::LinearToPercent(VPXColorSpace::SRGBToLuminance(framef[i * 4 + 2], framef[i * 4 + 1], framef[i * 4]));
+   }
    return pixels;
 }
 
@@ -966,6 +973,13 @@ std::vector<uint32_t> Controller::GetRawDmdColoredPixels()
       const uint8_t* const __restrict framef = static_cast<const uint8_t*>(frame.frame);
       for (int i = 0; i < size; i++)
          pixels[i] = ((uint32_t)framef[i * 3] << 16) | ((uint32_t)framef[i * 3 + 1] << 8) | framef[i * 3 + 2];
+   }
+   else if (m_defaultDmd.frameFormat == CTLPI_DISPLAY_FORMAT_SBGRA8888)
+   {
+      pixels.resize(size);
+      const uint32_t* const __restrict framef = static_cast<const uint32_t*>(frame.frame);
+      for (int i = 0; i < size; i++)
+         pixels[i] = framef[i] & 0x00FFFFFFu; // b,g,r,a bytes are 0xAARRGGBB, the 0x00RRGGBB wanted here without alpha
    }
    return pixels;
 }
