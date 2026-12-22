@@ -22,6 +22,7 @@ protected:
    int OnCreate(CREATESTRUCT &cs) override;
    void OnClose() override;
    LRESULT OnMDIActivate(UINT msg, WPARAM wparam, LPARAM lparam) override;
+   LRESULT OnWindowPosChanged(UINT msg, WPARAM wparam, LPARAM lparam) override;
    BOOL OnEraseBkgnd(CDC &dc) override;
 
 private:

@@ -57,6 +57,8 @@ public:
    bool SaveTable(CComObject<PinTable> *const table, const bool saveAs);
 
 private:
+   string GetWindowTitleText();
+   void ApplyWindowTitle();
    void ShowSearchSelect();
    void SetDefaultPhysics();
    void SetViewSolidOutline(size_t viewId);
@@ -92,6 +94,7 @@ public:
    CComObject<PinTable>* GetActiveTable();
    bool LoadFile();
    void LoadFileName(const std::filesystem::path& filename);
+   void UpdateWindowTitle();
 
    void DoPlay(const int playMode);
 

@@ -78,6 +78,26 @@ vector<uint8_t> MakeStereoSineWav(float durationS, int sampleRate = 44100)
 
 TEST_CASE("PinTable part")
 {
+   SUBCASE("file display name")
+   {
+      PinTable* const table = CreateTestTable();
+
+      table->m_title = "Table1"s;
+      table->m_filename.clear();
+      CHECK(table->GetFileDisplayName() == "Table1");
+
+      table->m_filename = std::filesystem::path("tables") / "test.vpx";
+      CHECK(table->GetFileDisplayName() == "test.vpx");
+
+      table->m_filename = std::filesystem::path("tables") / "pack.vpz" / "";
+      CHECK(table->GetFileDisplayName() == "pack.vpz");
+
+      table->m_title = "test [READ ONLY]"s;
+      CHECK(table->GetFileDisplayName() == "pack.vpz [READ ONLY]");
+
+      table->Release();
+   }
+
    SUBCASE("part add/remove lifecycle and name lookup")
    {
       PinTable* const table = CreateTestTable();
