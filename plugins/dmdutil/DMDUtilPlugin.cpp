@@ -54,6 +54,7 @@ MSGPI_INT_VAL_SETTING(zeDMDSPIHeightProp, "ZeDMDSPIHeight", "ZeDMD SPI Height", 
 MSGPI_BOOL_VAL_SETTING(pixelcadeProp, "Pixelcade", "Enable Pixelcade", "Send the DMD to a Pixelcade display", true, false);
 MSGPI_STRING_VAL_SETTING(pixelcadeDeviceProp, "PixelcadeDevice", "Pixelcade Serial Port", "Serial port of the Pixelcade (empty = autodetect)", true, "", 1024);
 MSGPI_BOOL_VAL_SETTING(pin2dmdProp, "PIN2DMD", "Enable PIN2DMD", "Send the DMD to a PIN2DMD display (USB)", true, false);
+MSGPI_BOOL_VAL_SETTING(pinDMD2Prop, "PinDMD2", "Enable PinDMD2", "Send the DMD to a PinDMD2 display (USB)", true, false);
 MSGPI_BOOL_VAL_SETTING(pinDMD3Prop, "PinDMD3", "Enable PinDMD3", "Send the DMD to a PinDMD3 display", true, false);
 MSGPI_STRING_VAL_SETTING(pinDMD3DeviceProp, "PinDMD3Device", "PinDMD3 Serial Port", "Serial port of the PinDMD3 (empty = autodetect)", true, "", 1024);
 MSGPI_BOOL_VAL_SETTING(dmdExtStreamProp, "DMDExtStream", "Enable DMDExt Stream", "Stream the DMD to a WebSocket server", true, false);
@@ -104,6 +105,7 @@ public:
       pConfig->SetPixelcade(pixelcadeProp_Val);
       pConfig->SetPixelcadeDevice(pixelcadeDeviceProp_Get());
       pConfig->SetPIN2DMD(pin2dmdProp_Val);
+      pConfig->SetPinDMD2(pinDMD2Prop_Val);
       pConfig->SetPinDMD3(pinDMD3Prop_Val);
       pConfig->SetPinDMD3Device(pinDMD3DeviceProp_Get());
       pConfig->SetDMDExtStream(dmdExtStreamProp_Val);
@@ -408,6 +410,7 @@ MSGPI_EXPORT void MSGPIAPI DMDUtilPluginLoad(const uint32_t sessionId, const Msg
    msgApi->RegisterSetting(endpointId, &pixelcadeProp);
    msgApi->RegisterSetting(endpointId, &pixelcadeDeviceProp);
    msgApi->RegisterSetting(endpointId, &pin2dmdProp);
+   msgApi->RegisterSetting(endpointId, &pinDMD2Prop);
    msgApi->RegisterSetting(endpointId, &pinDMD3Prop);
    msgApi->RegisterSetting(endpointId, &pinDMD3DeviceProp);
    msgApi->RegisterSetting(endpointId, &dmdExtStreamProp);
