@@ -2288,6 +2288,12 @@ void FrontendUI::MakeDefaultLayout()
    wheel.wheel.rect = { 0.f, 0.78f, 1.f, 0.18f };
    wheel.wheel.band = { { 0.f, 0.1f, 0.9f }, { 1.f, 0.1f, 0.9f } };
    layout.elements.push_back(wheel);
+
+   // The bottom input hint bar is part of every default layout, as the last drawn item
+   FrontendTheme::Element hintBar;
+   hintBar.type = FrontendTheme::Element::Type::HintBar;
+   hintBar.showInAttract = true;
+   layout.elements.push_back(hintBar);
    m_themeLayout = layout;
 }
 
@@ -2304,7 +2310,7 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
       size = ImVec2(r.w * m_themeAspect * scale, r.h * scale);
    };
 
-   // The draw sequence: media, text, table wheel and table list elements in authored order
+   // The draw sequence: media, text, table wheel, table list and hint bar elements in authored order
    for (size_t i = 0; i < m_themeLayout.elements.size(); i++)
    {
       const FrontendTheme::Element &element = m_themeLayout.elements[i];
@@ -2330,13 +2336,10 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected)
          mapRect(element.list.rect, pos, size);
          DrawListElement(i, element.list, pos, size);
          break;
+      case FrontendTheme::Element::Type::HintBar: DrawInfoBand(); break;
       }
       ImGui::PopID();
    }
-
-   // Bottom chrome bar: the InGameUI desktop renderer's hint bar, drawn by its shared
-   // rendering at the display's bottom edge — the theme layout does not place it
-   DrawInfoBand();
 }
 
 void FrontendUI::DrawMediaElement(const size_t index, const TableCatalog::Entry *const selected, const ImVec2 &pos, const ImVec2 &size)

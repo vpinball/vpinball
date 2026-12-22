@@ -402,7 +402,7 @@ std::filesystem::path FrontendTheme::SelectVariant(const std::filesystem::path &
 
 // Parses a layout document into its draw sequence. The document is a simple line oriented
 // format, parsed like the Nixie plugin layout files: an 'elements:' list, each item starting
-// with '- type: <media|text|wheel|list>' followed by more indented fields. Strings holding
+// with '- type: <media|text|wheel|list|hint-bar>' followed by more indented fields. Strings holding
 // blanks or '#' are double quoted (with \, ", \n escapes); arrays are '[a, b, c]' inline;
 // the wheel band is either an inline array of [x, y1, y2] triplets or a block of '- [x, y1, y2]'
 // lines. Elements missing mandatory properties are dropped with a log.
@@ -426,8 +426,9 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
          return;
       const bool audioMedia = current.type == Element::Type::Media && hasSource
          && (current.media.themeFile ? TableCatalog::IsAudioFile(PathFromUTF8(current.media.source)) : lowerCase(current.media.source).starts_with("audio"sv));
-      const bool valid = (hasRect || audioMedia) && (current.type != Element::Type::Media || hasSource) && (current.type != Element::Type::Text || hasMarkdown)
-         && (current.type != Element::Type::Wheel || current.wheel.band.size() >= 2);
+      const bool valid = current.type == Element::Type::HintBar
+         || ((hasRect || audioMedia) && (current.type != Element::Type::Media || hasSource) && (current.type != Element::Type::Text || hasMarkdown)
+            && (current.type != Element::Type::Wheel || current.wheel.band.size() >= 2));
       if (!valid)
       {
          fail("incomplete element, skipped");
@@ -538,8 +539,10 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
                current.type = Element::Type::Wheel;
             else if (value == "list"s)
                current.type = Element::Type::List;
+            else if (value == "hint-bar"s)
+               current.type = Element::Type::HintBar;
             else
-               fail("unknown element type '" + value + "' (media, text, wheel or list)");
+               fail("unknown element type '" + value + "' (media, text, wheel, list or hint-bar)");
          }
          else
             fail("the first field of an element must be its type");
@@ -567,13 +570,18 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
 
       if (key == "rect"s)
       {
-         hasRect = parseRect(value,
-            current.type == Element::Type::Media      ? current.media.rect
-               : current.type == Element::Type::Text  ? current.text.rect
-               : current.type == Element::Type::Wheel ? current.wheel.rect
-                                                      : current.list.rect);
-         if (!hasRect)
-            fail("rect must be '[x, y, width, height]' with a positive size");
+         if (current.type == Element::Type::HintBar)
+            fail("hint-bar does not use a rectangle");
+         else
+         {
+            Rect &rect = current.type == Element::Type::Media ? current.media.rect
+               : current.type == Element::Type::Text          ? current.text.rect
+               : current.type == Element::Type::Wheel         ? current.wheel.rect
+                                                              : current.list.rect;
+            hasRect = parseRect(value, rect);
+            if (!hasRect)
+               fail("rect must be '[x, y, width, height]' with a positive size");
+         }
       }
       else if (key == "type"s)
          fail("the type of an element must be its first field");
