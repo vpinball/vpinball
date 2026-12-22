@@ -10,6 +10,8 @@
 
 #include "plugins/VPXPlugin.h"
 
+class PinTable;
+
 // Runtime state shared by the captures of a batch. It is not part of the serialized capture specification.
 struct CaptureBatchState
 {
@@ -80,6 +82,7 @@ public:
    static CaptureSpec Load(const std::filesystem::path& filename);
    void Save(const std::filesystem::path& filename) const;
    bool Validate(string& error) const;
+   void ApplyToTable(PinTable* table) const;
 
    static string GetDisplayId(DisplayId id);
    static bool TryParseDisplayId(const string& value, DisplayId& id);

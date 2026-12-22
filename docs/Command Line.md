@@ -67,7 +67,7 @@ relative to the specification file. This is what the frontend media capture uses
 | table | Table file to capture |
 | mode | `video` (default) or `still` |
 | startupWaitSeconds | Seconds of attract mode simulated before the capture starts, 0 to 300 (default 30) |
-| playfieldViewMode | `default` (table default), `desktop`, `cabinet` or `fullSingleScreen` |
+| playfieldViewMode | `system` (system play mode, default), `desktop`, `cabinet` or `fullSingleScreen` |
 | hide | Render the captured outputs in hidden windows (default false) |
 | skipEmptyAncillaryDisplays | Skip the backglass, score view and topper when the table renders nothing on them (default false) |
 | progressEvents | Write the progress and the result as `VPXCAPTURE {json}` lines on the standard output: `progress` (phase, frame, total), then `done` (outputs with display, path and size) or `error` (message) |

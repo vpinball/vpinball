@@ -4,6 +4,8 @@
 #include "../vpx-test.h"
 
 #include "core/CaptureSpec.h"
+#include "core/SettingsService.h"
+#include "parts/pintable.h"
 
 #include <fstream>
 
@@ -114,6 +116,26 @@ TEST_CASE("CaptureSpec")
       CHECK(loaded.table == dir / "tables" / "test.vpx");
       REQUIRE(loaded.displays.size() == 1);
       CHECK(loaded.displays[0].file == dir / "media" / "playfield.webp");
+   }
+
+   SUBCASE("system playfield view uses the application play mode")
+   {
+      Settings& appSettings = g_settingsService.GetAppSettings();
+      appSettings.SetPlayer_BGSet(1, false);
+      PinTable* table = CreateTestTable();
+      table->GetSettings().SetPlayer_BGSet(2, true);
+      table->SetViewSetupOverride(ViewSetupID::Count);
+      REQUIRE(table->GetViewMode() == ViewSetupID::Desktop);
+
+      CaptureSpec spec;
+      spec.playfieldViewMode = "system"s;
+      spec.ApplyToTable(table);
+      const ViewSetupID systemViewMode = table->GetViewMode();
+
+      appSettings.ResetPlayer_BGSet();
+      table->Release();
+
+      CHECK(systemViewMode == ViewSetupID::Cabinet);
    }
 
    SUBCASE("validation rejects invalid specifications")

@@ -96,7 +96,7 @@ The 'Exit Game' action cancels the capture (and the rest of a batch). The fronte
 | Frontend.CaptureVideoFPS | Frames per second of captured videos, 1 to 120 (default 30) |
 | Frontend.CaptureVideoCRF | x264 constant rate factor, 0 to 51 (default 20): lower is higher quality and larger files |
 | Frontend.CaptureVideoPreset | x264 preset, from 0 = ultrafast to 8 = veryslow (default 5 = medium): slower presets compress better |
-| Frontend.CapturePlayfieldViewMode | Playfield view mode of the captures: 0 = table default, 1 = desktop, 2 = cabinet, 3 = full single screen |
+| Frontend.CapturePlayfieldViewMode | Playfield view mode of the captures: 0 = system play mode, 1 = desktop, 2 = cabinet (default), 3 = full single screen |
 | Frontend.CapturePlayfieldEnabled | Capture the playfield (default enabled) |
 | Frontend.CaptureBackglassEnabled, Frontend.CaptureScoreViewEnabled, Frontend.CaptureTopperEnabled | Capture the backglass, the score view, the topper (default disabled) |
 | Frontend.Capture[Display]Width, Frontend.Capture[Display]Height | Capture size in pixels of each display (Playfield, Backglass, ScoreView, Topper), 0 = the current output size (default) |
