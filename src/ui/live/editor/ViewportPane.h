@@ -259,7 +259,8 @@ private:
    // A LMB drag orbits the camera (independently of the orbit lock, which only remaps MMB), a click
    // on an axis end animates the camera to that axis aligned predefined view. EditorCam panes only,
    // and not while flying (the pane's image is off screen then)
-   bool m_viewGizmoDragging = false; // LMB drag in progress (orbiting)
+   bool m_viewGizmoDragging = false; // LMB press in progress
+   bool m_viewGizmoOrbiting = false; // The press moved past the click threshold and is orbiting
    ImVec2 m_viewGizmoPress; // Mouse position at drag start (click/drag disambiguation)
    int m_viewGizmoPressEnd = -1; // Axis end under the press (0..5 = +X,-X,+Y,-Y,+Z,-Z; -1 = none)
    bool m_viewGizmoHover = false; // Mouse inside the gizmo's backing circle this frame
