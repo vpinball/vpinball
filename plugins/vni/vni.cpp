@@ -201,7 +201,7 @@ private:
                   .height = vniFrame->height, //
                   .hardware = CTLPI_DISPLAY_HARDWARE_RGB_LED, //
                   .callContext = this, //
-                  .frameFormat = CTLPI_DISPLAY_FORMAT_SRGB888, //
+                  .frameFormat = CTLPI_DISPLAY_FORMAT_SBGRA8888, //
                   .GetRenderFrame = &Trampoline<&VNIColorizer::GetRenderFrame>::Call //
                };
                msgApi->RunOnMainThread(endpointId, 0, [](void* userData) { static_cast<VNIColorizer*>(userData)->AdvertiseColorizedDmd(); }, this);
@@ -209,7 +209,10 @@ private:
             }
 
             for (unsigned int i = 0; i < vniFrame->width * vniFrame->height; i++)
-               memcpy(&(m_colorFrame[i * 3]), &vniFrame->palette[vniFrame->frame[i] * 3], 3);
+            {
+               const uint8_t* const rgb = &vniFrame->palette[vniFrame->frame[i] * 3];
+               m_colorFrame[i] = 0xFF000000u | (static_cast<uint32_t>(rgb[0]) << 16) | (static_cast<uint32_t>(rgb[1]) << 8) | rgb[2]; // b,g,r,a bytes
+            }
             m_colorizedframeId++;
          }
       }
@@ -232,7 +235,7 @@ private:
       {
          std::lock_guard stateLock(m_stateMutex);
          coloredDmd = m_pendingDmd;
-         m_colorFrame.resize(coloredDmd.width * coloredDmd.height * 3);
+         m_colorFrame.resize(coloredDmd.width * coloredDmd.height);
          m_advertisedWidth = coloredDmd.width;
          m_advertisedHeight = coloredDmd.height;
          m_pendingAdvertisement = false;
@@ -311,7 +314,7 @@ private:
    uint32_t m_consoleDataSize = 0;
 
    std::mutex m_stateMutex;
-   std::vector<uint8_t> m_colorFrame;
+   std::vector<uint32_t> m_colorFrame; // b,g,r,a bytes (CTLPI_DISPLAY_FORMAT_SBGRA8888)
    bool m_pendingAdvertisement = false;
    DisplaySrcId m_pendingDmd { };
    unsigned int m_advertisedWidth = 0;

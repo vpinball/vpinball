@@ -293,9 +293,10 @@ void Textbox::Render(const unsigned int renderMask)
       if (!m_hasUploadedFrame || (m_texture == nullptr) || (dmd.state.frameId != m_uploadedFrameId) || (*dmd.source != m_uploadedSrc) || (legacyUnlitDots != m_uploadedLegacyUnlitDots))
       {
          BaseTexture::Update(m_texture, dmd.source->width, dmd.source->height,
-                 dmd.source->frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F  ? BaseTexture::BW_FP32
-               : dmd.source->frameFormat == CTLPI_DISPLAY_FORMAT_SRGB565 ? BaseTexture::SRGB565
-                                                                         : BaseTexture::SRGB,
+                 dmd.source->frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F    ? BaseTexture::BW_FP32
+               : dmd.source->frameFormat == CTLPI_DISPLAY_FORMAT_SRGB565   ? BaseTexture::SRGB565
+               : dmd.source->frameFormat == CTLPI_DISPLAY_FORMAT_SBGRA8888 ? BaseTexture::SBGRA
+                                                                           : BaseTexture::SRGB,
             dmd.state.frame);
          if (legacyUnlitDots)
             Flasher::AddLegacyUnlitDots(dmd, m_texture.get());

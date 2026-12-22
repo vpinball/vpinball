@@ -530,6 +530,16 @@ namespace
             rgb[i * 3 + 2] = static_cast<uint8_t>((b5 << 3) | (b5 >> 2));
          }
       }
+      else if (frameFormat == CTLPI_DISPLAY_FORMAT_SBGRA8888)
+      {
+         const uint8_t* const __restrict src = static_cast<const uint8_t*>(frame);
+         for (size_t i = 0; i < count; i++)
+         {
+            rgb[i * 3 + 0] = src[i * 4 + 2];
+            rgb[i * 3 + 1] = src[i * 4 + 1];
+            rgb[i * 3 + 2] = src[i * 4 + 0];
+         }
+      }
       else if (frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F)
       {
          const float* const __restrict src = static_cast<const float*>(frame);

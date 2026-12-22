@@ -194,6 +194,9 @@ typedef struct GetStateSrcMsg
 // SRGB888 holds three gamma encoded sRGB bytes per dot, SRGB565 one packed uint16
 #define CTLPI_DISPLAY_FORMAT_SRGB888              2u
 #define CTLPI_DISPLAY_FORMAT_SRGB565              3u
+// SBGRA8888 holds four bytes per dot in memory order b,g,r,a: gamma encoded sRGB, alpha always 255 (opaque).
+// This is a little endian 0xAARRGGBB, so 32 bit colour sources hand it over as they are
+#define CTLPI_DISPLAY_FORMAT_SBGRA8888            4u
 
 // Identify frame formats
 #define CTLPI_DISPLAY_ID_FORMAT_BITPLANE2         1u

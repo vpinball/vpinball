@@ -141,7 +141,8 @@ VPXTexture CreateTexture(SDL_Surface* surf)
 {
    VPXTexture texture = nullptr;
    SDL_LockSurface(surf);
-   UpdateTexture(&texture, surf->w, surf->h, VPXTextureFormat::VPXTEXFMT_sRGBA8, surf->pixels);
+   assert(IsUploadableFormat(surf->format));
+   UpdateTexture(&texture, surf->w, surf->h, GetTextureFormat(surf), surf->pixels);
    SDL_UnlockSurface(surf);
    return texture;
 }

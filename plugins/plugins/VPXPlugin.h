@@ -52,6 +52,7 @@ typedef enum
    VPXTEXFMT_sRGB8,
    VPXTEXFMT_sRGBA8,
    VPXTEXFMT_sRGB565,
+   VPXTEXFMT_sBGRA8, // b,g,r,a bytes (a little endian 0xAARRGGBB)
 } VPXTextureFormat;
 
 typedef struct VPXTextureInfo

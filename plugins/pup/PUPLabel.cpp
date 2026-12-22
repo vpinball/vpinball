@@ -47,7 +47,7 @@ static SDL_Surface* RotateSurface(SDL_Surface* const src, float angleDeg)
    const int dstW = (int)ceilf(srcW * absC + srcH * absS);
    const int dstH = (int)ceilf(srcW * absS + srcH * absC);
 
-   SDL_Surface* const dst = SDL_CreateSurface(dstW, dstH, SDL_PIXELFORMAT_RGBA32);
+   SDL_Surface* const dst = SDL_CreateSurface(dstW, dstH, src->format); // Raw pixel copies, so the source byte order is kept
    if (!dst)
       return nullptr;
 
@@ -89,7 +89,7 @@ static SDL_Surface* RotateSurface(SDL_Surface* const src, float angleDeg)
    return dst;
 }
 
-// See pDMDLabelSetFilter - apply pixel filter to an RGBA32 surface
+// See pDMDLabelSetFilter - apply pixel filter to an RGBA32 or BGRA32 surface (only grayscale depends on which)
 // fmode: 1=invertRGB, 2=invert(+alpha), 3=grayscale, 4=invertalpha, 5=clear, 6=blur
 static void ApplyFilter(SDL_Surface* surf, int filterMode)
 {
@@ -124,6 +124,10 @@ static void ApplyFilter(SDL_Surface* surf, int filterMode)
       break;
 
    case 3: // grayscale
+   {
+      // Red is the low byte of an RGBA32 pixel and the third one of a BGRA32 one
+      const bool bgra = surf->format == SDL_PIXELFORMAT_BGRA32;
+      const float wLow = bgra ? 0.114f : 0.299f, wHigh = bgra ? 0.299f : 0.114f;
       for (int y = 0; y < h; y++)
       {
          uint32_t* const __restrict row = pixels + static_cast<size_t>(y) * pitch;
@@ -131,11 +135,12 @@ static void ApplyFilter(SDL_Surface* surf, int filterMode)
          {
             const uint32_t px = row[x];
             // note: MSVC only vectorizes signed int <-> float conversions
-            const uint32_t gray = static_cast<uint32_t>(static_cast<int>(0.299f * static_cast<float>(static_cast<int>(px & 0xFF)) + 0.587f * static_cast<float>(static_cast<int>((px >> 8) & 0xFF)) + 0.114f * static_cast<float>(static_cast<int>((px >> 16) & 0xFF))));
+            const uint32_t gray = static_cast<uint32_t>(static_cast<int>(wLow * static_cast<float>(static_cast<int>(px & 0xFF)) + 0.587f * static_cast<float>(static_cast<int>((px >> 8) & 0xFF)) + wHigh * static_cast<float>(static_cast<int>((px >> 16) & 0xFF))));
             row[x] = (px & 0xFF000000u) | (gray << 16) | (gray << 8) | gray;
          }
       }
       break;
+   }
 
    case 4: // invertalpha
       for (int y = 0; y < h; y++)
@@ -1370,17 +1375,17 @@ void PUPLabel::Render(VPXRenderContext2D* const ctx, const SDL_Rect& rect, int p
          // TODO perform conversion on the ancillary thread and not at render time
          SDL_Surface* const frame = activeState.m_pAnimation->frames[m_animationFrame];
          SDL_Surface* surf = frame;
-         if (surf->format != SDL_PIXELFORMAT_RGBA32)
+         if (!IsUploadableFormat(surf->format))
             surf = SDL_ConvertSurface(surf, SDL_PIXELFORMAT_RGBA32);
-         if (surf && m_filterMode > 0 && surf == frame)
-            surf = SDL_ConvertSurface(surf, SDL_PIXELFORMAT_RGBA32);
+         if (surf && m_filterMode > 0 && surf == frame) // The filter must not alter the animation's own frame
+            surf = SDL_DuplicateSurface(surf);
          if (surf && m_filterMode > 0)
             ApplyFilter(surf, m_filterMode);
          if (surf)
          {
             SDL_LockSurface(surf);
             // TODO handle situations where width != pitch
-            UpdateTexture(&activeState.m_pTexture, surf->w, surf->h, VPXTextureFormat::VPXTEXFMT_sRGBA8, surf->pixels);
+            UpdateTexture(&activeState.m_pTexture, surf->w, surf->h, GetTextureFormat(surf), surf->pixels);
             SDL_UnlockSurface(surf);
          }
          if (surf != frame)
@@ -1523,7 +1528,7 @@ PUPLabel::RenderState PUPLabel::UpdateImageTexture(PUP_LABEL_TYPE type, const st
             m_sourceImagePath.clear();
          }
          SDL_Surface* image = IMG_Load(PluginStrings::PathToUTF8(szPath).c_str());
-         if (image && image->format != SDL_PIXELFORMAT_RGBA32) {
+         if (image && !IsUploadableFormat(image->format)) {
             SDL_Surface* newImage = SDL_ConvertSurface(image, SDL_PIXELFORMAT_RGBA32);
             SDL_DestroySurface(image);
             image = newImage;
@@ -1547,7 +1552,7 @@ PUPLabel::RenderState PUPLabel::UpdateImageTexture(PUP_LABEL_TYPE type, const st
             if (m_pSourceImage)
                SDL_DestroySurface(m_pSourceImage);
             m_pSourceImage = IMG_Load(PluginStrings::PathToUTF8(szPath).c_str());
-            if (m_pSourceImage && m_pSourceImage->format != SDL_PIXELFORMAT_RGBA32) {
+            if (m_pSourceImage && !IsUploadableFormat(m_pSourceImage->format)) {
                SDL_Surface* newImage = SDL_ConvertSurface(m_pSourceImage, SDL_PIXELFORMAT_RGBA32);
                SDL_DestroySurface(m_pSourceImage);
                m_pSourceImage = newImage;
@@ -1556,7 +1561,7 @@ PUPLabel::RenderState PUPLabel::UpdateImageTexture(PUP_LABEL_TYPE type, const st
          }
 
          if (m_pSourceImage) {
-            SDL_Surface* work = SDL_ConvertSurface(m_pSourceImage, SDL_PIXELFORMAT_RGBA32);
+            SDL_Surface* work = SDL_DuplicateSurface(m_pSourceImage);
             if (work) {
                if (filterMode > 0)
                   ApplyFilter(work, filterMode);
@@ -1593,7 +1598,7 @@ PUPLabel::RenderState PUPLabel::UpdateImageTexture(PUP_LABEL_TYPE type, const st
          if (image) {
             rs.m_sourceWidth = image->w;
             rs.m_sourceHeight = image->h;
-            rs.m_pPendingSurface = image->format == SDL_PIXELFORMAT_RGBA32 ? SDL_DuplicateSurface(image) : SDL_ConvertSurface(image, SDL_PIXELFORMAT_RGBA32);
+            rs.m_pPendingSurface = IsUploadableFormat(image->format) ? SDL_DuplicateSurface(image) : SDL_ConvertSurface(image, SDL_PIXELFORMAT_RGBA32);
          }
       }
       else
@@ -1739,8 +1744,10 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
 
    rs.m_logicalHeight = adjustedHeight * static_cast<float>(lineCount);
 
+   // SDL_ttf renders b,g,r,a (BGRA32), which is kept up to the upload
+   if (pTextSurface->format != SDL_PIXELFORMAT_BGRA32)
    {
-      SDL_Surface* pConverted = SDL_ConvertSurface(pTextSurface, SDL_PIXELFORMAT_RGBA32);
+      SDL_Surface* pConverted = SDL_ConvertSurface(pTextSurface, SDL_PIXELFORMAT_BGRA32);
       if (pConverted)
       {
          SDL_DestroySurface(pTextSurface);
@@ -1767,7 +1774,7 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
          const uint32_t gr = sR + gy * ((int)GetRValue(params.gradColor) - sR) / gradHeight;
          const uint32_t gg = sG + gy * ((int)GetGValue(params.gradColor) - sG) / gradHeight;
          const uint32_t gb = sB + gy * ((int)GetBValue(params.gradColor) - sB) / gradHeight;
-         const uint32_t g = (gb << 16) | (gg << 8) | gr;
+         const uint32_t g = (gr << 16) | (gg << 8) | gb; // b,g,r,a bytes
          uint32_t* const __restrict row = pixels + static_cast<size_t>(y) * pitch;
          for (int x = 0; x < w; x++)
          {
@@ -1801,8 +1808,9 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
          return rs;
       }
 
-      SDL_Surface* pMergedSurface = SDL_ConvertSurface(pOutlineSurface, SDL_PIXELFORMAT_RGBA32);
-      SDL_DestroySurface(pOutlineSurface);
+      SDL_Surface* pMergedSurface = pOutlineSurface->format == SDL_PIXELFORMAT_BGRA32 ? pOutlineSurface : SDL_ConvertSurface(pOutlineSurface, SDL_PIXELFORMAT_BGRA32);
+      if (pMergedSurface != pOutlineSurface)
+         SDL_DestroySurface(pOutlineSurface);
       if (!pMergedSurface)
       {
          LOGE("Unable to convert outline: label=" + params.labelName + ", error=" + SDL_GetError());
@@ -1860,7 +1868,7 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
          maxX = std::max(maxX, p.x);
          maxY = std::max(maxY, p.y);
       }
-      pMergedSurface = SDL_CreateSurface(pTextSurface->w + maxX - minX, pTextSurface->h + maxY - minY, SDL_PIXELFORMAT_RGBA32);
+      pMergedSurface = SDL_CreateSurface(pTextSurface->w + maxX - minX, pTextSurface->h + maxY - minY, SDL_PIXELFORMAT_BGRA32);
       if (!pMergedSurface)
       {
          LOGE("Unable to render text: label=" + params.labelName + ", error=" + SDL_GetError());
@@ -1884,7 +1892,7 @@ PUPLabel::RenderState PUPLabel::UpdateLabelTexture(const TextRenderParams& param
    }
    else
    {
-      pMergedSurface = SDL_CreateSurface(pTextSurface->w + absxoff, pTextSurface->h + absyoff, SDL_PIXELFORMAT_RGBA32);
+      pMergedSurface = SDL_CreateSurface(pTextSurface->w + absxoff, pTextSurface->h + absyoff, SDL_PIXELFORMAT_BGRA32);
       if (!pMergedSurface)
       {
          LOGE("Unable to render text: label=" + params.labelName + ", error=" + SDL_GetError());

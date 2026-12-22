@@ -42,18 +42,6 @@
 #include <locale>
 #endif
 
-#if defined(_M_IX86) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2) || defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64) || defined(__i386__) || defined(__i386) || defined(__i486__) || defined(__i486) || defined(i386) || defined(__ia64__) || defined(__x86_64__)
- #define ENABLE_SSE_OPTIMIZATIONS
- #include <xmmintrin.h>
-#elif (defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && (!defined(__ARM_ARCH) || __ARM_ARCH >= 7)
- #define ENABLE_SSE_OPTIMIZATIONS
- #include "sse2neon.h" // from https://github.com/DLTcollab/sse2neon
-#endif
-
-#ifdef __SSSE3__
- #include <tmmintrin.h>
-#endif
-
 LPI_USE_CPP();
 #define LOGD UpscaleDMD::LPI_LOGD_CPP
 #define LOGI UpscaleDMD::LPI_LOGI_CPP
@@ -143,7 +131,7 @@ public:
       : m_dmdSrc(dmdSrc)
       , m_upscaledDmd(msgApi, endpointId, CTLPI_DISPLAY_GET_SRC_MSG, CTLPI_DISPLAY_ON_SRC_CHG_MSG)
    {
-      m_frameFormat = m_dmdSrc.frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F ? CTLPI_DISPLAY_FORMAT_LUM32F : CTLPI_DISPLAY_FORMAT_SRGB888;
+      m_frameFormat = m_dmdSrc.frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F ? CTLPI_DISPLAY_FORMAT_LUM32F : CTLPI_DISPLAY_FORMAT_SBGRA8888;
       LOGI(std::format("DMD Upscaler setup for source [endpointId={}.{}, {}x{} fmt={}]", m_dmdSrc.id.endpointId, m_dmdSrc.id.resId, m_dmdSrc.width, m_dmdSrc.height, m_dmdSrc.frameFormat));
 
       const DisplaySrcId displayId = { //
@@ -169,10 +157,9 @@ public:
       }
       else
       {
-         m_rgbFrame[0].resize(displayId.width * displayId.height * 3);
-         m_rgbFrame[1].resize(displayId.width * displayId.height * 3);
-         memset(m_rgbFrame[0].data(), 0, m_rgbFrame[0].size());
-         m_renderedFrame.store(m_rgbFrame[0].data());
+         m_bgraFrame[0].assign(displayId.width * displayId.height, 0xFF000000u);
+         m_bgraFrame[1].resize(displayId.width * displayId.height);
+         m_renderedFrame.store(m_bgraFrame[0].data());
       }
       m_upscaledDmd.AddItem(displayId);
 
@@ -212,20 +199,6 @@ private:
    
    void ProcessFrame()
    {
-#ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3: static if the build targets it, else checked at runtime (MSVC GL/DX9: SSE2)
-#if !defined(__SSSE3__) && !(defined(_M_ARM) || defined(_M_ARM64) || defined(__arm__) || defined(__arm64__) || defined(__aarch64__)) && defined(_MSC_VER)
-      static int ssse3_supported = -1;
-      if (ssse3_supported == -1)
-      {
-         int cpuInfo[4];
-         __cpuid(cpuInfo, 1);
-         ssse3_supported = (cpuInfo[2] & (1 << 9));
-      }
-#else
-      constexpr bool ssse3_supported = true;
-#endif
-#endif
-
       // Request last frame and process it
       const DisplayFrame srcFrame = m_dmdSrc.GetRenderFrame(m_dmdSrc.callContext);
       if (srcFrame.frame == nullptr || srcFrame.frameId == m_renderFrameId)
@@ -233,6 +206,11 @@ private:
       m_renderFrameId = srcFrame.frameId;
 
       const unsigned int dmdSrcSize = m_dmdSrc.width * m_dmdSrc.height;
+      // Colour pixels are packed as each upscaler reads them: xBRZ takes 0x00RRGGBB (b,g,r,a bytes, which is also the output
+      // format), ScaleFX and Super-XBR red in the low byte, MMPX either
+      const bool bgra = (upscalerMode == UpscalerMode::UM_MMPX_2x) || (upscalerMode >= UpscalerMode::UM_xBRZ_2x && upscalerMode <= UpscalerMode::UM_xBRZ_6x);
+      const auto pack = [bgra](const uint32_t r, const uint32_t g, const uint32_t b)
+      { return 0xFF000000u | (g << 8) | (bgra ? ((r << 16) | b) : ((b << 16) | r)); };
       if (m_dmdSrc.frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F)
       {
          const float* const __restrict frame = static_cast<const float*>(srcFrame.frame);
@@ -260,10 +238,16 @@ private:
          const uint8_t* const __restrict frame = static_cast<const uint8_t*>(srcFrame.frame);
          for (unsigned int ofs = 0; ofs < dmdSrcSize; ++ofs)
          {
-            const uint32_t r = frame[ofs * 3 + 0];
-            const uint32_t g = frame[ofs * 3 + 1];
-            const uint32_t b = frame[ofs * 3 + 2];
-            m_rgbaSrcFrame[ofs] = r | (g << 8) | (b << 16) | 0xFF000000u;
+            m_rgbaSrcFrame[ofs] = pack(frame[ofs * 3 + 0], frame[ofs * 3 + 1], frame[ofs * 3 + 2]);
+         }
+      }
+      else if (m_dmdSrc.frameFormat == CTLPI_DISPLAY_FORMAT_SBGRA8888)
+      {
+         const uint32_t* const __restrict frame = static_cast<const uint32_t*>(srcFrame.frame);
+         for (unsigned int ofs = 0; ofs < dmdSrcSize; ++ofs)
+         {
+            const uint32_t p = frame[ofs];
+            m_rgbaSrcFrame[ofs] = pack((p >> 16) & 0xFFu, (p >> 8) & 0xFFu, p & 0xFFu);
          }
       }
       else if (m_dmdSrc.frameFormat == CTLPI_DISPLAY_FORMAT_SRGB565)
@@ -276,7 +260,7 @@ private:
          for (unsigned int ofs = 0; ofs < dmdSrcSize; ++ofs)
          {
             const uint16_t rgb565 = frame[ofs];
-            m_rgbaSrcFrame[ofs] = 0xFF000000u | ((uint32_t)lum32[rgb565 & 0x1F] << 16) | ((uint32_t)lum64[(rgb565 >> 5) & 0x3F] << 8) | (uint32_t)lum32[(rgb565 >> 11) & 0x1F];
+            m_rgbaSrcFrame[ofs] = pack(lum32[(rgb565 >> 11) & 0x1F], lum64[(rgb565 >> 5) & 0x3F], lum32[rgb565 & 0x1F]);
          }
       }
 
@@ -318,37 +302,20 @@ private:
          m_renderedFrame.store(m_lumFrame[m_targetBuffer].data());
       }
       else
-      { // RGBx -> RGB
-         const size_t displaySize = m_rgbFrame[m_targetBuffer].size() / 3;
-         size_t ofs = 0;
-#ifdef ENABLE_SSE_OPTIMIZATIONS // actually uses SSSE3
-         if (ssse3_supported)
-         {
-            // Process 16 pixels at a time
-            const unsigned int simdCount = displaySize & ~15u;
-            const __m128i shuffle = _mm_setr_epi8(0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, -1, -1, -1, -1);
-            const __m128i shuffle2 = _mm_setr_epi8(-1, -1, -1, -1, 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14);
-            for (; ofs < simdCount; ofs += 16)
+      { // To b,g,r,a bytes, opaque (xBRZ does not keep alpha): only red and blue to swap when packed with red in the low byte
+         const size_t displaySize = m_bgraFrame[m_targetBuffer].size();
+         const uint32_t* const __restrict src = m_rgbaDstFrame.data();
+         uint32_t* const __restrict dst = m_bgraFrame[m_targetBuffer].data();
+         if (bgra)
+            for (size_t ofs = 0; ofs < displaySize; ++ofs)
+               dst[ofs] = src[ofs] | 0xFF000000u;
+         else
+            for (size_t ofs = 0; ofs < displaySize; ++ofs)
             {
-               const __m128i* const __restrict rdf = reinterpret_cast<const __m128i*>(&m_rgbaDstFrame[ofs]);
-               const __m128i col[4] = { _mm_shuffle_epi8(_mm_loadu_si128(rdf), shuffle), _mm_shuffle_epi8(_mm_loadu_si128(rdf + 1), shuffle),
-                  _mm_shuffle_epi8(_mm_loadu_si128(rdf + 2), shuffle), _mm_shuffle_epi8(_mm_loadu_si128(rdf + 3), shuffle2) };
-               __m128i* const __restrict rf = reinterpret_cast<__m128i*>(&m_rgbFrame[m_targetBuffer][ofs * 3]);
-               _mm_storeu_si128(rf, _mm_or_si128(col[0], _mm_slli_si128(col[1], 12)));
-               _mm_storeu_si128(rf + 1, _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(col[1]), _mm_castsi128_ps(col[2]), _MM_SHUFFLE(1, 0, 2, 1))));
-               _mm_storeu_si128(rf + 2, _mm_or_si128(_mm_srli_si128(col[2], 8), col[3]));
+               const uint32_t col = src[ofs];
+               dst[ofs] = 0xFF000000u | (col & 0x0000FF00u) | ((col & 0xFFu) << 16) | ((col >> 16) & 0xFFu);
             }
-         }
-         // Handle remaining pixels
-#endif
-         for (; ofs < displaySize; ++ofs)
-         {
-            const uint32_t col = m_rgbaDstFrame[ofs];
-            m_rgbFrame[m_targetBuffer][ofs * 3 + 0] = col & 0xFFu;
-            m_rgbFrame[m_targetBuffer][ofs * 3 + 1] = (col >> 8) & 0xFFu;
-            m_rgbFrame[m_targetBuffer][ofs * 3 + 2] = (col >> 16) & 0xFFu;
-         }
-         m_renderedFrame.store(m_rgbFrame[m_targetBuffer].data());
+         m_renderedFrame.store(m_bgraFrame[m_targetBuffer].data());
       }
       m_targetBuffer = 1 - m_targetBuffer;
    }
@@ -378,7 +345,7 @@ private:
    std::vector<uint32_t> m_rgbaSrcFrame;
    std::vector<uint32_t> m_rgbaDstFrame;
    unsigned int m_targetBuffer = 0; // Double buffering to avoid tearing when the upscaler thread is running while the display thread is reading the last frame
-   std::vector<uint8_t> m_rgbFrame[2];
+   std::vector<uint32_t> m_bgraFrame[2]; // b,g,r,a bytes (CTLPI_DISPLAY_FORMAT_SBGRA8888)
    std::vector<float> m_lumFrame[2];
 };
 

@@ -7,6 +7,7 @@
 #include <charconv>
 #include <format>
 #include <algorithm>
+#include <vector>
 
 #include "plugins/VPXPlugin.h"
 #include "plugins/ColorSpace.h"
@@ -231,7 +232,8 @@ private:
       case CTLPI_DISPLAY_FORMAT_LUM32F:
       {
          const float* const __restrict luminanceData = static_cast<const float*>(frame.frame);
-         uint8_t* const __restrict rgb24Data = new uint8_t[dmdSource.width * dmdSource.height * 3];
+         m_rgb24Data.resize(dmdSource.width * dmdSource.height * 3);
+         uint8_t* const __restrict rgb24Data = m_rgb24Data.data();
 
          const uint32_t tintR = (uint32_t)lumTintRProp_Val;
          const uint32_t tintG = (uint32_t)lumTintGProp_Val;
@@ -251,13 +253,28 @@ private:
          }
 
          m_pDmd->UpdateRGB24Data(rgb24Data, dmdSource.width, dmdSource.height);
-         delete[] rgb24Data;
       }
       break;
 
       case CTLPI_DISPLAY_FORMAT_SRGB888: m_pDmd->UpdateRGB24Data(static_cast<const uint8_t*>(frame.frame), dmdSource.width, dmdSource.height); break;
 
       case CTLPI_DISPLAY_FORMAT_SRGB565: m_pDmd->UpdateRGB16Data((const uint16_t*)frame.frame, dmdSource.width, dmdSource.height); break;
+
+      case CTLPI_DISPLAY_FORMAT_SBGRA8888:
+      {
+         const uint8_t* const __restrict bgra = static_cast<const uint8_t*>(frame.frame);
+         const unsigned int wh = dmdSource.width * dmdSource.height;
+         m_rgb24Data.resize(wh * 3);
+         uint8_t* const __restrict rgb24Data = m_rgb24Data.data();
+         for (unsigned int i = 0; i < wh; ++i)
+         {
+            rgb24Data[i * 3    ] = bgra[i * 4 + 2];
+            rgb24Data[i * 3 + 1] = bgra[i * 4 + 1];
+            rgb24Data[i * 3 + 2] = bgra[i * 4    ];
+         }
+         m_pDmd->UpdateRGB24Data(rgb24Data, dmdSource.width, dmdSource.height);
+      }
+      break;
       }
    }
 
@@ -288,6 +305,7 @@ private:
    std::thread m_dumpThread;
    std::atomic<bool> m_isRunning = true;
    int m_lastFrameID = 0;
+   std::vector<uint8_t> m_rgb24Data; // Conversion buffer for the frame formats DMDUtil does not take as they are, kept between frames
 };
 
 

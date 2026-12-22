@@ -472,8 +472,9 @@ const DisplaySrcId *ResURIResolver::GetDefaultDisplaySource(const std::vector<Di
          || (dsSize < sSize)
          // Priority 3: Favor color over monochrome
          || (dsSize == sSize && displaySource->frameFormat != source.frameFormat && displaySource->frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F)
-         // Priority 4: Favor RGB8 over other formats
-         || (dsSize == sSize && displaySource->frameFormat != source.frameFormat && source.frameFormat == CTLPI_DISPLAY_FORMAT_SRGB888)
+         // Priority 4: Favor 8 bits per channel colour over other formats
+         || (dsSize == sSize && displaySource->frameFormat != source.frameFormat && displaySource->frameFormat != CTLPI_DISPLAY_FORMAT_SRGB888 && displaySource->frameFormat != CTLPI_DISPLAY_FORMAT_SBGRA8888
+            && (source.frameFormat == CTLPI_DISPLAY_FORMAT_SRGB888 || source.frameFormat == CTLPI_DISPLAY_FORMAT_SBGRA8888))
          // Priority 5: Favor the first source provided by an endpoint
          || (dsSize == sSize && displaySource->frameFormat == source.frameFormat && displaySource->id.resId > source.id.resId))
       {

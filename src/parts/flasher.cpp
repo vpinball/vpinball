@@ -1007,9 +1007,10 @@ void Flasher::UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayStat
       return;
 
    BaseTexture::Update(m_renderFrame, display.source->width, display.source->height,
-        display.source->frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F  ? BaseTexture::BW_FP32
-      : display.source->frameFormat == CTLPI_DISPLAY_FORMAT_SRGB565 ? BaseTexture::SRGB565
-                                                                    : BaseTexture::SRGB,
+        display.source->frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F    ? BaseTexture::BW_FP32
+      : display.source->frameFormat == CTLPI_DISPLAY_FORMAT_SRGB565   ? BaseTexture::SRGB565
+      : display.source->frameFormat == CTLPI_DISPLAY_FORMAT_SBGRA8888 ? BaseTexture::SBGRA
+                                                                      : BaseTexture::SRGB,
       display.state.frame);
    if (legacyUnlitDots)
       AddLegacyUnlitDots(display, m_renderFrame.get());

@@ -15,6 +15,18 @@
 
 namespace
 {
+// BGRA8 textures take SBGRA bitmaps as they are, when the backend can sample them as sRGB, blit/render into them, and generate their
+// mipmaps itself: on Direct3D 12 and WebGPU sRGB mipmaps come from the custom compute shader (see GetCoreTexture), which only takes
+// RGBA8, so SBGRA is widened to RGBA8 there as before
+bool IsBGRA8Usable()
+{
+   const bgfx::RendererType::Enum renderer = bgfx::getRendererType();
+   return renderer != bgfx::RendererType::Enum::Direct3D12 && renderer != bgfx::RendererType::Enum::WebGPU
+       && 0 != (bgfx::getCaps()->formats[bgfx::TextureFormat::Enum::BGRA8] & BGFX_CAPS_FORMAT_TEXTURE_MIP_AUTOGEN)
+       && bgfx::isTextureValid(1, false, 1, bgfx::TextureFormat::Enum::BGRA8, BGFX_TEXTURE_SRGB | BGFX_TEXTURE_RT | BGFX_TEXTURE_BLIT_DST)
+       && bgfx::isTextureValid(1, false, 1, bgfx::TextureFormat::Enum::BGRA8, BGFX_TEXTURE_NONE | BGFX_TEXTURE_RT | BGFX_TEXTURE_BLIT_DST);
+}
+
 bgfx::TextureFormat::Enum UncompressedBgfxFormat(BaseTexture::Format format)
 {
    switch (format)
@@ -30,19 +42,21 @@ bgfx::TextureFormat::Enum UncompressedBgfxFormat(BaseTexture::Format format)
    case BaseTexture::RGBA_FP16: return bgfx::TextureFormat::Enum::RGBA16F;
    case BaseTexture::RGB_FP32: return bgfx::TextureFormat::Enum::RGBA32F;
    case BaseTexture::RGBA_FP32: return bgfx::TextureFormat::Enum::RGBA32F;
+   case BaseTexture::SBGRA: return IsBGRA8Usable() ? bgfx::TextureFormat::Enum::BGRA8 : bgfx::TextureFormat::Enum::RGBA8;
    default: assert(false); return bgfx::TextureFormat::Enum::RGBA8; // Unsupported texture format
    }
 }
 }
 #endif
 
-Sampler::Sampler(RenderDevice* rd, string name, std::shared_ptr<const BaseTexture> surf, const bool force_linear_rgb)
+Sampler::Sampler(RenderDevice* rd, string name, std::shared_ptr<const BaseTexture> surf, const bool force_linear_rgb, const bool dynamic)
    : m_type(SurfaceType::RT_DEFAULT)
    , m_name(std::move(name))
    , m_ownTexture(true)
    , m_rd(rd)
    , m_width(surf->width())
    , m_height(surf->height())
+   , m_dynamic(dynamic)
 {
    // Callers can substitute RenderDevice::m_fallbackTexture, so there is (mostly) something to upload
    assert(surf != nullptr);
@@ -69,7 +83,7 @@ Sampler::Sampler(RenderDevice* rd, string name, std::shared_ptr<const BaseTextur
       format = colorFormat::RGBA;
    else if (surf->m_format == BaseTexture::SRGB)
       format = force_linear_rgb ? colorFormat::RGB : colorFormat::SRGB;
-   else if (surf->m_format == BaseTexture::SRGBA)
+   else if (surf->m_format == BaseTexture::SRGBA || surf->m_format == BaseTexture::SBGRA) // SBGRA: uploaded as is, R and B swizzled back by CreateTexture
       format = force_linear_rgb ? colorFormat::RGBA : colorFormat::SRGBA;
    else if (surf->m_format == BaseTexture::RGB_FP16)
       format = colorFormat::RGB16F;
@@ -630,6 +644,12 @@ void Sampler::UpdateTexture(std::shared_ptr<const BaseTexture> surf, const bool 
       ref->surf = surf->Convert(BaseTexture::RGBA_FP32);
       break;
    case BaseTexture::RGBA_FP32: assert(m_bgfx_format == bgfx::TextureFormat::Enum::RGBA32F); break;
+   case BaseTexture::SBGRA:
+      if (m_bgfx_format == bgfx::TextureFormat::Enum::RGBA8)
+         ref->surf = surf->Convert(BaseTexture::SRGBA);
+      else
+         assert(m_bgfx_format == bgfx::TextureFormat::Enum::BGRA8);
+      break;
    default: assert(false); break;
    }
 
@@ -649,7 +669,7 @@ void Sampler::UpdateTexture(std::shared_ptr<const BaseTexture> surf, const bool 
       format = colorFormat::RGBA;
    else if (surf->m_format == BaseTexture::SRGB)
       format = colorFormat::SRGB;
-   else if (surf->m_format == BaseTexture::SRGBA)
+   else if (surf->m_format == BaseTexture::SRGBA || surf->m_format == BaseTexture::SBGRA) // SBGRA: R and B swizzled back by the texture (see CreateTexture)
       format = colorFormat::SRGBA;
    else if (surf->m_format == BaseTexture::RGB_FP16)
       format = colorFormat::RGB16F;
@@ -741,6 +761,13 @@ GLuint Sampler::CreateTexture(const std::shared_ptr<const BaseTexture>& surf, un
       glTexParameteri(m_texTarget, GL_TEXTURE_SWIZZLE_A, GL_GREEN);
       Format = RGB8;
    }
+   else if (surf->m_format == BaseTexture::SBGRA)
+   { // b,g,r,a bytes uploaded as GL_RGBA: the swizzle swaps R and B back, so neither GL nor GL ES needs a BGRA upload format
+      glTexParameteri(m_texTarget, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
+      glTexParameteri(m_texTarget, GL_TEXTURE_SWIZZLE_G, GL_GREEN);
+      glTexParameteri(m_texTarget, GL_TEXTURE_SWIZZLE_B, GL_RED);
+      glTexParameteri(m_texTarget, GL_TEXTURE_SWIZZLE_A, GL_ALPHA);
+   }
    else
    { //Default
       glTexParameteri(m_texTarget, GL_TEXTURE_SWIZZLE_R, GL_RED);
@@ -750,7 +777,7 @@ GLuint Sampler::CreateTexture(const std::shared_ptr<const BaseTexture>& surf, un
    }
 
    colorFormat comp_format = Format;
-   if (m_rd->m_compressTextures && ((Width & 3) == 0) && ((Height & 3) == 0) && (Width > 256) && (Height > 256))
+   if (!m_dynamic && m_rd->m_compressTextures && ((Width & 3) == 0) && ((Height & 3) == 0) && (Width > 256) && (Height > 256))
    {
       if (col_type == GL_FLOAT || col_type == GL_HALF_FLOAT)
       {
@@ -825,7 +852,7 @@ IDirect3DTexture9* Sampler::CreateSystemTexture(std::shared_ptr<const BaseTextur
    case BaseTexture::BW_FP32: texformat = colorFormat::RED32F; break;
    default:
       texformat = colorFormat::RGBA8;
-      if (m_rd->m_compressTextures && ((texwidth & 3) == 0) && ((texheight & 3) == 0) && (texwidth > 256) && (texheight > 256))
+      if (!m_dynamic && m_rd->m_compressTextures && ((texwidth & 3) == 0) && ((texheight & 3) == 0) && (texwidth > 256) && (texheight > 256))
          texformat = colorFormat::DXT5;
    }
 
@@ -903,6 +930,10 @@ IDirect3DTexture9* Sampler::CreateSystemTexture(std::shared_ptr<const BaseTextur
    else if ((basetexformat == BaseTexture::RGBA || basetexformat == BaseTexture::SRGBA) && is8bit)
    {
       copy_bgra_rgba<false>((unsigned int*)locked.pBits, (const unsigned int*)(surf->datac()), (size_t)texwidth * texheight);
+   }
+   else if (basetexformat == BaseTexture::SBGRA && is8bit)
+   {
+      memcpy(locked.pBits, surf->datac(), (size_t)texwidth * texheight * 4); // A8R8G8B8 is b,g,r,a in memory
    }
    else if (basetexformat == BaseTexture::SRGB565 && texformat == colorFormat::RGB5)
    {

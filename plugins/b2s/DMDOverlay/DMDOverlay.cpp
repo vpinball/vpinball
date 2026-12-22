@@ -117,6 +117,9 @@ void Renderer::Render(VPXRenderContext2D* ctx, Display& display, VPXTexture artw
       case CTLPI_DISPLAY_FORMAT_SRGB565:
          m_vpxApi->UpdateTexture(&m_dmdTex, displayState.source->width, displayState.source->height, VPXTextureFormat::VPXTEXFMT_sRGB565, displayState.state.frame);
          break;
+      case CTLPI_DISPLAY_FORMAT_SBGRA8888:
+         m_vpxApi->UpdateTexture(&m_dmdTex, displayState.source->width, displayState.source->height, VPXTextureFormat::VPXTEXFMT_sBGRA8, displayState.state.frame);
+         break;
       default: return;
       }
       m_uploadedSrc = *displayState.source;

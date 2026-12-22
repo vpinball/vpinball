@@ -86,6 +86,10 @@ template <typename T> constexpr T saturate(const T x) { const T c = x < T { 1 } 
 extern MediaAPI *mediaApi;
 
 // Rendering provided through plugin messages
+// Surfaces are uploaded as they are when their bytes are r,g,b,a (SDL_PIXELFORMAT_RGBA32) or b,g,r,a (SDL_PIXELFORMAT_BGRA32, which is
+// what SDL_ttf renders and many image decoders produce), other formats are converted to RGBA32 first
+inline bool IsUploadableFormat(const SDL_PixelFormat format) { return format == SDL_PIXELFORMAT_RGBA32 || format == SDL_PIXELFORMAT_BGRA32; }
+inline VPXTextureFormat GetTextureFormat(const SDL_Surface* surf) { return surf->format == SDL_PIXELFORMAT_BGRA32 ? VPXTEXFMT_sBGRA8 : VPXTEXFMT_sRGBA8; }
 extern VPXTexture CreateTexture(SDL_Surface* surf);
 extern VPXTextureInfo* GetTextureInfo(VPXTexture texture);
 extern void UpdateTexture(VPXTexture* texture, int width, int height, VPXTextureFormat format, const void *image);

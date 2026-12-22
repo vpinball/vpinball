@@ -361,6 +361,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    try
    {
       m_renderer = std::make_unique<Renderer>(m_ptable, m_playfieldWnd, m_videoSyncMode, stereo3D);
+      m_deviceSyncMode = m_videoSyncMode; // As adjusted by the render device (see ApplyFramePacingSettings)
       if (m_playMode == PlayMode::CaptureAttract)
          m_renderer->EnableCapturePlayfieldOutput(m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight, m_captureOptions.uiRotationQuarterTurns);
    }
@@ -487,6 +488,17 @@ void Player::ApplyFramePacingSettings()
    if (m_maxFramerate == 0.f) // 0 is unbound refresh rate
       m_maxFramerate = 10000.f;
    m_videoSyncMode = static_cast<VideoSyncMode>(m_ptable->GetSettings().GetPlayer_SyncMode());
+   if (m_renderer)
+   {
+      // In-place table switch: limited to what the render device supports (see its constructor). BGFX selects the synchronization on
+      // each frame but has no adaptive VSync. OpenGL and DX9 set it at device creation, so the session keeps its first table's mode
+#if defined(ENABLE_BGFX)
+      if (m_videoSyncMode == VideoSyncMode::VSM_ADAPTIVE_VSYNC)
+         m_videoSyncMode = VideoSyncMode::VSM_VSYNC;
+#else
+      m_videoSyncMode = m_deviceSyncMode;
+#endif
+   }
    if (m_videoSyncMode != VideoSyncMode::VSM_NONE)
    {
       if (m_maxFramerate > pfRefreshRate)
