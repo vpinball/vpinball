@@ -1605,6 +1605,7 @@ RenderTarget* RenderView::ApplyBallMotionBlur(RenderTarget* beforeTonemapRT, Ren
       ShaderState* shaderState;
       Vertex3D_TexelOnly* vertices;
       vec4 prevBall;
+      vec3 renderedScale;
    };
    std::array<BlurDraw, 16> blurDraws;
    int nQuads = 0;
@@ -1630,7 +1631,8 @@ RenderTarget* RenderView::ApplyBallMotionBlur(RenderTarget* beforeTonemapRT, Ren
       rd->m_FBShader->SetTechnique(ShaderTechnique::fb_motionblur);
       rd->DrawTexturedQuad(rd->m_FBShader, verts);
       RenderCommand* const blurCmd = rd->GetCurrentPass()->m_commands.back();
-      blurDraws[nQuads] = { pball, blurCmd->GetShaderState(), static_cast<Vertex3D_TexelOnly*>(blurCmd->GetQuadVertices()), vec4(pball->m_lastRenderedPos, pball->GetRadius()) };
+      blurDraws[nQuads]
+         = { pball, blurCmd->GetShaderState(), static_cast<Vertex3D_TexelOnly*>(blurCmd->GetQuadVertices()), vec4(pball->m_lastRenderedPos, pball->GetRadius()), pball->m_lastRenderedScale };
       nQuads++;
    }
    if (nQuads == 0)
@@ -1653,21 +1655,27 @@ RenderTarget* RenderView::ApplyBallMotionBlur(RenderTarget* beforeTonemapRT, Ren
          {
             Ball* const pball = blur.ball;
             RenderTarget* const tempRT = GetMotionBlurBufferTexture();
-            const vec3 posl = pball->GetPosition() + m_renderer->m_renderDevice->GetPredictedDisplayDelay() * pball->GetVelocity();
+            vec3 posl = pball->m_hitBall.m_d.m_pos;
+            if (g_pplayer->IsPlaying())
+            {
+               const float delay
+                  = (float)(static_cast<double>(SDL_GetTicksNS() / 1000 - g_pplayer->m_timeUpdateTimeStamp) / 1000000.) + m_renderer->m_renderDevice->GetPredictedDisplayDelay() + 0.001f;
+               posl += delay * pball->m_hitBall.m_d.m_vel;
+            }
             const vec3 newPos = view.MultiplyVectorNoPerspective(posl);
             const int nEyes = m_renderer->m_renderDevice->m_nEyes;
 
             // Clip space bounds (xMin, xMax, yMin, yMax) of the ball at its previous and new positions
             float bounds[2][4] = { { FLT_MAX, -FLT_MAX, FLT_MAX, -FLT_MAX }, { FLT_MAX, -FLT_MAX, FLT_MAX, -FLT_MAX } };
             const vec3 ballPos[2] = { pball->m_lastRenderedPos, newPos };
+            const Matrix3D unitToView = UnitBallToViewTransform(blur.renderedScale, view);
             bool behindCamera = false;
             for (int k = 0; k < 2; k++)
                for (int eye = 0; eye < nEyes; eye++)
                {
                   // Same bound as the ball impostor (exact ellipsoid outline): the 35-sample computeProjBounds bound falls
                   // ~10% short of it, leaving the bright rim outside the blurred/copied region with a seam that crawls
-                  const Matrix3D ballToClip
-                     = Matrix3D::MatrixScale(pball->m_hitBall.m_d.m_radius) * Matrix3D::MatrixTranslate(ballPos[k].x, ballPos[k].y, ballPos[k].z) * GetMVP().GetFlippedProj(eye);
+                  const Matrix3D ballToClip = unitToView * Matrix3D::MatrixTranslate(ballPos[k].x, ballPos[k].y, ballPos[k].z) * GetMVP().GetFlippedProj(eye);
                   float zMin; // Nearest depth, unused here
                   behindCamera |= !AccumulateUnitSphereClipBounds(ballToClip, bounds[k][0], bounds[k][1], bounds[k][2], bounds[k][3], zMin);
                }
@@ -1758,6 +1766,10 @@ RenderTarget* RenderView::ApplyBallMotionBlur(RenderTarget* beforeTonemapRT, Ren
             vec4 balls[MAX_BALL_SHADOW] = {};
             balls[0] = vec4(newPos, pball->GetRadius());
             balls[1] = blur.prevBall;
+            const Matrix3D viewToUnit = Matrix3D::MatrixInverse(unitToView);
+            balls[2] = vec4(viewToUnit._11, viewToUnit._21, viewToUnit._31, 0.f);
+            balls[3] = vec4(viewToUnit._12, viewToUnit._22, viewToUnit._32, 0.f);
+            balls[4] = vec4(viewToUnit._13, viewToUnit._23, viewToUnit._33, 0.f);
             blur.shaderState->SetVector(ShaderUniform::balls, balls, MAX_BALL_SHADOW);
          });
    }

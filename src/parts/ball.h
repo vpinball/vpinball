@@ -119,6 +119,8 @@ inline bool AccumulateUnitSphereClipBounds(const Matrix3D &toClip, float &xMin, 
    return true;
 }
 
+inline Matrix3D UnitBallToViewTransform(const Vertex3Ds &radii, const Matrix3D &view) { return Matrix3D::MatrixScale(radii.x, radii.y, radii.z) * view.GetRotationPart(); }
+
 class BallData final : public BaseProperty
 {
 public:
@@ -261,6 +263,7 @@ public:
    static const AntiStretchHelper m_ash;
 
    Vertex3Ds m_lastRenderedPos; // position where last render occured
+   Vertex3Ds m_lastRenderedScale { 1.f, 1.f, 1.f }; // radii of the rendered anti-stretched ellipsoid
 
    bool m_runtimeBall = false; // Created by the player during a play session (script or automation), not part of the authored table
 

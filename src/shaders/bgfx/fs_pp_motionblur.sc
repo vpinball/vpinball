@@ -8,7 +8,7 @@ $input v_texcoord0
 
 #include "common.sh"
 
-#define NUM_BALLS 16 // Only the first 2 are used, but the size must match the ball shadows uniform of the same name // also adapt renderview and shader when changing
+#define NUM_BALLS 16 // The first 5 are used (2 positions, then the inverse ellipsoid transform), but the size must match the ball shadows uniform of the same name // also adapt renderview and shader when changing
 uniform vec4 balls[NUM_BALLS];
 #ifdef STEREO
 	uniform mat4 matProj[2];
@@ -26,6 +26,11 @@ SAMPLER2DSTEREO(tex_depth,        4); // Current Render DepthBuffer
 
 #define tex_prev_render tex_bloom
 #define tex_cur_render  tex_fb_filtered
+
+vec3 viewToUnitSphere(const vec3 v)
+{
+	return vec3(dot(v, balls[2].xyz), dot(v, balls[3].xyz), dot(v, balls[4].xyz));
+}
 
 void main()
 {
@@ -50,30 +55,46 @@ void main()
 	#endif
 	pixelPos.xyz /= pixelPos.w;
 
-	// Compute camera ray, knowing that camera is always at origin in world/view space
-	const vec3 rayDirection = normalize(pixelPos.xyz);
+	// Compute the camera ray. The projection center is not always the view space origin (scene scale, layback, stereo eye shift, ...)
+	#ifdef STEREO
+		vec4 rayPos0 = mul(matProjInv[int(v_eye)], vec4(projPos.xy, 0.0, 1.0));
+		vec4 rayPos1 = mul(matProjInv[int(v_eye)], vec4(projPos.xy, 1.0, 1.0));
+	#else
+		vec4 rayPos0 = mul(matProjInv, vec4(projPos.xy, 0.0, 1.0));
+		vec4 rayPos1 = mul(matProjInv, vec4(projPos.xy, 1.0, 1.0));
+	#endif
+	rayPos0.xyz /= rayPos0.w;
+	rayPos1.xyz /= rayPos1.w;
+	const vec3 rayOrigin = rayPos0.xyz;
+	const vec3 rayDirection = normalize(rayPos1.xyz - rayPos0.xyz);
+	const float pixelDepth = dot(pixelPos.xyz - rayOrigin, rayDirection);
 
 	// Integrate over nSamples samples (nSamples+1 positions excluding the previous one which was already part of the previous displayed frame)
 	const vec3 ball_pos = balls[0].xyz;
 	const vec3 prev_ball_pos = balls[1].xyz;
-	const float ball_r2 = balls[0].w * balls[0].w;
+	const vec3 rayUnit = viewToUnitSphere(rayDirection);
+	const float rayUnitLen2 = dot(rayUnit, rayUnit);
+	const vec3 rayOriginUnit = viewToUnitSphere(rayOrigin);
+	const vec3 ballUnit = viewToUnitSphere(ball_pos);
+	const vec3 prevBallUnit = viewToUnitSphere(prev_ball_pos);
 
 	// Start with current ball position, as it allows to detect occluded pixel and select the best background (no ball) color source
 	vec3 color = texStereoNoLod(tex_cur_render, screenUV).rgb;
 	vec3 noIntersectColor;
 	bool depth_is_not_ball = true;
 	{
-		// Optimized ray / sphere intersection for a ray origin at origin (camera is always at origin)
-		const float b = dot(rayDirection, ball_pos);
-		const float c = dot(ball_pos,     ball_pos) - ball_r2 * 1.15; // 1.15 is a magic number to avoid acne at the border of the ball (wrongly considering there is no intersection when the pixel is partially occluded by the ball)
-		const float det = b * b - c;
+		// Ray / ellipsoid intersection
+		const vec3 ballOfsUnit = ballUnit - rayOriginUnit;
+		const float b = dot(rayUnit, ballOfsUnit);
+		const float c = dot(ballOfsUnit, ballOfsUnit) - 1.15; // 1.15 is a magic number to avoid acne at the border of the ball (wrongly considering there is no intersection when the pixel is partially occluded by the ball)
+		const float det = b * b - rayUnitLen2 * c;
 		BRANCH if (det < 0.0) {
 			// No intersection with current ball pos: background of the ball is available in current render
 			noIntersectColor = color;
 		} else {
 			// Nearest intersection (other intersection is b + sqrt(det) which is always farther from camera with our setup)
-			const float intersect_pos_z = (b - sqrt(det)) * rayDirection.z;
-			if (pixelPos.z > intersect_pos_z + 1.0) // 1.0 is a magic value to avoid surface acnee
+			const float hit_distance = (b - sqrt(det)) / rayUnitLen2;
+			if (pixelDepth < hit_distance - 1.0) // 1.0 is a magic value to avoid surface acnee
 			{
 				// Ball is behind something, disable motion blur (not fully correct as it may be a transparent object with depth write enabled)
 				gl_FragColor = vec4(color, 1.);
@@ -98,19 +119,22 @@ void main()
 	{
 		const float mix_pos = float(i) * inv_nsamples;
 		const vec3 sample_ball_pos = mix(prev_ball_pos, ball_pos, mix_pos);
-		const float b = dot(rayDirection,    sample_ball_pos);
-		const float c = dot(sample_ball_pos, sample_ball_pos) - ball_r2;
-		const float det = b * b - c;
+		const vec3 sampleBallUnit = mix(prevBallUnit, ballUnit, mix_pos);
+		const vec3 sampleBallOfsUnit = sampleBallUnit - rayOriginUnit;
+		const float b = dot(rayUnit, sampleBallOfsUnit);
+		const float c = dot(sampleBallOfsUnit, sampleBallOfsUnit) - 1.0;
+		const float det = b * b - rayUnitLen2 * c;
 		//const float weight = shutter_function(mix_pos);
 		//weight_sum += weight;
 		const float sqrt_det = sqrt(max(det, 0.0));
-		const float intersect_pos_z = (b - sqrt_det) * rayDirection.z;
-		BRANCH if (det < 0.0 || (depth_is_not_ball && pixelPos.z > intersect_pos_z + 1.0)) { // Samples missing the ball or occluded skip the projections and the 2 fetches below
+		const float hit_distance = (b - sqrt_det) / rayUnitLen2;
+		const vec3 intersect_pos = rayOrigin + hit_distance * rayDirection;
+		BRANCH if (det < 0.0 || (depth_is_not_ball && pixelDepth < hit_distance - 1.0)) { // Samples missing the ball or occluded skip the projections and the 2 fetches below
 			// No intersection: use the selected background render
 			color += noIntersectColor; // * weight;
 		} else {
 			// Intersection: build up render at current sample from corresponding points from previous and current renders
-			const vec3 intersect_ofs = (b - sqrt_det) * rayDirection - sample_ball_pos; // intersection position relative to sphere center
+			const vec3 intersect_ofs = intersect_pos - sample_ball_pos; // intersection position relative to ellipsoid center
 			#ifdef STEREO
 				// FIXME v_eye needs to be flat interpolated, but if declared as such in varying.def.sc, DX11 will fail (OpenGL/Vulkan are good)
 				vec4 cur_proj = mul(matProj[int(round(v_eye))], vec4(ball_pos + intersect_ofs, 1.0));
