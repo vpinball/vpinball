@@ -1423,7 +1423,17 @@ void PropertiesPanel::CameraProperties(PropertyPane &props, ViewSetupID bgSet)
 
    if (props.BeginSection("Visuals"s))
    {
-      ViewSetup *const vs = &props.GetEditedPart<PinTable>(editor.m_table)->GetViewSetup(bgSet);
+      PinTable *const vsTable = props.GetEditedPart<PinTable>(editor.m_table);
+      ViewSetup *const vs = &vsTable->GetViewSetup(bgSet);
+      // Window borders also set the real to virtual world scale: keep the player's real world position (as the in-game point of
+      // view page does) by recomputing the view position for the player position from before the change
+      const auto setWindowZ = [vsTable](ViewSetup *viewSetup, float ViewSetup::*member, float v)
+      {
+         const float screenInclination = vsTable->GetSettings().GetPlayer_ScreenInclination();
+         const vec3 playerPos = viewSetup->GetPlayerPositionFromViewPos(vsTable, screenInclination);
+         viewSetup->*member = v;
+         viewSetup->SetViewPosFromPlayerPosition(vsTable, playerPos, screenInclination);
+      };
       props.Combo<ViewSetup>(
          vs, "View Mode"s, vector { "Legacy"s, "Camera"s, "Window"s }, //
          [](const ViewSetup *viewSetup) { return static_cast<int>(viewSetup->mMode); }, //
@@ -1479,11 +1489,11 @@ void PropertiesPanel::CameraProperties(PropertyPane &props, ViewSetupID bgSet)
          props.InputFloat<ViewSetup>(
             vs, "Window Top Z"s, //
             [](const ViewSetup *viewSetup) { return viewSetup->mWindowTopZOfs; }, //
-            [](ViewSetup *viewSetup, float v) { viewSetup->mWindowTopZOfs = v; }, PropertyPane::Unit::VPLength, 1, "Z coordinate of the window upper border, relative to the playfield");
+            [setWindowZ](ViewSetup *viewSetup, float v) { setWindowZ(viewSetup, &ViewSetup::mWindowTopZOfs, v); }, PropertyPane::Unit::VPLength, 1, "Z coordinate of the window upper border, relative to the playfield");
          props.InputFloat<ViewSetup>(
             vs, "Window Bottom Z"s, //
             [](const ViewSetup *viewSetup) { return viewSetup->mWindowBottomZOfs; }, //
-            [](ViewSetup *viewSetup, float v) { viewSetup->mWindowBottomZOfs = v; }, PropertyPane::Unit::VPLength, 1, "Z coordinate of the window lower border, relative to the playfield");
+            [setWindowZ](ViewSetup *viewSetup, float v) { setWindowZ(viewSetup, &ViewSetup::mWindowBottomZOfs, v); }, PropertyPane::Unit::VPLength, 1, "Z coordinate of the window lower border, relative to the playfield");
       }
       props.InputFloat<ViewSetup>(
          vs, "X Scale"s, //
