@@ -51,16 +51,17 @@ void DimensionManagerDialog::ApplyToTable()
    if (table->IsLocked() || m_editor.IsInspectMode())
       return;
 
-   // One undo step restoring the 4 dimensions, redoable (see PinUndo::MarkForAction)
+   // One undo step restoring the 4 dimensions, redoable (see PinUndo::MarkForAction). Stores the right/bottom bounds that
+   // SetTableWidth/SetHeight write, not the width/height read back (right - left, bottom - top), which differ when left/top are not 0
    struct State
    {
-      float width, height, glassTop, glassBottom;
+      float right, bottom, glassTop, glassBottom;
    };
-   const auto capture = [table]() { return State { table->GetTableWidth(), table->GetHeight(), table->m_glassTopHeight, table->m_glassBottomHeight }; };
+   const auto capture = [table]() { return State { table->m_right, table->m_bottom, table->m_glassTopHeight, table->m_glassBottomHeight }; };
    const auto restore = [table](const State &state)
    {
-      table->SetTableWidth(state.width);
-      table->SetHeight(state.height);
+      table->m_right = state.right;
+      table->m_bottom = state.bottom;
       table->m_glassTopHeight = state.glassTop;
       table->m_glassBottomHeight = state.glassBottom;
    };
