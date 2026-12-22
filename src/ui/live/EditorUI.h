@@ -404,6 +404,7 @@ private:
    std::shared_ptr<string> m_pendingSaveAsPath;
    std::shared_ptr<string> m_pendingLoadPath;
    bool m_pendingSaveAsFolder = false; // Pending 'Save As' result is a folder pack, not a file
+   bool m_confirmSaveAsFolder = false;
    bool m_pendingLoadFolder = false; // Pending 'Load' result is a folder pack, not a file
    std::optional<NewTableTemplate> m_pendingNewTable; // New table template awaiting the 'discard unsaved changes' confirmation
    std::optional<std::filesystem::path> m_pendingRecentPath; // 'Open Recent' path awaiting the 'discard unsaved changes' confirmation
@@ -439,6 +440,7 @@ private:
    ankerl::unordered_dense::set<RenderProbe *> m_liveEditedRenderProbes;
    ankerl::unordered_dense::set<IEditable *> m_liveEditedParts;
    std::unique_ptr<AsyncFileOp> m_fileOp; // Running asynchronous file operation (all editor interaction is blocked while set)
+   void StartSaveAsFileOp();
    void StartFileOp(std::unique_ptr<AsyncFileOp> op);
    void FinishFileOp();
    void RenderFileOpModal();

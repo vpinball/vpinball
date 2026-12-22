@@ -612,6 +612,27 @@ void EditorUI::LoadTableTemplate(const NewTableTemplate templateType)
    StartFileOp(std::move(op));
 }
 
+void EditorUI::StartSaveAsFileOp()
+{
+   if (m_pendingSaveAsPath == nullptr || m_pendingSaveAsPath->empty())
+      return;
+   // The table only takes the picked file as its file once saved (see PinTable::SaveAs)
+   auto op = std::make_unique<AsyncFileOp>();
+   op->type = AsyncFileOp::Type::Save;
+   op->saveAs = true;
+   op->filename = PathFromUTF8(*m_pendingSaveAsPath);
+   op->displayPath = PathToUTF8(op->filename);
+   m_pendingSaveAsPath = nullptr;
+   // A picked folder is a folder pack, created by the save if missing: a trailing separator marks it (a missing 'name.vpx'
+   // folder would otherwise be saved as a .vpx file)
+   if (m_pendingSaveAsFolder)
+   {
+      m_pendingSaveAsFolder = false;
+      op->filename /= "";
+   }
+   StartFileOp(std::move(op));
+}
+
 void EditorUI::StartFileOp(std::unique_ptr<AsyncFileOp> op)
 {
    assert(m_fileOp == nullptr);
@@ -909,21 +930,12 @@ void EditorUI::RenderUI()
    // Apply the file picked by the asynchronous 'Save As' file dialog (deferred to the main thread, in edit mode)
    if (!IsInspectMode() && m_pendingSaveAsPath && !m_pendingSaveAsPath->empty() && m_fileOp == nullptr)
    {
-      // The table only takes the picked file as its file once saved (see PinTable::SaveAs)
-      auto op = std::make_unique<AsyncFileOp>();
-      op->type = AsyncFileOp::Type::Save;
-      op->saveAs = true;
-      op->filename = PathFromUTF8(*m_pendingSaveAsPath);
-      op->displayPath = PathToUTF8(op->filename);
-      m_pendingSaveAsPath = nullptr;
-      // A picked folder is a folder pack, created by the save if missing: a trailing separator marks it (a missing 'name.vpx'
-      // folder would otherwise be saved as a .vpx file)
-      if (m_pendingSaveAsFolder)
-      {
-         m_pendingSaveAsFolder = false;
-         op->filename /= "";
-      }
-      StartFileOp(std::move(op));
+      const std::filesystem::path target = PathFromUTF8(*m_pendingSaveAsPath);
+      std::error_code ec;
+      if (m_pendingSaveAsFolder && !m_confirmSaveAsFolder && std::filesystem::is_directory(target, ec) && !std::filesystem::is_empty(target, ec))
+         m_confirmSaveAsFolder = true;
+      if (!m_confirmSaveAsFolder)
+         StartSaveAsFileOp();
    }
 
    // Apply the file picked by the asynchronous 'Load' file dialog (deferred to the main thread, in edit mode):
@@ -1060,6 +1072,36 @@ void EditorUI::RenderUI()
          m_pendingNewTable.reset();
          m_pendingRecentPath.reset();
          m_pendingClose.reset();
+         ImGui::CloseCurrentPopup();
+      }
+      ImGui::EndPopup();
+   }
+
+   constexpr const char *saveAsFolderTitle = "Save As Pack Folder###ConfirmSaveAsFolder";
+   if (m_confirmSaveAsFolder && !ImGui::IsPopupOpen(saveAsFolderTitle))
+      ImGui::OpenPopup(saveAsFolderTitle);
+   if (ImGui::BeginPopupModal(saveAsFolderTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+   {
+      ImGui::TextWrapped("The selected folder is not empty. Saving the pack into it may overwrite existing files.");
+      if (m_pendingSaveAsPath)
+      {
+         ImGui::NewLine();
+         ImGui::TextDisabled("%s", m_pendingSaveAsPath->c_str());
+      }
+      ImGui::NewLine();
+      if (ImGui::Button("Save anyway"))
+      {
+         ImGui::CloseCurrentPopup();
+         m_confirmSaveAsFolder = false;
+         StartSaveAsFileOp();
+      }
+      ImGui::SameLine();
+      ImGui::SetItemDefaultFocus();
+      if (ImGui::Button("Cancel"))
+      {
+         m_confirmSaveAsFolder = false;
+         m_pendingSaveAsPath = nullptr;
+         m_pendingSaveAsFolder = false;
          ImGui::CloseCurrentPopup();
       }
       ImGui::EndPopup();
