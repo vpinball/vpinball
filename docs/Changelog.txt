@@ -19,6 +19,10 @@ CHANGED SINCE 10.9.0 BETA1/2 (may need attention when updating!):
   (before, it depended on the dot size and the segment shapes: segment glows emitted up to 1.5x the segment light). The DMD default is now 1 (was 0.1, about the same).
   NOTE: to get a physically plausible/correct reproduction of DMDs or Segments, use a HDR display (with large headroom), leave all profile values at their default, and enable the "HDR Ancillary Windows" setting.
 
+- The 'Extra Ball' input action is now 'Extra Ball / Buy-In': the buy-in button of the machine (keyFront in table scripts), default key '2' (was 'B').
+  Mapped cabinet buttons (e.g. the Open Pinball Device buy-in button, gamepads) now map to the buy-in of the tables again, as in 10.8.
+  VPinMAME's debug 'add/remove ball' (keyAddBall) is back on the 'B' key, not mappable, as in 10.8. Mappings of this action from betas are kept and now trigger the buy-in.
+
 ------------------------
 
 Main highlighted features, detailed below:

@@ -416,6 +416,19 @@ void PropertyPane::ResolveUnit(Unit from, Unit& to, int& nDecimalAdjust)
    ConvertUnit(from, to, value, nDecimalAdjust);
 }
 
+int PropertyPane::ExtraDecimals(const float value, const int nDecimals)
+{
+   const int minDecimals = max(0, nDecimals);
+   char buf[64];
+   for (int extra = 0; extra < 4; extra++)
+   {
+      snprintf(buf, sizeof(buf), "%.*f", minDecimals + extra, value);
+      if (strtof(buf, nullptr) == value)
+         return extra;
+   }
+   return 4;
+}
+
 const char* PropertyPane::GetUnitLabel(Unit unit)
 {
    switch (unit)

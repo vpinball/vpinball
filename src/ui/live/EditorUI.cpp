@@ -285,7 +285,8 @@ void EditorUI::TweakTest() { PlayTest(true); }
 
 void EditorUI::PlayTest(const bool tweakMode, const bool cabinetMode)
 {
-   if (IsInspectMode())
+   // A locked table can be played (the play copy stays locked: no editing, no debugger), but not tweak edited
+   if (IsInspectMode() || (tweakMode && m_table->IsLocked()))
       return;
    // The editor visibility overrides must not leak into the duplicated table used for the play session
    RestorePartsVisibility();
@@ -315,7 +316,7 @@ bool EditorUI::IsVRHeadsetAvailable()
 
 void EditorUI::PlayTestVR()
 {
-   if (IsInspectMode() || m_table->IsLocked() || m_fileOp != nullptr)
+   if (IsInspectMode() || m_fileOp != nullptr)
       return;
    if (!IsVRHeadsetAvailable())
    {
@@ -330,9 +331,10 @@ void EditorUI::PlayTestVR()
 
 void EditorUI::SaveTable()
 {
-   if (m_table->IsLocked() || m_fileOp != nullptr)
+   // A locked table is saved as any other (as by the Win32 editor): the lock prevents modifications, and is saved itself
+   if (m_fileOp != nullptr)
    {
-      m_liveUI.PushNotification(m_table->IsLocked() ? "Nothing saved: the table is locked"s : "Nothing saved: a file operation is still in progress"s, 8000);
+      m_liveUI.PushNotification("Nothing saved: a file operation is still in progress"s, 8000);
       return;
    }
    PinTable *saveTable = m_table;
@@ -391,7 +393,7 @@ void EditorUI::SaveTable()
 
 void EditorUI::SaveTableAs()
 {
-   if (IsInspectMode() || m_table->IsLocked() || m_player->m_playfieldWnd == nullptr)
+   if (IsInspectMode() || m_player->m_playfieldWnd == nullptr)
       return;
    m_pendingSaveAsPath = std::make_shared<string>();
    m_pendingSaveAsFolder = false;
@@ -440,7 +442,7 @@ void EditorUI::SaveTableAs()
 
 void EditorUI::SaveTableAsPackFolder()
 {
-   if (IsInspectMode() || m_table->IsLocked() || m_player->m_playfieldWnd == nullptr)
+   if (IsInspectMode() || m_player->m_playfieldWnd == nullptr)
       return;
    m_pendingSaveAsPath = std::make_shared<string>();
    m_pendingSaveAsFolder = true;
@@ -1237,7 +1239,7 @@ void EditorUI::RenderUI()
       else if (ImGui::IsKeyPressed(ImGuiKey_F5) && !io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
       {
          // Play a shallow copy of the edited table
-         if (!IsInspectMode() && !m_table->IsLocked())
+         if (!IsInspectMode())
             PlayTest();
       }
 #ifdef ENABLE_XR

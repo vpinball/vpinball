@@ -86,7 +86,7 @@ Const keyShowDips	= 64                  '(F6)  Deprecated (conflicts with in-gam
 Const keyVPMVolume	= 88                  '(F12) Deprecated (conflicts with in-game UI): VPinMAME volume is now a table option of the in-game UI, only kept for backward compatibility with table scripts referencing it
 
 ' Cabinet switches
-Dim keyAddBall:		keyAddBall		= VPXActionKey(22) '(B)		Add extra ball
+Const keyAddBall	= 48                  '(B)   Add/remove a ball from the table (debug, see vpmAddBall), not the buy-in button (keyFront)
 Dim keyBangBack:	keyBangBack		= VPXActionKey(13) '(T)		Bang Back
 Dim keyInsertCoin1:	keyInsertCoin1	= VPXActionKey( 9) '(5)		Insert coin in slot 1
 Dim keyInsertCoin2:	keyInsertCoin2	= VPXActionKey(10) '(4)		Insert coin in slot 2
@@ -122,7 +122,7 @@ Const keyKPEnter							= 156				'(NumpadEnter) see 6803.vbs for complete keypad
 
 Const keyUpperLeft	   = 30  '(A)	Upper Left Flipper button
 Const keyUpperRight	   = 40  '(')	Upper Right Flipper button
-Const keyFront		   = 3   '(2)	Front button (e.g. buy-in)
+Dim keyFront: keyFront = VPXActionKey(22) '(2) Front button (e.g. buy-in): the 'Extra Ball / Buy-In' input action
 Const keyRules		   = 19  '(R)	Show rules
 Const keyJoyUp		   = 200 '(Up arrow)
 Const keyJoyDown	   = 208 '(Down arrow)

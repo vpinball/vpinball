@@ -118,12 +118,13 @@ void EditorChrome::RenderMenuBar()
          if (ImGui::MenuItem(ICON_LC_TRIANGLE " Export Table Mesh (OBJ)...", nullptr, false, editor.m_fileOp == nullptr))
             editor.ExportTableMesh();
          ImGui::Separator();
-         if (ImGui::MenuItem(ICON_LC_RECTANGLE_HORIZONTAL " Play (Desktop)", "F5", false, !editor.m_table->IsLocked()))
+         // A locked table can be played (as in the Win32 editor), only not tweak edited
+         if (ImGui::MenuItem(ICON_LC_RECTANGLE_HORIZONTAL " Play (Desktop)", "F5"))
             editor.PlayTest();
-         if (ImGui::MenuItem(ICON_LC_RECTANGLE_VERTICAL " Play (Cabinet)", nullptr, false, !editor.m_table->IsLocked()))
+         if (ImGui::MenuItem(ICON_LC_RECTANGLE_VERTICAL " Play (Cabinet)"))
             editor.PlayTestCabinet();
 #ifdef ENABLE_XR
-         if (ImGui::MenuItem(ICON_LC_RECTANGLE_GOGGLES " Play (VR)", "Shift+F5", false, !editor.m_table->IsLocked() && editor.IsVRHeadsetAvailable()))
+         if (ImGui::MenuItem(ICON_LC_RECTANGLE_GOGGLES " Play (VR)", "Shift+F5", false, editor.IsVRHeadsetAvailable()))
             editor.PlayTestVR();
 #endif
          ImGui::Separator();
@@ -475,7 +476,6 @@ void EditorChrome::RenderMenuBar()
       if (freeWidth > playtestsWidth)
       {
          ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (freeWidth - playtestsWidth) * 0.5f);
-         ImGui::BeginDisabled(editor.m_table->IsLocked());
          if (BarIconButtonInk(ICON_LC_RECTANGLE_HORIZONTAL, "##PlayTestDesktop"))
             editor.PlayTest();
          if (ImGui::IsItemHovered())
@@ -497,6 +497,7 @@ void EditorChrome::RenderMenuBar()
          ImGui::SameLine();
          ImGui::Separator();
          ImGui::SameLine();
+         ImGui::BeginDisabled(editor.m_table->IsLocked()); // Tweak editing changes the table
          if (BarIconButtonInk(ICON_LC_SQUARE_PEN, "##TweakTest"))
             editor.TweakTest();
          if (ImGui::IsItemHovered())
@@ -661,7 +662,7 @@ void EditorChrome::RenderStatusBar(const bool showFullUI)
             hints = { { "Drag", "Resize Areas" } };
          else if (editor.IsInspectMode())
             hints = { { mod + "+S", "Save Changes" } };
-         else if (!editor.m_table->IsLocked())
+         else
             hints = { { mod + "+S", "Save Table" }, { "F5", "Play Test" } };
       }
    }

@@ -47,53 +47,52 @@ void main()
 		const vec4 projPos = vec4(screenUV.x * 2. - 1., 1. - screenUV.y * 2., screenDepth, 1.);
 	#endif
 
-	// Compute position in world/view space of rendered fragment
+	// Camera ray (the projection center is not always the view space origin: scene scale, layback, stereo eye shift, ...). The pixel's
+	// points are matProjInv * (x, y, z, 1) = base + z * column 2 (homogeneous): one product gives the ray and the rendered fragment
 	#ifdef STEREO
-		vec4 pixelPos = mul(matProjInv[int(v_eye)], projPos);
+		const vec4 rayBase = mul(matProjInv[int(v_eye)], vec4(projPos.xy, 0.0, 1.0));
+		const vec4 rayZ = mul(matProjInv[int(v_eye)], vec4(0.0, 0.0, 1.0, 0.0));
 	#else
-		vec4 pixelPos = mul(matProjInv, projPos);
+		const vec4 rayBase = mul(matProjInv, vec4(projPos.xy, 0.0, 1.0));
+		const vec4 rayZ = mul(matProjInv, vec4(0.0, 0.0, 1.0, 0.0));
 	#endif
-	pixelPos.xyz /= pixelPos.w;
-
-	// Compute the camera ray. The projection center is not always the view space origin (scene scale, layback, stereo eye shift, ...)
-	#ifdef STEREO
-		vec4 rayPos0 = mul(matProjInv[int(v_eye)], vec4(projPos.xy, 0.0, 1.0));
-		vec4 rayPos1 = mul(matProjInv[int(v_eye)], vec4(projPos.xy, 1.0, 1.0));
-	#else
-		vec4 rayPos0 = mul(matProjInv, vec4(projPos.xy, 0.0, 1.0));
-		vec4 rayPos1 = mul(matProjInv, vec4(projPos.xy, 1.0, 1.0));
-	#endif
-	rayPos0.xyz /= rayPos0.w;
-	rayPos1.xyz /= rayPos1.w;
-	const vec3 rayOrigin = rayPos0.xyz;
-	const vec3 rayDirection = normalize(rayPos1.xyz - rayPos0.xyz);
-	const float pixelDepth = dot(pixelPos.xyz - rayOrigin, rayDirection);
-
-	// Integrate over nSamples samples (nSamples+1 positions excluding the previous one which was already part of the previous displayed frame)
+	const vec4 rayFar = rayBase + rayZ;
+	const vec4 pixelPos = rayBase + screenDepth * rayZ;
+	const vec3 rayNear = rayBase.xyz / rayBase.w;
+	const vec3 rayDirection = normalize(rayFar.xyz / rayFar.w - rayNear);
+	// Origin at the ray point nearest to the ball, for small intersection terms (precision)
 	const vec3 ball_pos = balls[0].xyz;
 	const vec3 prev_ball_pos = balls[1].xyz;
+	const vec3 rayOrigin = rayNear + dot(ball_pos - rayNear, rayDirection) * rayDirection;
+	const float pixelDepth = dot(pixelPos.xyz / pixelPos.w - rayOrigin, rayDirection);
+
+	// Ray / ellipsoid intersections, in the ellipsoid's unit sphere space, for the ball at prev + t * (cur - prev):
+	// a s^2 - 2 b(t) s + c(t) = 0, s being the view space distance along the ray, b and c polynomials in t
 	const vec3 rayUnit = viewToUnitSphere(rayDirection);
-	const float rayUnitLen2 = dot(rayUnit, rayUnit);
-	const vec3 rayOriginUnit = viewToUnitSphere(rayOrigin);
-	const vec3 ballUnit = viewToUnitSphere(ball_pos);
-	const vec3 prevBallUnit = viewToUnitSphere(prev_ball_pos);
+	const float a = dot(rayUnit, rayUnit);
+	const float invA = 1.0 / a;
+	const vec3 prevOfsUnit = viewToUnitSphere(prev_ball_pos - rayOrigin);
+	const vec3 deltaUnit = viewToUnitSphere(ball_pos - prev_ball_pos);
+	const float b0 = dot(rayUnit, prevOfsUnit);
+	const float bd = dot(rayUnit, deltaUnit);
+	const float c0 = dot(prevOfsUnit, prevOfsUnit) - 1.0;
+	const float c1 = 2.0 * dot(prevOfsUnit, deltaUnit);
+	const float c2 = dot(deltaUnit, deltaUnit);
 
 	// Start with current ball position, as it allows to detect occluded pixel and select the best background (no ball) color source
 	vec3 color = texStereoNoLod(tex_cur_render, screenUV).rgb;
 	vec3 noIntersectColor;
 	bool depth_is_not_ball = true;
 	{
-		// Ray / ellipsoid intersection
-		const vec3 ballOfsUnit = ballUnit - rayOriginUnit;
-		const float b = dot(rayUnit, ballOfsUnit);
-		const float c = dot(ballOfsUnit, ballOfsUnit) - 1.15; // 1.15 is a magic number to avoid acne at the border of the ball (wrongly considering there is no intersection when the pixel is partially occluded by the ball)
-		const float det = b * b - rayUnitLen2 * c;
+		const float b = b0 + bd;
+		const float c = c0 + c1 + c2 - 0.15; // Radius^2 of 1.15, a magic number to avoid acne at the border of the ball (wrongly considering there is no intersection when the pixel is partially occluded by the ball)
+		const float det = b * b - a * c;
 		BRANCH if (det < 0.0) {
 			// No intersection with current ball pos: background of the ball is available in current render
 			noIntersectColor = color;
 		} else {
 			// Nearest intersection (other intersection is b + sqrt(det) which is always farther from camera with our setup)
-			const float hit_distance = (b - sqrt(det)) / rayUnitLen2;
+			const float hit_distance = (b - sqrt(det)) * invA;
 			if (pixelDepth < hit_distance - 1.0) // 1.0 is a magic value to avoid surface acnee
 			{
 				// Ball is behind something, disable motion blur (not fully correct as it may be a transparent object with depth write enabled)
@@ -106,42 +105,35 @@ void main()
 		}
 	}
 
-	// Process interpolated positions from previous (excluded as part of previous frame) to current (excluded as already processed)
-	// The previous projection of an intersection is the current one offset by the projected ball displacement
+	// Process interpolated positions from previous (excluded as part of previous frame) to current (excluded as already processed).
+	// The current render has a sample's intersection at intersection + (1 - t) * (cur - prev), the previous one at that minus (cur - prev):
+	// projected as a linear mix of 3 projections
 	#ifdef STEREO
-		const vec4 prev_proj_ofs = mul(matProj[int(round(v_eye))], vec4(prev_ball_pos - ball_pos, 0.0));
+		const mat4 proj = matProj[int(round(v_eye))]; // FIXME v_eye needs to be flat interpolated, but if declared as such in varying.def.sc, DX11 will fail (OpenGL/Vulkan are good)
 	#else
-		const vec4 prev_proj_ofs = mul(matProj, vec4(prev_ball_pos - ball_pos, 0.0));
+		const mat4 proj = matProj;
 	#endif
+	const vec4 projOrigin = mul(proj, vec4(rayOrigin, 1.0));
+	const vec4 projDirection = mul(proj, vec4(rayDirection, 0.0));
+	const vec4 projDelta = mul(proj, vec4(ball_pos - prev_ball_pos, 0.0));
 	const float inv_nsamples = 1.0 / NSAMPLES_F;
 	//float weight_sum = shutter_function(0.);
 	for (int i = 1; i < nSamples; i++)
 	{
 		const float mix_pos = float(i) * inv_nsamples;
-		const vec3 sample_ball_pos = mix(prev_ball_pos, ball_pos, mix_pos);
-		const vec3 sampleBallUnit = mix(prevBallUnit, ballUnit, mix_pos);
-		const vec3 sampleBallOfsUnit = sampleBallUnit - rayOriginUnit;
-		const float b = dot(rayUnit, sampleBallOfsUnit);
-		const float c = dot(sampleBallOfsUnit, sampleBallOfsUnit) - 1.0;
-		const float det = b * b - rayUnitLen2 * c;
+		const float b = b0 + mix_pos * bd;
+		const float c = c0 + mix_pos * (c1 + mix_pos * c2);
+		const float det = b * b - a * c;
 		//const float weight = shutter_function(mix_pos);
 		//weight_sum += weight;
-		const float sqrt_det = sqrt(max(det, 0.0));
-		const float hit_distance = (b - sqrt_det) / rayUnitLen2;
-		const vec3 intersect_pos = rayOrigin + hit_distance * rayDirection;
+		const float hit_distance = (b - sqrt(max(det, 0.0))) * invA;
 		BRANCH if (det < 0.0 || (depth_is_not_ball && pixelDepth < hit_distance - 1.0)) { // Samples missing the ball or occluded skip the projections and the 2 fetches below
 			// No intersection: use the selected background render
 			color += noIntersectColor; // * weight;
 		} else {
 			// Intersection: build up render at current sample from corresponding points from previous and current renders
-			const vec3 intersect_ofs = intersect_pos - sample_ball_pos; // intersection position relative to ellipsoid center
-			#ifdef STEREO
-				// FIXME v_eye needs to be flat interpolated, but if declared as such in varying.def.sc, DX11 will fail (OpenGL/Vulkan are good)
-				vec4 cur_proj = mul(matProj[int(round(v_eye))], vec4(ball_pos + intersect_ofs, 1.0));
-			#else
-				vec4 cur_proj = mul(matProj, vec4(ball_pos + intersect_ofs, 1.0));
-			#endif
-			vec4 prev_proj = cur_proj + prev_proj_ofs; // FIXME should use previous MVP
+			vec4 cur_proj = projOrigin + hit_distance * projDirection + (1.0 - mix_pos) * projDelta;
+			vec4 prev_proj = cur_proj - projDelta; // FIXME should use previous MVP
 			prev_proj.xy /= prev_proj.w;
 			cur_proj.xy  /= cur_proj.w;
 			#if TEX_V_IS_UP

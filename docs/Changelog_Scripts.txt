@@ -14,6 +14,9 @@ New in 3.62 (Update by mfuegemann, JP, Mike Welsh, toxie)
   .vbs files; the emulated display window lock and size are now adjusted through
   "VPinMAME Lock Display" and "VPinMAME Double Size" table options in the in-game
   UI (only when using the VPinMAME COM controller, not the PinMAME plugin)
+- keyFront (front/buy-in button) in VPMKeys.vbs now follows the 'Extra Ball / Buy-In' input action of VPX (default '2', as before),
+  so a buy-in button mapped in the input settings reaches the tables; scripts testing the keycode 3 directly still only get the '2' key
+- keyAddBall in VPMKeys.vbs is the 'B' key again (it followed the 'Extra Ball' input action in 10.9.0 betas)
 - Corrected 2 switches in nuova.vbs
 - Added coin door key to Sega/Stern WhiteStar (sega(2).vbs)
 - Added SolOnAboveZero(68) to core.vbs: scripts can mark all solenoids whose modulated value may stay below half while on;

@@ -55,6 +55,8 @@ public:
    static const char* GetUnitLabel(Unit unit);
    static void ConvertUnit(Unit from, Unit& to, float& value, int& nDecimalAdjust);
    static void ResolveUnit(Unit from, Unit& to, int& nDecimalAdjust); // Resolves display unit & decimals without converting a value
+   // Decimals to add to the declared ones so that the shown value reads back exactly (at most 4), else an edit stores the shown, rounded value (e.g. 244.99 shown as 245.0)
+   static int ExtraDecimals(float value, int nDecimals);
    void SetLengthUnit(Unit lengthUnit) { m_lengthUnit = lengthUnit; }
 
    // Multi-edit support: the other parts of a uniform-type selection, co-edited with the pane's one.
@@ -466,13 +468,13 @@ inline void PropertyPane::InputFloat(
    int nDecimalAdjust;
    Unit displayUnit = m_lengthUnit; // ResolveUnit will set it to the supported converted display unit
    ResolveUnit(unit, displayUnit, nDecimalAdjust);
-   string format = "%." + std::to_string(max(0, nDecimals + nDecimalAdjust)) + 'f';
    const char* unitLabel = GetUnitLabel(displayUnit);
    PropertyLabel(unitLabel ? (label + " (" + unitLabel + ')') : label, tooltip);
    const SyncField<T> sync = BeginSyncField(obj);
    const vector<CoTarget<T>> targets = GetCoTargets(sync, obj);
    ImGui::PushID(label.c_str());
    float value = getter(sync.display);
+   const string format = "%." + std::to_string(max(0, nDecimals + nDecimalAdjust + ExtraDecimals(value, nDecimals))) + 'f';
    float displayValue = value;
    ConvertUnit(unit, displayUnit, displayValue, nDecimalAdjust);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
@@ -500,13 +502,13 @@ inline void PropertyPane::InputFloat2(
    int nDecimalAdjust;
    Unit displayUnit = m_lengthUnit; // ResolveUnit will set it to the supported converted display unit
    ResolveUnit(unit, displayUnit, nDecimalAdjust);
-   string format = "%." + std::to_string(max(0, nDecimals + nDecimalAdjust)) + 'f';
    const char* unitLabel = GetUnitLabel(displayUnit);
    PropertyLabel(unitLabel ? (label + " (" + unitLabel + ')') : label, tooltip);
    const SyncField<T> sync = BeginSyncField(obj);
    const vector<CoTarget<T>> targets = GetCoTargets(sync, obj);
    ImGui::PushID(label.c_str());
    Vertex2D value = getter(sync.display);
+   const string format = "%." + std::to_string(max(0, nDecimals + nDecimalAdjust + max(ExtraDecimals(value.x, nDecimals), ExtraDecimals(value.y, nDecimals)))) + 'f';
    Vertex2D displayValue = value;
    ConvertUnit(unit, displayUnit, displayValue.x, nDecimalAdjust);
    ConvertUnit(unit, displayUnit, displayValue.y, nDecimalAdjust);
@@ -545,7 +547,6 @@ inline void PropertyPane::InputFloat3(
    int nDecimalAdjust;
    Unit displayUnit = m_lengthUnit; // ResolveUnit will set it to the supported converted display unit
    ResolveUnit(unit, displayUnit, nDecimalAdjust);
-   string format = "%." + std::to_string(max(0, nDecimals + nDecimalAdjust)) + 'f';
    const char* unitLabel = GetUnitLabel(displayUnit);
    PropertyLabel(unitLabel ? (label + " (" + unitLabel + ')') : label, tooltip);
    const SyncField<T> sync = BeginSyncField(obj);
@@ -553,6 +554,7 @@ inline void PropertyPane::InputFloat3(
    ImGui::PushID(label.c_str());
    vec3 value = getter(sync.display);
    vec3 displayValue = value;
+   const string format = "%." + std::to_string(max(0, nDecimals + nDecimalAdjust + std::max({ ExtraDecimals(value.x, nDecimals), ExtraDecimals(value.y, nDecimals), ExtraDecimals(value.z, nDecimals) }))) + 'f';
    ConvertUnit(unit, displayUnit, displayValue.x, nDecimalAdjust);
    ConvertUnit(unit, displayUnit, displayValue.y, nDecimalAdjust);
    ConvertUnit(unit, displayUnit, displayValue.z, nDecimalAdjust);

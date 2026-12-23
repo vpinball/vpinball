@@ -1106,7 +1106,8 @@ void InputManager::CreateInputActions()
    m_addCreditActionId[2] = addKeyAction("Credit3"s, "Credit (3)"s, SDL_SCANCODE_3);
    m_addCreditActionId[3] = addKeyAction("Credit4"s, "Credit (4)"s, SDL_SCANCODE_6);
    m_startActionId = addKeyAction("Start"s, "Start"s, SDL_SCANCODE_1);
-   m_extraBallActionId = addKeyAction("ExtraBall"s, "Extra Ball"s, SDL_SCANCODE_B);
+   // Buy-in button of modern machines (keyFront in VPMKeys.vbs, the '2' key in 10.8), not VPinMAME's debug add ball key (keyAddBall, B)
+   m_extraBallActionId = addKeyAction("ExtraBall"s, "Extra Ball / Buy-In"s, SDL_SCANCODE_2);
    m_lockbarActionId = addKeyAction("Lockbar"s, "Lockbar"s, SDL_SCANCODE_LALT);
 
    m_pauseActionId = AddAction(
