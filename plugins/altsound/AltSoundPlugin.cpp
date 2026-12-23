@@ -48,18 +48,22 @@ static std::atomic<bool> isRunning = false;
 
 // AltSound mixes on VPX's game clock: every frame it renders as much as the game time advanced (OnPrepareFrame), so
 // that what it plays stands still when the game time does (pause, lost focus, debugger), like the controller does
-// with the time fence. VPX plays the stream from a queue that underruns with silence: the rendering runs a bit
-// ahead of the game time to keep that queue fed between two frames
+// with the time fence. VPX plays the stream from a queue in real time, that underruns with silence: the mixing keeps
+// that queue at a lead, to keep it fed between two frames
 static constexpr double RENDER_LEAD_S = 0.075;
-// More game time than that at once (a long stall that the physics caught up on) is not mixed: the stream would
-// overflow VPX's queue. AltSound then just restarts with the lead
-static constexpr double MAX_CATCHUP_S = 0.5;
+// After a stall (frames stalled while the game time ran on), game time that would fill the queue beyond twice the lead
+// would play late from then on: AltSound skips it instead (not mixed). Mixing it unheard would cut the start of the sounds
+// triggered meanwhile, as they all start at the next mix (nothing is mixed during the stall, and with the time fence the
+// controller catches up on a stalled game logic in a burst). A stall is a frame taking that many times the usual frame
+// interval (a steady low frame rate is not one)
+static constexpr double STALL_FACTOR = 3.0;
 
 static uint32_t renderSampleRate = 48000;
 static bool renderStarted = false;
-static double renderedTo = 0.0; // game time up to which AltSound mixed
 static double lastGameTime = 0.0;
-static std::chrono::steady_clock::time_point lastGameTimeAdvance;
+static std::chrono::steady_clock::time_point lastRenderTime; // When the last mixed frames were queued
+static double queuedS = 0.0; // Estimate of what VPX's queue still holds, in seconds
+static double frameIntervalS = 0.0; // Usual interval between two mixes (smoothed, stalls excluded)
 
 // Called by AltSoundRender, on the plugin API thread
 static void AudioCallback(const float* samples, size_t frameCount, uint32_t sampleRate, uint32_t channels, void* userData)
@@ -79,6 +83,15 @@ static void AudioCallback(const float* samples, size_t frameCount, uint32_t samp
    msgApi->BroadcastMsg(endpointId, onAudioUpdateId, &msg);
 }
 
+static void RenderAltSound(const double seconds)
+{
+   const size_t frames = static_cast<size_t>(seconds * renderSampleRate);
+   if (frames == 0)
+      return;
+   AltSoundRender(frames);
+   queuedS += static_cast<double>(frames) / renderSampleRate;
+}
+
 static void OnPrepareFrame(const unsigned int eventId, void* userData, void* msgData)
 {
    if (!isRunning.load(std::memory_order_relaxed) || vpxApi == nullptr)
@@ -89,27 +102,31 @@ static void OnPrepareFrame(const unsigned int eventId, void* userData, void* msg
    if (!renderStarted)
    {
       renderStarted = true;
-      renderedTo = gameTime;
       lastGameTime = gameTime;
-      lastGameTimeAdvance = now;
+      lastRenderTime = now;
+      queuedS = 0.0;
+      frameIntervalS = 0.0;
    }
    if (gameTime <= lastGameTime)
-      return; // The game time stands still: so does AltSound
+      return; // The game time stands still: so does AltSound (VPX's queue plays out)
 
-   // After the game time stood still for longer than the lead, VPX's queue has played out: restart with the lead
-   if (std::chrono::duration<double>(now - lastGameTimeAdvance).count() > RENDER_LEAD_S)
-      renderedTo = std::min(renderedTo, lastGameTime);
+   const double elapsed = std::chrono::duration<double>(now - lastRenderTime).count();
+   queuedS = std::max(0.0, queuedS - elapsed);
+   lastRenderTime = now;
+   const double advance = gameTime - lastGameTime;
    lastGameTime = gameTime;
-   lastGameTimeAdvance = now;
+   const bool stalled = frameIntervalS > 0.0 && elapsed > STALL_FACTOR * frameIntervalS;
+   if (!stalled)
+      frameIntervalS = frameIntervalS > 0.0 ? 0.9 * frameIntervalS + 0.1 * elapsed : elapsed;
 
-   const double target = gameTime + RENDER_LEAD_S;
-   if (target - renderedTo > MAX_CATCHUP_S)
-      renderedTo = gameTime;
-   if (target <= renderedTo)
-      return;
-   const size_t frames = static_cast<size_t>((target - renderedTo) * renderSampleRate);
-   AltSoundRender(frames);
-   renderedTo += static_cast<double>(frames) / renderSampleRate;
+   // Mix what the game time advanced. A queue short of the lead (start, after a pause, frame timing jitter) is topped up
+   // (AltSound mixes a bit ahead). After a stall, an excess beyond twice the lead is skipped (see STALL_FACTOR; skipping
+   // above the lead would cut the sound on every small frame timing jitter)
+   const double excess = queuedS + advance - RENDER_LEAD_S;
+   if (stalled && excess > RENDER_LEAD_S)
+      RenderAltSound(advance - std::min(excess, advance));
+   else
+      RenderAltSound(std::max(advance, advance - excess));
 }
 
 static void OnGameEvent(const unsigned int eventId, void* userData, void* msgData)

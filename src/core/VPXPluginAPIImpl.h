@@ -149,6 +149,10 @@ private:
    std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<DisplaySrcId>> m_displaySources;
    static DisplayFrame ControllerOnGetRenderDMD(void* callContext);
 
+   // Answers controllers asking which render frame formats are shown (CTLPI_DISPLAY_GET_FORMATS_MSG)
+   static void MSGPIAPI OnGetDisplayFormats(const unsigned int msgId, void* userData, void* msgData);
+   unsigned int m_getDisplayFormatsMsgId = 0;
+
    // Contribute VPX table light states through controller plugin API
    vector<StateDef> m_lightStateDefs;
    std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<StateSrcId>> m_stateSources;

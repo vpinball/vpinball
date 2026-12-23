@@ -664,6 +664,13 @@ void MSGPIAPI VPXPluginAPIImpl::GetLightState(void* callContext, void* pResult) 
 void MSGPIAPI VPXPluginAPIImpl::SetLightState(void* callContext, const void* pValue) { static_cast<Light*>(callContext)->put_State(*static_cast<const float*>(pValue)); }
 
 
+void VPXPluginAPIImpl::OnGetDisplayFormats(const unsigned int msgId, void* userData, void* msgData)
+{
+   // VPX's displays (flashers, text boxes) and the plugins it ships show all of them
+   static_cast<GetDisplayFormatsMsg*>(msgData)->formats |= (1u << CTLPI_DISPLAY_FORMAT_LUM32F) | (1u << CTLPI_DISPLAY_FORMAT_SRGB888)
+      | (1u << CTLPI_DISPLAY_FORMAT_SRGB565) | (1u << CTLPI_DISPLAY_FORMAT_SBGRA8888);
+}
+
 DisplayFrame VPXPluginAPIImpl::ControllerOnGetRenderDMD(void* callContext)
 {
    auto ctx = static_cast<DmdSource*>(callContext);
@@ -780,6 +787,8 @@ VPXPluginAPIImpl::VPXPluginAPIImpl(MsgPI::MsgPluginManager& pluginManager, Setti
    // Contributed Displays
    m_displaySources
       = std::make_unique<PinballPlugin::Controller::CtrlItemProvider<DisplaySrcId>>(&m_msgApi, m_vpxPlugin->m_endpointId, CTLPI_DISPLAY_GET_SRC_MSG, CTLPI_DISPLAY_ON_SRC_CHG_MSG);
+   m_getDisplayFormatsMsgId = m_msgApi.GetMsgID(CTLPI_NAMESPACE, CTLPI_DISPLAY_GET_FORMATS_MSG);
+   m_msgApi.SubscribeMsg(m_vpxPlugin->m_endpointId, m_getDisplayFormatsMsgId, &OnGetDisplayFormats, this);
 
    // Contributed States (table lights)
    m_stateSources = std::make_unique<PinballPlugin::Controller::CtrlItemProvider<StateSrcId>>(&m_msgApi, m_vpxPlugin->m_endpointId, CTLPI_STATE_GET_SRC_MSG, CTLPI_STATE_ON_SRC_CHG_MSG);
@@ -797,6 +806,8 @@ VPXPluginAPIImpl::~VPXPluginAPIImpl()
 
    m_dmdSources.clear();
    m_displaySources = nullptr;
+   m_msgApi.UnsubscribeMsg(m_getDisplayFormatsMsgId, &OnGetDisplayFormats, this);
+   m_msgApi.ReleaseMsgID(m_getDisplayFormatsMsgId);
 
    m_pluginUI = nullptr; // Retires the sheets before the API subscriptions are released
 

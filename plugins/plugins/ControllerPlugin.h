@@ -198,6 +198,10 @@ typedef struct GetStateSrcMsg
 // This is a little endian 0xAARRGGBB, so 32 bit colour sources hand it over as they are
 #define CTLPI_DISPLAY_FORMAT_SBGRA8888            4u
 
+// Request the render frame formats the host shows, message data is a pointer to a GetDisplayFormatsMsg structure. Controllers
+// that may run in hosts predating a format (SBGRA8888) ask before using it. If no host answers, the response stays 0
+#define CTLPI_DISPLAY_GET_FORMATS_MSG             "GetDisplayFormats:1"
+
 // Identify frame formats
 #define CTLPI_DISPLAY_ID_FORMAT_BITPLANE2         1u
 #define CTLPI_DISPLAY_ID_FORMAT_BITPLANE4         2u
@@ -220,6 +224,12 @@ typedef struct DisplayFrame
    unsigned int frameId;
    const void* frame;
 } DisplayFrame;
+
+typedef struct GetDisplayFormatsMsg
+{
+   // Response
+   unsigned int formats;             // Bit (1u << CTLPI_DISPLAY_FORMAT_xxx) per render frame format shown; hosts OR theirs in
+} GetDisplayFormatsMsg;
 
 typedef struct DisplaySrcId
 {
