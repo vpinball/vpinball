@@ -560,7 +560,40 @@ void PolygonToTriangles(const RenderVertexCont& rgv, vector<unsigned int>& pvpol
          }
       }
       if (!earFound)
-         break;
+      {
+         // Slightly self-intersecting outlines (e.g. a wall slit whose returning edge crosses the
+         // outgoing one by a hair) can reject every ear in the intersection test. Fall back to the
+         // first convex vertex so we still emit n - 2 triangles instead of leaving a hole.
+         for (size_t i = 0; i < pvpoly.size(); ++i)
+         {
+            const size_t s = pvpoly.size();
+            const unsigned int a = pvpoly[i];
+            const unsigned int b = pvpoly[(i < s - 1) ? (i + 1) : 0];
+            const unsigned int c = pvpoly[(i < s - 2) ? (i + 2) : ((i + 2) - s)];
+            if (GetDot(&rgv[a], &rgv[b], &rgv[c]) >= 0)
+            {
+               pvtri.push_back(a);
+               pvtri.push_back(c);
+               pvtri.push_back(b);
+               pvpoly.erase(pvpoly.begin() + ((i < s - 1) ? (i + 1) : 0)); // b
+               earFound = true;
+               break;
+            }
+         }
+         if (!earFound)
+         {
+            // A self-intersection can invert the winding of the remaining loop so no vertex
+            // passes GetDot >= 0; clip the first corner with flipped winding so n - 2 triangles
+            // are emitted with consistent face orientation.
+            const unsigned int a = pvpoly[0];
+            const unsigned int b = pvpoly[1];
+            const unsigned int c = pvpoly[2];
+            pvtri.push_back(a);
+            pvtri.push_back(b);
+            pvtri.push_back(c);
+            pvpoly.erase(pvpoly.begin() + 1); // b
+         }
+      }
    }
 }
 

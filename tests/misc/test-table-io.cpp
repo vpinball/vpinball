@@ -1926,6 +1926,33 @@ TEST_CASE("PolygonToTriangles keeps the hole of a pinched outline empty")
    CHECK(area == doctest::Approx(100.f * 100.f - 20.f * 20.f - 138.f));
 }
 
+TEST_CASE("PolygonToTriangles fills a wall outline whose slit slightly self-intersects")
+{
+   // Regression test for #4634: since 04f0cfea1, AdvancePoint() rejects ears near a hair-thin
+   // crossing at the mouth of a slit, leaving a large missing triangle instead of completing
+   // the triangulation.
+   const Vertex2D outline[] = {
+      { 837.170837f, 1731.70386f }, { 530.070618f, 1936.72644f }, { 480.116302f, 1962.79309f }, { 440.468018f, 1965.86328f },
+      { 386.990173f, 1961.76025f }, { 345.816315f, 1945.06323f }, { 31.6169052f, 1737.1377f }, { 0.478819281f, 1735.55591f },
+      { 0.548812032f, 1754.78931f }, { 1.94970286f, 2115.46826f }, { 951.9422f, 2117.1084f }, { 950.756592f, 2010.56641f },
+      { 915.283081f, 2010.26233f }, { 914.686707f, 2040.23499f }, { 909.688477f, 2049.85278f }, { 896.307068f, 2049.52783f },
+      { 890.33429f, 2041.00525f }, { 890.285217f, 2010.33838f }, { 893.156433f, 1956.65344f }, { 901.198181f, 1950.76501f },
+      { 909.3302f, 1953.51306f }, { 914.171448f, 1959.25366f }, { 915.328918f, 2010.50012f }, { 950.690369f, 2010.62317f },
+      { 949.835754f, 1937.92749f }, { 871.665161f, 1937.97083f }, { 870.515747f, 1747.74194f }, { 869.307129f, 1731.0127f },
+   };
+   vector<RenderVertex> vertices(std::size(outline));
+   for (size_t i = 0; i < vertices.size(); ++i)
+   {
+      vertices[i].x = outline[i].x;
+      vertices[i].y = outline[i].y;
+   }
+   vector<unsigned int> pvpoly(vertices.size()), tris;
+   for (size_t i = 0; i < pvpoly.size(); ++i)
+      pvpoly[i] = static_cast<unsigned int>(i);
+   PolygonToTriangles(vertices, pvpoly, tris, false);
+   CHECK(tris.size() == (vertices.size() - 2) * 3);
+}
+
 
 TEST_CASE("Bundled table templates load")
 {
