@@ -93,6 +93,7 @@ inline VPXTextureFormat GetTextureFormat(const SDL_Surface* surf) { return surf-
 extern VPXTexture CreateTexture(SDL_Surface* surf);
 extern VPXTextureInfo* GetTextureInfo(VPXTexture texture);
 extern void UpdateTexture(VPXTexture* texture, int width, int height, VPXTextureFormat format, const void *image);
+extern void UpdateTexture(VPXTexture* texture, SDL_Surface* surf); // Any pitch, RGBA32 or BGRA32 (see IsUploadableFormat)
 extern void UpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture *texture);
 extern void DeleteTexture(VPXTexture texture);
 

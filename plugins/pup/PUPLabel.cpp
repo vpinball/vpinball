@@ -1382,12 +1382,7 @@ void PUPLabel::Render(VPXRenderContext2D* const ctx, const SDL_Rect& rect, int p
          if (surf && m_filterMode > 0)
             ApplyFilter(surf, m_filterMode);
          if (surf)
-         {
-            SDL_LockSurface(surf);
-            // TODO handle situations where width != pitch
-            UpdateTexture(&activeState.m_pTexture, surf->w, surf->h, GetTextureFormat(surf), surf->pixels);
-            SDL_UnlockSurface(surf);
-         }
+            UpdateTexture(&activeState.m_pTexture, surf);
          if (surf != frame)
             SDL_DestroySurface(surf);
       }

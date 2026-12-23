@@ -137,13 +137,29 @@ void UpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture* texture)
       vpxApi->UpdateTextureFromFrame(media, frame, texture);
 }
 
+void UpdateTexture(VPXTexture* texture, SDL_Surface* surf)
+{
+   assert(IsUploadableFormat(surf->format));
+   SDL_LockSurface(surf);
+   const size_t rowBytes = static_cast<size_t>(surf->w) * 4;
+   if (static_cast<size_t>(surf->pitch) == rowBytes)
+      UpdateTexture(texture, surf->w, surf->h, GetTextureFormat(surf), surf->pixels);
+   else
+   {
+      // Padded rows (SDL_ttf aligns its pitch, decoders may too), while UpdateTexture takes packed ones
+      std::vector<uint8_t> packed(rowBytes * surf->h);
+      const uint8_t* const src = static_cast<const uint8_t*>(surf->pixels);
+      for (int y = 0; y < surf->h; y++)
+         memcpy(packed.data() + y * rowBytes, src + static_cast<size_t>(y) * surf->pitch, rowBytes);
+      UpdateTexture(texture, surf->w, surf->h, GetTextureFormat(surf), packed.data());
+   }
+   SDL_UnlockSurface(surf);
+}
+
 VPXTexture CreateTexture(SDL_Surface* surf)
 {
    VPXTexture texture = nullptr;
-   SDL_LockSurface(surf);
-   assert(IsUploadableFormat(surf->format));
-   UpdateTexture(&texture, surf->w, surf->h, GetTextureFormat(surf), surf->pixels);
-   SDL_UnlockSurface(surf);
+   UpdateTexture(&texture, surf);
    return texture;
 }
 
