@@ -59,19 +59,9 @@ void PUPMediaPlayer::SetMask(std::shared_ptr<SDL_Surface> mask)
    });
 }
 
-void PUPMediaPlayer::SetGameTime(double gameTime)
-{
-   const double now = static_cast<double>(SDL_GetTicks()) / 1000.0;
-   if (m_lastGameTime < 0.0 || gameTime > m_lastGameTime)
-   {
-      m_lastGameTime = gameTime;
-      m_lastGameTimeWall = now;
-      m_gameTimeOffsetBase = m_gameTimeOffset;
-   }
-   else if (now - m_lastGameTimeWall > 0.1)
-      m_gameTimeOffset = m_gameTimeOffsetBase + (now - m_lastGameTimeWall);
-   m_gameTime = gameTime + m_gameTimeOffset;
-}
+// The players follow VPX's game time, as the controllers do with the time fence: when it stands still (pause, lost
+// focus, debugger), so do the videos and their sound
+void PUPMediaPlayer::SetGameTime(double gameTime) { m_gameTime = gameTime; }
 
 double PUPMediaPlayer::GetPlayTime() const
 {
