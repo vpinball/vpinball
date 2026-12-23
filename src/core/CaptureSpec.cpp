@@ -116,7 +116,9 @@ void CaptureSpec::ApplyToTable(PinTable* table) const
    {
       tableSettings.ResetPlayer_BGSet();
       if (!playfieldViewMode.empty() && playfieldViewMode != "default"s && playfieldViewMode != "system"s)
+      {
          PLOGW << "Unknown capture playfield view mode '" << playfieldViewMode << "', using the system play mode";
+      }
    }
    table->SetViewSetupOverride(viewOverride);
 }
