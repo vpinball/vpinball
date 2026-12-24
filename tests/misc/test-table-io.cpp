@@ -1893,8 +1893,9 @@ TEST_CASE("PolygonToTriangles keeps the hole of a pinched outline empty")
    // fill relies on the produced triangles leaving the hole empty (win32 even-odd).
    // The slit in and out paths are distinct: outlines are Catmull-Rom subdivisions
    // of the drag points which do not retrace exactly (an exactly retraced slit is
-   // a weakly simple polygon the ear clipping can not handle: it returns no
-   // triangle and callers fall back to a simple fill)
+   // a weakly simple polygon the ear clipping can not handle: the fallback for
+   // self-intersecting outlines still triangulates it, but with overlapping
+   // triangles and, when both winding orders are supported, some in the hole)
    const Vertex2D outline[] = {
       //
       { 0.f, 0.f }, { 100.f, 0.f }, { 100.f, 100.f }, { 0.f, 100.f }, // outer square

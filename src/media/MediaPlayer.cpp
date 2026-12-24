@@ -14,6 +14,19 @@
 namespace VPX
 {
 
+static string AVErrorName(const int err)
+{
+   switch (err)
+   {
+   case AVERROR(EAGAIN): return "EAGAIN"s;
+   case AVERROR_EOF: return "EOF"s;
+   case AVERROR_INVALIDDATA: return "invalid data"s;
+   case AVERROR(ENOMEM): return "out of memory"s;
+   case AVERROR(EINVAL): return "invalid argument"s;
+   default: return "error "s + std::to_string(err);
+   }
+}
+
 /*
  * swscale SIMD paths may read/write past the end of image planes, so destination buffers
  * must be over-allocated. 64 matches FFmpeg's internal STRIDE_ALIGN (AVX-512 store width)
@@ -300,7 +313,7 @@ int MediaPlayer::Read(MediaOutput* output)
                      alphaPacket->pts = m_packet->pts;
                      alphaPacket->dts = m_packet->dts;
                      alphaPacket->duration = m_packet->duration;
-                     m_libAV._avcodec_send_packet(m_alphaContext, alphaPacket);
+                     SendPacket(m_alphaContext, alphaPacket);
                      ReceiveAlphaFrames();
                   }
                   m_libAV._av_packet_free(&alphaPacket);
@@ -312,10 +325,8 @@ int MediaPlayer::Read(MediaOutput* output)
             codecContext = m_videoContext;
          else if (m_packet->stream_index == m_audioStream)
             codecContext = m_audioContext;
-         if (codecContext && m_libAV._avcodec_send_packet(codecContext, m_packet) != 0)
-         {
-            PLOGE << "MediaPlayer: unable to send packet";
-         }
+         if (codecContext)
+            SendPacket(codecContext, m_packet);
          m_libAV._av_packet_unref(m_packet);
          ReceiveFrames(m_audioContext);
          ReceiveFrames(m_videoContext);
@@ -381,6 +392,28 @@ void MediaPlayer::ReceiveFrames(AVCodecContext* codecContext)
       }
    }
    m_libAV._av_frame_free(&frame);
+}
+
+// Sends a packet to its decoder, draining a full one (EAGAIN) and sending again. A refused packet is dropped, as by FFmpeg's
+// players. A broken stream refuses all of them (the read loop runs on to the end of the file): only the first 3, then every
+// power of 2 are logged
+void MediaPlayer::SendPacket(AVCodecContext* codecContext, const AVPacket* packet)
+{
+   int ret = m_libAV._avcodec_send_packet(codecContext, packet);
+   if (ret == AVERROR(EAGAIN))
+   {
+      if (codecContext == m_alphaContext)
+         ReceiveAlphaFrames();
+      else
+         ReceiveFrames(codecContext);
+      ret = m_libAV._avcodec_send_packet(codecContext, packet);
+   }
+   if (ret >= 0)
+      return;
+   m_sendErrors++;
+   if (m_sendErrors <= 3 || (m_sendErrors & (m_sendErrors - 1)) == 0)
+      PLOGE << "MediaPlayer: unable to send packet to the " << (codecContext == m_videoContext ? "video"s : codecContext == m_audioContext ? "audio"s : "alpha"s)
+            << " decoder (" << AVErrorName(ret) << "), " << m_sendErrors << " packets dropped so far";
 }
 
 void MediaPlayer::ReceiveAlphaFrames()

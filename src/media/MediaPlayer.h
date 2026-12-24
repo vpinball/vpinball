@@ -64,6 +64,7 @@ public:
 private:
    AVCodecContext* OpenStream(int streamIndex);
    void ReceiveFrames(AVCodecContext* codecContext);
+   void SendPacket(AVCodecContext* codecContext, const AVPacket* packet);
    void EmitAudioFrame(AVFrame* frame);
    double FramePtsSeconds(const AVFrame* frame, int streamIndex);
    bool Materialize(DecodedFrame* mediaFrame);
@@ -109,6 +110,7 @@ private:
    void DropQueuedOutputs(); // Clears m_outputs, releasing the video frames it owns
    QueuedOutput m_lastOutput; // Last emitted output, keeps audio data alive until next Read
    bool m_inputEof = false; // The container reported end of file (decoders may still drain)
+   unsigned int m_sendErrors = 0; // Packets refused by a decoder, throttles their log (see SendPacket)
    double m_frameDuration = 0.; // [s], for timestamp-less frames
    double m_lastVideoPts = 0.;
    double m_lastAudioPts = 0.;

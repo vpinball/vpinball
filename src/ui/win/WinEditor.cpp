@@ -173,8 +173,20 @@ string WinEditor::GetWindowTitleText()
 void WinEditor::ApplyWindowTitle()
 {
    const wstring title = MakeWString(GetWindowTitleText());
-   ::DefWindowProcW(GetHwnd(), WM_SETTEXT, 0, reinterpret_cast<LPARAM>(title.c_str()));
-   RedrawWindow(RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+   const HWND hwnd = GetHwnd();
+   ::DefWindowProcW(hwnd, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(title.c_str()));
+   // Redraw the non-client area (caption) only: without WS_CLIPCHILDREN, invalidating the frame's client area paints over the
+   // docked panels and the MDI area, which stay blank until they repaint themselves
+   RECT wnd, client;
+   ::GetWindowRect(hwnd, &wnd);
+   ::MapWindowPoints(HWND_DESKTOP, hwnd, reinterpret_cast<POINT*>(&wnd), 2); // RedrawWindow takes client coordinates
+   ::GetClientRect(hwnd, &client);
+   const HRGN nonClient = ::CreateRectRgnIndirect(&wnd);
+   const HRGN clientRgn = ::CreateRectRgnIndirect(&client);
+   ::CombineRgn(nonClient, nonClient, clientRgn, RGN_DIFF);
+   ::RedrawWindow(hwnd, nullptr, nonClient, RDW_FRAME | RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOCHILDREN);
+   ::DeleteObject(clientRgn);
+   ::DeleteObject(nonClient);
 }
 
 void WinEditor::UpdateWindowTitle() { PostMessage(UWM_UPDATEWINDOWTITLE, 0, 0); }
