@@ -340,7 +340,7 @@ float4 ps_main_fb_bloom(const in VS_OUTPUT_2D IN) : COLOR
 
 float4 ps_main_fb_AO(const in VS_OUTPUT_2D IN) : COLOR
 {
-   float result = texNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+   float result = texNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    result = FBGamma(saturate(result));
    return float4(result,result,result, 1.0);
 }
@@ -349,14 +349,14 @@ float4 ps_main_fb_AO_static(const in VS_OUTPUT_2D IN) : COLOR
 {
    // tex0 is pixel perfect sampling which here means between the pixels resulting from supersampling (for 2x, it's in the middle of the 2 texels)
    const float3 result = texNoLod(tex_fb_filtered, IN.tex0).xyz // moving AO before tonemap does not really change the look
-                       * texNoLod(tex_ao,          IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+                       * texNoLod(tex_ao,          IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    return float4(result, 1.0);
 }
 
 float4 ps_main_fb_AO_no_filter_static(const in VS_OUTPUT_2D IN) : COLOR
 {
    const float3 result = texNoLod(tex_fb_unfiltered, IN.tex0).rgb
-                       * texNoLod(tex_ao,            IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+                       * texNoLod(tex_ao,            IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    return float4(result, 1.0);
 }
 
@@ -422,7 +422,7 @@ float4 ps_main_fb_rhtonemap_AO(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_filtered, IN.tex0).rgb;
    // tex0 is pixel perfect sampling which here means between the pixels resulting from supersampling (for 2x, it's in the middle of the 2 texels)
    // moving AO before tonemap does not really change the look
-   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
    result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
@@ -437,7 +437,7 @@ float4 ps_main_fb_fmtonemap_AO(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_filtered, IN.tex0).rgb;
    // tex0 is pixel perfect sampling which here means between the pixels resulting from supersampling (for 2x, it's in the middle of the 2 texels)
    // moving AO before tonemap does not really change the look
-   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
    result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
@@ -454,7 +454,7 @@ float4 ps_main_fb_nttonemap_AO(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_filtered, IN.tex0).rgb;
    // tex0 is pixel perfect sampling which here means between the pixels resulting from supersampling (for 2x, it's in the middle of the 2 texels)
    // moving AO before tonemap does not really change the look
-   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
    result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
@@ -469,7 +469,7 @@ float4 ps_main_fb_agxtonemap_AO(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_filtered, IN.tex0).rgb;
    // tex0 is pixel perfect sampling which here means between the pixels resulting from supersampling (for 2x, it's in the middle of the 2 texels)
    // moving AO before tonemap does not really change the look
-   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
    result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
@@ -541,7 +541,7 @@ float4 ps_main_fb_rhtonemap_AO_no_filter(const in VS_OUTPUT_2D IN) : COLOR
 {
    float3 result = texStereoNoLod(tex_fb_unfiltered, IN.tex0).rgb;
    // moving AO before tonemap does not really change the look
-   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
    result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
@@ -555,7 +555,7 @@ float4 ps_main_fb_fmtonemap_AO_no_filter(const in VS_OUTPUT_2D IN) : COLOR
 {
    float3 result = texStereoNoLod(tex_fb_unfiltered, IN.tex0).rgb;
    // moving AO before tonemap does not really change the look
-   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
    result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
@@ -571,7 +571,7 @@ float4 ps_main_fb_nttonemap_AO_no_filter(const in VS_OUTPUT_2D IN) : COLOR
 {
    float3 result = texStereoNoLod(tex_fb_unfiltered, IN.tex0).rgb;
    // moving AO before tonemap does not really change the look
-   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
    result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
@@ -585,7 +585,7 @@ float4 ps_main_fb_agxtonemap_AO_no_filter(const in VS_OUTPUT_2D IN) : COLOR
 {
    float3 result = texStereoNoLod(tex_fb_unfiltered, IN.tex0).rgb;
    // moving AO before tonemap does not really change the look
-   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+   result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
    result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)

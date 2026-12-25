@@ -627,7 +627,7 @@ void main()
 
    // moving AO before tonemap does not really change the look
    #ifdef AO
-      result *= texStereoNoLod(tex_ao, v_texcoord0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
+      result *= texStereoNoLod(tex_ao, v_texcoord0 - 0.5*w_h_height.xy).x; // shift half a texel to blur over 2x2 window
    #endif
 
    BRANCH if (do_bloom)
