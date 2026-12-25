@@ -23,6 +23,6 @@ void main()
 {
    // v_texcoord0 is pixel perfect sampling which here means between the pixels resulting from supersampling (for 2x, it's in the middle of the 2 texels)
    gl_FragColor = vec4(texStereoNoLod(tex_fb, v_texcoord0                    ).rgb // moving AO before tonemap does not really change the look
-                     * texStereoNoLod(tex_ao, v_texcoord0 - 0.5*w_h_height.xy).x   // shift half a texel to blurs over 2x2 window
+                     * texStereoNoLod(tex_ao, v_texcoord0 - 0.5*w_h_height.xy).x   // shift half a texel to blur over 2x2 window
                      , 1.0);
 }
