@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <limits>
 #include <mutex>
 
 struct ma_engine;
@@ -61,6 +62,18 @@ private:
    uint64_t m_writeIdx = 0;
    uint64_t m_readIdx = 0;
    size_t m_capFrames = 0;
+
+   // Standing-backlog shedding for live streams (#4801): if the queue stays above
+   // target + slack for a full window, skip back down to target with a short crossfade.
+   uint64_t m_backlogTargetFrames = 0;
+   uint64_t m_backlogSlackFrames = 0;
+   uint64_t m_backlogWindowFrames = 0;
+   uint64_t m_backlogWindowRead = 0;
+   uint64_t m_backlogMinAvail = std::numeric_limits<uint64_t>::max();
+   size_t m_crossfadeCapFrames = 0;
+   size_t m_crossfadePos = 0;
+   size_t m_crossfadeLen = 0;
+   std::vector<float> m_crossfadeTail;
 
    uint32_t m_frequency = 0;
    uint32_t m_channels = 0;

@@ -6,6 +6,8 @@
 #include "MixNode.h"
 #include "SpatialAudio.h"
 
+#include <algorithm>
+
 #define MA_ENABLE_ONLY_SPECIFIC_BACKENDS
 #define MA_ENABLE_CUSTOM
 #include "miniaudio/miniaudio.h"
@@ -76,6 +78,11 @@ std::unique_ptr<AudioStreamPlayer> AudioStreamPlayer::Create(const AudioPlayer* 
    player->m_isFloat = isFloat;
    player->m_capFrames = static_cast<size_t>(frequency); // Never lag by more than one second of audio
    player->m_buffer.assign(player->m_capFrames * player->m_channels, 0.f);
+   player->m_backlogTargetFrames = static_cast<uint64_t>(frequency) / 10; // 100 ms standing-backlog target
+   player->m_backlogSlackFrames = static_cast<uint64_t>(frequency) / 50;  // 20 ms jitter margin before shedding
+   player->m_backlogWindowFrames = static_cast<uint64_t>(frequency);      // 1 s observation window
+   player->m_crossfadeCapFrames = std::max<size_t>(1, static_cast<size_t>(frequency) / 200); // 5 ms crossfade at the join
+   player->m_crossfadeTail.assign(player->m_crossfadeCapFrames * player->m_channels, 0.f);
 
    player->m_dataSource = std::make_unique<vpx_stream_data_source>();
    player->m_dataSource->player = player.get();
@@ -178,6 +185,10 @@ void AudioStreamPlayer::Enqueue(const uint8_t* buffer, int length)
       // data, as dropping only the oldest frames would keep the latency at its maximum from then on
       PLOGI << "Audio stream " << m_name << " lost sync and was reset";
       m_readIdx = m_writeIdx;
+      m_backlogWindowRead = 0;
+      m_backlogMinAvail = std::numeric_limits<uint64_t>::max();
+      m_crossfadePos = 0;
+      m_crossfadeLen = 0;
       if (nFrames > m_capFrames)
          first = nFrames - m_capFrames;
    }
@@ -206,8 +217,48 @@ uint64_t AudioStreamPlayer::ReadFrames(float* out, uint64_t frameCount)
    }
    for (uint64_t i = 0; i < n; ++i)
       memcpy(&out[i * m_channels], &m_buffer[((m_readIdx + i) % m_capFrames) * m_channels], m_channels * sizeof(float));
+   if (m_crossfadePos < m_crossfadeLen)
+   {
+      for (uint64_t i = 0; i < n && m_crossfadePos < m_crossfadeLen; ++i, ++m_crossfadePos)
+      {
+         const float t = static_cast<float>(m_crossfadePos + 1) / static_cast<float>(m_crossfadeLen + 1);
+         const float* tail = &m_crossfadeTail[m_crossfadePos * m_channels];
+         float* dst = &out[i * m_channels];
+         for (uint32_t ch = 0; ch < m_channels; ++ch)
+            dst[ch] = tail[ch] * (1.f - t) + dst[ch] * t;
+      }
+   }
    m_readIdx += n;
-   if (n < frameCount && !m_eof.load(std::memory_order_relaxed))
+   const bool eof = m_eof.load(std::memory_order_relaxed);
+   if (!eof)
+   {
+      // Track the lowest queue level across each window; if a live stream carries a standing
+      // backlog above target + slack for the whole window, skip down to target with a 5 ms crossfade.
+      const uint64_t remaining = m_writeIdx - m_readIdx;
+      if (remaining < m_backlogMinAvail)
+         m_backlogMinAvail = remaining;
+      m_backlogWindowRead += frameCount;
+      if (m_backlogWindowRead >= m_backlogWindowFrames)
+      {
+         if (m_backlogMinAvail > m_backlogTargetFrames + m_backlogSlackFrames)
+         {
+            const uint64_t drop = std::min(m_backlogMinAvail - m_backlogTargetFrames, remaining);
+            if (drop > 0)
+            {
+               const size_t fadeLen = static_cast<size_t>(std::min<uint64_t>(m_crossfadeCapFrames, remaining));
+               for (size_t i = 0; i < fadeLen; ++i)
+                  memcpy(&m_crossfadeTail[i * m_channels], &m_buffer[((m_readIdx + i) % m_capFrames) * m_channels], m_channels * sizeof(float));
+               m_crossfadePos = 0;
+               m_crossfadeLen = fadeLen;
+               m_readIdx += drop;
+               PLOGI << "Audio stream " << m_name << " shed " << (drop * 1000 / m_frequency) << " ms of standing backlog";
+            }
+         }
+         m_backlogWindowRead = 0;
+         m_backlogMinAvail = std::numeric_limits<uint64_t>::max();
+      }
+   }
+   if (n < frameCount && !eof)
    {
       // Underrun on a live stream: play silence and keep the sound alive
       memset(&out[n * m_channels], 0, static_cast<size_t>(frameCount - n) * m_channels * sizeof(float));
