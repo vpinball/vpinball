@@ -156,6 +156,7 @@ public:
    static DisplayConfig GetDisplayConfig(const string& displayName);
 
 private:
+   void RaiseAboveMenuBar();
    static VideoMode SDLtoVPXVideoMode(const SDL_DisplayMode* mode);
    
    int m_width, m_height; // Logical units

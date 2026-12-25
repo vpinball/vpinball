@@ -322,6 +322,8 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
    if (m_windowMode != WindowMode::ExclusiveFullscreen)
       SDL_SyncWindow(m_nwnd); // Wait for mode switch before gathering the window pixel size
 
+   RaiseAboveMenuBar();
+
    SDL_GetWindowSizeInPixels(m_nwnd, &m_pixelWidth, &m_pixelHeight);
    m_pixelDensity = SDL_GetWindowPixelDensity(m_nwnd);
    if (m_pixelDensity == 0.f)
@@ -402,6 +404,23 @@ Window::~Window()
 #endif
 }
 
+void Window::RaiseAboveMenuBar()
+{
+#ifdef VPX_MACOS_EDR
+   // A windowed window placed over a whole display would otherwise sit under that display's menu bar
+   if (m_windowMode != WindowMode::Windowed)
+      return;
+   SDL_Rect bounds, rect;
+   if (!SDL_GetDisplayBounds(SDL_GetDisplayForWindow(m_nwnd), &bounds) || !SDL_GetWindowPosition(m_nwnd, &rect.x, &rect.y) || !SDL_GetWindowSize(m_nwnd, &rect.w, &rect.h))
+      return;
+   if (rect.x > bounds.x || rect.y > bounds.y || rect.x + rect.w < bounds.x + bounds.w || rect.y + rect.h < bounds.y + bounds.h)
+      return;
+   void* const nsWindow = SDL_GetPointerProperty(SDL_GetWindowProperties(m_nwnd), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+   if (nsWindow != nullptr)
+      reinterpret_cast<void (*)(void*, void*, long)>(objc_msgSend)(nsWindow, sel_registerName("setLevel:"), 25L); // NSStatusWindowLevel, above NSMainMenuWindowLevel (24)
+#endif
+}
+
 void Window::Show(const bool show)
 {
    if (m_isVR)
@@ -431,6 +450,7 @@ void Window::Show(const bool show)
       SDL_ShowWindow(m_nwnd);
       if (noActivate)
          SDL_SetWindowFocusable(m_nwnd, true);
+      RaiseAboveMenuBar(); // SDL resets the level when it shows the window
    }
    else
       SDL_HideWindow(m_nwnd);
