@@ -61,6 +61,7 @@ enum class ShaderTechnique : unsigned int
    SHADER_TECHNIQUE(RenderBall_SphericalMap_DecalMode),
    SHADER_TECHNIQUE(RenderBall_Debug),
    SHADER_TECHNIQUE(RenderBallTrail),
+   SHADER_TECHNIQUE(RenderBallGlow),
    // OpenGL only has the first variant. DX9 needs all of them due to shader compiler limitation
    SHADER_TECHNIQUE(basic_with_texture),
    SHADER_TECHNIQUE(basic_with_texture_isMetal),
@@ -326,6 +327,7 @@ enum class ShaderUniform : unsigned int
    SHADER_UNIFORM(ShaderUniformType::Float4x4, ballViewToObj, 2), // Raytraced impostor: view space to unit sphere space, +1 Matrix for stereo
    SHADER_UNIFORM(ShaderUniformType::Float4, invTableRes_reflection, 1),
    SHADER_UNIFORM(ShaderUniformType::Float4, w_h_disableLighting, 1),
+   SHADER_UNIFORM(ShaderUniformType::Float4, ballGlow, 1), // rgb: linear glow color scaled by its strength, w: halo radius relative to the ball radius
    SHADER_UNIFORM(ShaderUniformType::Float4x4, matPrevViewProj, 2), // Previous frame view-projection (to reproject the previous frame render as ball reflection probe), +1 Matrix for stereo
    SHADER_SAMPLER(tex_ball_color, 0, SamplerAddressMode::SA_REPEAT, SamplerAddressMode::SA_REPEAT, SamplerFilter::SF_ANISOTROPIC), // base texture
    SHADER_SAMPLER(tex_ball_playfield, 4, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP, SamplerFilter::SF_TRILINEAR), // playfield

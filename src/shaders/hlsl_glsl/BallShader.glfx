@@ -60,6 +60,7 @@ uniform sampler2D tex_diffuse_env; // envmap radiance
 uniform float4  invTableRes_reflection;
 uniform float4  w_h_disableLighting;
 #define disableLighting (w_h_disableLighting.z != 0.)
+uniform float4  ballGlow; // rgb: linear glow color scaled by its strength (0 when disabled), w: halo radius relative to the ball radius
 
 out vec4 color;
 #ifdef SHADER_GL410
@@ -456,7 +457,7 @@ void main()
 
     BRANCH if (disableLighting)
     {
-       color = float4(ballImageColor,cBase_Alpha.a * coverage);
+       color = float4(ballImageColor + 0.5 * ballGlow.rgb, cBase_Alpha.a * coverage);
        return;
     }
 
@@ -504,6 +505,8 @@ void main()
        specular *= float3(1.,1.,1.)-decalColor; // see above
 
     color.rgb = ballLightLoop(hit_view, N, V, diffuse, glossy, specular, 1.0, false, playfield_normal, probeValid ? invTableRes_reflection.z : 0.0, eye);
+    // Ball glow: an emissive tint of the ball itself (the halo around it is a separate draw, see psBallGlow)
+    color.rgb += 0.5 * ballGlow.rgb;
     color.a = cBase_Alpha.a * coverage;
 }
 
@@ -527,6 +530,49 @@ void main()
       color = float4(ballImageColor, tex0_alpha.z);
    else
       color = float4((cBase_Alpha.rgb*(0.075*0.25) + ballImageColor)*fenvEmissionScale_TexWidth.x, tex0_alpha.z); //!! just add the ballcolor in, this is a whacky trail anyhow
+   color.rgb += 0.5 * ballGlow.rgb; // The ball glow tints the trail like the ball
+}
+
+////psBallGlow
+
+// Ball glow halo: an additive glow around the ball, to help following it (see Ball::Render and the Player.BallGlow settings).
+// Drawn after the ball on a second impostor quad, which covers the ball scaled by the halo size, with the rays of the ball
+// (same vertex shader and unit sphere space): full strength over the ball, fading to nothing at the halo radius.
+in vec3 rayOriginView;
+in vec3 rayDirView;
+in vec3 rayOriginObj;
+in vec3 rayDirObj;
+FS_IN_EYE;
+
+void main()
+{
+    FS_LAYER_TO_GLOBAL;
+
+    // Same raycast as the ball (see psBall), against the sphere of the halo radius
+    const float3 o_o = rayOriginObj;
+    const float3 d_o = rayDirObj;
+    const float invLenD = inversesqrt(dot(d_o, d_o));
+    const float3 dir = d_o * invLenD;
+    const float b = dot(o_o, dir);
+    const float3 h = o_o - b * dir; // ray point closest to the center
+    const float dist2 = dot(h, h); // squared distance of the ray to the center, in ball radii
+    const float discr = ballGlow.w * ballGlow.w - dist2;
+    if (discr <= 0.0)
+        discard;
+    const float t_dir = -b - sqrt(discr);
+    const float t_hit = t_dir * invLenD; // ray parameter, shared with view space
+    if (t_hit <= 0.0) // Before the ray origin, that is in front of the near plane: clipped like the rest of the frame
+        discard;
+    if (dot(clip_plane, float4((orientation * float4(o_o + t_dir * dir, 1.)).xyz, 1.0)) < 0.0)
+       discard;
+
+    // Depth of the halo sphere, so that parts above the ball hide its glow
+    const float4 hit_clip = matProj[int(eye)] * float4(rayOriginView + t_hit * rayDirView, 1.);
+    gl_FragDepth = 0.5 + 0.5 * (hit_clip.z / hit_clip.w);
+
+    // Full strength over the ball (distance below 1), quadratic falloff to the halo radius
+    const float falloff = saturate((ballGlow.w - sqrt(dist2)) / max(ballGlow.w - 1.0, 0.001));
+    color = float4(ballGlow.rgb * (falloff * falloff), 1.0);
 }
 
 //------------------------------------
@@ -540,3 +586,4 @@ RenderBall_SphericalMap:P0:vsBallQuad():gsBallQuad():psBall(false, false)
 RenderBall_SphericalMap_DecalMode:P0:vsBallQuad():gsBallQuad():psBall(false, true)
 RenderBall_Debug:P0:vsBall():gsBall():psBallDebug()
 RenderBallTrail:P0:vsBallTrail():gsBallTrail():psBallTrail()
+RenderBallGlow:P0:vsBallQuad():gsBallQuad():psBallGlow()
