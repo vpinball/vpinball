@@ -18,6 +18,9 @@
 bool LoadingUIController::TryPushFrame(Player& host)
 {
 #ifdef ENABLE_BGFX
+   // No loading frame is drawn while the window is kept hidden
+   if (!m_showLoadingScreen)
+      return false;
    // If the render thread is waiting for a frame, record and submit one (SubmitFrame releases the render frame mutex)
    RenderDevice* const rd = host.m_renderer->m_renderDevice;
    if (rd->m_frameRequested && !rd->m_framePending && rd->m_frameMutex.try_lock())
@@ -66,7 +69,7 @@ void LoadingUIController::PumpTextureLoadFrame(Player& host, TextureLoadStats& s
          stats.skipCompression.store(true, std::memory_order_relaxed);
 
       // If the rendering thread is ready, push a new frame as soon as possible
-      if (!TryPushFrame(host))
+      if (!TryPushFrame(host) && m_showLoadingScreen)
          SDL_DelayNS(100000);
    }
    else
@@ -80,7 +83,8 @@ void LoadingUIController::PumpTextureLoadFrame(Player& host, TextureLoadStats& s
          m_isLoading = true;
          if (!host.m_liveUI->m_inGameUI.IsOpened())
             host.m_liveUI->m_inGameUI.Open("progress/preparing"s);
-         host.m_playfieldWnd->Show();
+         if (m_showLoadingScreen)
+            host.m_playfieldWnd->Show();
       }
 #endif
       Sleep(0);
@@ -113,7 +117,9 @@ void LoadingUIController::BeginStartupLoadingScreen(Player& host)
    m_startupLoadingPhase = "Initializing physics"s;
    if (host.m_playMode != Player::PlayMode::CaptureAttract && !host.m_liveUI->m_inGameUI.IsOpened())
       host.m_liveUI->m_inGameUI.Open("progress/preparing"s);
-   host.m_playfieldWnd->Show();
+   // The loading state (input lockout, phase) does not depend on the window being visible, so it is kept when the window stays hidden
+   if (m_showLoadingScreen)
+      host.m_playfieldWnd->Show();
    UpdateStartupLoadingScreen(host, m_startupLoadingPhase);
 #endif
 }
@@ -124,6 +130,8 @@ void LoadingUIController::UpdateStartupLoadingScreen(Player& host, const std::st
    if (!m_isStartupLoading)
       return;
    m_startupLoadingPhase = phase;
+   if (!m_showLoadingScreen)
+      return;
    // Render one loading frame: release the game thread's frame ownership and wait (at most 100ms) for the render thread to request a frame
    const bool wasHeld = host.m_frameMutexHeld;
    if (wasHeld)
