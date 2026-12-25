@@ -136,6 +136,18 @@ public:
    const std::filesystem::path m_tournamentFilename;
 };
 
+class ListDisplaysCommand : public AppCommand
+{
+public:
+   ListDisplaysCommand() = default;
+   ~ListDisplaysCommand() override = default;
+   void Execute() override;
+   int GetExitCode() const override { return m_exitCode; }
+
+private:
+   int m_exitCode = 0;
+};
+
 class ConvertTableCommand : public TableBasedCommand
 {
 public:
