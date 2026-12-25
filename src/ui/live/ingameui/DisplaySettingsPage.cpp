@@ -205,9 +205,13 @@ void DisplaySettingsPage::Close(bool isBackwardAnimation)
    if (m_staticPrepassDisabled)
       m_player->m_renderer->DisableStaticPrePass(false);
 
-   // Restore the output-only (non focusable) state so it stops competing with the playfield for input focus
+   // Restore the output-only (non focusable) state so it stops competing with the playfield for input focus,
+   // and pin the floating window again (re-pins min==max at the current size on Wayland)
    if (!m_isMainWindow && GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_WINDOW)
+   {
       GetOutput(m_wndId).GetWindow()->SetFocusable(false);
+      GetOutput(m_wndId).GetWindow()->SetResizable(false);
+   }
 }
 
 void DisplaySettingsPage::OnStaticRenderDirty()
@@ -383,6 +387,11 @@ void DisplaySettingsPage::BuildWindowPage()
       wndSize.x = wnd->GetPixelWidth();
       wndSize.y = wnd->GetPixelHeight();
    }
+
+   // Floating ancillary windows are resizable only while this settings page is open; closing it pins
+   // the size again (see Close). The slider keeps enforcing the aspect ratio lock in its own logic.
+   if (!m_isMainWindow && GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_WINDOW)
+      GetOutput(m_wndId).GetWindow()->SetResizable(true);
 
    AddItem(std::make_unique<InGameUIItem>(
       VPX::Properties::EnumPropertyDef(""s, ""s, "Display"s, "Select the display output"s, false, 0, 0, m_displayNames), //
