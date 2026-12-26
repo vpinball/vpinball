@@ -2807,7 +2807,10 @@ Sub PinMAMETimer_Timer
 	If Not IsEmpty(ChgSol) Then
 		InitSolCallbacks
 		Dim cb, nsol, state, bstate, flipSol
-		flipSol = -1 : If UseSolenoids > 1 Then flipSol = vpmFlips.Solenoid
+		flipSol = -1
+		If UBound(ChgSol) >= 0 Then ' Without any change, do not touch UseSolenoids: tables without a ROM may not define it
+			If UseSolenoids > 1 Then flipSol = vpmFlips.Solenoid
+		End If
 		For ii = 0 To UBound(ChgSol)
 			nsol = ChgSol(ii, 0)
 			state = ChgSol(ii, 1) * pwmScale
