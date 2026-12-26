@@ -356,7 +356,7 @@ ScriptClassDef* DynamicTypeLibrary::GetClass(const ScriptTypeNameDef& name) cons
 bool DynamicTypeLibrary::COMToScriptVariant(const VARIANT* cv, const ScriptTypeNameDef& type, ScriptVariant& sv) const
 {
    // Since we are copying from COM data structure to our own data layout, there is no difference between normal and
-   // byref arguments. The difference is after call where we need to update byref COM arguments from ScripVariants
+   // byref arguments.
    if (V_VT(cv) == (VT_BYREF | VT_VARIANT))
       return COMToScriptVariant(V_VARIANTREF(cv), type, sv);
 
@@ -1061,60 +1061,11 @@ HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef* classDef, void* nativeO
    if (callResult != S_OK)
       return callResult;
 
-   // Update byref args and dispose temporary allocations
+   // Dispose temporary allocations. Plugin arguments are always passed by value, so byref COM arguments
+   // must not be updated: writing back the value converted to the plugin type would alter the script
+   // variable (e.g. a variable holding 0.025 would become 0 when passed as an int argument).
    for (unsigned int i = 0; i < pDispParams->cArgs; i++)
-   {
-      VARIANT* cv = &pDispParams->rgvarg[pDispParams->cArgs - 1 - i];
-      if (V_VT(cv) & VT_BYREF)
-      {
-         if (V_VT(cv) == (VT_BYREF | VT_VARIANT))
-            cv = V_VARIANTREF(cv);
-         switch (V_VT(cv) & ~VT_BYREF)
-         {
-         case VT_BOOL:
-         case VT_INT:
-         case VT_UINT:
-         case VT_R4:
-         case VT_R8:
-         case VT_I1:
-         case VT_I2:
-         case VT_I4:
-         case VT_I8:
-         case VT_UI1:
-         case VT_UI2:
-         case VT_UI4:
-         case VT_UI8:
-         case VT_BSTR:
-         {
-            // We update the referenced value but, for the time being, this is not really needed as we do not allow byref arguments in script
-            VARIANT varValue;
-            ScriptToCOMVariant(memberDef.callArgType[i], args[i], &varValue);
-            if (VariantChangeType(cv, &varValue, 0, V_VT(cv) & ~VT_BYREF) != S_OK)
-            {
-               PLOGE << "Failed to update byref COM argument after call";
-               assert(false);
-            }
-            VariantClear(&varValue);
-            break;
-         }
-         case VT_DISPATCH:
-            // We should update the referenced dispatch if needed, but for the time being, we do not allow byref arguments in script, so this may not happen
-            assert(static_cast<DynamicDispatch*>(V_DISPATCH(cv))->m_nativeObject == args[i].vObject);
-            break;
-         case VT_ARRAY | VT_VARIANT:
-            // We should update the referenced array if needed, but for the time being, we do not allow byref arguments in script, so this may not happen
-            break;
-         case VT_EMPTY:
-            // We should handle empty as well here
-            break;
-         default:
-            PLOGE << "Failed to update byref COM argument after call (not implemented)";
-            assert(false);
-            break;
-         }
-      }
       ReleaseScriptVariant(memberDef.callArgType[i], args[i]);
-   }
 
    // Raise an error reported through the plugin OnError callback during the call as a script error
    if (!callError.empty())
