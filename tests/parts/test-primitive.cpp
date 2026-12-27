@@ -252,3 +252,38 @@ TEST_CASE("Primitive part")
 
    table->Release();
 }
+
+TEST_CASE("Primitive animation import takes the numbered files in frame order")
+{
+   const std::filesystem::path folder = GetTestTmpDir() / "obj-frames";
+   std::filesystem::create_directories(folder);
+   const auto addObj = [&folder](const string& name, const int x)
+   {
+      std::ofstream obj(folder / name);
+      obj << "v " << x << " 0 0\nv 0 1 0\nv 0 0 1\nvt 0 0\nvn 0 0 1\nf 1/1/1 2/1/1 3/1/1\n";
+   };
+   addObj("bar_1.obj", 1);
+   addObj("bar_2.obj", 2);
+   addObj("bar_10.obj", 10);
+   addObj("bar_top.obj", 99); // Not a frame
+
+   Mesh mesh;
+   REQUIRE(mesh.LoadWavefrontObj(folder / "bar_1.obj", MeshUnits::VPUnits));
+   CHECK(mesh.LoadAnimation(folder / "bar_1.obj", MeshUnits::VPUnits));
+   REQUIRE(mesh.m_animationFrames.size() == 3);
+   constexpr float expected[] = { 1.f, 2.f, 10.f };
+   for (int i = 0; i < 3; i++)
+   {
+      float maxX = 0.f;
+      for (const auto& v : mesh.m_animationFrames[i].m_frameVerts)
+         maxX = max(maxX, fabsf(v.x));
+      CHECK(maxX == doctest::Approx(expected[i]));
+   }
+
+   // A name without a frame number is not a sequence
+   Mesh top;
+   REQUIRE(top.LoadWavefrontObj(folder / "bar_top.obj", MeshUnits::VPUnits));
+   CHECK_FALSE(top.LoadAnimation(folder / "bar_top.obj", MeshUnits::VPUnits));
+
+   std::filesystem::remove_all(folder);
+}
