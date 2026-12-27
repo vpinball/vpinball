@@ -438,9 +438,10 @@ void PlungerMoverObject::UpdateVelocities()
       }
 
    }
-   else if (isMech)
+   else
    {
-      // Normal mode, we simply want to make the on-screen plunger sync up with the position of the physical plunger.
+      // Normal mode, we simply want to make the on-screen plunger sync up with the position of the physical plunger
+      // (fixed at 0 if 'mech plunger' is disabled, which also brings the plunger back to rest after Fire).
       //
       // This isn't as simple as just setting the software plunger's position to magically match that of the physical plunger.
       // If we did that, we'd break the simulation by making the software plunger move at infinite speed.  This wouldn't rip
@@ -448,7 +449,7 @@ void PlungerMoverObject::UpdateVelocities()
       //
       // So instead, sync up the positions by setting the software plunger in motion on a course for syncing up with the
       // physical plunger, as fast as we can while maintaining a realistic speed in the simulation.
-      const float mech = plungerHandler ? plungerHandler->GetPosition(m_restPos) : m_restPos;
+      const float mech = !isMech ? 0.f : plungerHandler ? plungerHandler->GetPosition(m_restPos) : m_restPos;
 
       // for an auto-plunger, go to the rest position; otherwise, sync to the mechanical plunger input
       const float target = autoPlunger ? m_restPos : mech;
@@ -460,7 +461,7 @@ void PlungerMoverObject::UpdateVelocities()
       // would reach the ball too late (or too slowly) for the launch impulse to be applied.  Driving the tip at
       // the launch speed also makes the fallback impulse (m_speed) consistent with the hit velocity model, and
       // lets the tip overshoot its target and bounce back like a real released plunger once it gets there.
-      const float hitVelocity = plungerHandler ? plungerHandler->GetHitVelocity(m_restPos) : 0.f;
+      const float hitVelocity = isMech && plungerHandler ? plungerHandler->GetHitVelocity(m_restPos) : 0.f;
       if (hitVelocity < 0.f && dx < 0.f)
       {
          // Drive at the launch speed, using the same conversion as the ball hit impulse

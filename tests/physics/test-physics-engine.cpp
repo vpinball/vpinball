@@ -6,6 +6,7 @@
 
 #include "parts/ball.h"
 #include "parts/pintable.h"
+#include "parts/plunger.h"
 #include "parts/spinner.h"
 #include "parts/trigger.h"
 #include "physics/PhysicsEngine.h"
@@ -698,5 +699,45 @@ TEST_CASE("PhysicsEngine: spinner edge hits follow the ball size")
          CHECK(maxAngle > 1.f);
       else
          CHECK(maxAngle == 0.f);
+   }
+}
+
+// A plunger used as a kickback has no 'mech plunger': once fired, it must still settle instead of drifting to one end
+TEST_CASE("PhysicsEngine: a fired plunger comes back to rest")
+{
+   for (const bool autoPlunger : { false, true })
+   {
+      CAPTURE(autoPlunger);
+      PhysicsTestHarness harness;
+
+      Plunger *const plunger = Plunger::COMCreate();
+      plunger->Init(500.f, 1500.f, false);
+      plunger->SetName("TestPlunger");
+      plunger->m_d.m_width = 25.f;
+      plunger->m_d.m_height = 20.f;
+      plunger->m_d.m_stroke = 80.f;
+      plunger->m_d.m_parkPosition = 0.2f;
+      plunger->m_d.m_speedPull = 0.5f;
+      plunger->m_d.m_speedFire = 80.f;
+      plunger->m_d.m_mechStrength = 85.f;
+      plunger->m_d.m_mechPlunger = false;
+      plunger->m_d.m_autoPlunger = autoPlunger;
+      harness.GetTable()->AddPart(plunger);
+      plunger->Release(); // owned by the table
+      harness.Start();
+
+      const auto position = [plunger]()
+      {
+         float pos;
+         plunger->Position(&pos); // 0 = fully forward, 25 = fully retracted
+         return pos;
+      };
+
+      plunger->PullBackandRetract(); // PullBack needs a player
+      harness.AdvanceMs(500);
+      CHECK(position() == doctest::Approx(25.f));
+      plunger->Fire();
+      harness.AdvanceMs(3000);
+      CHECK(position() == doctest::Approx(autoPlunger ? 25.f * plunger->m_d.m_parkPosition : 0.f).epsilon(0.01));
    }
 }
