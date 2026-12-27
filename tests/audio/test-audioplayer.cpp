@@ -544,6 +544,26 @@ TEST_CASE("Channel mixing")
       }
    }
 
+   SUBCASE("playfield stereo to the front or the rear channels of a multichannel device")
+   {
+      // Fades used by SoundPlayer for the '2 Front channels' and '2 Rear channels' modes
+      for (const unsigned int nOut : { 4u, 6u, 8u })
+      {
+         const unsigned int rearCh = nOut == 4 ? 2 : 4; // BL
+         float front[nFrames * 8], rear[nFrames * 8];
+         MixToDeviceChannels(SoundMixMode::Playfield, 1.f, 0.f, 1.f, monoIn, 1, front, nOut, nFrames);
+         MixToDeviceChannels(SoundMixMode::Playfield, 1.f, 0.f, nOut == 8 ? 0.f : -1.f, monoIn, 1, rear, nOut, nFrames);
+         for (unsigned int i = 0; i < nFrames; ++i)
+            for (unsigned int ch = 0; ch < nOut; ++ch)
+            {
+               CAPTURE(nOut);
+               CAPTURE(ch);
+               CHECK(front[i * nOut + ch] == doctest::Approx(ch < 2 ? 0.5f * monoIn[i] : 0.f));
+               CHECK(rear[i * nOut + ch] == doctest::Approx(ch == rearCh || ch == rearCh + 1 ? 0.5f * monoIn[i] : 0.f));
+            }
+      }
+   }
+
    SUBCASE("playfield front right only on a stereo device")
    {
       float out[nFrames * 2];

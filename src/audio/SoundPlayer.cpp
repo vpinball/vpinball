@@ -382,8 +382,8 @@ void SoundPlayer::Play(
                m_vpxMixNode->rearFrontFade = (m_vpxMixNode->rearFrontFade < 0.0f) ? -powf(-m_vpxMixNode->rearFrontFade, 0.1f) : powf(m_vpxMixNode->rearFrontFade, 0.1f);
                switch (m_audioPlayer->GetSoundMode3D(m_outputTarget))
                {
-               case SNDCFG_SND3D2CH: m_vpxMixNode->rearFrontFade = 0.f; break; // Stereo output to front channels
-               case SNDCFG_SND3DALLREAR: m_vpxMixNode->rearFrontFade = 1.f; break; // Stereo output to rear channels
+               case SNDCFG_SND3D2CH: m_vpxMixNode->rearFrontFade = 1.f; break; // Stereo output to front channels
+               case SNDCFG_SND3DALLREAR: m_vpxMixNode->rearFrontFade = ma_node_get_output_channels(m_vpxMixNode.get(), 0) == 8 ? 0.f : -1.f; break; // Stereo output to rear channels (the middle pair of a 7.1 device)
                case SNDCFG_SND3DFRONTISFRONT: break;
                case SNDCFG_SND3DFRONTISREAR: m_vpxMixNode->rearFrontFade = -m_vpxMixNode->rearFrontFade; break; // Reversed channel orientation
                case SNDCFG_SND3D6CH:
