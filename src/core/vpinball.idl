@@ -821,7 +821,7 @@ typedef [uuid(D09B9F0E-C1AE-40dd-84D6-B1F74053AA8E)]
                 [id(DISPID_GameEvents_Exit)]  void Exit();
                 [id(DISPID_GameEvents_Paused)]  void Paused();
                 [id(DISPID_GameEvents_UnPaused)]  void UnPaused();
-                [id(DISPID_GameEvents_OptionEvent)] void OptionEvent([in] long event);
+                [id(DISPID_GameEvents_OptionEvent)] void OptionEvent([in] long eventId);
         }
 
         //////////////////////////////
