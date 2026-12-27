@@ -460,7 +460,7 @@ void PrimitiveUIPart::UpdateMeshUnitsUI()
    ImGui::Unindent();
    ImGui::RadioButton("Meters (Up Y, Blender default)", &units, 1);
    ImGui::Indent();
-   ImGui::TextDisabled("Matches Blender's default Import/Export Transformations:\nScale 1.0, Forward -Z, Up Y. Primitive scale stays 1.");
+   ImGui::TextDisabled("Matches Blender's default Import/Export Transformations:\nScale 1.0, Forward -Z, Up Y. Primitive scale is not baked into the mesh and is preserved on import.");
    ImGui::Unindent();
    m_meshUnitsMeters = units != 0;
 }
