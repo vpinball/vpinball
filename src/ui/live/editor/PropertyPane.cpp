@@ -99,22 +99,29 @@ void PropertyPane::EditableHeader(const string& /*typeName*/, IEditable* editabl
 {
    EditorUI& editor = g_pplayer->m_liveUI->m_editorUI;
    IEditable* const displayed = GetEditedPart<IEditable>(editable);
+   vector<IEditable*> lockTargets { displayed };
+   for (const std::shared_ptr<EditorUIPart>& part : editor.m_multiSel)
+   {
+      if (part->GetEditable() == editable)
+         continue;
+      IEditable* const target = GetEditedPart<IEditable>(part->GetEditable());
+      if (target != nullptr && std::ranges::find(lockTargets, target) == lockTargets.end())
+         lockTargets.push_back(target);
+   }
    const bool locked = displayed->IsUILocked();
+   const bool anyLocked = std::ranges::any_of(lockTargets, [](const IEditable* part) { return part->IsUILocked(); });
    HeaderRow(
       editor.PartIcon(displayed), editable->GetItemType() == eItemPartGroup ? ICON_LC_FOLDER : ICON_LC_TAG, editable->GetPartGroup(), editable, [editable]() { return editable->GetName(); },
-      [editable](const string& v) { editable->SetName(v); }, locked,
-      [this, displayed, locked]()
+      [editable](const string& v) { editable->SetName(v); }, locked, anyLocked,
+      [&editor, lockTargets, anyLocked]()
       {
-         // Same semantics as the context menu's Lock command (and the win32 editor): if any of the edited
-         // parts is locked, unlock them all, otherwise lock them all
-         bool anyLocked = locked;
-         for (IEditable* const part : m_coEdited)
-            if (IEditable* const target = GetEditedPart<IEditable>(part); target != nullptr && target->IsUILocked())
-               anyLocked = true;
-         displayed->SetUILock(!anyLocked);
-         for (IEditable* const part : m_coEdited)
-            if (IEditable* const target = GetEditedPart<IEditable>(part); target != nullptr)
-               target->SetUILock(!anyLocked);
+         // Same semantics as the context menu's Lock command (and the win32 editor): if any selected
+         // part is locked, unlock them all, otherwise lock them all
+         if (editor.m_undo.IsRecording())
+            for (IEditable* const target : lockTargets)
+               editor.m_undo.MarkForUndo(target);
+         for (IEditable* const target : lockTargets)
+            target->SetUILock(!anyLocked);
       },
       // Do not edit name of live objects as it would break the script, nor of multi selections (no bulk renaming)
       m_table->m_liveBaseTable || IsMultiEdit());
@@ -128,18 +135,19 @@ void PropertyPane::TableHeader(PinTable* const table)
       g_pplayer->m_liveUI->m_editorUI.PartIcon(table), ICON_LC_TAG, nullptr, nullptr, //
       [table]() { return table->GetName(); }, //
       [table](const string& v) { table->SetName(v); }, //
-      table->IsLocked(), [table]() { table->ToggleLock(); }, //
+      table->IsLocked(), table->IsLocked(), [table]() { table->ToggleLock(); }, //
       m_table->m_liveBaseTable);
 }
 
 void PropertyPane::HeaderRow(const std::shared_ptr<Sampler>& icon, const char* const iconGlyph, PartGroup* const siblingParent, IEditable* const currentSibling,
-   const std::function<string()>& getName, const std::function<void(const string&)>& setName, const bool locked, const std::function<void()>& toggleLock, const bool nameDisabled)
+   const std::function<string()>& getName, const std::function<void(const string&)>& setName, const bool locked, const bool lockToggleState, const std::function<void()>& toggleLock,
+   const bool nameDisabled)
 {
    EditorUI& editor = g_pplayer->m_liveUI->m_editorUI;
    const ImVec2 linePos = ImGui::GetCursorScreenPos();
    const float lineWidth = ImGui::GetContentRegionAvail().x;
    const ImGuiStyle& style = ImGui::GetStyle();
-   const char* const lockIcon = locked ? ICON_LC_LOCK : ICON_LC_LOCK_OPEN;
+   const char* const lockIcon = lockToggleState ? ICON_LC_LOCK : ICON_LC_LOCK_OPEN;
    const ImVec2 lockSize = IconButtonInkSize(lockIcon);
    const float frameHeight = ImGui::GetFrameHeight();
    // A part's asset icon (the same as the outliner's and the part picker's), a glyph when it has none
@@ -205,16 +213,16 @@ void PropertyPane::HeaderRow(const std::shared_ptr<Sampler>& icon, const char* c
    // Lock toggle at the right end (pressed style like the viewport's orbit lock when locked)
    ImGui::SetCursorScreenPos(ImVec2(linePos.x + lineWidth - lockSize.x, linePos.y));
    m_modifyFieldId++;
-   if (locked)
+   if (lockToggleState)
       ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
    if (IconButtonInk(lockIcon, "##PartLock"))
    {
       toggleLock();
       m_modified = m_modifyFieldId;
    }
-   if (locked)
+   if (lockToggleState)
       ImGui::PopStyleColor();
-   ImGui::SetItemTooltip(locked ? "Unlock" : "Lock (protect from edition)");
+   ImGui::SetItemTooltip(lockToggleState ? "Unlock" : "Lock (protect from edition)");
 
    // Name field filling the width between the picker and the lock toggle. A locked part can not be
    // modified: disable it and the pane's fields, closed by EndEditScope (the picker and the lock

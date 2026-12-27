@@ -27,6 +27,7 @@ public:
    // A record with an action without snapshotForRedo can not be redone: undoing it clears the redo records.
    void MarkForAction(std::function<void()> undo, std::function<std::function<void()>()> snapshotForRedo = nullptr);
    void EndUndo();
+   bool IsRecording() const { return m_nUndoLayer > 0; }
    // Undoes the last record, returning the editor state captured when it was begun (empty if none). The undone record can be redone
    // (until a new record is begun) unless keepForRedo is false, which is used to cancel the record that has just been begun
    std::any Undo(bool keepForRedo = true);

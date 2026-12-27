@@ -185,7 +185,7 @@ private:
    // parts of `siblingParent` group — nullptr: the root level), a name field filling the remaining
    // width, and a lock toggle; `currentSibling` is the part highlighted in the list (nullptr: none)
    void HeaderRow(const std::shared_ptr<Sampler>& icon, const char* iconGlyph, PartGroup* siblingParent, IEditable* currentSibling, const std::function<string()>& getName,
-      const std::function<void(const string&)>& setName, bool locked, const std::function<void()>& toggleLock, bool nameDisabled);
+      const std::function<void(const string&)>& setName, bool locked, bool lockToggleState, const std::function<void()>& toggleLock, bool nameDisabled);
 
    // Shared handling of fields that can be synchronized between a live table and its
    // startup version: BeginSyncField resolves the displayed instance and its counterpart
