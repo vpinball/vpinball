@@ -846,11 +846,10 @@ bool RenderView::IsUsingStaticPrepass() const
       && !g_pplayer->IsVR() // VR disable prerender accumulation to avoid the perf impact as the view constantly moves
       && g_pplayer->GetInfoMode()
       != IF_DYNAMIC_ONLY // Dynamic inspection hides static parts (TODO remove embedded inspection as RenderDoc superseed this function and only DX9 still uses it)
-#if !defined(ENABLE_BGFX)
-      // OpenGL is able to support MSAA + static prepass (glBlitFramebuffer allows non-MSAA to MSAA blits) but it is disabled
-      // as the resources to maintain it are too low and it is EOL. Under BGFX, the prepass compose is done with quad draws
-      && !GetMSAABackBufferTexture()->IsMSAA()
-#endif
+      // The static prepass is accumulated without MSAA then composited into the MSAA backbuffer. As blitting to MSAA is not
+      // supported by all backends, the depth copy is performed as a draw, replicating one depth value to all MSAA samples.
+      // Coplanar parts then depth-test inconsistently across samples, causing visible artifacts, so keep the prepass disabled.
+      && (GetMSAABackBufferTexture() == nullptr || !GetMSAABackBufferTexture()->IsMSAA())
       && m_shadeMode == ShadeMode::Default // TODO Wireframe rendering modes are not tested for prerendering optimization yet
       && m_disableStaticPrepass <= 0; // Something resuested to disable static part accumulation (for example headtracking,...)
 }
