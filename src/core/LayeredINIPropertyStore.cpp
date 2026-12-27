@@ -5,6 +5,88 @@
 
 #include "utils/fileio.h"
 
+namespace
+{
+
+bool IsINIWhitespace(const char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'; }
+
+bool IsEncodedINIString(const string& value)
+{
+   if (value.size() < 2 || value.front() != '"' || value.back() != '"')
+      return false;
+   size_t backslashes = 0;
+   for (size_t i = value.size() - 1; i > 0 && value[i - 1] == '\\'; --i)
+      backslashes++;
+   return (backslashes % 2) == 0;
+}
+
+string DecodeINIString(const string& value)
+{
+   if (!IsEncodedINIString(value))
+      return value;
+   string decoded;
+   decoded.reserve(value.size() - 2);
+   for (size_t i = 1; i < value.size() - 1; ++i)
+   {
+      if (value[i] != '\\')
+      {
+         decoded += value[i];
+         continue;
+      }
+      if (++i >= value.size() - 1)
+      {
+         decoded += '\\';
+         break;
+      }
+      switch (value[i])
+      {
+      case '\\': decoded += '\\'; break;
+      case '"': decoded += '"'; break;
+      case 't': decoded += '\t'; break;
+      case 'n': decoded += '\n'; break;
+      case 'r': decoded += '\r'; break;
+      case 'f': decoded += '\f'; break;
+      case 'v': decoded += '\v'; break;
+      default:
+         decoded += '\\';
+         decoded += value[i];
+         break;
+      }
+   }
+   return decoded;
+}
+
+string EncodeINIString(const string& value)
+{
+   if (value.empty())
+      return value;
+   const bool needsEncoding
+      = IsINIWhitespace(value.front()) || IsINIWhitespace(value.back()) || (value.size() >= 2 && value.front() == '"' && value.back() == '"') || value.find_first_of("\r\n") != string::npos;
+   if (!needsEncoding)
+      return value;
+   string encoded;
+   encoded.reserve(value.size() + 2);
+   encoded += '"';
+   for (const char c : value)
+   {
+      switch (c)
+      {
+      case '\\': encoded += "\\\\"; break;
+      case '"': encoded += "\\\""; break;
+      case '\t': encoded += "\\t"; break;
+      case '\n': encoded += "\\n"; break;
+      case '\r': encoded += "\\r"; break;
+      case '\f': encoded += "\\f"; break;
+      case '\v': encoded += "\\v"; break;
+      default: encoded += c; break;
+      }
+   }
+   encoded += '"';
+   return encoded;
+}
+
+}
+
 namespace VPX::Properties
 {
 
@@ -144,10 +226,11 @@ bool LayeredINIPropertyStore::LoadFromINI(PropertyRegistry::PropId id)
    }
 
    case PropertyDef::Type::String:
-      if (value.empty()) // INI file does not gives us a way to know if the value is undefined or set to empty string, so we consider empty string as undefined
+      if (const string decodedValue = DecodeINIString(value);
+         decodedValue.empty()) // INI file does not gives us a way to know if the value is undefined or set to empty string, so we consider empty string as undefined
          Reset(id);
       else
-         Set(id, value);
+         Set(id, decodedValue);
       break;
 
    default: assert(false); break;
@@ -219,7 +302,7 @@ void LayeredINIPropertyStore::Save()
          if (m_parent && !prop->m_contextualProperty && m_stringValues[id.index].value == m_parent->get().GetString(id))
             m_ini[prop->m_groupId].remove(prop->m_propId);
          else
-            m_ini[prop->m_groupId][prop->m_propId] = m_stringValues[id.index].value;
+            m_ini[prop->m_groupId][prop->m_propId] = EncodeINIString(m_stringValues[id.index].value);
       }
       else
       {
