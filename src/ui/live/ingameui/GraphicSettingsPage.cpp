@@ -25,6 +25,7 @@ void GraphicSettingsPage::Open(bool isBackwardAnimation)
    m_pendingMSAASamples = settings.GetPlayer_MSAASamples();
    m_pendingAutoFitMode = settings.GetPlayer_CabinetAutofitMode();
    m_pendingAutoFitPos = settings.GetPlayer_CabinetAutofitPos();
+   m_pendingRenderingMode = settings.GetPlayer_RenderingModeOverride();
 }
 
 void GraphicSettingsPage::Close(bool isBackwardAnimation)
@@ -111,6 +112,29 @@ void GraphicSettingsPage::BuildPage()
                }));
          }
       }
+
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Overrides"s));
+
+      AddItem(std::make_unique<InGameUIItem>( //
+         *Settings::GetPlayer_ShowCabinetOverride_Property(), //
+         [this]() { return m_player->m_renderer->m_showCabinet; }, // Live
+         [](const Settings& settings) { return (int)settings.GetPlayer_ShowCabinetOverride(); }, // Stored
+         [this](int, int v)
+         {
+            m_player->m_renderer->m_showCabinet = v;
+            OnStaticRenderDirty();
+         },
+         [](Settings& settings) { settings.ResetPlayer_ShowCabinetOverride(); }, //
+         [](int v, Settings& settings, bool asTableOverride) { settings.SetPlayer_ShowCabinetOverride(v, asTableOverride); }));
+
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propPlayer_RenderingModeOverride, //
+         [this]() { return m_pendingRenderingMode; }, //
+         [this](int, int v)
+         {
+            m_pendingRenderingMode = v;
+            NotifyApplyOnNextStart();
+         }));
    }
 
 

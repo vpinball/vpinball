@@ -21,9 +21,6 @@ import org.vpinball.app.ui.theme.AppearanceState
 class SettingsViewModel : ViewModel() {
     // General
 
-    var renderingModeOverride by mutableStateOf(false)
-        private set
-
     var gfxBackend by mutableStateOf(VPinballGfxBackend.OPENGLES)
         private set
 
@@ -66,7 +63,6 @@ class SettingsViewModel : ViewModel() {
     fun loadSettings() {
         // General
 
-        renderingModeOverride = (VPinballManager.loadValue(STANDALONE, "RenderingModeOverride", -1) == 2)
         gfxBackend = VPinballGfxBackend.fromString(VPinballManager.loadValue(PLAYER, "GfxBackend", VPinballGfxBackend.OPENGLES.value))
 
         val savedSAFPath = VPinballManager.loadValue(STANDALONE, "SAFPath", "")
@@ -111,11 +107,6 @@ class SettingsViewModel : ViewModel() {
     }
 
     // General
-
-    fun handleRenderingModeOverride(value: Boolean) {
-        renderingModeOverride = value
-        VPinballManager.saveValue(STANDALONE, "RenderingModeOverride", if (renderingModeOverride) 2 else -1)
-    }
 
     fun handleGfxBackend(value: VPinballGfxBackend) {
         gfxBackend = value

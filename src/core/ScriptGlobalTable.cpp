@@ -1290,12 +1290,8 @@ STDMETHODIMP ScriptGlobalTable::get_RenderingMode(int *pVal)
    else if (g_pplayer && (g_pplayer->m_renderer->m_stereo3D != STEREO_OFF) && g_pplayer->m_renderer->m_stereo3Denabled)
       *pVal = 1; // Stereo 3D (3DTV or anaglyph)
    else {
-#ifndef __STANDALONE__
-      *pVal = 0; // 2D
-#else
-      int val = m_table->GetSettings().GetStandalone_RenderingModeOverride();
+      const int val = m_table->GetSettings().GetPlayer_RenderingModeOverride();
       *pVal = (val == -1) ? 0 : val;
-#endif
    }
 
    return S_OK;

@@ -68,20 +68,6 @@ struct SettingsView: View {
 
                 SettingsWebServerView(settingsModel: settingsModel, showInput: handleShowInput)
 
-                Section("Miscellaneous") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Toggle(isOn: $settingsModel.renderingModeOverride) {
-                            Text("Force VR Rendering Mode")
-                        }
-                        .tint(Color.vpxRed)
-
-                        Text(.init("Provide table scripts with `RenderingMode=2` so backbox and cabinet are rendered. Useful for tables that do not provide FSS support."))
-                            .font(.footnote)
-                            .foregroundStyle(Color.secondary)
-                    }
-                    .padding(.vertical, 6)
-                }
-
                 Section("Advanced") {
                     Button("Export \(ExportFile.log.name)...") {
                         handleShowExport(.log)
@@ -287,9 +273,6 @@ struct SettingsView: View {
         }
         .onChange(of: settingsModel.appearance) {
             settingsModel.handleAppearance()
-        }
-        .onChange(of: settingsModel.renderingModeOverride) {
-            settingsModel.handleRenderingModeOverride()
         }
     }
 

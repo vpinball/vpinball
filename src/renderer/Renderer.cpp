@@ -280,6 +280,7 @@ void Renderer::ApplyTableSettings()
       m_decalImage = BaseTexture::CreateFromFile(m_decalImagePath, m_table->GetSettings().GetPlayer_MaxTexDimension());
    }
    m_vrApplyColorKey = m_stereo3D == STEREO_VR && m_table->GetSettings().GetPlayerVR_UsePassthroughColor();
+   m_showCabinet = m_table->GetSettings().GetPlayer_ShowCabinetOverride();
    m_visualNudgeStrength = m_table->GetSettings().GetPlayer_NudgeStrength();
 
    // HDR2020 output disables bloom and boosts exposure
@@ -1621,6 +1622,8 @@ void Renderer::RenderItem(IEditable* const editable, bool isNoBackdrop)
       return;
 
    const PartGroupData::SpaceReference spaceReference = editable->GetPartGroup() ? editable->GetPartGroup()->GetReferenceSpace() : PartGroupData::SpaceReference::Playfield;
+   if (spaceReference == PartGroupData::SpaceReference::Room && m_showCabinet == 1 && m_activeView->IsShowingCabinet())
+      return;
    SetSpaceReference(spaceReference, false);
 
    // Parts flagged as "Show in Editor" are rendered shaded, even in wireframe shade modes

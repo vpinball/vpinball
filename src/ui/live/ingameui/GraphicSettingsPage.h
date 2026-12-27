@@ -24,6 +24,7 @@ private:
    int m_pendingMSAASamples = 0;
    int m_pendingAutoFitMode = 0;
    float m_pendingAutoFitPos = 0.05f;
+   int m_pendingRenderingMode = -1;
 };
 
 }

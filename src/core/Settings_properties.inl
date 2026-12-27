@@ -199,6 +199,8 @@ PropEnum(Player, PFReflection, "Reflection Quality"s,
 PropInt(Player, MaxTexDimension, "Maximum texture dimension"s, "Images sized above this limit will be automatically scaled down on load"s, 512, 16384, g_isMobile ? 3072 : 16384);
 PropInt(Player, AlphaRampAccuracy, "Detail Level"s, "Level of detail of the ramp and rubber meshes"s, 1, 10, 10);
 PropEnum(Player, BGSet, "View Mode"s, "Select the view setup of the table used for playing: 'Desktop / Full Single Screen' uses the Full Single Screen view for tables that enable it, the desktop view otherwise. 'Cabinet' uses the cabinet view. 'Desktop (no FSS)' always uses the desktop view"s, int, 0, "Desktop / Full Single Screen"s, "Cabinet"s, "Desktop (no FSS)"s);
+PropEnum(Player, ShowCabinetOverride, "Show Cabinet Override"s, "Show the table's VR cabinet when playing without a headset. 'Default' shows what the view normally shows. 'Cabinet' shows the parts of the groups made for VR that belong to the table: cabinet, backbox, legs. 'Cabinet and Room' also shows the ones of the room. The camera is not changed"s, int, 0, "Default"s, "Cabinet"s, "Cabinet and Room"s);
+PropEnumWithMin(Player, RenderingModeOverride, "Script Rendering Mode Override"s, "Rendering mode reported to table scripts (Table.RenderingMode), for tables that show their cabinet from their script when they run in VR. Does not change the actual rendering"s, int, -1, -1, "Default"s, "2D"s, "Stereo 3D"s, "VR"s);
 PropInt(Player, StartupWizardVersion, "Startup Wizard Version"s, "Version of the startup wizard last completed on this system"s, 0, INT_MAX, 0);
 PropEnum(Player, CabinetAutofitMode, "Cabinet Autofit Mode"s,
    "Select the fitting applied during table startup: manual setup, automatic fitting without visual stretch, or automatic fitting with table stretching. Changes are also applied once immediately. Manual setup disables future automatic fitting but does not undo a fit already applied."s,
@@ -1503,9 +1505,6 @@ PropBoolDyn(PluginNixie, Enable, "Enable"s, "Enable Nixie plugin"s, true);
 PropBoolDyn(PluginSerum, Enable, "Enable"s, "Enable Serum plugin"s, true);
 PropBoolDyn(PluginWMP, Enable, "Enable"s, "Enable WMP plugin"s, true);
 PropBoolDyn(PluginVNI, Enable, "Enable"s, "Enable VNI plugin"s, true);
-
-// Standalone
-PropEnumWithMin(Standalone, RenderingModeOverride, "Override rendering mode"s, "Rendering mode reported to table scripts (Table.RenderingMode). Does not change the actual rendering"s, int, -1, -1, "Default"s, "2D"s, "Stereo 3D"s, "VR"s);
 
 // Editor settings
 PropIntUnbounded(Editor, WindowLeft, "WindowLeft"s, "Main window left"s, -1);

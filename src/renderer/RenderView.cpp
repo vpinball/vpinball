@@ -2215,6 +2215,7 @@ void RenderView::Render()
    const ViewSetupID viewMode = m_viewModeOverride != ViewSetupID::Count ? m_viewModeOverride : r->m_table->GetViewMode();
    if (IsMirror())
    {
+      m_showingCabinet = false;
       m_noBackdrop = !m_editorBackdropEdit && (viewMode == ViewSetupID::Cabinet || m_editorView);
       m_visibilityMask = viewMode == ViewSetupID::Cabinet ? PartGroupData::PlayerModeVisibilityMask::PMVM_CABINET
          : viewMode == ViewSetupID::FullSingleScreen      ? PartGroupData::PlayerModeVisibilityMask::PMVM_FSS
@@ -2222,10 +2223,13 @@ void RenderView::Render()
    }
    else
    {
+      m_showingCabinet = r->m_showCabinet != 0 && g_pplayer->m_vrDevice == nullptr && !m_editorView;
       m_noBackdrop = !m_editorBackdropEdit // Force backdrop rendering if its being edited
-         && ((g_pplayer->m_vrDevice != nullptr) || (viewMode == ViewSetupID::Cabinet) || m_editorView);
+         && ((g_pplayer->m_vrDevice != nullptr) || m_showingCabinet || (viewMode == ViewSetupID::Cabinet) || m_editorView);
       if (g_pplayer->m_vrDevice)
          m_visibilityMask = r->m_vrApplyColorKey ? PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY : PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY;
+      else if (m_showingCabinet)
+         m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY;
       else if (viewMode == ViewSetupID::Cabinet)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_CABINET;
       else if (viewMode == ViewSetupID::FullSingleScreen)
