@@ -172,18 +172,49 @@ private:
 
    static string FormatRunTime(int64_t seconds);
 
-   // Theming: when a theme is selected and provides a layout draw sequence for the window's
-   // aspect ratio, it drives the whole rendering as a sequence of media, text, table wheel,
-   // table list and hint bar elements. When no theme provides a layout, a default one matching the presentation
-   // is generated instead. Theme and variant are reloaded when the selection, the theme folders
-   // or the aspect changes
+   // Theming: when a theme is selected, each frontend output independently selects the layout
+   // variant best fitting its aspect ratio and draws the elements assigned to it. When no theme
+   // provides a layout, a default one matching the presentation is generated instead. Theme outputs
+   // are reloaded when the theme selection/folders, the presentation or an output aspect changes
+   using ThemeDisplay = FrontendTheme::Element::Display;
+   struct ThemeAudioState
+   {
+      std::unique_ptr<VPX::SoundPlayer> player;
+      std::filesystem::path path;
+      bool paused = false;
+      int volume = -1;
+      float mainVolume = -1.f;
+   };
+   // Media preview panes crossfade from the currently shown image to the entry's one (kept shown
+   // while the target image is still being decoded)
+   struct PreviewPane
+   {
+      std::filesystem::path mediaPath; // Path of the media currently shown (crossfade target)
+      std::shared_ptr<Sampler> current, previous; // Crossfading images
+      uint32_t fadeStart = 0;
+   };
+   struct ThemeOutput
+   {
+      bool loaded = false;
+      ThemeDisplay display = ThemeDisplay::Playfield;
+      float targetAspect = 0.f;
+      FrontendTheme::Layout layout;
+      float canvasAspect = 1.f; // Design canvas aspect ratio of the loaded layout
+      vector<bool> elementVisible; // Trigger driven visibility of the media elements
+      vector<ThemeAudioState> elementAudio;
+      vector<PreviewPane> panes;
+      std::unordered_map<size_t, float> listScroll; // Scroll offset in rows of the table list elements
+      std::shared_ptr<Sampler> wheelEmpty; // Placeholder drawn in wheel cells without media
+      std::filesystem::path wheelEmptyPath; // Kept for the async load fade ins
+   };
    void UpdateTheme();
-   void MakeDefaultLayout();
-   void DrawThemedLayout(const TableCatalog::Entry *selected);
-   void DrawMediaElement(const size_t index, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size);
-   void DrawTextElement(const FrontendTheme::TextElement &element, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size);
-   void DrawWheelElement(const FrontendTheme::WheelElement &element, const ImVec2 &pos, const ImVec2 &size);
-   void DrawListElement(const size_t index, const FrontendTheme::ListElement &element, const ImVec2 &pos, const ImVec2 &size);
+   ThemeOutput &GetThemeOutput(ThemeDisplay display, float targetAspect);
+   void MakeDefaultLayout(ThemeOutput &output, ThemeDisplay display, float targetAspect);
+   void DrawThemedLayout(const TableCatalog::Entry *selected, ThemeOutput &output);
+   void DrawMediaElement(ThemeOutput &output, size_t index, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size);
+   void DrawTextElement(ThemeOutput &output, const FrontendTheme::TextElement &element, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size);
+   void DrawWheelElement(ThemeOutput &output, const FrontendTheme::WheelElement &element, const ImVec2 &pos, const ImVec2 &size);
+   void DrawListElement(ThemeOutput &output, size_t index, const FrontendTheme::ListElement &element, const ImVec2 &pos, const ImVec2 &size);
    // The desktop chrome's bottom hint bar: contextual navigation hints drawn as input chips
    // followed by help text, sized and styled by the shared desktop rendering
    void DrawInfoBand();
@@ -191,7 +222,7 @@ private:
    // listing it as a start trigger become visible and restart their playback, the ones listing
    // it as a stop trigger turn invisible (their decode sessions suspend, being no longer requested)
    void FireNavTriggers(const uint8_t trigger);
-   void RestartThemeAudio(size_t index, const std::filesystem::path &path);
+   void RestartThemeAudio(ThemeOutput &output, size_t index, const std::filesystem::path &path);
    void UpdateThemeAudio();
    // A theme font resolved from its file name, loaded once (the size is applied dynamically at
    // draw time); nullptr for the default ImGui font or a font file that failed to load
@@ -206,25 +237,12 @@ private:
    // Expands the table information placeholders and conditional blocks of a text element's markdown
    string SubstituteText(const string &markdown, const TableCatalog::Entry *selected) const;
    vector<FrontendTheme::Entry> m_themes;
-   string m_themeKey; // Settings + aspect bucket of the loaded theme variant
-   FrontendTheme::Layout m_themeLayout;
+   vector<std::filesystem::path> m_themeRoots;
+   string m_themeKey; // Theme settings + presentation of the loaded theme
    std::filesystem::path m_themeFolder; // Theme files are resolved inside this folder
-   float m_themeAspect = 1.f; // Design canvas aspect ratio of the loaded layout
-   vector<bool> m_elementVisible; // Trigger driven visibility of the media elements
-   struct ThemeAudioState
-   {
-      std::unique_ptr<VPX::SoundPlayer> player;
-      std::filesystem::path path;
-      bool paused = false;
-      int volume = -1;
-      float mainVolume = -1.f;
-   };
-   vector<ThemeAudioState> m_elementAudio;
+   std::array<ThemeOutput, 4> m_themeOutputs;
    bool m_themeAudioSuspended = false;
    std::unordered_map<string, ImFont *> m_themeFonts;
-   std::unordered_map<size_t, float> m_listScroll; // Scroll offset in rows of the table list elements
-   std::shared_ptr<Sampler> m_themeWheelEmpty; // Placeholder drawn in wheel cells without media
-   std::filesystem::path m_themeWheelEmptyPath; // Kept for the async load fade ins
 
    // Table name drawn over wheel placeholder cells, word wrapped once at a reference font size
    // (wrap and font scale together with the cell so the breaks stay valid), then just rescaled
@@ -241,37 +259,22 @@ private:
    // rotated by rotation degrees around the box center; autoRotate turns landscape playfield
    // media 90 degrees clockwise when the box is portrait (portrait media is left untouched)
    void DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, float rotation = 0.f, bool autoRotate = false) const;
-   // Cover fit: scales the image to fill the box, cropping the overflow.
+   // Cover fit: scales the image to fill the box, cropping the overflow. Stretch fit: fills the box without preserving its aspect.
    // autoRotate applies the playfield rotation rule (landscape media in a portrait box is turned 90 degrees clockwise)
    void DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, float rotation = 0.f, bool autoRotate = false) const;
-   // Media preview panes crossfade from the currently shown image to the entry's one (kept shown
-   // while the target image is still being decoded)
-   struct PreviewPane
-   {
-      std::filesystem::path mediaPath; // Path of the media currently shown (crossfade target)
-      std::shared_ptr<Sampler> current, previous; // Crossfading images
-      uint32_t fadeStart = 0;
-   };
+   void DrawImageStretch(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, float rotation = 0.f, bool autoRotate = false) const;
    void DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &mediaPath, const string &blurredType, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size,
-      float rotation = 0.f, bool autoRotate = false, bool cover = false);
+      float rotation = 0.f, bool autoRotate = false, FrontendTheme::MediaElement::Fit fit = FrontendTheme::MediaElement::Fit::Contain);
 
-   // Cabinet presentation: contributes the selected table's media to the backglass/score view/topper
-   // windows through the plugin auxiliary renderer discovery broadcast
+   // Contributes the theme elements assigned to the backglass/score view/topper windows through
+   // the plugin auxiliary renderer discovery broadcast
    void SetupAuxRenderer();
    static void OnGetAuxRenderer(const unsigned int msgId, void *userData, void *msgData);
    static int MSGPIAPI RenderAncillary(VPXRenderContext2D *ctx, void *context);
-   struct AuxWindow
-   {
-      VPXTexture texture = nullptr;
-      std::shared_ptr<const BaseTexture> bitmap;
-      VPXTexture videoTexture = nullptr;
-      std::filesystem::path videoPath;
-      uint64_t videoSeq = 0;
-      VPXTexture shown = nullptr;
-   };
-   VPXTexture GetAuxMedia(AuxWindow &wnd, const std::filesystem::path &path, unsigned int targetW, unsigned int targetH);
-   VPXTexture GetAuxTexture(AuxWindow &wnd, const std::filesystem::path &path, unsigned int targetW, unsigned int targetH);
-   VPXTexture GetAuxVideoTexture(AuxWindow &wnd, const std::filesystem::path &path);
+   // Builds the non interactive ImGui content of one ancillary output, inside the ancillary UI
+   // context/frame owned by LiveUI. Returns false when the output has no themed content.
+   bool BuildAncillaryUI(VPXWindowId window, float width, float height);
+   friend class ::LiveUI;
 
    LiveUI &m_liveUI;
    Player *m_player = nullptr; // Resolved lazily, after g_pplayer is initialized
@@ -371,8 +374,6 @@ private:
    float m_wheelWheelAccum = 0.f; // Accumulated mouse wheel delta, converted to whole selection steps
    float m_wheelPos = 0.f; // Continuous wheel position (entry index), eased toward m_selected or scrolled on held navigation
 
-   vector<PreviewPane> m_panes; // One per media element of the layout draw sequence
-
    // An asynchronous table file load, started by a launch action and polled each frame in Update:
    // the worker thread parses the file then publishes the loaded table (null on failure) under
    // `done`; `abandoned` tells it the frontend is gone so it must release the result itself
@@ -407,12 +408,9 @@ private:
    std::unique_ptr<InGameUI::LoadingPage> m_loadingPage;
 
    const MsgPluginAPI *m_msgApi = nullptr;
-   const VPXPluginAPI *m_vpxApi = nullptr;
    uint32_t m_endpointId = 0;
    unsigned int m_auxRendererMsgId = 0, m_auxRendererChgMsgId = 0;
    bool m_auxSubscribed = false;
-   std::mutex m_auxTexMutex;
-   AuxWindow m_auxWindows[3];
 };
 
 }

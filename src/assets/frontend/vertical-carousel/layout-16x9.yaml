@@ -16,6 +16,27 @@ elements:
     fit: cover
     blur: true
 
+  # The ancillary outputs, each in its own normalized coordinate system: the table media
+  # matching the output, filling it
+  - type: media
+    display: Backglass
+    rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
+    source: table-type:Backglass
+    fit: stretch
+  - type: media
+    display: ScoreView
+    rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
+    source: table-type:ScoreView
+    fit: stretch
+  - type: media
+    display: Topper
+    rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
+    source: table-type:Topper
+    fit: stretch
+
   # The selected table medias: playfield (rotated to stand in its portrait strip) and backglass
   - type: media
     rect: [0.30, 0.0, 0.40, 1.0]

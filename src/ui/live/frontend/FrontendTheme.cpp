@@ -416,6 +416,7 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
    bool hasRect = false;
    bool hasSource = false;
    bool hasMarkdown = false;
+   bool invalidDisplay = false;
    int lineIndex = 0;
 
    const auto fail = [&](const string &what) { PLOGE << "Frontend theme layout, line " << lineIndex << ": " << what; };
@@ -426,9 +427,10 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
          return;
       const bool audioMedia = current.type == Element::Type::Media && hasSource
          && (current.media.themeFile ? TableCatalog::IsAudioFile(PathFromUTF8(current.media.source)) : lowerCase(current.media.source).starts_with("audio"sv));
-      const bool valid = current.type == Element::Type::HintBar
-         || ((hasRect || audioMedia) && (current.type != Element::Type::Media || hasSource) && (current.type != Element::Type::Text || hasMarkdown)
-            && (current.type != Element::Type::Wheel || current.wheel.band.size() >= 2));
+      const bool valid = !invalidDisplay
+         && (current.type == Element::Type::HintBar
+            || ((hasRect || audioMedia) && (current.type != Element::Type::Media || hasSource) && (current.type != Element::Type::Text || hasMarkdown)
+               && (current.type != Element::Type::Wheel || current.wheel.band.size() >= 2)));
       if (!valid)
       {
          fail("incomplete element, skipped");
@@ -444,6 +446,7 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
          endElement();
       current = {};
       hasType = hasRect = hasSource = hasMarkdown = false;
+      invalidDisplay = false;
    };
 
    const auto parseRect = [](const string &value, Rect &rect)
@@ -590,6 +593,23 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
          if (!ParseBool(value, current.showInAttract))
             fail("attract must be true or false");
       }
+      else if (key == "display"s)
+      {
+         const string display = lowerCase(Unquoted(value));
+         if (display == "playfield"s)
+            current.display = Element::Display::Playfield;
+         else if (display == "backglass"s)
+            current.display = Element::Display::Backglass;
+         else if (display == "scoreview"s)
+            current.display = Element::Display::ScoreView;
+         else if (display == "topper"s)
+            current.display = Element::Display::Topper;
+         else
+         {
+            invalidDisplay = true;
+            fail("display must be Playfield, Backglass, ScoreView or Topper");
+         }
+      }
       else if (current.type == Element::Type::Media && key == "source"s)
       {
          const string src = Unquoted(value);
@@ -623,8 +643,10 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
             current.media.fit = MediaElement::Fit::Contain;
          else if (value == "cover"s)
             current.media.fit = MediaElement::Fit::Cover;
+         else if (value == "stretch"s)
+            current.media.fit = MediaElement::Fit::Stretch;
          else
-            fail("fit must be 'contain' or 'cover'");
+            fail("fit must be 'contain', 'cover' or 'stretch'");
       }
       else if (current.type == Element::Type::Media && key == "blur"s)
       {

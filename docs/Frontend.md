@@ -29,16 +29,16 @@ media slot, looked up case-insensitively. Each non-audio `medias` slot accepts a
 or a `.png` carrying APNG animation chunks) or a video (`.mp4`, `.mkv`, `.webm`, `.avi`, `.mov`,
 `.mpg`, `.mpeg`, `.m4v`, `.f4v`, `.wmv`, `.flv`). Videos and animated images are decoded through the
 shared media service (FFmpeg runtime libraries, lazily loaded on Windows) and play muted on a loop:
-a `(Wheel) table.mp4` animates its wheel cell, a `(Backglass)` video plays on the preview pane and
-on the cabinet's backglass window, a `(ScoreView)` video plays on the cabinet's score view window,
-and so on. When a media type has both a still image and an animated media, the animated one is
+a `(Wheel) table.mp4` animates its wheel cell, and a `(Backglass)` or `(ScoreView)` video plays
+wherever the active theme references that media type (preview pane, ancillary window, and so on).
+When a media type has both a still image and an animated media, the animated one is
 selected. Decoding starts when the media becomes visible and is
 paused when it scrolls out of view; sessions that stay unused are closed.
 
 Ancillary outputs configured as embedded in the playfield are not composited while browsing the
 frontend, since the frontend owns the playfield window. They can still be configured from the display
 settings, where a test card previews their area, and become active when playing a table. Separate
-ancillary windows keep showing their media while browsing.
+ancillary windows render the elements assigned to them by the active theme while browsing.
 
 Media types whose names begin with `Audio` are sound medias and accept an audio file (`.mp3`,
 `.ogg`, `.opus`, `.wav`, `.flac`), played on the backglass sound device at the backglass volume
@@ -190,9 +190,10 @@ affected.
 
 The layout is chosen automatically from the `Player.BGSet` setting and the display:
 
-- **Cabinet** (`Player.BGSet` = cabinet): the playfield window shows the frontend, the other displays
-  (backglass, score view, topper) receive the selected table's media through the ancillary renderer
-  broadcast used by plugins.
+- **Cabinet** (`Player.BGSet` = cabinet): the playfield window shows the frontend, and the other
+  displays (backglass, score view, topper) are rendered from the elements the theme assigns to them.
+  The bundled themes reproduce the cabinet default by filling each ancillary display with the
+  selected table's media of the matching type.
 - **Desktop**: playfield media in the center, backglass media on the top left, table informations on
   the top right, the wheel at the bottom.
 - **Full Single Screen / mobile** (`Player.BGSet` = FSS, or a portrait display): backglass media above
@@ -213,10 +214,25 @@ file (with per aspect ratio variants like `layout-21x9.yaml` for a 21:9 display 
 The layout is a simple YAML document listing the elements to draw, in order (later elements
 draw on top). There is no implicit backdrop: a blurred background is authored as a media element
 like the other graphics, usually as the first element. Elements are positioned on a normalized
-design canvas: coordinates are fractions of the canvas with a top left origin, and the canvas
-aspect ratio is the one encoded in the layout file name suffix (the exact display aspect for
-the unsuffixed `layout.yaml` fallback).
-The canvas is fit on the display height and center cropped on width. The document looks like:
+design canvas: coordinates are fractions of the canvas with a top left origin. On the playfield
+output, the canvas aspect ratio is the one encoded in the layout file name suffix (the exact
+display aspect for the unsuffixed `layout.yaml` fallback), and the canvas is fit on the display
+height and center cropped on width.
+
+Every element belongs to one output through its optional `display` field: `Playfield` (the default),
+`Backglass`, `ScoreView` or `Topper`. Each output has its own normalized coordinate system and
+selects the aspect-ratio layout variant matching its own dimensions. Outputs with different aspect
+ratios therefore read their elements from different variant files, so a theme using variants authors
+the ancillary elements in each file whose output must show them. Since ancillary outputs have highly
+variable shapes (backglass screens, wide DMDs, toppers), their coordinate system always uses the exact
+output aspect: the variant chooses the arrangement, but `[0, 0, 1, 1]` always covers the whole output
+without letterboxing or canvas cropping. Elements assigned to the
+backglass, score view or topper are rendered on these ancillary outputs without input interaction:
+their table information, media playback and navigation state follow the frontend, but they do not
+capture keyboard, mouse or touch input. A valid layout whose elements are all assigned elsewhere
+leaves the playfield empty, and an ancillary output without any assigned element stays empty.
+
+The document looks like:
 
 ```yaml
 elements:
@@ -253,11 +269,18 @@ elements:
     rect: [0.3, 0.2, 0.4, 0.5]
     attract: false
     font: 0.03
+  - type: media
+    display: Backglass
+    rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
+    source: table-type:Backglass
+    fit: stretch
   - type: hint-bar
     attract: true
 ```
 
-All element types accept the optional boolean `attract` field. When jukebox attract mode is
+All element types accept the optional boolean `attract` field and the optional `display` output
+assignment described above (`Playfield` when omitted). When jukebox attract mode is
 active, only elements authored with `attract: true` are drawn; elements omitting the field or setting
 it to `false` are hidden. Attract visibility is therefore explicit in the theme rather than implied by
 the element type: in particular, a wheel is hidden unless it opts in with `attract: true`. Themes without
@@ -274,7 +297,8 @@ The element types are:
     `Logo`, or a custom type); table audio files are cataloged under types whose names begin with
     `Audio`. The playfield media falls back to the backglass when the table has none
   - `fit` (optional): `contain` (default) keeps the whole media visible, letterboxed and centered;
-    `cover` fills the rectangle instead, cropping the overflow
+    `cover` fills the rectangle instead, cropping the overflow; `stretch` fills the rectangle without
+    preserving the media aspect (matching the legacy ancillary media behavior)
   - `blur` (optional): `true` draws a GPU-blurred variant of the media, for backdrop effects
     (default `false`). A blurred `Backglass` media falls back to the playfield when the table has
     no backglass, matching the frontend backdrop behavior
@@ -387,7 +411,9 @@ The active theme is selected by its folder name in `Frontend.Theme`; an empty or
 value picks the `base` theme, or the first theme found when there is no `base` theme. Both can be managed from the frontend's *Settings > Frontend Settings* page, which lists
 the discovered themes and lets the user edit the list of theme folders. When no usable theme is found,
 a default layout matching the presentation (desktop, cabinet or FSS) is generated, so the frontend
-always renders through the theme code path.
+always renders through the theme code path. Its playfield matches the presentation, while each
+ancillary output contains one full-screen media element for the matching table media type
+(`table-type:Backglass`, `table-type:ScoreView` or `table-type:Topper`).
 
 ## Command line
 

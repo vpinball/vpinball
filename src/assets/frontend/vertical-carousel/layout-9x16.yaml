@@ -16,6 +16,27 @@ elements:
     fit: cover
     rotation: auto
 
+  # The ancillary outputs, each in its own normalized coordinate system: the table media
+  # matching the output, filling it
+  - type: media
+    display: Backglass
+    rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
+    source: table-type:Backglass
+    fit: stretch
+  - type: media
+    display: ScoreView
+    rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
+    source: table-type:ScoreView
+    fit: stretch
+  - type: media
+    display: Topper
+    rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
+    source: table-type:Topper
+    fit: stretch
+
   # The table wheel. 'orientation: vertical' slides the cells along the height of the rect,
   # 'rotation' is the angle in degrees between two neighbor cells and 'pivot' places the hub
   # they turn around (negative: left of the rect, in rect widths). Band control points are

@@ -2179,7 +2179,7 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
 static const string s_displaySettingsPages[] = { "settings/display_playfield"s, "settings/display_backglass"s, "settings/display_scoreview"s, "settings/display_topper"s };
 
 // The frontend renders on the playfield window: embedded ancillary panes would
-// overlay the wheel — only actual ancillary windows are kept for its media. The
+// overlay it — only actual ancillary windows are kept for its theme outputs. The
 // configured output mode is preserved so it can be edited and applies to play
 // sessions; embedded content is only suppressed while the frontend runs.
 static bool IsEmbeddedOutputSuppressedInFrontend(const VPX::RenderOutput& output)
@@ -2465,6 +2465,12 @@ VPXRenderContext2D& Renderer::GetAncillaryRenderContext(
    return m_ancillaryRenderContext;
 }
 
+const Matrix3D& Renderer::GetAncillaryOutputTransform(const VPXRenderContext2D* ctx) { return static_cast<AncillaryRenderSetup*>(ctx->rendererData)->outputTransform; }
+
+bool Renderer::IsAncillaryOutputLinear(const VPXRenderContext2D* ctx) { return static_cast<AncillaryRenderSetup*>(ctx->rendererData)->isOutputLinear; }
+
+void Renderer::SetAncillaryContentBounds(VPXRenderContext2D* ctx, const vec4& bounds) { static_cast<AncillaryRenderSetup*>(ctx->rendererData)->contentBounds = bounds; }
+
 void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT, const vector<AncillaryRendererDef>& ancillaryWndRenderers)
 {
    const bool isAdjusted = g_pplayer->m_liveUI->m_inGameUI.IsOpened(s_displaySettingsPages[window]);
@@ -2543,6 +2549,7 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
                        : kSDRWindowDisplayOutput;
    VPXRenderContext2D& context = GetAncillaryRenderContext(
       window, static_cast<float>(swapAxes ? m_outputH : m_outputW), static_cast<float>(swapAxes ? m_outputW : m_outputH), true, isOutputLinear, displayOutput, 0.f);
+   m_ancillaryRenderSetup.outputTransform = outputTransform;
    if (!suppressEmbeddedContent)
    {
       for (auto& renderer : ancillaryWndRenderers)

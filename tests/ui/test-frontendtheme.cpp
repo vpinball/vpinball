@@ -159,8 +159,10 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
                                               "    rect: [0, 0, 1, 1]\n"
                                               "    attract: true\n"
                                               "    source: theme-file:underlay-21x9.webp\n"
+                                              "    fit: stretch\n"
                                               "  - type: media\n"
                                               "    rect: [0.01, 0.17, 0.98, 0.61]\n"
+                                              "    display: ScoreView\n"
                                               "    source: table-type:Playfield\n"
                                               "    fit: cover\n"
                                               "    blur: true\n"
@@ -197,10 +199,13 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
    CHECK(layout.elements[0].media.themeFile);
    CHECK(layout.elements[0].media.source == "underlay-21x9.webp"s);
    CHECK(layout.elements[0].media.rect.w == doctest::Approx(1.f));
+   CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Stretch);
    CHECK(layout.elements[0].showInAttract);
    CHECK(layout.elements[0].media.startTriggers == FrontendTheme::TriggerShow);
    CHECK(layout.elements[0].media.stopTriggers == FrontendTheme::TriggerNone);
 
+   CHECK(layout.elements[0].display == FrontendTheme::Element::Display::Playfield); // Output assignment is optional and defaults to the playfield
+   CHECK(layout.elements[1].display == FrontendTheme::Element::Display::ScoreView);
    CHECK(!layout.elements[1].showInAttract); // Attract-mode visibility is opt-in
    const auto &pf = layout.elements[1].media;
    CHECK(!pf.themeFile);
@@ -264,6 +269,26 @@ TEST_CASE("FrontendTheme::ParseLayout score view media type")
    CHECK(layout.elements[0].media.source == TableCatalog::MediaType::ScoreView);
 }
 
+TEST_CASE("FrontendTheme::ParseLayout display outputs")
+{
+   using VPX::Frontend::FrontendTheme;
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout("elements:\n"
+                                    "  - type: hint-bar\n"
+                                    "  - type: hint-bar\n"
+                                    "    display: Backglass\n"
+                                    "  - type: hint-bar\n"
+                                    "    display: scoreview\n"
+                                    "  - type: hint-bar\n"
+                                    "    display: Topper\n",
+      layout));
+   REQUIRE(layout.elements.size() == 4);
+   CHECK(layout.elements[0].display == FrontendTheme::Element::Display::Playfield);
+   CHECK(layout.elements[1].display == FrontendTheme::Element::Display::Backglass);
+   CHECK(layout.elements[2].display == FrontendTheme::Element::Display::ScoreView);
+   CHECK(layout.elements[3].display == FrontendTheme::Element::Display::Topper);
+}
+
 TEST_CASE("FrontendTheme::ParseLayout custom media type")
 {
    using VPX::Frontend::FrontendTheme;
@@ -312,6 +337,8 @@ TEST_CASE("FrontendTheme::ParseLayout invalid elements are dropped")
                                               "    source: table-type:\n" // Empty media type: dropped
                                               "  - type: media\n"
                                               "    source: table-type:Backglass\n" // No rectangle on a visual media: dropped
+                                              "  - type: hint-bar\n"
+                                              "    display: DMD\n" // Unknown output: dropped
                                               "  - type: wheel\n"
                                               "    rect: [0, 0.8, 1, 0.15]\n"
                                               "    band: [[0, 0.1, 0.9]]\n" // A single control point: dropped
@@ -451,13 +478,21 @@ TEST_CASE("FrontendTheme::ParseLayout bundled theme")
    CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Cover);
    CHECK(layout.elements[0].media.blur);
    bool hasWheel = false, hasPlayfield = false, hasStyledInfo = false, hasBlurredBackdrop = false, hasLogoTitle = false, hasTitleFallback = false, hasFilenameAfterWheel = false;
+   bool hasBackglassOutput = false, hasScoreViewOutput = false, hasTopperOutput = false;
    bool seenWheel = false;
    int attractMedia = 0, attractText = 0, attractWheels = 0;
    for (const auto &element : layout.elements)
    {
-      attractMedia += element.type == FrontendTheme::Element::Type::Media && element.showInAttract ? 1 : 0;
-      attractText += element.type == FrontendTheme::Element::Type::Text && element.showInAttract ? 1 : 0;
-      attractWheels += element.type == FrontendTheme::Element::Type::Wheel && element.showInAttract ? 1 : 0;
+      const bool playfieldOutput = element.display == FrontendTheme::Element::Display::Playfield;
+      attractMedia += playfieldOutput && element.type == FrontendTheme::Element::Type::Media && element.showInAttract ? 1 : 0;
+      attractText += playfieldOutput && element.type == FrontendTheme::Element::Type::Text && element.showInAttract ? 1 : 0;
+      attractWheels += playfieldOutput && element.type == FrontendTheme::Element::Type::Wheel && element.showInAttract ? 1 : 0;
+      const bool outputMedia = element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.fit == FrontendTheme::MediaElement::Fit::Stretch
+         && element.media.rect.x == doctest::Approx(0.f) && element.media.rect.y == doctest::Approx(0.f) && element.media.rect.w == doctest::Approx(1.f)
+         && element.media.rect.h == doctest::Approx(1.f);
+      hasBackglassOutput |= outputMedia && element.display == FrontendTheme::Element::Display::Backglass && element.media.source == TableCatalog::MediaType::Backglass;
+      hasScoreViewOutput |= outputMedia && element.display == FrontendTheme::Element::Display::ScoreView && element.media.source == TableCatalog::MediaType::ScoreView;
+      hasTopperOutput |= outputMedia && element.display == FrontendTheme::Element::Display::Topper && element.media.source == TableCatalog::MediaType::Topper;
       hasWheel |= element.type == FrontendTheme::Element::Type::Wheel && !element.showInAttract;
       seenWheel |= element.type == FrontendTheme::Element::Type::Wheel;
       hasPlayfield |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Playfield && element.showInAttract;
@@ -479,7 +514,10 @@ TEST_CASE("FrontendTheme::ParseLayout bundled theme")
    CHECK(hasLogoTitle);
    CHECK(hasTitleFallback);
    CHECK(hasFilenameAfterWheel);
-   CHECK(attractMedia == 4); // Backdrop and three table medias
+   CHECK(hasBackglassOutput);
+   CHECK(hasScoreViewOutput);
+   CHECK(hasTopperOutput);
+   CHECK(attractMedia == 4); // Backdrop and three table medias on the playfield output
    CHECK(attractText == 0); // Informations and filename stay interactive-only
    CHECK(attractWheels == 0);
 }
@@ -501,13 +539,21 @@ TEST_CASE("FrontendTheme::ParseLayout bundled cabinet theme")
    CHECK(layout.elements[0].media.source == TableCatalog::MediaType::Playfield);
    CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Cover);
    bool hasBlurredBackdrop = false, hasLogoTitle = false, hasTitleFallback = false, hasFilename = false;
+   bool hasBackglassOutput = false, hasScoreViewOutput = false, hasTopperOutput = false;
    int attractMedia = 0, attractText = 0, attractWheels = 0;
    for (const auto &element : layout.elements)
    {
-      attractMedia += element.type == FrontendTheme::Element::Type::Media && element.showInAttract ? 1 : 0;
-      attractText += element.type == FrontendTheme::Element::Type::Text && element.showInAttract ? 1 : 0;
-      attractWheels += element.type == FrontendTheme::Element::Type::Wheel && element.showInAttract ? 1 : 0;
+      const bool playfieldOutput = element.display == FrontendTheme::Element::Display::Playfield;
+      attractMedia += playfieldOutput && element.type == FrontendTheme::Element::Type::Media && element.showInAttract ? 1 : 0;
+      attractText += playfieldOutput && element.type == FrontendTheme::Element::Type::Text && element.showInAttract ? 1 : 0;
+      attractWheels += playfieldOutput && element.type == FrontendTheme::Element::Type::Wheel && element.showInAttract ? 1 : 0;
       hasBlurredBackdrop |= element.type == FrontendTheme::Element::Type::Media && element.media.blur;
+      hasBackglassOutput |= element.type == FrontendTheme::Element::Type::Media && element.display == FrontendTheme::Element::Display::Backglass
+         && element.media.source == TableCatalog::MediaType::Backglass && element.media.fit == FrontendTheme::MediaElement::Fit::Stretch;
+      hasScoreViewOutput |= element.type == FrontendTheme::Element::Type::Media && element.display == FrontendTheme::Element::Display::ScoreView
+         && element.media.source == TableCatalog::MediaType::ScoreView && element.media.fit == FrontendTheme::MediaElement::Fit::Stretch;
+      hasTopperOutput |= element.type == FrontendTheme::Element::Type::Media && element.display == FrontendTheme::Element::Display::Topper
+         && element.media.source == TableCatalog::MediaType::Topper && element.media.fit == FrontendTheme::MediaElement::Fit::Stretch;
       if (element.type == FrontendTheme::Element::Type::Text)
       {
          hasTitleFallback |= element.text.markdown.find("{#no-media:Logo}# {title}\n{/no-media:Logo}"s) != string::npos;
@@ -519,7 +565,10 @@ TEST_CASE("FrontendTheme::ParseLayout bundled cabinet theme")
    CHECK(hasLogoTitle);
    CHECK(hasTitleFallback);
    CHECK(hasFilename);
-   CHECK(attractMedia == 1); // Only the playfield remains; the overlay stays interactive-only
+   CHECK(hasBackglassOutput);
+   CHECK(hasScoreViewOutput);
+   CHECK(hasTopperOutput);
+   CHECK(attractMedia == 1); // Only the playfield remains on its output; the overlay stays interactive-only
    CHECK(attractText == 0); // Title and filename stay interactive-only
    CHECK(attractWheels == 0);
 }
