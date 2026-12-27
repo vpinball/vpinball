@@ -195,13 +195,18 @@ void InGameUIPage::Save()
 
 void InGameUIPage::SaveGlobally()
 {
-   // First reset any table override
    Settings& tableSettings = g_settingsService.GetActiveSettings();
+   Settings& appSettings = g_settingsService.GetAppSettings();
+   // Leave out the table overrides which were not modified: they must neither be lost nor become global
+   vector<InGameUIItem*> items;
    for (const auto& item : m_items)
+      if (item->m_type != InGameUIItem::Type::Property || item->IsModified() || !item->IsOverriden(appSettings, tableSettings))
+         items.push_back(item.get());
+   // First reset any table override
+   for (const InGameUIItem* const item : items)
       item->ResetSave(tableSettings);
    // Then save to application settings (except items which are defined as table only)
-   Settings& appSettings = g_settingsService.GetAppSettings();
-   for (const auto& item : m_items)
+   for (InGameUIItem* const item : items)
       item->Save(item->m_tableOnly ? tableSettings : appSettings, item->m_tableOnly);
    tableSettings.Save();
    appSettings.Save();

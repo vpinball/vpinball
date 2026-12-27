@@ -12,6 +12,8 @@
 
 #include "plugins/MsgPluginManager.h"
 #include "renderer/Renderer.h"
+#include "ui/live/ingameui/GraphicSettingsPage.h"
+#include "ui/live/ingameui/InGameUIItem.h"
 using namespace MsgPI;
 
 // In-place table switching across unrelated tables: playing a first table, the session is switched
@@ -404,5 +406,58 @@ TEST_CASE("Frontend ancillary renderer is dropped outside frontend sessions [ren
    CHECK(state.phase == 3);
 
    frontendTable->Release();
+   table->Release();
+}
+
+TEST_CASE("Saving a settings page globally keeps the unmodified table overrides [render]")
+{
+   ResetVPX();
+
+#if defined(ENABLE_BGFX)
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend("Vulkan"s, false);
+#endif
+   g_settingsService.GetAppSettings().SetPlayer_FXAA(0, false);
+   g_settingsService.GetAppSettings().SetPlayer_Sharpen(0, false);
+
+   CComObject<PinTable>* table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef(); // Reference owned by the test
+   TestFileFeedback feedback;
+   CHECK(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+   table->GetSettings().SetIniPath(GetTestTmpDir() / "save-globally.ini");
+   table->GetSettings().SetPlayer_Sharpen(1, true);
+
+   bool saved = false;
+   msgpi_msg_callback onPrepareFrame = [](const unsigned int msgId, void* context, void* msgData)
+   {
+      bool& saved = *static_cast<bool*>(context);
+      if (saved || g_pplayer->m_overall_frames < 10)
+         return;
+      saved = true;
+      VPX::InGameUI::GraphicSettingsPage graphicSettings;
+      VPX::InGameUI::InGameUIPage& page = graphicSettings;
+      page.Open(false);
+      page.BuildPage();
+      VPX::InGameUI::InGameUIItem* const fxaa = page.GetItem(Settings::GetPlayer_FXAA_Property()->m_label);
+      REQUIRE(fxaa != nullptr);
+      fxaa->SetValue(1);
+      page.SaveGlobally();
+      CHECK(g_settingsService.GetAppSettings().GetPlayer_FXAA() == 1);
+      CHECK(g_settingsService.GetAppSettings().GetPlayer_Sharpen() == 0);
+      CHECK(g_settingsService.GetActiveSettings().GetPlayer_Sharpen() == 1);
+      page.Close(false);
+      g_pplayer->SetCloseState(Player::CS_STOP_PLAY);
+   };
+
+   LoadProgress loadProgress;
+   auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+   const unsigned int onPrepareFrameMsgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+   player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), onPrepareFrameMsgId, onPrepareFrame, &saved);
+   player->GameLoop();
+   player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(onPrepareFrameMsgId, onPrepareFrame, &saved);
+   player->m_pluginManager.GetMsgAPI().ReleaseMsgID(onPrepareFrameMsgId);
+   player = nullptr;
+   CHECK(saved);
+
    table->Release();
 }
