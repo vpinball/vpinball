@@ -125,6 +125,54 @@ TEST_CASE("LayeredINIPropertyStore")
       CHECK(!loaded.IsModified());
    }
 
+   SUBCASE("string with leading and trailing whitespace round-trips")
+   {
+      PropertyRegistry registry;
+      const auto ids = RegisterTestProps(registry);
+      const std::filesystem::path iniPath = GetTestTmpDir() / "layered-store-spaced-string.ini";
+      const string value = "  C:\\Tables\\32\" [2560, 0]  "s;
+
+      {
+         LayeredINIPropertyStore store(registry);
+         store.SetIniPath(iniPath);
+         store.Set(ids.stringProp, value);
+         store.Save();
+      }
+      REQUIRE(FileExists(iniPath));
+
+      mINI::INIStructure ini;
+      REQUIRE(mINI::INIFile(iniPath).read(ini));
+      const string serialized = ini["TestGroup"s]["StringProp"s];
+      REQUIRE(serialized.size() >= 2);
+      CHECK(serialized.front() == '"');
+      CHECK(serialized.back() == '"');
+
+      LayeredINIPropertyStore loaded(registry);
+      loaded.SetIniPath(iniPath);
+      CHECK(loaded.Load());
+      CHECK(loaded.GetString(ids.stringProp) == value);
+   }
+
+   SUBCASE("string looking like an encoded value round-trips")
+   {
+      PropertyRegistry registry;
+      const auto ids = RegisterTestProps(registry);
+      const std::filesystem::path iniPath = GetTestTmpDir() / "layered-store-quoted-string.ini";
+      const string value = "\"already quoted\""s;
+
+      {
+         LayeredINIPropertyStore store(registry);
+         store.SetIniPath(iniPath);
+         store.Set(ids.stringProp, value);
+         store.Save();
+      }
+
+      LayeredINIPropertyStore loaded(registry);
+      loaded.SetIniPath(iniPath);
+      CHECK(loaded.Load());
+      CHECK(loaded.GetString(ids.stringProp) == value);
+   }
+
    SUBCASE("enum with numeric labels round-trips as its index")
    {
       PropertyRegistry registry;
