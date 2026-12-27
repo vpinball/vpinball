@@ -79,6 +79,8 @@ As for coding light sequences for original tables, please check this helper app:
 | | | |
 | *Setting(string, string) | string | get the value of one of the VPX .ini settings |
 | | | |
+| MusicVolume | float | write-only music volume (0..1), e.g. `MusicVolume = 0.25` |
+| | | |
 | DMDWidth | int | set width of DMD |
 | DMDHeight | int | set height of DMD |
 | DMDPixels | Variant | set array of (byte-)values (0..100), size needs to match the previously set width and height (in gamma space) |
@@ -115,7 +117,6 @@ DMDColoredPixels = myDMDdata
   - so f.e. PlaySound "FlipperUp",0,0.5,-1.0,1.0,1,1,0.0 would play the sound not looped (0), at half the volume (0.5), only on left speaker (-1.0), with varying pitch (1.0), it would reuse the same channel if it is already playing (1), restarts the sample (1), and plays it on the front speakers only (0.0)
 - `StopSound(string)`
 - `PlayMusic(string, float volume)` - volume 0..1, one can pass a full path, or just a filename (that is placed in the music subfolder)
-- `MusicVolume(float volume)` - 0..1
 - `EndMusic()`
 - `FireKnocker(int Count)`
 - `QuitPlayer(int CloseType)`
