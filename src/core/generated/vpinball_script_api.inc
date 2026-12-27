@@ -38,7 +38,7 @@ static const ScriptApiEntry s_scriptApi_E_ITable[] = {
 { "Exit", kScriptApiEvent, "" },
 { "Paused", kScriptApiEvent, "" },
 { "UnPaused", kScriptApiEvent, "" },
-{ "OptionEvent", kScriptApiEvent, "event" },
+{ "OptionEvent", kScriptApiEvent, "eventId" },
 };
 
 static const ScriptApiEntry s_scriptApi_M_ITable[] = {
@@ -143,7 +143,7 @@ static const ScriptApiEntry s_scriptApi_E_ITableGlobal[] = {
 { "Exit", kScriptApiEvent, "" },
 { "Paused", kScriptApiEvent, "" },
 { "UnPaused", kScriptApiEvent, "" },
-{ "OptionEvent", kScriptApiEvent, "event" },
+{ "OptionEvent", kScriptApiEvent, "eventId" },
 };
 
 static const ScriptApiEntry s_scriptApi_M_ITableGlobal[] = {

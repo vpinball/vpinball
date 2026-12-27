@@ -1455,6 +1455,7 @@ TEST_CASE("ScriptInterpreter syntax check parses the table script without runnin
    CHECK(check("Sub Foo()\nEnd Sub\n") == 0);
    CHECK(check("Sub Foo(\nEnd Sub\n") == 1); // Syntax error
    CHECK(check("Err.Raise 5\n") == 0); // Top-level code that would fail if it ran
+   CHECK(check("Sub Table1_OptionEvent(eventId)\nEnd Sub\n") == 0); // Template of the event menu ('event' is a reserved word)
    table->Release();
 }
 
