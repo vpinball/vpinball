@@ -34,6 +34,12 @@ struct SwitchTestState
 
 int MSGPIAPI NullAncillaryRender(VPXRenderContext2D*, void*) { return 0; }
 
+bool HasFrontendAncillaryRenderer(const Player* player)
+{
+   const auto& renderers = player->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_Backglass];
+   return std::ranges::any_of(renderers, [](const AncillaryRendererDef& renderer) { return strcmp(renderer.id, "VPX.Frontend") == 0; });
+}
+
 } // namespace
 
 TEST_CASE("In-place table switch across unrelated tables [render]")
@@ -209,4 +215,98 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
 
    tableA->Release();
    tableB->Release();
+}
+
+TEST_CASE("Frontend ancillary renderer is dropped outside frontend sessions [render]")
+{
+   ResetVPX();
+
+#if defined(ENABLE_BGFX)
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend("Vulkan"s, false);
+#endif
+
+   CComObject<PinTable>* frontendTable;
+   CComObject<PinTable>::CreateInstance(&frontendTable);
+   frontendTable->AddRef(); // Reference owned by the test
+   frontendTable->m_title = "Visual Pinball"s;
+   frontendTable->GetSettings().SetIniPath(std::filesystem::path());
+
+   CComObject<PinTable>* table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef(); // Reference owned by the test
+   TestFileFeedback feedback;
+   CHECK(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+
+   struct FrontendSwitchState
+   {
+      PinTable* frontendTable = nullptr;
+      PinTable* table = nullptr;
+      int phase = 0; // 0: waiting for the frontend renderer, 1: switching to play, 2: switching back to the frontend, 3: done, 4: timed out
+   } state;
+   state.frontendTable = frontendTable;
+   state.table = table;
+
+   msgpi_msg_callback onPrepareFrame = [](const unsigned int msgId, void* context, void* msgData)
+   {
+      FrontendSwitchState* state = reinterpret_cast<FrontendSwitchState*>(context);
+      Player* const player = g_pplayer;
+      const uint64_t frame = player->m_overall_frames;
+      const bool hasFrontendRenderer = HasFrontendAncillaryRenderer(player);
+
+      if (frame > 3000)
+      {
+         MESSAGE("Timed out waiting for the frontend session switches, phase ", state->phase);
+         state->phase = 4;
+      }
+
+      switch (state->phase)
+      {
+      case 0: // The frontend renderer is registered once the frontend UI has run, then launch the table
+         if (!hasFrontendRenderer)
+            break;
+         CHECK(player->m_ptable == state->frontendTable);
+         CHECK(player->m_playMode == Player::PlayMode::Frontend);
+         state->table->AddRef(); // Reference adopted by the session switch
+         player->RequestSessionRestart(state->table, Player::PlayMode::Play, Player::VROverride::Auto, false, nullptr);
+         state->phase = 1;
+         break;
+
+      case 1: // The play session must not keep the frozen frontend media over the table backglass
+         if (player->m_ptable != state->table)
+            break;
+         CHECK(player->m_playMode == Player::PlayMode::Play);
+         CHECK_FALSE(hasFrontendRenderer);
+         state->phase = 2;
+         player->SetCloseState(Player::CS_STOP_PLAY);
+         break;
+
+      case 2: // Leaving the play session returns to the frontend, whose media renderer is active again
+         if (player->m_ptable != state->frontendTable || !hasFrontendRenderer)
+            break;
+         CHECK(player->m_playMode == Player::PlayMode::Frontend);
+         state->phase = 3;
+         player->SetCloseState(Player::CS_STOP_PLAY);
+         break;
+
+      case 4: // Timed out: leave the session chain (closing a play session first returns to the frontend)
+         player->SetCloseState(Player::CS_STOP_PLAY);
+         break;
+
+      default: break;
+      }
+   };
+
+   LoadProgress loadProgress;
+   auto player = std::make_unique<Player>(frontendTable, Player::PlayMode::Frontend, loadProgress);
+   const unsigned int onPrepareFrameMsgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+   player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), onPrepareFrameMsgId, onPrepareFrame, &state);
+   player->GameLoop();
+   player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(onPrepareFrameMsgId, onPrepareFrame, &state);
+   player->m_pluginManager.GetMsgAPI().ReleaseMsgID(onPrepareFrameMsgId);
+   player = nullptr;
+
+   CHECK(state.phase == 3);
+
+   frontendTable->Release();
+   table->Release();
 }

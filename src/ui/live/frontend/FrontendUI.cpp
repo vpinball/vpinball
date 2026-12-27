@@ -118,6 +118,9 @@ void FrontendUI::SetupAuxRenderer()
 
 void FrontendUI::OnGetAuxRenderer(const unsigned int msgId, void *userData, void *msgData)
 {
+   auto *me = static_cast<FrontendUI *>(userData);
+   if (me->m_player == nullptr || me->m_player->m_playMode != Player::PlayMode::Frontend)
+      return;
    auto *msg = static_cast<GetAncillaryRendererMsg *>(msgData);
    if (msg->window != VPXWindowId::VPXWINDOW_Backglass && msg->window != VPXWindowId::VPXWINDOW_ScoreView && msg->window != VPXWindowId::VPXWINDOW_Topper)
       return;
@@ -130,6 +133,8 @@ void FrontendUI::OnGetAuxRenderer(const unsigned int msgId, void *userData, void
 int MSGPIAPI FrontendUI::RenderAncillary(VPXRenderContext2D *ctx, void *context)
 {
    auto *me = static_cast<FrontendUI *>(context);
+   if (me->m_player == nullptr || me->m_player->m_playMode != Player::PlayMode::Frontend)
+      return 0;
    AuxWindow *wnd;
    switch (ctx->window)
    {
