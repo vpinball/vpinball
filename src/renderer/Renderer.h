@@ -335,11 +335,7 @@ public:
 
       float GetGlobalEmissionScale() const { return m_emissionScale; }
 
-      void SetTable(PinTable* table)
-      {
-         m_table = table;
-         Update();
-      } // Rebind to another table of the same base/live copy pair
+      void SetTable(PinTable* table); // Rebind to another table, and use its settings
 
    private:
       void Update();

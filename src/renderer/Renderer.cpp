@@ -469,8 +469,13 @@ Renderer::~Renderer()
 }
 
 Renderer::SceneLighting::SceneLighting(PinTable* const table)
-   : m_table(table)
 {
+   SetTable(table);
+}
+
+void Renderer::SceneLighting::SetTable(PinTable* const table)
+{
+   m_table = table;
    m_mode = m_table->GetSettings().GetPlayer_OverrideTableEmissionScale() ? m_table->GetSettings().GetPlayer_DynamicDayNight() ? Mode::DayNight : Mode::User : Mode::Table;
    m_latitude = m_table->GetSettings().GetPlayer_Latitude();
    m_longitude = m_table->GetSettings().GetPlayer_Longitude();
