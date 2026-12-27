@@ -60,7 +60,8 @@ public:
       enum class Fit
       {
          Contain, // Keeps the media aspect, letterboxed and centered in its rectangle
-         Cover // Keeps the media aspect, filling its rectangle and cropping the overflow
+         Cover, // Keeps the media aspect, filling its rectangle and cropping the overflow
+         Stretch // Fills its rectangle without preserving the media aspect
       };
       Rect rect;
       bool themeFile = false; // false: media of the selected table
@@ -144,7 +145,17 @@ public:
          List,
          HintBar
       };
+      // Frontend output the element is drawn on. Playfield is the main frontend window; the others
+      // are the ancillary outputs. Each output lays its elements out independently in its own canvas.
+      enum class Display
+      {
+         Playfield,
+         Backglass,
+         ScoreView,
+         Topper
+      };
       Type type;
+      Display display = Display::Playfield;
       bool showInAttract = false; // Opt-in visibility of the element while jukebox attract mode is active
       MediaElement media;
       TextElement text;

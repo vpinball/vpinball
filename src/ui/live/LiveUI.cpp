@@ -881,6 +881,36 @@ float LiveUI::GetSDRWhiteEncoding() const
    return 0.f;
 }
 
+bool LiveUI::RenderAncillaryFrontend(VPXWindowId window, const float width, const float height, const Matrix3D &outputTransform, const bool linearOutput)
+{
+   assert(VPXWindowId::VPXWINDOW_Backglass <= window && window <= VPXWindowId::VPXWINDOW_Topper);
+   if (m_player == nullptr || m_player->GetCloseState() != Player::CS_PLAYING || m_rd->GetCurrentPass() == nullptr || width <= 0.f || height <= 0.f)
+      return false;
+
+   ImGuiContextScope scope(m_ancillaryContext);
+   ImGuiIO &io = ImGui::GetIO();
+   io.DeltaTime = m_mainContext->IO.DeltaTime;
+   io.DisplaySize = ImVec2(width, height);
+   io.DisplayFramebufferScale = ImVec2(1.f, 1.f);
+   io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+   ImGui::NewFrame();
+
+   const bool claimed = m_frontendUI.BuildAncillaryUI(window, width, height);
+
+   ImGui::EndFrame();
+   ImGui::Render();
+   ImDrawData *const drawData = ImGui::GetDrawData();
+   UpdateImGuiTextures(drawData);
+
+   // The transform is the ancillary content projection (including its rotation), prefixed
+   // with the mapping from the frontend's pixel layout space onto its normalized source square
+   const Matrix3D uiTransform = Matrix3D::MatrixScale(1.f / width, 1.f / height, 1.f) * outputTransform;
+
+   bool hasContent = false;
+   EmitDrawListsOrtho(drawData, 0.f, -kOverlayDepthShift, hasContent, m_frontendAncillaryUIPool[window], &uiTransform, linearOutput);
+   return claimed;
+}
+
 void LiveUI::RenderAncillaryOverlay(VPXWindowId window, const float width, const float height, const Matrix3D &outputTransform, const bool linearOutput)
 {
    assert(VPXWindowId::VPXWINDOW_Backglass <= window && window <= VPXWindowId::VPXWINDOW_Topper);

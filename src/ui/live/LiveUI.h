@@ -37,6 +37,8 @@ public:
    void Render3D(); // Called to contribute to 3D Scene
    // Called to render the UI overlay onto the current render target, in UI pixel space
    void RenderUI();
+   // Called to render the frontend theme onto an ancillary output region of the current render target
+   bool RenderAncillaryFrontend(VPXWindowId window, float width, float height, const Matrix3D &outputTransform, bool linearOutput);
    // Called to render the display adjustment overlay onto an ancillary output region of the current render target
    void RenderAncillaryOverlay(VPXWindowId window, float width, float height, const Matrix3D &outputTransform, bool linearOutput);
    // SDR white level the UI is placed at on the playfield backbuffer: > 0 for HDR10 (1.0 is 10000 nits), < 0 for scRGB (negated, 1.0 is 80 nits), 0 for SDR
@@ -180,6 +182,7 @@ private:
    UIGeometryPool m_mainUIPool;
    UIGeometryPool m_overlayUIPool;
    UIGeometryPool m_ancillaryUIPool[VPXWindowId::VPXWINDOW_Topper + 1];
+   UIGeometryPool m_frontendAncillaryUIPool[VPXWindowId::VPXWINDOW_Topper + 1];
 #ifdef ENABLE_XR
    std::unique_ptr<RenderTarget> m_uiPanelTarget; // VR: offscreen, mipmapped rasterization of the UI draw list (RenderUI world-space path)
    std::shared_ptr<UIListGeometry> m_uiPanelQuad; // VR: quad drawing m_uiPanelTarget in world space
