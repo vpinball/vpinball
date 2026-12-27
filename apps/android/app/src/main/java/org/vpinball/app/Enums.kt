@@ -42,27 +42,27 @@ enum class Link(val url: String) {
 enum class Credit(val displayName: String, val authors: String? = null, val link: Link? = null) {
     VPINBALL(
         "Visual Pinball",
-        "toxieainc, vbousquet, fuzzelhjb, jsm174, francisdb, c-f-h, bcd, cupidsf, gitfool, djrobx, brandrew2, mjrgh, koadic76, Le-Syl21, superhac, shagendo, CraftedCart, Nicals, dcbenji, horseyhorsey, kara2010, snail_gary, cwick, SPD13, evilwraith, Matthias Buecher, baxelrod-bdai, claytgreene, YellowLabrador, JockeJarre, markmon, mkalkbrenner, BRoadifer, dekay, freezy, hughfitzgerald, nkissebe, ScaryG, WildCoder, andremichi, Chickenzilla, jayadelson, latsao, ntleverenz, omigeot, Pyrrvs, RandyDavis2000, RockfordRoe, WizardsHat, Wylted1, Billiam, CapitaineSheridan, colas-sebastien, cschmidtpxc, droscoe, dynajoe, garybrowndev, hamidzr, Herschel, jermatic1, joni999, kaicherry, KutsuyaYuki, LeHaine, manofwar32, mcragun, NginxL, nicolaspr56, poiuyterry, qinghao1, ravarcade, surtarso, teamsuperpanda, Yuki",
+        "toxieainc, vbousquet, fuzzelhjb, jsm174, francisdb, c-f-h, bcd, cupidsf, gitfool, djrobx, brandrew2, mjrgh, koadic76, Le-Syl21, superhac, shagendo, CraftedCart, Nicals, dcbenji, horseyhorsey, kara2010, snail_gary, cwick, SPD13, evilwraith, Matthias Buecher, baxelrod-bdai, claytgreene, YellowLabrador, JockeJarre, markmon, mkalkbrenner, BRoadifer, dekay, freezy, hughfitzgerald, nkissebe, ScaryG, WildCoder, andremichi, Chickenzilla, jayadelson, latsao, ntleverenz, omigeot, Pyrrvs, RandyDavis2000, RockfordRoe, WizardsHat, Wylted1, Billiam, CapitaineSheridan, colas-sebastien, cschmidtpxc, droscoe, dynajoe, garybrowndev, hamidzr, Herschel, jermatic1, joni999, kaicherry, KutsuyaYuki, LeHaine, manofwar32, mcragun, NginxL, nicolaspr56, poiuyterry, qinghao1, ravarcade, surtarso, teamsuperpanda, Yuki, rothbauerw, scott3n2",
         Link.VPINBALL,
     ),
     PINMAME(
         "PinMAME",
-        "toxieainc, volkenborn, Steve Ellenoff, bcd, Tom Haukap, wpcmame, Matthias Buecher, vbousquet, gerwout, jsm174, mkalkbrenner, Le-Syl21, droscoe, djrobx, tomlogic, Thomas Behrens, bontango, mjrgh, Oliver Kaegi, whaslbeck, syllebra, JockeJarre, evilwraith, gitfool, BRoadifer, francisdb, gstellenberg, Randall Perlow, freezy, jayadelson, Netsplits, bhitney, gnulnulf, Disservin, Mark Sunnucks, mattwalsh, qinghao1, Samasaur1, coryaltheide, diego-link-eggy, Herschel, joni999, kara2010, noflip95, Pavel Sereda, SPD13, uid68989",
+        "toxieainc, volkenborn, Steve Ellenoff, bcd, Tom Haukap, wpcmame, Matthias Buecher, vbousquet, gerwout, jsm174, mkalkbrenner, Le-Syl21, droscoe, djrobx, tomlogic, Thomas Behrens, bontango, mjrgh, Oliver Kaegi, whaslbeck, syllebra, JockeJarre, evilwraith, gitfool, BRoadifer, francisdb, gstellenberg, Randall Perlow, freezy, jayadelson, Netsplits, bhitney, gnulnulf, Disservin, Mark Sunnucks, mattwalsh, qinghao1, Samasaur1, coryaltheide, diego-link-eggy, Herschel, joni999, kara2010, noflip95, Pavel Sereda, SPD13, uid68989, hughfitzgerald",
         Link.PINMAME,
     ),
-    LIBALTSOUND("libaltsound", "jsm174, toxieainc, Le-Syl21, freezy, francisdb, gitfool", Link.LIBALTSOUND),
+    LIBALTSOUND("libaltsound", "jsm174, toxieainc, mkalkbrenner, Le-Syl21, freezy, francisdb, gitfool", Link.LIBALTSOUND),
     LIBDMDUTIL("libdmdutil", "mkalkbrenner, jsm174, toxieainc, Al Linke, bartdesign, djrobx, francisdb, PastorL69", Link.LIBDMDUTIL),
     LIBZEDMD("libzedmd", "mkalkbrenner, jsm174, zesinger, PastorL69, bartdesign, Cpasjuste", Link.LIBZEDMD),
     LIBSERUM("libserum", "mkalkbrenner, zesinger, pinballpower, jsm174, PastorL69, vbousquet, toxieainc", Link.LIBSERUM),
     LIBDOF(
         "libdof",
-        "jsm174, freezy, dynajoe, philipellisis, superhac, christiancoleman, dejaloomer, dekay, kbvandergriffjr, patsoffice",
+        "jsm174, freezy, dynajoe, philipellisis, superhac, christiancoleman, dejaloomer, dekay, kbvandergriffjr, patsoffice, bhitney, lechable472-cloud, SPD13",
         Link.LIBDOF,
     ),
     LIBVNI("libvni", "jsm174, mkalkbrenner, djrobx", Link.LIBVNI),
     LIBWINEVBS("libwinevbs", "jsm174, toxieainc, francisdb, vitlav, gitfool", Link.LIBWINEVBS),
     OTHER("Other third party libraries", link = Link.THIRDPARTY),
-    ARTWORK("Artwork", "smillard316 (Table placeholder), adam.co (App icon enhancements)"),
+    ARTWORK("Artwork", "smillard316 (Table placeholder), adam.co (App icon enhancements), twostraws (Shimmer shader)"),
 }
 
 enum class TableGridSize(val value: Int) {
