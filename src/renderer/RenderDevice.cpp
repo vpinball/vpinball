@@ -1827,6 +1827,11 @@ static const string& bgfxRendererName(const bgfx::RendererType::Enum type)
    return names[type];
 }
 
+string RenderDevice::GetDefaultBackendInUse() const
+{
+   return m_defaultBackendRequested ? bgfxRendererName(bgfx::getRendererType()) : string();
+}
+
 std::vector<std::string> RenderDevice::GetSelectableBackendNames()
 {
    bgfx::RendererType::Enum supported[bgfx::RendererType::Count];
@@ -1938,6 +1943,7 @@ RenderDevice::RenderDevice(
    }
    if (init.type == bgfx::RendererType::Noop)
       init.type = bgfx::RendererType::Count;
+   m_defaultBackendRequested = init.type == bgfx::RendererType::Count;
    if (g_pplayer->m_vrDevice == nullptr)
    {
       // Requested only: BGFX may fall back to another backend if the requested one cannot initialize. The

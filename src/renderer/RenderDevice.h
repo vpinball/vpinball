@@ -95,6 +95,8 @@ public:
       };
 
       static std::vector<std::string> GetSelectableBackendNames();
+      // The backend BGFX picked when this device was created with the 'Default' backend setting, empty with an explicit one
+      string GetDefaultBackendInUse() const;
 
    #elif defined(ENABLE_OPENGL)
       enum PrimitiveTypes
@@ -513,6 +515,7 @@ private:
    private:
       RenderDevice& m_rd;
    } m_bgfxCallback;
+   bool m_defaultBackendRequested = false; // Created with the 'Default' backend setting (see GetDefaultBackendInUse)
 
 #elif defined(ENABLE_OPENGL)
 public:

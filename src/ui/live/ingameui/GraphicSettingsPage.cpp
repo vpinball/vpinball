@@ -132,8 +132,12 @@ void GraphicSettingsPage::BuildPage()
       // "Default" first: an unset or unknown GfxBackend resolves to index 0 below (max(0, -1)), so without
       // it the dialog would show the first backend as selected.
       renderers.insert(renderers.begin(), "Default"s);
+      // When running on the default backend, show which one BGFX picked (it cannot be known before BGFX is initialized)
+      vector<string> labels = renderers;
+      if (const string defaultInUse = m_player->m_renderer->m_renderDevice->GetDefaultBackendInUse(); !defaultInUse.empty())
+         labels[0] = "Default (" + defaultInUse + ')';
       AddItem(std::make_unique<InGameUIItem>(
-         VPX::Properties::EnumPropertyDef(""s, ""s, "Graphics Backend"s, ""s, false, 0, 0, renderers),
+         VPX::Properties::EnumPropertyDef(""s, ""s, "Graphics Backend"s, ""s, false, 0, 0, labels),
          [this, renderers]() { return max(0, FindIndexOf(renderers, g_settingsService.GetActiveSettings().GetPlayer_GfxBackend())); }, // Live
          [this, renderers](const Settings& settings) { return max(0, FindIndexOf(renderers, settings.GetPlayer_GfxBackend())); }, // Stored (same)
          [this, renderers](int, int v)
