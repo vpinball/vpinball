@@ -1244,7 +1244,7 @@ void EditorUI::RenderUI()
          vector<std::shared_ptr<EditorUIPart>> parts;
          for (IEditable *const editable : m_table->GetParts())
          {
-            if (editable->m_desktopBackdrop != m_blueprintExportBackdrop || !editable->IsUIVisible(false))
+            if (editable->m_desktopBackdrop != m_blueprintExportBackdrop || !editable->IsUIVisible(true))
                continue;
             const auto it = m_editableMap.find(editable);
             if (it != m_editableMap.end())
