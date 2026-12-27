@@ -49,6 +49,8 @@
     </array>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.games</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Visual Pinball gives its plugins access to the camera, for example for head tracking.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>
