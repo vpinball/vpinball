@@ -564,7 +564,8 @@ void InGameUIDesktopRenderer::RenderPages(const vector<InGameUIPage*>& pages, fl
       // is kept in the hover test (hysteresis) so it doesn't flicker-collapse
       const bool navRail = m_inGameUI.IsFlipperNav() && m_navLevel == NavLevel::SideRail;
       const ImVec2 railMin(uiPos.x, uiPos.y + topBarH);
-      const bool railHovered = ImGui::IsMouseHoveringRect(railMin, railMin + ImVec2(m_railDeployed ? subW : railW, columnH));
+      const bool railHovered = !m_inGameUI.IsFlipperNav() // The mouse may have been left there, hidden, while navigating with buttons
+         && ImGui::IsMouseHoveringRect(railMin, railMin + ImVec2(m_railDeployed ? subW : railW, columnH));
       uiListHovered |= railHovered;
       m_railDeployed = foldRail && (navRail || railHovered);
       // The folded rail smoothly widens to its deployed width and back
