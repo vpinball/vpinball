@@ -1954,6 +1954,32 @@ TEST_CASE("PolygonToTriangles fills a wall outline whose slit slightly self-inte
    CHECK(tris.size() == (vertices.size() - 2) * 3);
 }
 
+TEST_CASE("PolygonToTriangles keeps the hole of a frame shaped wall empty")
+{
+   // Regression test: the outer and the inner loop of this frame are joined by a seam, so the outline
+   // touches itself and no regular ear is found. The fallback for #4634 clipped the first corner
+   // regardless, which covered the whole playfield with the top of the wall.
+   const Vertex2D outline[] = {
+      { 0.f, -17.7f }, { 0.f, 1980.3f }, { 990.f, 1980.3f }, { 990.f, -17.7f }, { 975.f, 0.3f },
+      { 975.f, 1964.3f }, { 18.15f, 1964.3f }, { 18.f, 0.3f }, { 975.f, 0.3f }, { 990.f, -17.7f },
+   };
+   vector<RenderVertex> vertices(std::size(outline));
+   for (size_t i = 0; i < vertices.size(); ++i)
+   {
+      vertices[i].x = outline[i].x;
+      vertices[i].y = outline[i].y;
+   }
+   NormalizeWindingOrder(vertices);
+   vector<unsigned int> pvpoly(vertices.size()), tris;
+   for (size_t i = 0; i < pvpoly.size(); ++i)
+      pvpoly[i] = static_cast<unsigned int>(i);
+   PolygonToTriangles(vertices, pvpoly, tris, false);
+   float area = 0.f;
+   for (size_t i = 0; i < tris.size(); i += 3)
+      area += fabsf(GetDot(&vertices[tris[i]], &vertices[tris[i + 1]], &vertices[tris[i + 2]])) * 0.5f;
+   CHECK(area == doctest::Approx(98619.3f).epsilon(0.001));
+}
+
 
 TEST_CASE("Bundled table templates load")
 {
