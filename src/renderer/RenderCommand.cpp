@@ -25,6 +25,7 @@ void RenderCommand::Clear()
       GetShaderState()->m_samplers.clear();
    m_mb = nullptr;
    m_dependency = nullptr;
+   m_isAfterOpaques = false;
 }
 
 bool RenderCommand::IsFullClear(const bool hasDepth) const

@@ -737,6 +737,8 @@ void Light::Render(const unsigned int renderMask)
       {
          m_renderer->m_renderDevice->DrawMesh(shader, m_d.m_BulbLight || (m_surfaceMaterial && m_surfaceMaterial->m_bOpacityActive), m_desktopBackdrop ? pos0 : haloPos,
             m_desktopBackdrop ? 0.f : m_d.m_depthBias, m_lightmapMeshBuffer, RenderDevice::TRIANGLELIST, 0, m_lightmapMeshBuffer->m_ib->m_count);
+         if (!m_d.m_BulbLight && !isDynamicOnly) // The surface is drawn in the same pass
+            m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetAfterOpaques(true);
       }
    }
 }
