@@ -16,6 +16,7 @@
 #include <emscripten.h>
 #endif
 
+#include "editor/BlueprintExport.h"
 #include "editor/BlueprintPane.h"
 #include "editor/EditorTheme.h"
 #include "editor/parts/EditorUIPart.h"
@@ -66,6 +67,18 @@
 
 namespace VPX::EditorUI
 {
+
+namespace
+{
+
+   constexpr const char *kBlueprintExportExtensions[] = { "png", "bmp", "tga", "tiff", "webp", "svg" };
+
+   bool IsBlueprintExportExtension(const string &extension)
+   {
+      return extension == ".png"s || extension == ".bmp"s || extension == ".tga"s || extension == ".tif"s || extension == ".tiff"s || extension == ".webp"s || extension == ".svg"s;
+   }
+
+}
 
 EditorUI::EditorUI(LiveUI &liveUI)
    : m_liveUI(liveUI)
@@ -487,6 +500,51 @@ void EditorUI::ExportTableMesh()
       },
       new std::shared_ptr<string>(m_pendingTableMeshExport), //
       m_player->m_playfieldWnd->GetCore(), filters, 1, location.empty() ? nullptr : location.c_str());
+}
+
+void EditorUI::ExportBlueprint()
+{
+   if (IsInspectMode() || m_fileOp != nullptr || m_player->m_playfieldWnd == nullptr)
+      return;
+   m_pendingBlueprintExport = std::make_shared<string>();
+   m_pendingBlueprintExportFilter = std::make_shared<int>(0);
+   m_blueprintExportBackdrop = IsBackdropEditMode();
+   std::filesystem::path defaultLocation = m_table->m_filename;
+   if (defaultLocation.empty())
+      defaultLocation = PathFromString(m_table->GetSettings().GetRecentDir_LoadDir()) / "new_table.png";
+   else
+   {
+      if (!defaultLocation.has_filename()) // A trailing separator marks a folder pack
+         defaultLocation = defaultLocation.parent_path();
+      defaultLocation.replace_extension(".png");
+   }
+   const string location = PathToUTF8(defaultLocation); // SDL expects UTF-8
+   const SDL_DialogFileFilter filters[] = {
+      { "PNG image", "png" },
+      { "Bitmap image", "bmp" },
+      { "Targa image", "tga" },
+      { "TIFF image", "tif;tiff" },
+      { "WebP image", "webp" },
+      { "SVG vector image", "svg" },
+   };
+   struct SaveDialogResult
+   {
+      std::shared_ptr<string> path;
+      std::shared_ptr<int> filterIndex;
+   };
+   ShowSaveFileDialog(
+      [](void *userdata, const char *const *filelist, int filter)
+      {
+         auto *res = static_cast<SaveDialogResult *>(userdata);
+         if (filelist != nullptr && filelist[0] != nullptr)
+         {
+            *res->path = filelist[0];
+            *res->filterIndex = filter;
+         }
+         delete res;
+      },
+      new SaveDialogResult { m_pendingBlueprintExport, m_pendingBlueprintExportFilter }, //
+      m_player->m_playfieldWnd->GetCore(), filters, (int)std::size(filters), location.empty() ? nullptr : location.c_str());
 }
 
 void EditorUI::LoadTable() { LoadTableDialog(false); }
@@ -986,6 +1044,21 @@ void EditorUI::RenderUI()
          m_liveUI.PushNotification("The file \"" + PathToUTF8(file) + "\" could not be written.", 10000);
    }
 
+   // Apply the file picked by the asynchronous blueprint export dialog (deferred to the main thread, in edit mode)
+   if (!IsInspectMode() && m_pendingBlueprintExport && !m_pendingBlueprintExport->empty() && m_fileOp == nullptr)
+   {
+      std::filesystem::path file = PathFromUTF8(*m_pendingBlueprintExport);
+      if (!IsBlueprintExportExtension(lowerCase(PathToUTF8(file.extension()))))
+      {
+         const int filter = m_pendingBlueprintExportFilter ? std::clamp(*m_pendingBlueprintExportFilter, 0, (int)std::size(kBlueprintExportExtensions) - 1) : 0;
+         file += "."s + kBlueprintExportExtensions[filter];
+      }
+      m_pendingBlueprintExport = nullptr;
+      m_pendingBlueprintExportFilter = nullptr;
+      m_blueprintExportFile = file;
+      m_blueprintExportDialog = true;
+   }
+
    // Apply the file picked by the asynchronous 'Load' file dialog (deferred to the main thread, in edit mode):
    // the loaded table replaces the edited one through a player session switch (see Player::SetTable)
    if (!IsInspectMode() && m_pendingLoadPath && !m_pendingLoadPath->empty() && m_fileOp == nullptr)
@@ -1150,6 +1223,47 @@ void EditorUI::RenderUI()
          m_confirmSaveAsFolder = false;
          m_pendingSaveAsPath = nullptr;
          m_pendingSaveAsFolder = false;
+         ImGui::CloseCurrentPopup();
+      }
+      ImGui::EndPopup();
+   }
+
+   constexpr const char *blueprintExportTitle = "Export Blueprint###ExportBlueprint";
+   if (m_blueprintExportDialog && !ImGui::IsPopupOpen(blueprintExportTitle))
+      ImGui::OpenPopup(blueprintExportTitle);
+   if (ImGui::BeginPopupModal(blueprintExportTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+   {
+      ImGui::TextUnformatted("Export blueprint to:");
+      ImGui::TextDisabled("%s", PathToUTF8(m_blueprintExportFile).c_str());
+      ImGui::NewLine();
+      ImGui::Checkbox("Solid blueprint", &m_blueprintExportSolid);
+      ImGui::NewLine();
+      if (ImGui::Button("Export"))
+      {
+         RestorePartsVisibility(); // Export the authored visibility, not the editor display state
+         vector<std::shared_ptr<EditorUIPart>> parts;
+         for (IEditable *const editable : m_table->GetParts())
+         {
+            if (editable->m_desktopBackdrop != m_blueprintExportBackdrop || !editable->IsUIVisible(false))
+               continue;
+            const auto it = m_editableMap.find(editable);
+            if (it != m_editableMap.end())
+               parts.push_back(it->second);
+         }
+         if (BlueprintExporter::Export(m_table, parts, m_blueprintExportFile, m_blueprintExportSolid, m_blueprintExportBackdrop))
+            m_liveUI.PushNotification("Exported blueprint to '" + PathToUTF8(m_blueprintExportFile) + '\'', 5000);
+         else
+            m_liveUI.PushNotification("The file \"" + PathToUTF8(m_blueprintExportFile) + "\" could not be written.", 10000);
+         m_blueprintExportFile.clear();
+         m_blueprintExportDialog = false;
+         ImGui::CloseCurrentPopup();
+      }
+      ImGui::SameLine();
+      ImGui::SetItemDefaultFocus();
+      if (ImGui::Button("Cancel"))
+      {
+         m_blueprintExportFile.clear();
+         m_blueprintExportDialog = false;
          ImGui::CloseCurrentPopup();
       }
       ImGui::EndPopup();

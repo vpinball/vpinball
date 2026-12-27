@@ -115,6 +115,8 @@ void EditorChrome::RenderMenuBar()
          ImGui::Separator();
          if (ImGui::MenuItem(ICON_LC_UPLOAD " Export Selection to a VPZ Pack...", nullptr, false, editor.CanExportPartSelection()))
             editor.ExportPartSelection();
+         if (ImGui::MenuItem(ICON_LC_RULER " Export Blueprint...", nullptr, false, editor.m_fileOp == nullptr))
+            editor.ExportBlueprint();
          if (ImGui::MenuItem(ICON_LC_TRIANGLE " Export Table Mesh (OBJ)...", nullptr, false, editor.m_fileOp == nullptr))
             editor.ExportTableMesh();
          ImGui::Separator();

@@ -65,7 +65,7 @@ void TriggerUIPart::RenderBlueprint(const BlueprintRenderContext& ctx)
 
          ctx.Polygon(vvertex);
 
-         bool drawDragpoints = (ctx.m_partSelected || (this == ctx.m_pointEditPart) || g_settingsService.GetAppSettings().GetEditor_ShowDragPoints());
+         bool drawDragpoints = (ctx.m_partSelected || (this == ctx.m_pointEditPart) || (!ctx.m_exportMode && g_settingsService.GetAppSettings().GetEditor_ShowDragPoints()));
          // if the item is selected then draw the dragpoints (or if we are always to draw dragpoints)
          if (!drawDragpoints)
          {

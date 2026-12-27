@@ -974,6 +974,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/AuditDialog.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/PhysicsProfileWizard.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintContextMenu.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintExport.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintPane.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintRenderContext.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/BallUIPart.cpp" />
@@ -2017,6 +2018,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/AreaLayout.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/AuditDialog.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/PhysicsProfileWizard.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintExport.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintPane.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/BlueprintRenderContext.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/BallUIPart.h" />
