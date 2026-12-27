@@ -1642,6 +1642,9 @@ void Player::ProcessOSMessages(const bool isInitialized)
             VPX::Frontend::FrontendUI::OpenTableFile(PathFromUTF8(e.drop.data));
          break;
 
+      case SDL_EVENT_DISPLAY_ORIENTATION:
+      case SDL_EVENT_WINDOW_DISPLAY_CHANGED: forEachOutputWindow([](VPX::Window *wnd) { wnd->UpdateDisplayScanoutRotation(); }); break;
+
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
          isPFWnd = (SDL_GetWindowFromID(e.window.windowID) == m_playfieldWnd->GetCore()) || IsVR();
          RequestCloseFromOS();

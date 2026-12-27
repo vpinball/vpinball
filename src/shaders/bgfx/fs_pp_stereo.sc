@@ -9,6 +9,9 @@ uniform vec4 Stereo_MS_ZPD_YAxis;
 #define STEREO_ZERO_POINT_DEPTH (Stereo_MS_ZPD_YAxis.y)
 #define STEREO_YAXIS (Stereo_MS_ZPD_YAxis.z != 0.)
 
+uniform vec4 stereo_interlaced_x_axis;
+#define STEREO_INTERLACED_X_AXIS (stereo_interlaced_x_axis.x != 0.)
+
 SAMPLER2DARRAY(tex_stereo_fb,    0); // Render buffer with either a single render for fake stereo by depth reconstruction or 2 renders in a layered texture
 SAMPLER2DARRAY(tex_stereo_depth, 1); // Depth, only used for fake stereo by depth reconstruction
 
@@ -127,16 +130,20 @@ void main()
    #elif defined(SBS)
       gl_FragColor = vec4(gatherEyeColor(vec2(v_texcoord0.x * 2.0, v_texcoord0.y), v_texcoord0.x < 0.5), 1.0);
    #elif defined(INT)
+      const float interlacedPos = STEREO_INTERLACED_X_AXIS ? gl_FragCoord.x : gl_FragCoord.y;
+      const bool oddLine = fract(interlacedPos*0.5) >= 0.5;
       #if TEX_V_IS_UP
-         gl_FragColor = vec4(gatherEyeColor(v_texcoord0, fract(gl_FragCoord.y*0.5) >= 0.5), 1.0);
+         gl_FragColor = vec4(gatherEyeColor(v_texcoord0, oddLine), 1.0);
       #else
-         gl_FragColor = vec4(gatherEyeColor(v_texcoord0, fract(gl_FragCoord.y*0.5) < 0.5), 1.0);
+         gl_FragColor = vec4(gatherEyeColor(v_texcoord0, STEREO_INTERLACED_X_AXIS ? oddLine : !oddLine), 1.0);
       #endif
    #elif defined(FLIPPED_INT)
+      const float interlacedPos = STEREO_INTERLACED_X_AXIS ? gl_FragCoord.x : gl_FragCoord.y;
+      const bool oddLine = fract(interlacedPos*0.5) >= 0.5;
       #if TEX_V_IS_UP
-         gl_FragColor = vec4(gatherEyeColor(v_texcoord0, fract(gl_FragCoord.y*0.5) < 0.5), 1.0);
+         gl_FragColor = vec4(gatherEyeColor(v_texcoord0, !oddLine), 1.0);
       #else
-         gl_FragColor = vec4(gatherEyeColor(v_texcoord0, fract(gl_FragCoord.y*0.5) >= 0.5), 1.0);
+         gl_FragColor = vec4(gatherEyeColor(v_texcoord0, STEREO_INTERLACED_X_AXIS ? !oddLine : oddLine), 1.0);
       #endif
    #elif defined(ANAGLYPH)
       vec3 lCol, rCol;

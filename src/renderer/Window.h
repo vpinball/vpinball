@@ -116,6 +116,10 @@ public:
 
    bool IsPositioningSupported() const { return m_isPositioningSupported; } // If false, GetPos/GetPixelPos/SetPos/SetPixelPos will all fail, thanks Wayland
 
+   // Whether the window framebuffer is rotated by an odd quarter turn before reaching the display panel (for example portrait desktop on a landscape panel)
+   bool IsDisplayScanoutRotated() const { return m_displayScanoutRotated.load(std::memory_order_relaxed); }
+   void UpdateDisplayScanoutRotation(); // To be called from the OS thread when the display orientation may have changed
+
    void SetBackBuffer(RenderTarget* rt, const BackBufferColorSpace colorSpace = BackBufferColorSpace::SRGB);
    RenderTarget* GetBackBuffer() const { return m_backBuffer; }
    BackBufferColorSpace GetBackBufferColorSpace() const { return m_backBufferColorSpace.load(std::memory_order_relaxed); } // May be read from any thread
@@ -171,6 +175,7 @@ private:
    bool m_wcgDisplay = false;
    bool m_reportedHDREnabled = false; // Last HDR mode seen by UpdateHDRProperties, to report a change once (m_wcgDisplay keeps the initial one)
    std::atomic<BackBufferColorSpace> m_backBufferColorSpace { BackBufferColorSpace::SRGB };
+   std::atomic<bool> m_displayScanoutRotated { false };
    bool m_isPositioningSupported = true;
    const bool m_isVR;
 

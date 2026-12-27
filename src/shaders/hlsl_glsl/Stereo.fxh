@@ -7,6 +7,8 @@ UNIFORM float4 Stereo_MS_ZPD_YAxis;
 #define STEREO_ZERO_POINT_DEPTH (Stereo_MS_ZPD_YAxis.y)
 #define STEREO_YAXIS (Stereo_MS_ZPD_YAxis.z != 0.)
 
+UNIFORM float stereo_interlaced_x_axis;
+
 
 // ////////////////////////////////////////////////////////////////////////////
 // Gather stereo image, from per eye renders stored in a layered texture,

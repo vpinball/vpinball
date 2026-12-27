@@ -143,6 +143,11 @@ void RenderView::DrawOutputQuad(Shader* shader, RenderTarget* target) const
    rd->DrawTexturedQuad(shader, verts);
 }
 
+bool RenderView::UseColumnInterlacedStereo() const
+{
+   return (m_renderer->m_stereo3D == STEREO_INT || m_renderer->m_stereo3D == STEREO_FLIPPED_INT) && m_outputWnd != nullptr && m_outputWnd->IsDisplayScanoutRotated();
+}
+
 void RenderView::ResizeRenderTargets()
 {
    Renderer* const r = m_renderer;
@@ -161,7 +166,7 @@ void RenderView::ResizeRenderTargets()
 
    // Keep the current supersampling factor and stereo layout
    int newRenderWidth, newRenderHeight;
-   if (!IsMirror() && r->m_stereo3D == STEREO_SBS)
+   if (!IsMirror() && (r->m_stereo3D == STEREO_SBS || UseColumnInterlacedStereo()))
    {
       newRenderWidth = outWidth / 2;
       newRenderHeight = outHeight;
@@ -334,22 +339,24 @@ void RenderView::SwapAORenderTargets()
 
 int RenderView::GetDisplayWidth() const
 {
+   const bool horizontallyPacked = m_renderer->m_stereo3D == STEREO_SBS || UseColumnInterlacedStereo();
    // Views may not have their render chain yet (created lazily in Render): use their output area size then
    if (GetBackBufferTexture() != nullptr)
-      return m_renderer->m_stereo3D == STEREO_SBS ? (GetBackBufferTexture()->GetWidth() * 2) : GetBackBufferTexture()->GetWidth();
+      return horizontallyPacked ? (GetBackBufferTexture()->GetWidth() * 2) : GetBackBufferTexture()->GetWidth();
    int w, h;
    GetOutputAreaSize(w, h);
-   return m_renderer->m_stereo3D == STEREO_SBS ? (w * 2) : w;
+   return horizontallyPacked ? (w * 2) : w;
 }
 
 int RenderView::GetDisplayHeight() const
 {
+   const bool verticallyPacked
+      = m_renderer->m_stereo3D == STEREO_TB || ((m_renderer->m_stereo3D == STEREO_INT || m_renderer->m_stereo3D == STEREO_FLIPPED_INT) && !UseColumnInterlacedStereo());
    if (GetBackBufferTexture() != nullptr)
-      return (m_renderer->m_stereo3D == STEREO_TB || m_renderer->m_stereo3D == STEREO_INT || m_renderer->m_stereo3D == STEREO_FLIPPED_INT) ? (GetBackBufferTexture()->GetHeight() * 2)
-                                                                                                                                           : GetBackBufferTexture()->GetHeight();
+      return verticallyPacked ? (GetBackBufferTexture()->GetHeight() * 2) : GetBackBufferTexture()->GetHeight();
    int w, h;
    GetOutputAreaSize(w, h);
-   return (m_renderer->m_stereo3D == STEREO_TB || m_renderer->m_stereo3D == STEREO_INT || m_renderer->m_stereo3D == STEREO_FLIPPED_INT) ? (h * 2) : h;
+   return verticallyPacked ? (h * 2) : h;
 }
 
 float RenderView::GetDisplayAspectRatio() const
@@ -2120,6 +2127,7 @@ RenderTarget* RenderView::ApplyStereo(RenderTarget* renderedRT, RenderTarget* ou
       rd->AddRenderTargetDependency(renderedRT);
       rd->m_stereoShader->SetTexture(ShaderUniform::tex_stereo_fb, renderedRT->GetColorSampler(),
          (renderedRT->GetWidth() == outputRT->GetWidth() && renderedRT->GetHeight() == outputRT->GetHeight()) ? SamplerFilter::SF_NONE : SamplerFilter::SF_BILINEAR);
+      rd->m_stereoShader->SetFloat(ShaderUniform::stereo_interlaced_x_axis, UseColumnInterlacedStereo() ? 1.f : 0.f);
       DrawOutputQuad(rd->m_stereoShader, outputRT);
       return outputRT;
    }

@@ -88,6 +88,7 @@ public:
    int GetDisplayWidth() const; // Playfield display width, taking in consideration stretching applied by some stereo modes
    int GetDisplayHeight() const; // Playfield display height, taking in consideration stretching applied by some stereo modes
    float GetDisplayAspectRatio() const;
+   bool UseColumnInterlacedStereo() const; // Interlaced stereo reaches the display panel as columns instead of rows (display rotated by an odd quarter turn)
 
    // Pipeline features (what the view's record performs; replaces the VR desktop render's hardcoded differences)
    void SetRenderScene(const bool render) { m_renderScene = render; }
