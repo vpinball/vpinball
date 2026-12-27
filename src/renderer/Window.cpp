@@ -323,6 +323,7 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
       SDL_SyncWindow(m_nwnd); // Wait for mode switch before gathering the window pixel size
 
    SDL_GetWindowSizeInPixels(m_nwnd, &m_pixelWidth, &m_pixelHeight);
+   UpdateDisplayScanoutRotation();
    m_pixelDensity = SDL_GetWindowPixelDensity(m_nwnd);
    if (m_pixelDensity == 0.f)
    {
@@ -535,6 +536,26 @@ void Window::SetSize(const int x, const int y)
 }
 
 void Window::SetPixelSize(const int w, const int h) { SetSize(PixelToLogical(w), PixelToLogical(h)); }
+
+void Window::UpdateDisplayScanoutRotation()
+{
+   if (m_isVR || m_nwnd == nullptr)
+      return;
+   const SDL_DisplayID display = SDL_GetDisplayForWindow(m_nwnd);
+   if (display == 0)
+      return;
+   const SDL_DisplayOrientation natural = SDL_GetNaturalDisplayOrientation(display);
+   const SDL_DisplayOrientation current = SDL_GetCurrentDisplayOrientation(display);
+   const auto isPortrait = [](const SDL_DisplayOrientation orientation) { return orientation == SDL_ORIENTATION_PORTRAIT || orientation == SDL_ORIENTATION_PORTRAIT_FLIPPED; };
+   bool rotated;
+   if (natural != SDL_ORIENTATION_UNKNOWN && current != SDL_ORIENTATION_UNKNOWN)
+      rotated = isPortrait(natural) != isPortrait(current);
+   else if (const SDL_DisplayMode* const mode = SDL_GetCurrentDisplayMode(display); mode != nullptr)
+      rotated = mode->w < mode->h;
+   else
+      rotated = m_pixelWidth < m_pixelHeight;
+   m_displayScanoutRotated.store(rotated, std::memory_order_relaxed);
+}
 
 void Window::OnResized()
 {

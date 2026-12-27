@@ -100,9 +100,9 @@ Renderer::Renderer(PinTable* const table, VPX::Window* wnd, VideoSyncMode& syncM
       renderWidth = g_pplayer->m_vrDevice->GetEyeWidth();
       renderHeight = g_pplayer->m_vrDevice->GetEyeHeight();
    }
-   else if (m_stereo3D == STEREO_SBS)
+   else if (m_stereo3D == STEREO_SBS || view->UseColumnInterlacedStereo())
    {
-      // Side by side fits the 2 views along the output width, so each view is rendered at half the output width
+      // Side by side (and column interlaced) fits the 2 views along the output width, so each view is rendered at half the output width
       renderWidth = wnd->GetPixelWidth() / 2;
       renderHeight = wnd->GetPixelHeight();
    }

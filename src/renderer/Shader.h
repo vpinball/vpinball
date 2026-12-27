@@ -388,6 +388,7 @@ enum class ShaderUniform : unsigned int
    SHADER_SAMPLER(tex_stereo_fb, 0, SamplerAddressMode::SA_REPEAT, SamplerAddressMode::SA_REPEAT, SamplerFilter::SF_NONE), // Framebuffer (unfiltered)
    SHADER_SAMPLER(tex_stereo_depth, 4, SamplerAddressMode::SA_REPEAT, SamplerAddressMode::SA_REPEAT, SamplerFilter::SF_NONE), // Depth
    SHADER_UNIFORM(ShaderUniformType::Float4, Stereo_MS_ZPD_YAxis, 1), // Stereo (analgyph and 3DTV)
+   SHADER_UNIFORM(ShaderUniformType::Float, stereo_interlaced_x_axis, 1), // 3DTV interlaced stereo: pack eyes along framebuffer columns instead of rows
    SHADER_UNIFORM(ShaderUniformType::Float4x4, Stereo_LeftMat, 1), // Anaglyph Stereo
    SHADER_UNIFORM(ShaderUniformType::Float4x4, Stereo_RightMat, 1), // Anaglyph Stereo
    SHADER_UNIFORM(ShaderUniformType::Float4, Stereo_DeghostGamma, 1), // Anaglyph Stereo
