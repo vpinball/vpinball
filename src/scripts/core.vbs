@@ -2815,7 +2815,7 @@ Sub PinMAMETimer_Timer
 		End If
 		For ii = 0 To UBound(ChgSol)
 			nsol = ChgSol(ii, 0)
-			state = ChgSol(ii, 1) * pwmScale
+			state = Abs(ChgSol(ii, 1)) * pwmScale ' Abs: VP-PROC gives booleans, and True is -1
 			If SolOnAboveZero(nsol) Then bstate = CBool(state > 0) Else bstate = CBool(state >= 0.5)
 			If bstate <> SolPrevState(nsol) Then
 				SolPrevState(nsol) = bstate
@@ -2852,8 +2852,8 @@ Sub PinMAMETimer_Timer
 
 	If Not IsEmpty(ChgGI) Then
 		For ii = 0 To UBound(ChgGI)
-			If Not GICallback is Nothing Then GICallback ChgGI(ii, 0), CBool((ChgGI(ii, 1) * pwmScale) >= 0.5)
-			If Not GICallback2 is Nothing Then GICallback2 ChgGI(ii, 0), ChgGI(ii, 1) * pwmScale
+			If Not GICallback is Nothing Then GICallback ChgGI(ii, 0), CBool((Abs(ChgGI(ii, 1)) * pwmScale) >= 0.5)
+			If Not GICallback2 is Nothing Then GICallback2 ChgGI(ii, 0), Abs(ChgGI(ii, 1)) * pwmScale
 		Next
 	End If
 
