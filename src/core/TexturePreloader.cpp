@@ -13,6 +13,8 @@
 #include "ui/LoadProgress.h"
 #include "utils/denormals.h"
 
+#include <fstream>
+
 
 TexturePreloader::TexturePreloader(RenderDevice &renderDevice, TextureLoadStats &stats, LoadProgress &progress, std::function<void(const string &, int)> notify)
    : m_renderDevice(renderDevice)
@@ -49,6 +51,19 @@ void TexturePreloader::SetupCompressionCache(RenderDevice &renderDevice, const s
 #endif
 }
 
+#ifdef __linux__
+// Memory which can be allocated without swapping. Unlike the free memory of sysinfo(), it includes the file cache which can be reclaimed
+static uint64_t GetAvailableMemory()
+{
+   std::ifstream memInfo("/proc/meminfo");
+   string line;
+   while (std::getline(memInfo, line))
+      if (unsigned long long kB; sscanf(line.c_str(), "MemAvailable: %llu kB", &kB) == 1)
+         return kB * 1024;
+   return UINT64_MAX; // Unknown: do not limit
+}
+#endif
+
 void TexturePreloader::Run(const vector<Texture *> &preloadImages, const UsedTextureMap &usedTextures, const unsigned int maxTexDimension, const float progressBase,
    const float progressLength, const std::function<void()> &pumpWait)
 {
@@ -83,11 +98,10 @@ void TexturePreloader::Run(const vector<Texture *> &preloadImages, const UsedTex
                statex.dwLength = sizeof(statex);
                GlobalMemoryStatusEx(&statex);
                readyToLoad = statex.ullAvailPhys > neededMem;
+#elif defined(__linux__) // Also Android
+               readyToLoad = GetAvailableMemory() > neededMem;
 #else
                // TODO implement for other platforms
-               // struct sysinfo memInfo;
-               // sysinfo(&memInfo);
-               // readyToLoad = memInfo.freeram > neededMem;
                readyToLoad = true;
 #endif
             }
