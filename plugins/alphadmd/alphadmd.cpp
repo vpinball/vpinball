@@ -4,6 +4,7 @@
 #include "plugins/ControllerPlugin.h"
 #include "plugins/LoggingPlugin.h"
 
+#include <algorithm>
 #include <array>
 #include <vector>
 #include <thread>
@@ -19,6 +20,8 @@
 #include <pthread.h>
 #endif
 #include "plugins/ThreadName.h"
+#include "pinmame/PinMAMEPlugin.h"
+#include "pinmame/libpinmame.h"
 
 // Uses original bitplane rendering from DmdDevice for backward compatible colorization support
 #define LIBPINMAME
@@ -109,8 +112,9 @@ static void SetThreadName(const std::string& name)
 class AlphaDMDRenderer
 {
 public:
-   AlphaDMDRenderer(CtlResId overridenId, const DmdLayouts dmdLayout)
+   AlphaDMDRenderer(CtlResId overridenId, const DmdLayouts dmdLayout, const uint64_t hardwareGen)
       : m_dmdLayout(dmdLayout)
+      , m_hardwareGen(hardwareGen)
       , m_dmdProvider(msgApi, endpointId, CTLPI_DISPLAY_GET_SRC_MSG, CTLPI_DISPLAY_ON_SRC_CHG_MSG)
    {
       m_renderThread = std::thread(&AlphaDMDRenderer::RenderThread, this);
@@ -253,7 +257,7 @@ private:
          DrawDisplay(0, 19, lum, selectedSources[1], true);
          break;
       case Layout_1x7_2x16: // Police Force
-         DrawDisplay(68, 1, lum, selectedSources[0], false);
+         DrawDisplay(68, 1, lum, selectedSources[0], false, 1); // First digit skipped, as PinMAME does (_1x7Num_1x16Alpha_1x16Num): 8 digits would not fit
          DrawDisplay(0, 9, lum, selectedSources[1], true);
          DrawDisplay(0, 21, lum, selectedSources[2], true);
          break;
@@ -262,9 +266,9 @@ private:
          DrawDisplay(0, 21, lum, selectedSources[1], true);
          DrawDisplay(68, 1, lum, selectedSources[2], false);
          break;
-      case Layout_1x7_1x4_2x16: // Riverboat Gambler
-         DrawDisplay(0, 1, lum, selectedSources[0], false);
-         DrawDisplay(96, 1, lum, selectedSources[1], false);
+      case Layout_1x7_1x4_2x16: // Riverboat Gambler: 7 digit display on the right, 4 digit one on the left, as placed by PinMAME
+         DrawDisplay(68, 1, lum, selectedSources[0], false);
+         DrawDisplay(4, 1, lum, selectedSources[1], false);
          DrawDisplay(0, 9, lum, selectedSources[2], true);
          DrawDisplay(0, 21, lum, selectedSources[3], true);
          break;
@@ -300,7 +304,13 @@ private:
          else
             _2x6Num_2x6Num_4x1Num(m_seg_data);
          break;
-      case Layout_4x6_2x2_1x6: return; // Unsupported
+      case Layout_4x6_2x2_1x6:
+         // Gottlieb Black Hole, Haunted House, Eclipse: PinMAME maps the 4x6+2x2 part (Zaccaria games: no PinMAME mapping)
+         if ((firstType == CTLPI_SEG_LAYOUT_9) || (firstType == CTLPI_SEG_LAYOUT_9C))
+            _2x6Num10_2x6Num10_4x1Num(m_seg_data);
+         else
+            return;
+         break;
       case Layout_4x7:
          if (firstType >= CTLPI_SEG_LAYOUT_14)
             _2x7Alpha_2x7Num(m_seg_data);
@@ -308,20 +318,30 @@ private:
             _4x7Num10(m_seg_data);
          break;
       case Layout_4x7_2x2:
+         // The numeric variants follow the hardware generation, as in PinMAME (core.c, layoutAlphanumericFrame): Bally and
+         // Williams segment types are alike
+         if ((firstType == CTLPI_SEG_LAYOUT_14) || (firstType == CTLPI_SEG_LAYOUT_14D) || (firstType == CTLPI_SEG_LAYOUT_14DC))
+            _2x7Alpha_2x7Num_4x1Num(m_seg_data);
+         else if (m_hardwareGen & (PINMAME_HARDWARE_GEN_S6 | PINMAME_HARDWARE_GEN_S7))
+            _2x7Num_2x7Num_4x1Num_gen7(m_seg_data);
+         else if (m_hardwareGen & (PINMAME_HARDWARE_GEN_BY6803 | PINMAME_HARDWARE_GEN_BY6803A))
+            _4x7Num10(m_seg_data);
+         else if ((m_hardwareGen & PINMAME_HARDWARE_GEN_S9) || (firstType == CTLPI_SEG_LAYOUT_9) || (firstType == CTLPI_SEG_LAYOUT_9C))
+            _2x7Num10_2x7Num10_4x1Num(m_seg_data);
+         else
+            _2x7Num_2x7Num_4x1Num(m_seg_data);
+         break;
+      case Layout_4x7_5x2:
+         // Medusa, Mr. & Mrs. Pac-Man, or Gottlieb Striker (sixth small display not shown) mapped as the other System 80 games
          if ((firstType == CTLPI_SEG_LAYOUT_9) || (firstType == CTLPI_SEG_LAYOUT_9C))
             _2x7Num10_2x7Num10_4x1Num(m_seg_data);
-         else if ((firstType == CTLPI_SEG_LAYOUT_14) || (firstType == CTLPI_SEG_LAYOUT_14D) || (firstType == CTLPI_SEG_LAYOUT_14DC))
-            _2x7Alpha_2x7Num_4x1Num(m_seg_data);
-         else if (selectedSources[0].elementType[2] == CTLPI_SEG_LAYOUT_7) // No thousands comma
-            _2x7Num_2x7Num_4x1Num(m_seg_data);
-         else // With thousands comma
-            _2x7Num_2x7Num_4x1Num_gen7(m_seg_data);
+         else
+            _2x7Num_2x7Num_10x1Num(m_seg_data, m_seg_data + 32);
          break;
-      case Layout_4x7_5x2: _2x7Num_2x7Num_10x1Num(m_seg_data, m_seg_data + 32); break;
       case Layout_2x16: _2x16Alpha(m_seg_data); break;
       case Layout_1x7_2x16: _1x7Num_1x16Alpha_1x16Num(m_seg_data); break;
       case Layout_2x16_1x7: _1x16Alpha_1x16Num_1x7Num(m_seg_data); break;
-      case Layout_1x7_1x4_2x16: _1x16Alpha_1x16Num_1x7Num_1x4Num(m_seg_data); break; // FIXME Riverboat Gambler: reverse order
+      case Layout_1x7_1x4_2x16: _1x16Alpha_1x16Num_1x7Num_1x4Num(m_seg_data); break;
       case Layout_2x7_2x2_1x16: _2x7Num_4x1Num_1x16Alpha(m_seg_data); break;
       case Layout_2x20: _2x20Alpha(m_seg_data); break;
       default: break;
@@ -334,9 +354,10 @@ private:
       }
    }
 
-   void DrawDisplay(int x, const int y, float*& lum, const SegSrcId& segSrc, const bool large)
+   void DrawDisplay(int x, const int y, float*& lum, const SegSrcId& segSrc, const bool large, const unsigned int firstElement = 0)
    {
-      for (unsigned int i = 0; i < segSrc.nElements; i++)
+      lum += 16 * firstElement;
+      for (unsigned int i = firstElement; i < segSrc.nElements; i++)
       {
          const SegElementType type = segSrc.elementType[i];
          SegImgs img = SegImg_Invalid;
@@ -528,6 +549,7 @@ private:
    }
 
    const DmdLayouts m_dmdLayout;
+   const uint64_t m_hardwareGen; // PinMAME hardware generation (PINMAME_HARDWARE_GEN_xxx), 0 if unknown (see the identify frames in ProcessFrame)
    CtrlItemProvider<DisplaySrcId> m_dmdProvider;
 
    std::thread m_renderThread;
@@ -568,6 +590,14 @@ static void SetupRenderer()
          selectedGroupId = selectedSources.front().groupId;
          
          // Find a matching layout
+         // TODO layouts without a PinMAME mapping either (from its driver layouts, 2026-12):
+         // - Zaccaria: 5x8 (74 sets, e.g. Black Belt), 5x7 (38, e.g. Devil Riders), 4x8+2x2 (Escape, Movie Masters), 4x8 (Formula 1), Heavy Metal
+         // - Recel System III: 6,1,1,6,1,6,2,6,2,16,16 (17 sets)
+         // - Spanish/Italian makers (Inder, Bell Games, Petaco, LTD, Mac, Spinball, ...) with single digit credit/ball displays or
+         //   other variants: 4x6+2x1 (26 sets, e.g. Cosmic, Gemini), 4x6+3+2 (10, e.g. Antar), 4x6+1,1,2,6,1,1 (8, Mac),
+         //   4x6+2+3 (7, e.g. Space Gambler), 2x5+... (LTD), ...
+         // - Bally 6 player games (Six Million Dollar Man: 6x6+2x2, 6x7+2x2), single display games (Big Bat, Midnight Marauders,
+         //   Still Crazy), Ice Cold Beer (1,3,4), Apollo 13 (1)
          static constexpr int layouts[13][16] = {
             { DmdLayouts::Undefined, 0 },
             { DmdLayouts::Layout_4x6_2x2, 6, 6, 6, 6, 6, 2, 2 }, // Bally, GTS1, GTS80, S3, S4, S6, ...
@@ -577,44 +607,69 @@ static void SetupRenderer()
             { DmdLayouts::Layout_2x16_1x7, 3, 16, 16, 7 }, // S11
             { DmdLayouts::Layout_2x16, 2, 16, 16 }, // WPC, Data East, S11, ...
             { DmdLayouts::Layout_2x20, 2, 20, 20 }, // Hankin, GTS3, GTS80B, ...
-            { DmdLayouts::Layout_2x7_2x2_1x16, 6, 7, 7, 2, 2, 16 }, // Hyperball
-            { DmdLayouts::Layout_1x7_2x16, 3, 7, 16, 16 }, // Police Force
+            { DmdLayouts::Layout_2x7_2x2_1x16, 5, 7, 7, 2, 2, 12 }, // Hyperball (12 character alphanumeric display)
+            { DmdLayouts::Layout_1x7_2x16, 3, 8, 16, 16 }, // Police Force (7 digit display reported with a leading unused digit)
             { DmdLayouts::Layout_1x7_1x4_2x16, 4, 7, 4, 16, 16 }, // River Boat Gambler
-            { DmdLayouts::Layout_4x7_5x2, 9, 7, 7, 7, 7, 2, 2, 2, 2, 2 }, // Medusa
-            { DmdLayouts::Layout_4x6_2x2_1x6, 7, 6, 6, 6, 6, 2, 2, 6 }, // Black Hole
+            { DmdLayouts::Layout_4x7_5x2, 9, 7, 7, 7, 7, 2, 2, 2, 2, 2 }, // Medusa, Mr. & Mrs. Pac-Man, Striker
+            { DmdLayouts::Layout_4x6_2x2_1x6, 7, 6, 6, 6, 6, 2, 2, 6 }, // Black Hole, Haunted House, Eclipse, Zaccaria
          };
-         for (int i = 0; (selectedLayout == DmdLayouts::Undefined) && (i < 12); i++)
+         // The longest layout matching the first displays. As in PinMAME, smaller displays after them (bonus, match,... e.g. James Bond,
+         // Dragonfist, Vegas) are not shown; displays as large as the matched ones are more players (6 player games): no match
+         size_t matchedDisplays = 0;
+         for (size_t i = 1; i < std::size(layouts); i++)
          {
-            if (layouts[i][1] == (int)selectedSources.size())
+            const size_t nDisplays = static_cast<size_t>(layouts[i][1]);
+            if (nDisplays > selectedSources.size() || nDisplays <= matchedDisplays)
+               continue;
+            bool match = true;
+            int largest = 0;
+            for (size_t j = 0; match && (j < nDisplays); j++)
+            {
+               match = layouts[i][j + 2] == static_cast<int>(selectedSources[j].nElements);
+               largest = std::max(largest, layouts[i][j + 2]);
+            }
+            for (size_t j = nDisplays; match && (j < selectedSources.size()); j++)
+               match = static_cast<int>(selectedSources[j].nElements) < largest;
+            if (match)
             {
                selectedLayout = static_cast<DmdLayouts>(layouts[i][0]);
-               for (size_t j = 0; j < selectedSources.size(); j++)
-               {
-                  if (layouts[i][j + 2] != selectedSources[j].nElements)
-                  {
-                     selectedLayout = DmdLayouts::Undefined;
-                     break;
-                  }
-               }
+               matchedDisplays = nDisplays;
             }
          }
 
          std::string elements;
+         unsigned int totalElements = 0;
          for (size_t i = 0; i < selectedSources.size(); i++)
+         {
             elements += std::format("{}{}", i == 0 ? "" : ", ", selectedSources[i].nElements);
+            totalElements += selectedSources[i].nElements;
+         }
+         if (totalElements > 128) // Size of the segment buffers (CORE_SEGCOUNT in PinMAME)
+            selectedLayout = DmdLayouts::Undefined;
          if (selectedLayout == DmdLayouts::Undefined)
             LOGI(std::format("Unsupported segment layout ({} displays: {})", selectedSources.size(), elements));
          else
          {
-            static const std::array<std::string_view, 13> dmdLayoutNames { "Undefined"sv, "4x6+2x2"sv, "4x7"sv, "4x7+2x2"sv, "6x4+2x2"sv, "2x16+1x7"sv, "2x16"sv, "2x20"sv, "2x7+2x2+1x16"sv,
+            static const std::array<std::string_view, 13> dmdLayoutNames { "Undefined"sv, "4x6+2x2"sv, "4x7"sv, "4x7+2x2"sv, "6x4+2x2"sv, "2x16+1x7"sv, "2x16"sv, "2x20"sv, "2x7+2x2+1x12"sv,
                "1x7+2x16"sv, "1x7+1x4+2x16"sv, "4x7+5x2"sv, "4x6+2x2+1x6"sv };
             const std::string_view name = selectedLayout < dmdLayoutNames.size() ? dmdLayoutNames[selectedLayout] : "Undefined"sv;
-            LOGI(std::format("Matched layout {} ({} displays: {})", name, selectedSources.size(), elements));
+            if (matchedDisplays < selectedSources.size())
+               LOGI(std::format("Matched layout {} ({} displays: {}), the last {} displays are not shown", name, selectedSources.size(), elements, selectedSources.size() - matchedDisplays));
+            else
+               LOGI(std::format("Matched layout {} ({} displays: {})", name, selectedSources.size(), elements));
          }
       });
 
    if (selectedLayout != DmdLayouts::Undefined)
-      renderer = std::make_unique<AlphaDMDRenderer>(selectedGroupId, selectedLayout);
+   {
+      // The PinMAME hardware generation selects the identify frame layout (0 without PinMAME)
+      PinMAMEMachineStateMsg state { };
+      state.version = 1;
+      const unsigned int getMachineStateId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_GET_MACHINE_STATE);
+      msgApi->BroadcastMsg(endpointId, getMachineStateId, &state);
+      msgApi->ReleaseMsgID(getMachineStateId);
+      renderer = std::make_unique<AlphaDMDRenderer>(selectedGroupId, selectedLayout, state.hardwareGen);
+   }
 }
 
 }

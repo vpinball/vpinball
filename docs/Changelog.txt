@@ -22,6 +22,9 @@ CHANGED SINCE 10.9.0 BETA1/2 (may need attention when updating!):
 - The 'Extra Ball' input action is now 'Extra Ball / Buy-In': the buy-in button of the machine (keyFront in table scripts), default key '2' (was 'B').
   Mapped cabinet buttons (e.g. the Open Pinball Device buy-in button, gamepads) now map to the buy-in of the tables again, as in 10.8.
   VPinMAME's debug 'add/remove ball' (keyAddBall) is back on the 'B' key, not mappable, as in 10.8. Mappings of this action from betas are kept and now trigger the buy-in.
+- AlphaDMD now supports Police Force, Hyperball, Black Hole/Haunted House/Eclipse and games with additional small displays (e.g. James Bond, Dragonfist, Vegas, not shown),
+  and its colorization (identify) frames now match PinMAME's for Williams System 6/7/9, Bally 6803 and Gottlieb Black Hole/Haunted House/Eclipse/Striker games:
+  colorizations made from PinMAME/dmdext frames now work, colorizations made from AlphaDMD frames of the betas no longer match for these games.
 
 ------------------------
 
