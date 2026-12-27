@@ -294,23 +294,6 @@ fun SettingsScreen(
                     }
                 }
 
-                if (!BuildConfig.IS_QUEST) {
-                    item {
-                        SectionHeader(title = "Miscellaneous")
-
-                        RoundedCard {
-                            SwitchRow(
-                                label = "Force VR Rendering Mode",
-                                isChecked = viewModel.renderingModeOverride,
-                                onCheckedChange = { viewModel.handleRenderingModeOverride(value = it) },
-                                description =
-                                    "Provide table scripts with `RenderingMode=2` " +
-                                        "so backbox and cabinet are rendered. Useful for tables that do not provide FSS support.",
-                            )
-                        }
-                    }
-                }
-
                 item {
                     SectionHeader(title = "Advanced")
 

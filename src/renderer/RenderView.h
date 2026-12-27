@@ -125,6 +125,7 @@ public:
    // Per-frame derived state, recomputed by each Render from the flags above and the table's view mode
    bool HasNoBackdrop() const { return m_noBackdrop; }
    unsigned int GetVisibilityMask() const { return m_visibilityMask; }
+   bool IsShowingCabinet() const { return m_showingCabinet; }
 
    // Camera state
    const ModelViewProj& GetMVP()
@@ -288,6 +289,7 @@ private:
 
    // Per-frame derived state (see Render)
    unsigned int m_visibilityMask = 0xFFFF;
+   bool m_showingCabinet = false; // Player.ShowCabinetOverride applies: the VR parts are shown without a headset
    bool m_noBackdrop = false;
 
    ShadeMode m_shadeMode = ShadeMode::Default;

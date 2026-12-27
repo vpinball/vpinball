@@ -523,6 +523,7 @@ private:
 
 public:
    bool m_vrApplyColorKey = false;
+   int m_showCabinet = 0; // Player.ShowCabinetOverride: 0 = off, 1 = VR cabinet, 2 = VR cabinet and room, when playing without a headset
    bool m_vrDesktopShrink = false;
 
    float GetVisualNudgeStrength() const { return m_visualNudgeStrength; }

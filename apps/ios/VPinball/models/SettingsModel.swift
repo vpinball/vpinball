@@ -5,7 +5,6 @@ class SettingsModel: ObservableObject {
     // General
 
     @Published var appearance: AppAppearance = .dark
-    @Published var renderingModeOverride: Bool = false
 
     // External DMD
 
@@ -29,7 +28,6 @@ class SettingsModel: ObservableObject {
         // General
 
         appearance = AppAppearance.current
-        renderingModeOverride = (vpinballManager.loadValue(.standalone, "RenderingModeOverride", -1) == 2)
 
         // External DMD
 
@@ -58,10 +56,6 @@ class SettingsModel: ObservableObject {
     func handleAppearance() {
         vpinballManager.saveValue(.standalone, "Appearance", appearance.rawValue)
         appearance.apply()
-    }
-
-    func handleRenderingModeOverride() {
-        vpinballManager.saveValue(.standalone, "RenderingModeOverride", renderingModeOverride ? 2 : -1)
     }
 
     func handleExternalDMD() {
