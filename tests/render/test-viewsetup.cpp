@@ -3,6 +3,7 @@
 #include "core/stdafx.h"
 #include "../vpx-test.h"
 
+#include "core/Settings.h"
 #include "renderer/ViewSetup.h"
 
 #include "doctest.h"
@@ -64,5 +65,28 @@ TEST_CASE("ViewSetup viewport rotation")
       viewSetup.mMode = ViewLayoutMode::Legacy;
       viewSetup.mViewportRotation = 0.f;
       CHECK(viewSetup.GetRotation(1920, 1080, true) == 270.f);
+   }
+}
+
+// The 3 views of a table are saved one after the other in the same settings (POV export, -Pov command line)
+TEST_CASE("ViewSetup: saving a view keeps the other ones")
+{
+   Settings settings;
+   for (int id = 0; id < static_cast<int>(ViewSetupID::Count); id++)
+   {
+      ViewSetup viewSetup;
+      viewSetup.mMode = ViewLayoutMode::Camera;
+      viewSetup.mSceneScaleX = 1.25f + 0.25f * static_cast<float>(id);
+      viewSetup.mFOV = 30.f + static_cast<float>(id);
+      viewSetup.SaveToTableOverrideSettings(settings, static_cast<ViewSetupID>(id));
+   }
+   for (int id = 0; id < static_cast<int>(ViewSetupID::Count); id++)
+   {
+      CAPTURE(id);
+      ViewSetup viewSetup;
+      viewSetup.ApplyTableOverrideSettings(settings, static_cast<ViewSetupID>(id));
+      CHECK(viewSetup.mMode == ViewLayoutMode::Camera);
+      CHECK(viewSetup.mSceneScaleX == doctest::Approx(1.25f + 0.25f * static_cast<float>(id)));
+      CHECK(viewSetup.mFOV == doctest::Approx(30.f + static_cast<float>(id)));
    }
 }

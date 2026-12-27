@@ -203,12 +203,8 @@ void ViewSetup::SaveToTableOverrideSettings(Settings& settings, const ViewSetupI
                      VPX::Properties::PropertyRegistry::PropId cab) { return settings.Set(selectProp(dt, fss, cab), static_cast<int>(v), true); };
    auto setFloat = [&settings, selectProp](float v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
    { return settings.Set(selectProp(dt, fss, cab), v, true); };
-   auto reset = [&settings](VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
-   {
-      settings.Reset(dt);
-      settings.Reset(fss);
-      settings.Reset(cab);
-   };
+   auto reset = [&settings, selectProp](VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
+   { settings.Reset(selectProp(dt, fss, cab)); };
    reset(Settings::m_propTableOverride_ViewDTMode, Settings::m_propTableOverride_ViewFSSMode, Settings::m_propTableOverride_ViewCabMode);
    reset(Settings::m_propTableOverride_ViewDTScaleX, Settings::m_propTableOverride_ViewFSSScaleX, Settings::m_propTableOverride_ViewCabScaleX);
    reset(Settings::m_propTableOverride_ViewDTScaleY, Settings::m_propTableOverride_ViewFSSScaleY, Settings::m_propTableOverride_ViewCabScaleY);
