@@ -143,10 +143,42 @@ TEST_CASE("LayeredINIPropertyStore")
       mINI::INIStructure ini;
       REQUIRE(mINI::INIFile(iniPath).read(ini));
       const string serialized = ini["TestGroup"s]["StringProp"s];
-      REQUIRE(serialized.size() >= 2);
-      CHECK(serialized.front() == '"');
-      CHECK(serialized.back() == '"');
+      CHECK(serialized == "\""s + value + "\"");
 
+      LayeredINIPropertyStore loaded(registry);
+      loaded.SetIniPath(iniPath);
+      CHECK(loaded.Load());
+      CHECK(loaded.GetString(ids.stringProp) == value);
+   }
+
+   SUBCASE("hand-quoted Windows paths keep their backslashes")
+   {
+      for (const string path : { "E:\\vPinball\\tables"s, "C:\\new\\roms\\"s, "\\\\server\\share\\tables"s })
+      {
+         PropertyRegistry registry;
+         const auto ids = RegisterTestProps(registry);
+         const std::filesystem::path iniPath = GetTestTmpDir() / "layered-store-quoted-path.ini";
+         {
+            std::ofstream ini(iniPath);
+            ini << "[TestGroup]\nStringProp = \"" << path << "\"\n";
+         }
+         LayeredINIPropertyStore loaded(registry);
+         loaded.SetIniPath(iniPath);
+         CHECK(loaded.Load());
+         CHECK(loaded.GetString(ids.stringProp) == path);
+      }
+   }
+
+   SUBCASE("hand-quoted strings keep escape-like sequences literal")
+   {
+      PropertyRegistry registry;
+      const auto ids = RegisterTestProps(registry);
+      const std::filesystem::path iniPath = GetTestTmpDir() / "layered-store-quoted-literals.ini";
+      const string value = "name\\tvalue\\vend"s;
+      {
+         std::ofstream ini(iniPath);
+         ini << "[TestGroup]\nStringProp = \"" << value << "\"\n";
+      }
       LayeredINIPropertyStore loaded(registry);
       loaded.SetIniPath(iniPath);
       CHECK(loaded.Load());
