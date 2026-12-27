@@ -80,6 +80,10 @@ public:
 
    void ShowTouchOverlay(bool show) { m_showTouchOverlay = show; }
    bool IsTouchOverlayEnabled() const { return m_showTouchOverlay; }
+   void SetTouchOverlayStyle(TouchOverlayStyle style) { m_touchOverlayStyle = style; }
+   TouchOverlayStyle GetTouchOverlayStyle() const { return m_touchOverlayStyle; }
+   void SetTouchOverlayBrightness(int percent) { m_touchOverlayBrightness = percent; }
+   int GetTouchOverlayBrightness() const { return m_touchOverlayBrightness; }
    // Show the touch overlay for a while, then fade it out, even if not enabled (presents the touch controls on first launches)
    void ShowTouchOverlayHint(uint64_t durationMs) { m_touchOverlayHintEndMs = SDL_GetTicks() + durationMs; }
 
@@ -184,6 +188,8 @@ private:
    // Touch UI overlay
    void UpdateTouchUI();
    bool m_showTouchOverlay;
+   TouchOverlayStyle m_touchOverlayStyle;
+   int m_touchOverlayBrightness;
    uint64_t m_touchOverlayHintEndMs = 0; // SDL_GetTicks end time of ShowTouchOverlayHint
    uint64_t m_touchOverlayShownMs   = 0; // SDL_GetTicks time the enabled overlay last showed up (0 while hidden)
 

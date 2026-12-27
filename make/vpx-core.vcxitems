@@ -1866,6 +1866,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/core/VPXPluginPagedUI.h" />
     <ClInclude Include="$(SolutionDir)/../../src/input/ButtonMapping.h" />
     <ClInclude Include="$(SolutionDir)/../../src/input/InputAction.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/input/TouchRegions.h" />
     <ClInclude Include="$(SolutionDir)/../../src/input/InputManager.h" />
     <ClInclude Include="$(SolutionDir)/../../src/input/HIDEnumeration.h" />
     <ClInclude Include="$(SolutionDir)/../../src/input/OpenPinDevHandler.h" />

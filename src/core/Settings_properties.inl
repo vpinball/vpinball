@@ -230,7 +230,10 @@ PropString(Player, BallImage, "Ball image override"s, "Image file to use for the
 PropString(Player, DecalImage, "Decal image override"s, "Image file to use for the ball's decal instead of the table's provided one"s, ""s);
 
 // Misc player settings
+PropEnum(Player, TouchLayout, "Touch Layout"s, "Arrangement of the touch regions.\nClassic: large regions, flippers low on the screen, Magna buttons at the top.\nExtended: adds Extra Ball and Lockbar, Magna buttons below the flippers"s, int /* TouchLayout */, 0, "Classic"s, "Extended"s);
 PropBool(Player, TouchOverlay, "Touch Overlay"s, "Display an overlay showing touch regions"s, false);
+PropEnum(Player, TouchOverlayStyle, "Overlay Style"s, "Look of the touch overlay"s, int /* TouchOverlayStyle */, 0, "Outlines"s, "Labeled"s);
+PropInt(Player, TouchOverlayBrightness, "Overlay Brightness"s, "Brightness of the touch overlay"s, 10, 200, 100);
 PropBool(Player, DetectHang, "Detect Script Hang"s, ""s, false);
 PropInt(Player, SecurityLevel, "Security Level"s, ""s, 0, 4, DEFAULT_SECURITY_LEVEL);
 PropInt(Player, NumberOfTimesToShowTouchMessage, "NumberOfTimesToShowTouchMessage"s, "Number of times to re-display the touch display message"s, 0, 100, 10);

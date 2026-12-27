@@ -9,6 +9,7 @@
 
 #include "input/InputAction.h"
 #include "input/PhysicsSensor.h"
+#include "input/TouchRegions.h"
 #include "math/vector.h"
 
 class Settings;
@@ -134,7 +135,7 @@ public:
    // Input events are discarded during the first game frames, except while this is set (to detect all buttons held at startup)
    void SetAcceptStartupEvents(bool accept) { m_acceptStartupEvents = accept; }
    void PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t timestampNs, float position);
-   void PushTouchEvent(float relativeX, float relativeY, uint64_t timestampNs, bool isPressed);
+   void PushTouchEvent(uint64_t touchId, uint64_t fingerId, float relativeX, float relativeY, bool isPressed);
 
    void AddAxisListener(std::function<void()> listener) { m_axisListeners.push_back(std::move(listener)); }
    void ClearAxisListeners() { m_axisListeners.clear(); }
@@ -148,17 +149,12 @@ public:
    void RegisterOnUpdate(InputAction* action) override;
    void UnregisterOnUpdate(InputAction* action) override;
 
-   struct TouchRegionDef
-   {
-      RECT region; // In percent of the playfield view, oriented as the UI (see LiveUI::GetUIOrientation)
-      unsigned int actionId;
-      int directStateSlot;
-      string label; // Overlay label, empty for a region sharing the area of a labeled one
-   };
    bool HasTouchInput() const { return m_supportsTouch; }
    void OnTouchScreenUsed();
-   const vector<TouchRegionDef>& GetTouchState() const { return m_touchRegionMap; }
-   bool IsTouchRegionPressed(const TouchRegionDef& region) const { return m_inputActions[region.actionId]->GetDirectState(region.directStateSlot); }
+   TouchLayout GetTouchLayout() const { return m_touchLayout; }
+   void SetTouchLayout(TouchLayout layout);
+   const vector<TouchRegionDef>& GetTouchRegions() const { return m_touchRegions.GetRegions(); }
+   bool IsTouchRegionPressed(const TouchRegionDef& region) const { return m_touchRegions.IsActionPressed(region.actionId); }
 
    void StartButtonCapture();
    void EndButtonCapture();
@@ -359,7 +355,10 @@ private:
    unsigned int m_volumeNotificationId = 0;
 
    bool m_supportsTouch;
-   vector<TouchRegionDef> m_touchRegionMap;
+   void OnTouchActionChanged(unsigned int actionId, bool isPressed);
+   TouchLayout m_touchLayout = TouchLayout::Classic;
+   TouchRegions m_touchRegions { [this](unsigned int actionId, bool isPressed) { OnTouchActionChanged(actionId, isPressed); } };
+   ankerl::unordered_dense::map<unsigned int, int> m_touchActionSlots;
 
    vector<std::unique_ptr<InputHandler>> m_inputHandlers;
    class SDLInputHandler* m_sdlHandler = nullptr;

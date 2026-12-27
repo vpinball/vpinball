@@ -148,6 +148,8 @@ LiveUI::LiveUI(RenderDevice *const rd)
    NewOverlayFrame();
 
    m_showTouchOverlay = g_settingsService.GetAppSettings().GetPlayer_TouchOverlay();
+   m_touchOverlayStyle = static_cast<TouchOverlayStyle>(g_settingsService.GetAppSettings().GetPlayer_TouchOverlayStyle());
+   m_touchOverlayBrightness = g_settingsService.GetAppSettings().GetPlayer_TouchOverlayBrightness();
 }
 
 // Releases the texture backing an ImGui texture, including its pinned texture manager entry (never evicted,
@@ -1376,15 +1378,21 @@ void LiveUI::UpdateTouchUI()
    // Always shown when enabled (behind any open UI), else during ShowTouchOverlayHint (fading out over its last 2 s, hidden while a menu is open)
    const uint64_t now = SDL_GetTicks();
    float opacity = 0.f;
+   TouchOverlayStyle style = m_touchOverlayStyle;
    if (m_showTouchOverlay)
    {
-      // Full opacity when it shows up (table start, enabling the setting), then dimmed to 60% after 10 s, over 1 s (the first-launch hint below has its own fade out)
+      // Labeled styles are dimmed after 10 s, over 1 s (the first-launch hint below has its own fade out)
       if (m_touchOverlayShownMs == 0)
          m_touchOverlayShownMs = now;
-      opacity = 1.f - 0.4f * clamp(static_cast<float>(now - m_touchOverlayShownMs) - 10000.f, 0.f, 1000.f) / 1000.f;
+      const float dimming = style == TouchOverlayStyle::Outlines ? 1.f : 0.6f * (1.f - 0.4f * clamp(static_cast<float>(now - m_touchOverlayShownMs) - 10000.f, 0.f, 1000.f) / 1000.f);
+      opacity = dimming * static_cast<float>(m_touchOverlayBrightness) / 100.f;
    }
    else if (!m_inGameUI.IsOpened() && !m_editorUI.IsOpened() && now < m_touchOverlayHintEndMs)
+   {
       opacity = min(1.f, static_cast<float>(m_touchOverlayHintEndMs - now) / 2000.f);
+      if (style == TouchOverlayStyle::Outlines)
+         style = TouchOverlayStyle::Labeled;
+   }
    if (opacity <= 0.f)
    {
       m_touchOverlayShownMs = 0;
@@ -1395,7 +1403,7 @@ void LiveUI::UpdateTouchUI()
    const ImGuiIO &io = ImGui::GetIO();
    const float screenWidth = io.DisplaySize.x;
    const float screenHeight = io.DisplaySize.y;
-   const auto alpha = [opacity](int a) { return static_cast<int>(static_cast<float>(a) * opacity); };
+   const auto alpha = [opacity](int a) { return min(255, static_cast<int>(static_cast<float>(a) * opacity)); };
    // A HDR10 backbuffer blends the UI in PQ (see fs_imgui.sc), much steeper toward black than sRGB: a translucent black darkens about
    // twice as much as on SDR. 1 - sqrt(1 - alpha) matches SDR within ~10% over 5% to 100% of the SDR white. Translucent white is close enough
    // A scRGB backbuffer blends linearly, where a translucent black darkens less than on SDR: 1 - (1 - alpha)^2.2 matches SDR blending
@@ -1416,11 +1424,19 @@ void LiveUI::UpdateTouchUI()
    const float unit = min(screenWidth, screenHeight);
    const float inset = max(6.f, unit * 0.015f);
    const float lineWidth = max(1.5f, unit * 0.0024f);
-   for (const auto& region : m_pininput->GetTouchState())
+   for (const auto& region : m_pininput->GetTouchRegions())
    {
       if (region.label.empty()) // Same area as a labeled region (staged flippers)
          continue;
       const RECT& rect = region.region;
+      if (style == TouchOverlayStyle::Outlines)
+      {
+         const ImVec2 outlineTopLeft((float)rect.left * screenWidth / 100.0f, (float)rect.top * screenHeight / 100.0f);
+         const ImVec2 outlineBottomRight((float)rect.right * screenWidth / 100.0f, (float)rect.bottom * screenHeight / 100.0f);
+         drawList->AddRectFilled(outlineTopLeft, outlineBottomRight, IM_COL32(255, 255, 255, alpha(5)));
+         drawList->AddRect(outlineTopLeft, outlineBottomRight, IM_COL32(255, 255, 255, alpha(20)), 0.f, ImDrawFlags_None, 2.f);
+         continue;
+      }
       const ImVec2 topLeft((float)rect.left * screenWidth / 100.0f + inset, (float)rect.top * screenHeight / 100.0f + inset);
       const ImVec2 bottomRight((float)rect.right * screenWidth / 100.0f - inset, (float)rect.bottom * screenHeight / 100.0f - inset);
       const ImVec2 size = bottomRight - topLeft;

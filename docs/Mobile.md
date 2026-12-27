@@ -64,11 +64,26 @@ To leave the table, tap the top right corner to open the menu and choose **Quit*
 
 ## Playing with touch
 
-The screen is divided into invisible areas. Touching an area presses that button:
+The screen is divided into invisible areas. Touching an area presses that button until you lift that finger, even if it slides out of the area.
+
+There are two layouts. The **Classic** layout is the default:
 
 <p align="center">
 <img src="img/mobile/touch-reminder.webp" width="220">
 </p>
+
+| Area | What it does |
+|---|---|
+| Top left | Insert a coin |
+| Top right | Open the [in-game menu](#the-in-game-menu) |
+| Upper left / upper right | Left / right magna-save |
+| Middle left / middle right | Nudge the table left / right |
+| Lower left / lower right | Left / right flipper |
+| Lower middle | Nudge the table forward |
+| Bottom left | Start a game |
+| Bottom right | Plunger. Hold to pull back, let go to launch |
+
+The **Extended** layout adds the extra ball and lockbar buttons:
 
 | Area | What it does |
 |---|---|
@@ -83,7 +98,14 @@ The screen is divided into invisible areas. Touching an area presses that button
 | Bottom left | Start a game |
 | Bottom right | Plunger. Hold to pull back, let go to launch |
 
-The first few times you start a table, the areas are shown on screen for a few seconds, with their names. To show them all the time, open the in-game menu and choose **Enable Touch Overlay**. The areas light up while you touch them.
+The first few times you start a table, the areas are shown on screen for a few seconds, with their names. To choose the layout or show the areas all the time, open the in-game menu and go to **Input Settings** > **Touch**:
+
+| Setting | What it does |
+|---|---|
+| Touch Layout | Classic or Extended |
+| Touch Overlay | Show the areas while playing |
+| Overlay Style | Faint outlines, or boxes labeled with their names |
+| Overlay Brightness | Make the overlay fainter or brighter |
 
 Nudging is done with the touch areas or a game controller; the phone's motion sensors are not used. Flippers, bumpers and slingshots give haptic feedback on iPhone, Android phones and Quest controllers. The strength can be changed in **Input Settings** in the in-game menu.
 
