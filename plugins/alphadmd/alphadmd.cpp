@@ -85,7 +85,6 @@ typedef enum {
    Layout_2x16,
    Layout_2x20,
    Layout_2x7_2x2_1x16,
-   Layout_1x7_2x16,
    Layout_1x7_1x4_2x16,
    Layout_4x7_5x2,
    Layout_4x6_2x2_1x6,
@@ -256,12 +255,7 @@ private:
          DrawDisplay(0, 2, lum, selectedSources[0], true);
          DrawDisplay(0, 19, lum, selectedSources[1], true);
          break;
-      case Layout_1x7_2x16: // Police Force
-         DrawDisplay(68, 1, lum, selectedSources[0], false, 1); // First digit skipped, as PinMAME does (_1x7Num_1x16Alpha_1x16Num): 8 digits would not fit
-         DrawDisplay(0, 9, lum, selectedSources[1], true);
-         DrawDisplay(0, 21, lum, selectedSources[2], true);
-         break;
-      case Layout_2x16_1x7: // Taxi
+      case Layout_2x16_1x7: // Taxi, Police Force
          DrawDisplay(0, 9, lum, selectedSources[0], true);
          DrawDisplay(0, 21, lum, selectedSources[1], true);
          DrawDisplay(68, 1, lum, selectedSources[2], false);
@@ -339,7 +333,6 @@ private:
             _2x7Num_2x7Num_10x1Num(m_seg_data, m_seg_data + 32);
          break;
       case Layout_2x16: _2x16Alpha(m_seg_data); break;
-      case Layout_1x7_2x16: _1x7Num_1x16Alpha_1x16Num(m_seg_data); break;
       case Layout_2x16_1x7: _1x16Alpha_1x16Num_1x7Num(m_seg_data); break;
       case Layout_1x7_1x4_2x16: _1x16Alpha_1x16Num_1x7Num_1x4Num(m_seg_data); break;
       case Layout_2x7_2x2_1x16: _2x7Num_4x1Num_1x16Alpha(m_seg_data); break;
@@ -354,10 +347,9 @@ private:
       }
    }
 
-   void DrawDisplay(int x, const int y, float*& lum, const SegSrcId& segSrc, const bool large, const unsigned int firstElement = 0)
+   void DrawDisplay(int x, const int y, float*& lum, const SegSrcId& segSrc, const bool large)
    {
-      lum += 16 * firstElement;
-      for (unsigned int i = firstElement; i < segSrc.nElements; i++)
+      for (unsigned int i = 0; i < segSrc.nElements; i++)
       {
          const SegElementType type = segSrc.elementType[i];
          SegImgs img = SegImg_Invalid;
@@ -598,7 +590,7 @@ static void SetupRenderer()
          //   4x6+2+3 (7, e.g. Space Gambler), 2x5+... (LTD), ...
          // - Bally 6 player games (Six Million Dollar Man: 6x6+2x2, 6x7+2x2), single display games (Big Bat, Midnight Marauders,
          //   Still Crazy), Ice Cold Beer (1,3,4), Apollo 13 (1)
-         static constexpr int layouts[13][16] = {
+         static constexpr int layouts[12][16] = {
             { DmdLayouts::Undefined, 0 },
             { DmdLayouts::Layout_4x6_2x2, 6, 6, 6, 6, 6, 2, 2 }, // Bally, GTS1, GTS80, S3, S4, S6, ...
             { DmdLayouts::Layout_4x7, 4, 7, 7, 7, 7 }, // Bally, S11, ...
@@ -608,7 +600,6 @@ static void SetupRenderer()
             { DmdLayouts::Layout_2x16, 2, 16, 16 }, // WPC, Data East, S11, ...
             { DmdLayouts::Layout_2x20, 2, 20, 20 }, // Hankin, GTS3, GTS80B, ...
             { DmdLayouts::Layout_2x7_2x2_1x16, 5, 7, 7, 2, 2, 12 }, // Hyperball (12 character alphanumeric display)
-            { DmdLayouts::Layout_1x7_2x16, 3, 8, 16, 16 }, // Police Force (7 digit display reported with a leading unused digit)
             { DmdLayouts::Layout_1x7_1x4_2x16, 4, 7, 4, 16, 16 }, // River Boat Gambler
             { DmdLayouts::Layout_4x7_5x2, 9, 7, 7, 7, 7, 2, 2, 2, 2, 2 }, // Medusa, Mr. & Mrs. Pac-Man, Striker
             { DmdLayouts::Layout_4x6_2x2_1x6, 7, 6, 6, 6, 6, 2, 2, 6 }, // Black Hole, Haunted House, Eclipse, Zaccaria
@@ -650,8 +641,8 @@ static void SetupRenderer()
             LOGI(std::format("Unsupported segment layout ({} displays: {})", selectedSources.size(), elements));
          else
          {
-            static const std::array<std::string_view, 13> dmdLayoutNames { "Undefined"sv, "4x6+2x2"sv, "4x7"sv, "4x7+2x2"sv, "6x4+2x2"sv, "2x16+1x7"sv, "2x16"sv, "2x20"sv, "2x7+2x2+1x12"sv,
-               "1x7+2x16"sv, "1x7+1x4+2x16"sv, "4x7+5x2"sv, "4x6+2x2+1x6"sv };
+            static const std::array<std::string_view, 12> dmdLayoutNames { "Undefined"sv, "4x6+2x2"sv, "4x7"sv, "4x7+2x2"sv, "6x4+2x2"sv, "2x16+1x7"sv, "2x16"sv, "2x20"sv, "2x7+2x2+1x12"sv,
+               "1x7+1x4+2x16"sv, "4x7+5x2"sv, "4x6+2x2+1x6"sv };
             const std::string_view name = selectedLayout < dmdLayoutNames.size() ? dmdLayoutNames[selectedLayout] : "Undefined"sv;
             if (matchedDisplays < selectedSources.size())
                LOGI(std::format("Matched layout {} ({} displays: {}), the last {} displays are not shown", name, selectedSources.size(), elements, selectedSources.size() - matchedDisplays));
