@@ -26,9 +26,13 @@
 #include "renderer/ViewSetup.h"
 #include "utils/color.h"
 
+#ifdef __STANDALONE__
+#define _WINDOWS_ // FreeImage then reuses the libwinevbs windows.h types
+#endif
 #include "FreeImage.h"
 
 #include <charconv>
+#include <unordered_set>
 
 namespace VPX::EditorUI
 {
@@ -65,6 +69,13 @@ namespace
       vector<ImVec2> points;
       float radius = 0.f;
       ExportPen pen;
+   };
+
+   struct PartCommandRange
+   {
+      const IEditable* editable = nullptr;
+      size_t begin = 0;
+      size_t end = 0;
    };
 
    class VectorContext final : public BlueprintRenderContext
@@ -441,106 +452,280 @@ namespace
          out += " stroke-dasharray=\"8 8\"";
    }
 
-   string FormatPoints(const vector<ImVec2>& points)
+   string EscapeXML(const string& value)
    {
       string result;
-      for (const ImVec2& p : points)
+      for (const char c : value)
       {
-         if (!result.empty())
-            result += ' ';
-         result += FormatNumber(p.x) + ',' + FormatNumber(p.y);
+         switch (c)
+         {
+         case '&': result += "&amp;"; break;
+         case '<': result += "&lt;"; break;
+         case '>': result += "&gt;"; break;
+         case '"': result += "&quot;"; break;
+         case '\'': result += "&apos;"; break;
+         default: result += c; break;
+         }
       }
       return result;
    }
 
-   bool WriteSVG(const std::filesystem::path& filename, const int width, const int height, const vector<ExportCommand>& commands)
+   class SVGIdAllocator
    {
+   public:
+      string Allocate(const string& fallback, const string& name)
+      {
+         const string base = !name.empty() ? name : fallback;
+         string id = base;
+         for (int suffix = 2; !m_used.insert(id).second; ++suffix)
+            id = base + '-' + std::to_string(suffix);
+         return id;
+      }
+
+   private:
+      std::unordered_set<string> m_used;
+   };
+
+   struct SVGPathElement
+   {
+      string data;
+      int fillColor = -1;
+      bool fillEvenOdd = false;
+      int strokeColor = -1;
+      float strokeWidth = 0.f;
+      bool strokeDashed = false;
+   };
+
+   void AppendMoveTo(string& data, const ImVec2& p)
+   {
+      if (!data.empty())
+         data += ' ';
+      data += 'M' + FormatNumber(p.x) + ' ' + FormatNumber(p.y);
+   }
+
+   void AppendLineTo(string& data, const ImVec2& p) { data += 'L' + FormatNumber(p.x) + ' ' + FormatNumber(p.y); }
+
+   string FormatPolylinePath(const vector<ImVec2>& points, const bool closed)
+   {
+      if (points.empty())
+         return "";
+      string data;
+      AppendMoveTo(data, points[0]);
+      for (size_t i = 1; i < points.size(); ++i)
+         AppendLineTo(data, points[i]);
+      if (closed)
+         data += 'Z';
+      return data;
+   }
+
+   string FormatCirclePath(const ImVec2& center, const float radius)
+   {
+      const string r = FormatNumber(radius);
+      const string left = FormatNumber(center.x - radius);
+      const string right = FormatNumber(center.x + radius);
+      const string y = FormatNumber(center.y);
+      return 'M' + left + ' ' + y + "A" + r + ' ' + r + " 0 1 0 " + right + ' ' + y + "A" + r + ' ' + r + " 0 1 0 " + left + ' ' + y + 'Z';
+   }
+
+   void AddStrokeOnlyPath(vector<SVGPathElement>& elements, string&& data, const ExportPen& pen)
+   {
+      if (pen.lineColor != -1)
+         elements.push_back(SVGPathElement { std::move(data), -1, false, pen.lineColor, pen.lineWidth, pen.lineDashed });
+   }
+
+   void AddShapePath(vector<SVGPathElement>& elements, string&& data, const ExportPen& pen, const bool evenOdd)
+   {
+      if (pen.fillColor != -1 || pen.borderColor != -1)
+         elements.push_back(SVGPathElement { std::move(data), pen.fillColor, evenOdd, pen.borderColor, pen.borderWidth, pen.borderDashed });
+   }
+
+   vector<SVGPathElement> FormatCommandPaths(const ExportCommand& command)
+   {
+      vector<SVGPathElement> elements;
+      switch (command.type)
+      {
+      case CommandType::Line:
+      {
+         string data;
+         AppendMoveTo(data, command.points[0]);
+         AppendLineTo(data, command.points[1]);
+         AddStrokeOnlyPath(elements, std::move(data), command.pen);
+         break;
+      }
+      case CommandType::Rectangle:
+      {
+         const float x0 = min(command.points[0].x, command.points[1].x);
+         const float x1 = max(command.points[0].x, command.points[1].x);
+         const float y0 = min(command.points[0].y, command.points[1].y);
+         const float y1 = max(command.points[0].y, command.points[1].y);
+         AddShapePath(elements, FormatPolylinePath({ ImVec2(x0, y0), ImVec2(x1, y0), ImVec2(x1, y1), ImVec2(x0, y1) }, true), command.pen, false);
+         break;
+      }
+      case CommandType::Ellipse: AddShapePath(elements, FormatCirclePath(command.points[0], command.radius), command.pen, false); break;
+      case CommandType::Polygon:
+      {
+         string data = FormatPolylinePath(command.points, true);
+         if (command.points.size() == 4 && command.pen.borderColor != -1)
+         {
+            AppendMoveTo(data, command.points[0]);
+            AppendLineTo(data, command.points[2]);
+            AppendMoveTo(data, command.points[1]);
+            AppendLineTo(data, command.points[3]);
+         }
+         AddShapePath(elements, std::move(data), command.pen, true);
+         break;
+      }
+      case CommandType::Polyline: AddStrokeOnlyPath(elements, FormatPolylinePath(command.points, false), command.pen); break;
+      case CommandType::Lines:
+      {
+         string data;
+         for (size_t i = 0; i + 1 < command.points.size(); i += 2)
+         {
+            AppendMoveTo(data, command.points[i]);
+            AppendLineTo(data, command.points[i + 1]);
+         }
+         AddStrokeOnlyPath(elements, std::move(data), command.pen);
+         break;
+      }
+      }
+      return elements;
+   }
+
+   bool HasSamePaint(const SVGPathElement& a, const SVGPathElement& b)
+   {
+      return a.fillColor == b.fillColor && (a.fillColor != -1 ? a.fillEvenOdd == b.fillEvenOdd : true) && a.strokeColor == b.strokeColor && a.strokeWidth == b.strokeWidth
+         && a.strokeDashed == b.strokeDashed;
+   }
+
+   bool CanMergePaths(const SVGPathElement& a, const SVGPathElement& b) { return HasSamePaint(a, b) && a.fillColor == -1; }
+
+   void WritePathElement(std::ofstream& file, const SVGPathElement& element, const string& indent, const string& id = "")
+   {
+      string output = "<path";
+      if (!id.empty())
+         output += " id=\"" + EscapeXML(id) + "\"";
+      output += " d=\"" + element.data + "\"";
+      output += element.fillColor != -1 ? " fill=\"" + FormatColor(element.fillColor) + "\"" : " fill=\"none\"";
+      if (element.fillColor != -1 && element.fillEvenOdd)
+         output += " fill-rule=\"evenodd\"";
+      if (element.strokeColor != -1)
+         AppendStroke(output, element.strokeColor, element.strokeWidth, element.strokeDashed);
+      file << indent << output << "/>\n";
+   }
+
+   vector<SVGPathElement> FormatCommandRange(const vector<ExportCommand>& commands, const size_t begin, const size_t end)
+   {
+      vector<SVGPathElement> merged;
+      for (size_t i = begin; i < end; ++i)
+      {
+         for (SVGPathElement& element : FormatCommandPaths(commands[i]))
+         {
+            if (!merged.empty() && CanMergePaths(merged.back(), element))
+               merged.back().data += ' ' + element.data;
+            else
+               merged.push_back(std::move(element));
+         }
+      }
+      return merged;
+   }
+
+   void WriteCommandRange(std::ofstream& file, const vector<ExportCommand>& commands, const size_t begin, const size_t end, const string& indent)
+   {
+      for (const SVGPathElement& element : FormatCommandRange(commands, begin, end))
+         WritePathElement(file, element, indent);
+   }
+
+   struct SVGGroupNode
+   {
+      struct Entry
+      {
+         SVGGroupNode* group = nullptr;
+         const PartCommandRange* part = nullptr;
+      };
+
+      const PartGroup* group = nullptr;
+      vector<std::unique_ptr<SVGGroupNode>> children;
+      vector<Entry> entries;
+
+      SVGGroupNode* GetChild(const PartGroup* childGroup)
+      {
+         for (const auto& child : children)
+            if (child->group == childGroup)
+               return child.get();
+         auto child = std::make_unique<SVGGroupNode>();
+         child->group = childGroup;
+         SVGGroupNode* const result = child.get();
+         children.push_back(std::move(child));
+         entries.push_back(Entry { result, nullptr });
+         return result;
+      }
+   };
+
+   void WriteSVGGroup(std::ofstream& file, const vector<ExportCommand>& commands, const SVGGroupNode& node, const size_t prologueEnd, SVGIdAllocator& ids, const string& indent)
+   {
+      const bool root = node.group == nullptr;
+      string contentIndent = indent;
+      if (!root)
+      {
+         const string name = node.group->GetName();
+         file << indent << "<g id=\"" << EscapeXML(ids.Allocate("partgroup", name)) << "\">\n";
+         contentIndent += "  ";
+      }
+      if (root && prologueEnd > 0)
+         WriteCommandRange(file, commands, 0, prologueEnd, contentIndent);
+      for (const SVGGroupNode::Entry& entry : node.entries)
+      {
+         if (entry.group != nullptr)
+         {
+            WriteSVGGroup(file, commands, *entry.group, prologueEnd, ids, contentIndent);
+         }
+         else if (entry.part != nullptr)
+         {
+            const IEditable* const editable = entry.part->editable;
+            const string name = editable != nullptr ? editable->GetName() : "";
+            const string id = ids.Allocate("part", name);
+            const vector<SVGPathElement> elements = FormatCommandRange(commands, entry.part->begin, entry.part->end);
+            if (elements.size() == 1)
+            {
+               WritePathElement(file, elements.front(), contentIndent, id);
+            }
+            else if (!elements.empty())
+            {
+               file << contentIndent << "<g id=\"" << EscapeXML(id) << "\">\n";
+               for (const SVGPathElement& element : elements)
+                  WritePathElement(file, element, contentIndent + "  ");
+               file << contentIndent << "</g>\n";
+            }
+         }
+      }
+      if (!root)
+         file << indent << "</g>\n";
+   }
+
+   bool WriteSVG(
+      const std::filesystem::path& filename, const int width, const int height, const vector<ExportCommand>& commands, const size_t prologueEnd, const vector<PartCommandRange>& partRanges)
+   {
+      SVGGroupNode root;
+      for (const PartCommandRange& partRange : partRanges)
+      {
+         vector<const PartGroup*> chain;
+         for (const PartGroup* group = partRange.editable != nullptr ? partRange.editable->GetPartGroup() : nullptr; group != nullptr; group = group->GetPartGroup())
+            chain.push_back(group);
+         std::reverse(chain.begin(), chain.end());
+         SVGGroupNode* node = &root;
+         for (const PartGroup* group : chain)
+            node = node->GetChild(group);
+         node->entries.push_back(SVGGroupNode::Entry { nullptr, &partRange });
+      }
+
       std::ofstream file(filename, std::ios::binary | std::ios::trunc);
       if (!file)
          return false;
       file << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
       file << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << width << "\" height=\"" << height << "\" viewBox=\"0 0 " << width << ' ' << height << "\">\n";
       file << "<rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\"/>\n";
-      for (const ExportCommand& command : commands)
-      {
-         switch (command.type)
-         {
-         case CommandType::Line:
-         {
-            string element = "<line x1=\"" + FormatNumber(command.points[0].x) + "\" y1=\"" + FormatNumber(command.points[0].y) + "\" x2=\"" + FormatNumber(command.points[1].x) + "\" y2=\""
-               + FormatNumber(command.points[1].y) + "\"";
-            if (command.pen.lineColor != -1)
-            {
-               AppendStroke(element, command.pen.lineColor, command.pen.lineWidth, command.pen.lineDashed);
-               file << element << "/>\n";
-            }
-            break;
-         }
-         case CommandType::Rectangle:
-         {
-            const float x0 = min(command.points[0].x, command.points[1].x);
-            const float x1 = max(command.points[0].x, command.points[1].x);
-            const float y0 = min(command.points[0].y, command.points[1].y);
-            const float y1 = max(command.points[0].y, command.points[1].y);
-            string element = "<rect x=\"" + FormatNumber(x0) + "\" y=\"" + FormatNumber(y0) + "\" width=\"" + FormatNumber(x1 - x0) + "\" height=\"" + FormatNumber(y1 - y0) + "\"";
-            element += command.pen.fillColor != -1 ? " fill=\"" + FormatColor(command.pen.fillColor) + "\"" : " fill=\"none\"";
-            if (command.pen.borderColor != -1)
-               AppendStroke(element, command.pen.borderColor, command.pen.borderWidth, command.pen.borderDashed);
-            file << element << "/>\n";
-            break;
-         }
-         case CommandType::Ellipse:
-         {
-            string element = "<circle cx=\"" + FormatNumber(command.points[0].x) + "\" cy=\"" + FormatNumber(command.points[0].y) + "\" r=\"" + FormatNumber(command.radius) + "\"";
-            element += command.pen.fillColor != -1 ? " fill=\"" + FormatColor(command.pen.fillColor) + "\"" : " fill=\"none\"";
-            if (command.pen.borderColor != -1)
-               AppendStroke(element, command.pen.borderColor, command.pen.borderWidth, command.pen.borderDashed);
-            file << element << "/>\n";
-            break;
-         }
-         case CommandType::Polygon:
-         {
-            string element = "<polygon points=\"" + FormatPoints(command.points) + "\" fill-rule=\"evenodd\"";
-            element += command.pen.fillColor != -1 ? " fill=\"" + FormatColor(command.pen.fillColor) + "\"" : " fill=\"none\"";
-            if (command.pen.borderColor != -1)
-               AppendStroke(element, command.pen.borderColor, command.pen.borderWidth, command.pen.borderDashed);
-            file << element << "/>\n";
-            if (command.points.size() == 4 && command.pen.borderColor != -1)
-            {
-               for (const auto& [a, b] :
-                  { std::pair<const ImVec2&, const ImVec2&>(command.points[0], command.points[2]), std::pair<const ImVec2&, const ImVec2&>(command.points[1], command.points[3]) })
-               {
-                  string diagonal = "<line x1=\"" + FormatNumber(a.x) + "\" y1=\"" + FormatNumber(a.y) + "\" x2=\"" + FormatNumber(b.x) + "\" y2=\"" + FormatNumber(b.y) + "\"";
-                  AppendStroke(diagonal, command.pen.borderColor, command.pen.borderWidth, command.pen.borderDashed);
-                  file << diagonal << "/>\n";
-               }
-            }
-            break;
-         }
-         case CommandType::Polyline:
-         {
-            string element = "<polyline points=\"" + FormatPoints(command.points) + "\" fill=\"none\"";
-            if (command.pen.lineColor != -1)
-            {
-               AppendStroke(element, command.pen.lineColor, command.pen.lineWidth, command.pen.lineDashed);
-               file << element << "/>\n";
-            }
-            break;
-         }
-         case CommandType::Lines:
-            if (command.pen.lineColor != -1)
-            {
-               string element = "<path d=\"";
-               for (size_t i = 0; i + 1 < command.points.size(); i += 2)
-                  element += 'M' + FormatNumber(command.points[i].x) + ' ' + FormatNumber(command.points[i].y) + 'L' + FormatNumber(command.points[i + 1].x) + ' '
-                     + FormatNumber(command.points[i + 1].y);
-               element += "\" fill=\"none\"";
-               AppendStroke(element, command.pen.lineColor, command.pen.lineWidth, command.pen.lineDashed);
-               file << element << "/>\n";
-            }
-            break;
-         }
-      }
+      SVGIdAllocator ids;
+      WriteSVGGroup(file, commands, root, prologueEnd, ids, "  ");
       file << "</svg>\n";
       return file.good();
    }
@@ -880,18 +1065,24 @@ bool BlueprintExporter::Export(PinTable* const table, const vector<std::shared_p
 
    if (backdrop)
       Render3DProjection(table, ctx);
+   const size_t prologueEnd = ctx.GetCommands().size();
 
+   vector<PartCommandRange> partRanges;
    for (const std::shared_ptr<EditorUIPart>& part : parts)
    {
       if (part == nullptr || part->GetEditable() == nullptr)
          continue;
+      const size_t begin = ctx.GetCommands().size();
       RenderBlueprintPart(part, ctx, solid);
       ctx.SetObject(nullptr);
+      const size_t end = ctx.GetCommands().size();
+      if (end != begin)
+         partRanges.push_back(PartCommandRange { part->GetEditable(), begin, end });
    }
 
    const string extension = lowerCase(PathToUTF8(filename.extension()));
    if (extension == ".svg")
-      return WriteSVG(filename, bmwidth, bmheight, ctx.GetCommands());
+      return WriteSVG(filename, bmwidth, bmheight, ctx.GetCommands(), prologueEnd, partRanges);
    return SaveBitmap(filename, bmwidth, bmheight, ctx.GetCommands());
 }
 
