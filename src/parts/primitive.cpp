@@ -1638,14 +1638,6 @@ bool Primitive::LoadMesh(
    if (!m_mesh.LoadWavefrontObj(filename, units))
       return false;
 
-   // Meshes imported in meters are converted to VP units, so the primitive scale is reset to 1
-   if (units == MeshUnits::Meters)
-   {
-      m_d.m_vSize.x = 1.0f;
-      m_d.m_vSize.y = 1.0f;
-      m_d.m_vSize.z = 1.0f;
-   }
-
    if (importAbsolutePosition || centerMesh)
    {
       for (size_t i = 0; i < m_mesh.m_vertices.size(); i++)

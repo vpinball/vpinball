@@ -184,6 +184,27 @@ TEST_CASE("Primitive part")
       CHECK_FALSE(prim->m_mesh.SaveWavefrontObj(GetTestTmpDir() / "missing_folder" / "mesh.obj", "Prim5"s, MeshUnits::VPUnits));
    }
 
+   SUBCASE("meter OBJ import preserves primitive scale")
+   {
+      Primitive* const prim = Primitive::COMCreate();
+      prim->Init(0.f, 0.f, false);
+      prim->SetName("Prim6");
+      prim->m_d.m_vSize = Vertex3Ds(100.f, 80.f, 60.f);
+      table->AddPart(prim);
+      prim->Release();
+
+      const std::filesystem::path objPath = GetTestTmpDir() / "scaled-mesh.obj";
+      REQUIRE(prim->m_mesh.SaveWavefrontObj(objPath, "Prim6"s, MeshUnits::Meters));
+      REQUIRE(prim->LoadMesh(objPath, MeshUnits::Meters, false, false, false, false, false));
+      CHECK(prim->m_d.m_vSize.x == 100.f);
+      CHECK(prim->m_d.m_vSize.y == 80.f);
+      CHECK(prim->m_d.m_vSize.z == 60.f);
+
+      std::error_code ec;
+      std::filesystem::remove(objPath, ec);
+      std::filesystem::remove(std::filesystem::path(objPath).replace_extension(".mtl"), ec);
+   }
+
    SUBCASE("load bounds embedded mesh counts")
    {
       // Crafted stream: the vertex count shrinks after the vertex blob was loaded,
