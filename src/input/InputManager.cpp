@@ -81,30 +81,7 @@ InputManager::InputManager(Player* player, Settings& appSettings)
       m_supportsTouch = true;
    }
 #endif
-   auto addTouchRegion = [this](const RECT& region, unsigned int actionId, const string& label)
-   { m_touchRegionMap.emplace_back(region, actionId, m_inputActions[actionId]->NewDirectStateSlot(), label); };
-   // RECT definition is left, top, right, bottom in % of screen
-   // Touch regions, in percent of the playfield view (left, top, right, bottom), from top to bottom:
-   // - 0..10:   Credit, Extra Ball (buy-in), Menu
-   // - 10..50:  Left / Right Nudge
-   // - 50..80:  Left Flipper, Center Nudge, Right Flipper (the staged flippers share the flipper areas)
-   // - 80..90:  Left Magna, Lockbar, Right Magna
-   // - 90..100: Start, Lockbar, Plunger
-   addTouchRegion(RECT { 0, 0, 25, 10 }, GetAddCreditActionId(0), "Credit"s);
-   addTouchRegion(RECT { 25, 0, 50, 10 }, GetExtraBallActionId(), "Extra Ball"s);
-   addTouchRegion(RECT { 50, 0, 100, 10 }, GetOpenInGameUIActionId(), "Menu"s);
-   addTouchRegion(RECT { 0, 10, 50, 50 }, GetLeftNudgeActionId(), "Left Nudge"s);
-   addTouchRegion(RECT { 50, 10, 100, 50 }, GetRightNudgeActionId(), "Right Nudge"s);
-   addTouchRegion(RECT { 0, 50, 30, 80 }, GetLeftFlipperActionId(), "Left Flipper"s);
-   addTouchRegion(RECT { 0, 50, 30, 80 }, GetStagedLeftFlipperActionId(), ""s);
-   addTouchRegion(RECT { 30, 50, 70, 80 }, GetCenterNudgeActionId(), "Center Nudge"s);
-   addTouchRegion(RECT { 70, 50, 100, 80 }, GetRightFlipperActionId(), "Right Flipper"s);
-   addTouchRegion(RECT { 70, 50, 100, 80 }, GetStagedRightFlipperActionId(), ""s);
-   addTouchRegion(RECT { 0, 80, 30, 90 }, GetLeftMagnaActionId(), "Left Magna"s);
-   addTouchRegion(RECT { 30, 80, 70, 100 }, GetLockbarActionId(), "Lockbar"s);
-   addTouchRegion(RECT { 70, 80, 100, 90 }, GetRightMagnaActionId(), "Right Magna"s);
-   addTouchRegion(RECT { 0, 90, 30, 100 }, GetStartActionId(), "Start"s);
-   addTouchRegion(RECT { 70, 90, 100, 100 }, GetLaunchBallActionId(), "Plunger"s);
+   SetTouchLayout(static_cast<TouchLayout>(m_appSettings.GetPlayer_TouchLayout()));
 
    m_rumbleMode = m_appSettings.GetPlayer_RumbleMode();
    m_rumbleFlipperContact = m_appSettings.GetPlayer_RumbleFlipperContact();
@@ -934,8 +911,14 @@ void InputManager::OnTouchScreenUsed()
    m_player->ShowTouchControlsHint();
 }
 
-void InputManager::PushTouchEvent(float relativeX, float relativeY, uint64_t timestampNs, bool isPressed)
+void InputManager::PushTouchEvent(uint64_t touchId, uint64_t fingerId, float relativeX, float relativeY, bool isPressed)
 {
+   if (!isPressed)
+   {
+      m_touchRegions.Release(touchId, fingerId);
+      return;
+   }
+
    // Discard input events until the player has been running for a few frames to avoid triggering actions during table startup
    // (during initial table load, the loading UI is displayed and interactive, so events must flow)
    if (m_player->m_overall_frames < 5 && !m_player->m_isLoading && !m_acceptStartupEvents)
@@ -950,7 +933,7 @@ void InputManager::PushTouchEvent(float relativeX, float relativeY, uint64_t tim
       return;
 
    // While a menu is open, touches go to the UI (the overlay hides the regions): only releases apply
-   if (isPressed && m_player->m_liveUI && m_player->m_liveUI->IsOpened())
+   if (m_player->m_liveUI && m_player->m_liveUI->IsOpened())
       return;
 
    // Regions are in the UI (playfield view) orientation: rotate the window-relative position like the UI mouse position
@@ -963,17 +946,62 @@ void InputManager::PushTouchEvent(float relativeX, float relativeY, uint64_t tim
    case 3: u = 1.f - relativeY; v = relativeX; break;
    default: u = relativeX; v = relativeY; break;
    }
-   u *= 100.f;
-   v *= 100.f;
-   for (const auto& region : m_touchRegionMap)
+   m_touchRegions.Press(touchId, fingerId, u * 100.f, v * 100.f);
+}
+
+void InputManager::SetTouchLayout(TouchLayout layout)
+{
+   m_touchLayout = layout;
+   vector<TouchRegionDef> regions;
+   switch (layout)
    {
-      if (const bool wasPressed = m_inputActions[region.actionId]->GetDirectState(region.directStateSlot); wasPressed == isPressed)
-         continue;
-      const RECT& rc = region.region;
-      if (u < (float)rc.left || u > (float)rc.right || v < (float)rc.top || v > (float)rc.bottom)
-         continue;
-      m_inputActions[region.actionId]->SetDirectState(region.directStateSlot, isPressed);
+   case TouchLayout::Extended:
+      regions = {
+         { RECT { 0, 0, 25, 10 }, GetAddCreditActionId(0), "Credit"s },
+         { RECT { 25, 0, 50, 10 }, GetExtraBallActionId(), "Extra Ball"s },
+         { RECT { 50, 0, 100, 10 }, GetOpenInGameUIActionId(), "Menu"s },
+         { RECT { 0, 10, 50, 50 }, GetLeftNudgeActionId(), "Left Nudge"s },
+         { RECT { 50, 10, 100, 50 }, GetRightNudgeActionId(), "Right Nudge"s },
+         { RECT { 0, 50, 30, 80 }, GetLeftFlipperActionId(), "Left Flipper"s },
+         { RECT { 0, 50, 30, 80 }, GetStagedLeftFlipperActionId(), ""s },
+         { RECT { 30, 50, 70, 80 }, GetCenterNudgeActionId(), "Center Nudge"s },
+         { RECT { 70, 50, 100, 80 }, GetRightFlipperActionId(), "Right Flipper"s },
+         { RECT { 70, 50, 100, 80 }, GetStagedRightFlipperActionId(), ""s },
+         { RECT { 0, 80, 30, 90 }, GetLeftMagnaActionId(), "Left Magna"s },
+         { RECT { 30, 80, 70, 100 }, GetLockbarActionId(), "Lockbar"s },
+         { RECT { 70, 80, 100, 90 }, GetRightMagnaActionId(), "Right Magna"s },
+         { RECT { 0, 90, 30, 100 }, GetStartActionId(), "Start"s },
+         { RECT { 70, 90, 100, 100 }, GetLaunchBallActionId(), "Plunger"s },
+      };
+      break;
+   case TouchLayout::Classic:
+   default:
+      regions = {
+         { RECT { 0, 0, 50, 10 }, GetAddCreditActionId(0), "Credit"s },
+         { RECT { 50, 0, 100, 10 }, GetOpenInGameUIActionId(), "Menu"s },
+         { RECT { 0, 10, 50, 30 }, GetLeftMagnaActionId(), "Left Magna"s },
+         { RECT { 50, 10, 100, 30 }, GetRightMagnaActionId(), "Right Magna"s },
+         { RECT { 0, 30, 50, 60 }, GetLeftNudgeActionId(), "Left Nudge"s },
+         { RECT { 50, 30, 100, 60 }, GetRightNudgeActionId(), "Right Nudge"s },
+         { RECT { 0, 60, 30, 90 }, GetLeftFlipperActionId(), "Left Flipper"s },
+         { RECT { 0, 60, 30, 90 }, GetStagedLeftFlipperActionId(), ""s },
+         { RECT { 30, 60, 70, 100 }, GetCenterNudgeActionId(), "Center Nudge"s },
+         { RECT { 70, 60, 100, 90 }, GetRightFlipperActionId(), "Right Flipper"s },
+         { RECT { 70, 60, 100, 90 }, GetStagedRightFlipperActionId(), ""s },
+         { RECT { 0, 90, 30, 100 }, GetStartActionId(), "Start"s },
+         { RECT { 70, 90, 100, 100 }, GetLaunchBallActionId(), "Plunger"s },
+      };
+      break;
    }
+   m_touchRegions.SetRegions(std::move(regions));
+}
+
+void InputManager::OnTouchActionChanged(unsigned int actionId, bool isPressed)
+{
+   const auto [it, isNew] = m_touchActionSlots.try_emplace(actionId, -1);
+   if (isNew)
+      it->second = m_inputActions[actionId]->NewDirectStateSlot();
+   m_inputActions[actionId]->SetDirectState(it->second, isPressed);
 }
 
 #pragma endregion

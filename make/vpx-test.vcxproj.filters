@@ -92,6 +92,9 @@
     <ClCompile Include="../../tests/input/test-inputaction.cpp">
       <Filter>input</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/input/test-touchregions.cpp">
+      <Filter>input</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/input/test-plunger-kalman.cpp">
       <Filter>input</Filter>
     </ClCompile>

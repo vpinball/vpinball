@@ -98,6 +98,7 @@ set(VPX_SOURCES
    src/input/ButtonMapping.h
    src/input/InputAction.h
    src/input/InputAction.cpp
+   src/input/TouchRegions.h
    src/input/InputManager.h
    src/input/InputManager.cpp
    src/input/HIDEnumeration.h
