@@ -46,6 +46,8 @@ public:
    float GetDepth() const { return m_depth; }
    void SetTransparent(bool t) { m_isTransparent = t; }
    void SetDepth(float d) { m_depth = d; }
+   bool IsAfterOpaques() const { return m_isAfterOpaques; }
+   void SetAfterOpaques(bool a) { m_isAfterOpaques = a; }
 
    void Execute(const int nInstances, const bool log);
 
@@ -87,6 +89,7 @@ private:
    vec4 m_clipPlane; // Clip space clip plane, set on the device when the render state enables it (see RenderDevice::GetRecordedClipPlane)
 #endif
    bool m_isTransparent;
+   bool m_isAfterOpaques = false; // Opaque overlay to draw after the other opaque parts (see RenderPass::SortCommands)
 
    // For RC_CLEAR
    DWORD m_clearARGB = 0;

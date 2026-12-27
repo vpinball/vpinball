@@ -127,21 +127,11 @@ void RenderPass::SortCommands()
 
          // At this point, both commands are draw commands of opaque items
 
-         // Deferred light inserts (lightmap meshes) are opaque but are coplanar overlays that must be drawn after
-         // the surface they sit on (e.g. the playfield). With a static prepass the surface is baked separately so
-         // ordering never mattered, but on the no-prepass path (editor views, VR, dynamic-only inspection, ...) the
-         // opaque surface shares this pass with the inserts. Without this rule the inserts sort
-         // ahead of the surface by technique and get overwritten by it. Keep them after other opaque parts and
-         // before transparents (which are already ordered after all opaque items above).
-         const auto isInsertLightmap = [](const RenderCommand* r) {
-            const ShaderTechnique t = r->GetShaderState()->GetTechnique();
-            return t == ShaderTechnique::light_with_texture || t == ShaderTechnique::light_without_texture
-               || t == ShaderTechnique::light_with_texture_isMetal || t == ShaderTechnique::light_without_texture_isMetal;
-         };
-         const bool insert1 = isInsertLightmap(r1);
-         const bool insert2 = isInsertLightmap(r2);
-         if (insert1 != insert2)
-            return insert2; // a non-insert opaque sorts before an insert lightmap
+         // Light inserts are opaque but are coplanar overlays that must be drawn after the surface they sit on (e.g. the playfield).
+         // This only matters without static prepass (editor views, VR, MSAA, ...), where the surface shares this pass with them. With a
+         // static prepass they are not marked, as the dynamic parts must be drawn over them (kicker cups, ...), like in previous versions.
+         if (r1->IsAfterOpaques() != r2->IsAfterOpaques())
+            return r2->IsAfterOpaques();
 
          // HACKY: if marked with a very high depthbias, render them first. This is needed to avoid breaking playfield rendering of old table
          // since before 10.8, playfield was always rendered before all other parts, with alpha testing and depth writing.
