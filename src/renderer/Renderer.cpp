@@ -370,12 +370,12 @@ void Renderer::SetupEnvironmentMap()
    PLOGI << "Environment map mipmaps and irradiance computed"; // For profiling
 }
 
-void Renderer::SetTable(PinTable* const table)
+void Renderer::SetTable(PinTable* const table, const bool sharedBaseTable)
 {
    assert(table != nullptr);
    const Texture* const previousEnvImage = m_table->GetImage(m_table->m_envImage);
    m_table = table;
-   m_sceneLighting.SetTable(table);
+   m_sceneLighting.SetTable(table, !sharedBaseTable);
 
    // Drop renderable initialization requests targeting the previous table
    m_renderableToInit.clear();
@@ -469,13 +469,18 @@ Renderer::~Renderer()
    delete m_renderDevice;
 }
 
-Renderer::SceneLighting::SceneLighting(PinTable* const table)
-   : m_table(table)
+Renderer::SceneLighting::SceneLighting(PinTable* const table) { SetTable(table, true); }
+
+void Renderer::SceneLighting::SetTable(PinTable* const table, const bool reloadSettings)
 {
-   m_mode = m_table->GetSettings().GetPlayer_OverrideTableEmissionScale() ? m_table->GetSettings().GetPlayer_DynamicDayNight() ? Mode::DayNight : Mode::User : Mode::Table;
-   m_latitude = m_table->GetSettings().GetPlayer_Latitude();
-   m_longitude = m_table->GetSettings().GetPlayer_Longitude();
-   m_userLightLevel = m_table->GetSettings().GetPlayer_EmissionScale();
+   m_table = table;
+   if (reloadSettings)
+   {
+      m_mode = m_table->GetSettings().GetPlayer_OverrideTableEmissionScale() ? m_table->GetSettings().GetPlayer_DynamicDayNight() ? Mode::DayNight : Mode::User : Mode::Table;
+      m_latitude = m_table->GetSettings().GetPlayer_Latitude();
+      m_longitude = m_table->GetSettings().GetPlayer_Longitude();
+      m_userLightLevel = m_table->GetSettings().GetPlayer_EmissionScale();
+   }
    Update();
 }
 

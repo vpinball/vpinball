@@ -274,7 +274,7 @@ public:
          MarkStaticsDirty();
    }
 
-   void SetTable(PinTable* table); // Rebind to a new table (currently limited to base table / live copy swaps)
+   void SetTable(PinTable* table, bool sharedBaseTable); // Rebind to a new table (sharedBaseTable means a base table / live copy chain)
 
    RenderProbe::ReflectionMode GetMaxReflectionMode() const; // Effective reflection mode (user selected mode adapted to the active render pipeline)
    RenderProbe::ReflectionMode GetPFReflectionMode() const { return m_maxReflectionMode; } // User selected reflection mode
@@ -339,11 +339,7 @@ public:
 
       float GetGlobalEmissionScale() const { return m_emissionScale; }
 
-      void SetTable(PinTable* table)
-      {
-         m_table = table;
-         Update();
-      } // Rebind to another table of the same base/live copy pair
+      void SetTable(PinTable* table, bool reloadSettings); // Rebind to another table, optionally reseeding its settings-backed state
 
    private:
       void Update();
