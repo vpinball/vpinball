@@ -11,6 +11,7 @@
 #include "physics/PhysicsEngine.h"
 
 #include "plugins/MsgPluginManager.h"
+#include "renderer/Renderer.h"
 using namespace MsgPI;
 
 // In-place table switching across unrelated tables: playing a first table, the session is switched
@@ -80,7 +81,11 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
    tableA->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_EMBEDDED, true);
    tableA->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, 320, true);
    tableA->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Backglass, 220, true);
+   tableA->GetSettings().SetPlayer_OverrideTableEmissionScale(false, true);
    tableB->GetSettings().SetPlayer_MusicVolume(70, true);
+   tableB->GetSettings().SetPlayer_OverrideTableEmissionScale(true, true);
+   tableB->GetSettings().SetPlayer_DynamicDayNight(false, true);
+   tableB->GetSettings().SetPlayer_EmissionScale(0.3f, true);
    tableB->GetSettings().SetPlayer_SoundVolume(90, true);
    tableB->GetSettings().SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
    tableB->GetSettings().SetPlayer_MaxFramerate(60.f, true);
@@ -131,6 +136,8 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
          CHECK(player->GetAncillaryRendererPriority(VPXWindowId::VPXWINDOW_ScoreView, "VPX.SwitchTest"s) == 80);
          CHECK(player->m_backglassVolume == doctest::Approx(0.7f));
          CHECK(player->m_playfieldVolume == doctest::Approx(0.9f));
+         CHECK(player->m_renderer->m_sceneLighting.GetMode() == Renderer::SceneLighting::Mode::User);
+         CHECK(player->m_renderer->m_sceneLighting.GetGlobalEmissionScale() == doctest::Approx(0.3f));
          CHECK(player->m_backglassOutput.GetWidth() == 360);
          CHECK(player->m_backglassOutput.GetHeight() == 240);
          state->timeAfterSwitch = player->m_time_msec;
@@ -160,6 +167,7 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
          CHECK(player->GetAncillaryRendererPriority(VPXWindowId::VPXWINDOW_ScoreView, "VPX.SwitchTest"s) == 20);
          CHECK(player->m_backglassVolume == doctest::Approx(0.2f));
          CHECK(player->m_playfieldVolume == doctest::Approx(0.4f));
+         CHECK(player->m_renderer->m_sceneLighting.GetMode() == Renderer::SceneLighting::Mode::Table);
          CHECK(player->m_backglassOutput.GetWidth() == 320);
          CHECK(player->m_backglassOutput.GetHeight() == 220);
          state->timeAfterSwitch = player->m_time_msec;
@@ -215,6 +223,94 @@ TEST_CASE("In-place table switch across unrelated tables [render]")
 
    tableA->Release();
    tableB->Release();
+}
+
+TEST_CASE("In-place table switch inside a live-copy chain preserves scene lighting state [render]")
+{
+   ResetVPX();
+
+#if defined(ENABLE_BGFX)
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend("Vulkan"s, false);
+#endif
+
+   CComObject<PinTable>* table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef(); // Reference owned by the test
+   TestFileFeedback feedback;
+   CHECK(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+   table->GetSettings().SetPlayer_OverrideTableEmissionScale(false, true);
+
+   struct LiveCopySwitchState
+   {
+      PinTable* table = nullptr;
+      PinTable* liveTable = nullptr;
+      int phase = 0; // 0: settling on the base table, 1: switching back to it, 2: verifying it, 3: done
+   } state;
+   state.table = table;
+
+   msgpi_msg_callback onPrepareFrame = [](const unsigned int msgId, void* context, void* msgData)
+   {
+      LiveCopySwitchState* state = reinterpret_cast<LiveCopySwitchState*>(context);
+      Player* const player = g_pplayer;
+      const uint64_t frame = player->m_overall_frames;
+
+      if (frame > 1000)
+      {
+         CHECK(false); // Timed out waiting for the table switches
+         player->SetCloseState(Player::CS_STOP_PLAY);
+         state->phase = 3;
+         return;
+      }
+
+      switch (state->phase)
+      {
+      case 0: // Apply unsaved live lighting adjustments, then switch to the playtest copy
+         if (frame < 30)
+            break;
+         CHECK(player->m_renderer->m_sceneLighting.GetMode() == Renderer::SceneLighting::Mode::Table);
+         player->m_renderer->m_sceneLighting.SetMode(Renderer::SceneLighting::Mode::User);
+         player->m_renderer->m_sceneLighting.SetUserLightLevel(0.42f);
+         state->liveTable = state->table->CopyForPlay();
+         player->SetTable(state->liveTable, Player::TableTransition::Replace);
+         state->phase = 1;
+         break;
+
+      case 1: // The live copy must retain the unsaved adjustments, then switch back to its base table
+         if (player->m_ptable != state->liveTable)
+            break;
+         CHECK(player->m_renderer->m_sceneLighting.GetMode() == Renderer::SceneLighting::Mode::User);
+         CHECK(player->m_renderer->m_sceneLighting.GetUserLightLevel() == doctest::Approx(0.42f));
+         CHECK(player->m_renderer->m_sceneLighting.GetGlobalEmissionScale() == doctest::Approx(0.42f));
+         state->table->AddRef(); // Reference adopted by the session switch
+         player->SetTable(state->table, Player::TableTransition::Replace);
+         state->phase = 2;
+         break;
+
+      case 2: // Returning to the base table is the other half of the same live-copy chain
+         if (player->m_ptable != state->table)
+            break;
+         CHECK(player->m_renderer->m_sceneLighting.GetMode() == Renderer::SceneLighting::Mode::User);
+         CHECK(player->m_renderer->m_sceneLighting.GetUserLightLevel() == doctest::Approx(0.42f));
+         CHECK(player->m_renderer->m_sceneLighting.GetGlobalEmissionScale() == doctest::Approx(0.42f));
+         state->phase = 3;
+         player->SetCloseState(Player::CS_STOP_PLAY);
+         break;
+
+      default: break;
+      }
+   };
+
+   LoadProgress loadProgress;
+   auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+   const unsigned int onPrepareFrameMsgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+   player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), onPrepareFrameMsgId, onPrepareFrame, &state);
+   player->GameLoop();
+   player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(onPrepareFrameMsgId, onPrepareFrame, &state);
+   player->m_pluginManager.GetMsgAPI().ReleaseMsgID(onPrepareFrameMsgId);
+   player = nullptr;
+
+   CHECK(state.phase == 3);
+   table->Release();
 }
 
 TEST_CASE("Frontend ancillary renderer is dropped outside frontend sessions [render]")

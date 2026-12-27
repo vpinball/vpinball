@@ -1151,7 +1151,7 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
       oldTable->AddRef(); // Kept beyond the release at the end of the transition
       m_frontendReturnTable = oldTable;
    }
-   m_renderer->SetTable(newTable);
+   m_renderer->SetTable(newTable, sharedBaseTable);
    m_liveUI->m_editorUI.SetTable(newTable);
 
    // Reconfigure the ancillary outputs (backglass, score view, topper) for the new table: their mode and output geometry are table settings
