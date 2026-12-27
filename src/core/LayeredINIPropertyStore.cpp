@@ -20,8 +20,18 @@ bool IsEncodedINIString(const string& value)
    return (backslashes % 2) == 0;
 }
 
+// A Windows path quoted by hand, "C:\Tables" or "\\server\share": EncodeINIString would have doubled its backslashes
+bool IsHandQuotedPath(const string& value)
+{
+   if (value.size() < 5 || value.front() != '"' || value.back() != '"')
+      return false;
+   return (value[2] == ':' && value[3] == '\\' && value[4] != '\\') || (value[1] == '\\' && value[2] == '\\' && value[3] != '\\');
+}
+
 string DecodeINIString(const string& value)
 {
+   if (IsHandQuotedPath(value))
+      return value.substr(1, value.size() - 2);
    if (!IsEncodedINIString(value))
       return value;
    string decoded;

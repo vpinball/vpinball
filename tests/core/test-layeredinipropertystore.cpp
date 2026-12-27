@@ -153,6 +153,24 @@ TEST_CASE("LayeredINIPropertyStore")
       CHECK(loaded.GetString(ids.stringProp) == value);
    }
 
+   SUBCASE("Windows path quoted by hand is not decoded")
+   {
+      for (const string path : { "E:\\vPinball\\tables"s, "C:\\new\\roms\\"s, "\\\\server\\share\\tables"s })
+      {
+         PropertyRegistry registry;
+         const auto ids = RegisterTestProps(registry);
+         const std::filesystem::path iniPath = GetTestTmpDir() / "layered-store-quoted-path.ini";
+         {
+            std::ofstream ini(iniPath);
+            ini << "[TestGroup]\nStringProp = \"" << path << "\"\n";
+         }
+         LayeredINIPropertyStore loaded(registry);
+         loaded.SetIniPath(iniPath);
+         CHECK(loaded.Load());
+         CHECK(loaded.GetString(ids.stringProp) == path);
+      }
+   }
+
    SUBCASE("string looking like an encoded value round-trips")
    {
       PropertyRegistry registry;
