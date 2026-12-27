@@ -390,6 +390,7 @@ private:
    void SaveTableAs();
    void SaveTableAsPackFolder(); // Save as a VPZ folder pack
    void ExportTableMesh(); // Export the table and its visible parts as a Wavefront OBJ mesh
+   void ExportBlueprint(); // Export the table's top view as a bitmap or SVG blueprint
    void LoadTable();
    void LoadTableFolder(); // Load a VPZ folder pack
    void LoadTable(const std::filesystem::path &path); // Load the given table file or pack folder (File > Open Recent)
@@ -404,8 +405,14 @@ private:
    vector<std::filesystem::path> m_recentTables; // Scratch copy of the shared list, refreshed by GetRecentTables()
    std::shared_ptr<string> m_pendingSaveAsPath;
    std::shared_ptr<string> m_pendingTableMeshExport;
+   std::shared_ptr<string> m_pendingBlueprintExport;
+   std::shared_ptr<int> m_pendingBlueprintExportFilter;
    std::shared_ptr<string> m_pendingLoadPath;
    bool m_tableMeshExportBackdrop = false; // View domain captured when the table mesh export was requested
+   std::filesystem::path m_blueprintExportFile;
+   bool m_blueprintExportBackdrop = false; // View domain captured when the blueprint export was requested
+   bool m_blueprintExportDialog = false;
+   bool m_blueprintExportSolid = false;
    bool m_pendingSaveAsFolder = false; // Pending 'Save As' result is a folder pack, not a file
    bool m_confirmSaveAsFolder = false;
    bool m_pendingLoadFolder = false; // Pending 'Load' result is a folder pack, not a file

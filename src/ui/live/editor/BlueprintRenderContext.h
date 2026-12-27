@@ -63,6 +63,7 @@ public:
    bool m_partSelected = false;
    bool m_partActive = false; // Part is the active selection (stronger selection style)
    bool m_partLocked = false;
+   bool m_exportMode = false; // Blueprint export (no interactive-only decorations)
    const EditorUIPart* m_pointEditPart = nullptr; // Part in drag point edit mode (its points are always drawn)
    const vector<DragPoint*>* m_selectedPoints = nullptr; // Editor's point selection (point edit mode)
    const DragPoint* m_hotPoint = nullptr; // Hovered or dragged point (highlight)

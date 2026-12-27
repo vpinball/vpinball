@@ -174,7 +174,8 @@ void FlasherUIPart::RenderBlueprint(const BlueprintRenderContext& ctx)
       }
 
       // if the item is selected then draw the dragpoints (or if we are always to draw dragpoints); reference images have no point handles
-      bool drawDragpoints = GetDragPointCurve() != nullptr && (ctx.m_partSelected || (this == ctx.m_pointEditPart) || g_settingsService.GetAppSettings().GetEditor_ShowDragPoints());
+      bool drawDragpoints
+         = GetDragPointCurve() != nullptr && (ctx.m_partSelected || (this == ctx.m_pointEditPart) || (!ctx.m_exportMode && g_settingsService.GetAppSettings().GetEditor_ShowDragPoints()));
       if (!drawDragpoints && GetDragPointCurve() != nullptr)
       {
          // if any of the dragpoints of this object are selected then draw all the dragpoints
