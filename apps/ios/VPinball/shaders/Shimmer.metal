@@ -27,7 +27,7 @@ half3 rgbToHSL(half3 rgb) {
         } else {
             hsl[0] = (rgb.r - rgb.g) / delta + 4.0h;
         }
-        hsl[0] /= 6.0h;
+        hsl[0] = fract(hsl[0] / 6.0h);
         if (hsl[2] > 0.0h && hsl[2] < 1.0h) {
             hsl[1] = delta / (1.0h - abs(2.0h * hsl[2] - 1.0h));
         } else {
@@ -109,11 +109,11 @@ half3 hslToRGB(half3 hsl) {
         half intensity = sin(gradient * M_PI_H);
 
         // Convert from RGB to HSL
-        half3 hsl = rgbToHSL(color.rgb);
+        half3 hsl = rgbToHSL(color.rgb / color.a);
         // Modify the lightness component based on intensity
         hsl[2] = hsl[2] + half(maxLightness * (maxLightness > 0.0h ? 1 - hsl[2] : hsl[2])) * intensity;
         // Convert back to RGB
-        color.rgb = hslToRGB(hsl);
+        color.rgb = hslToRGB(hsl) * color.a;
     }
     
     return color;

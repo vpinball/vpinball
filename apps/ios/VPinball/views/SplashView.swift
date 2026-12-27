@@ -1,6 +1,16 @@
 import SwiftUI
 
 struct SplashView: View {
+    private static let logo: Image = {
+        let name = "vpinball-logo\(Int.random(in: 1 ... 4))"
+        guard let path = Bundle.main.path(forResource: name, ofType: "webp", inDirectory: "assets"),
+              let image = UIImage(contentsOfFile: path)
+        else {
+            return Image("vpinball-logo")
+        }
+        return Image(uiImage: image.preparingForDisplay() ?? image)
+    }()
+
     let startTime = Date.now
 
     var body: some View {
@@ -11,7 +21,7 @@ struct SplashView: View {
                 Spacer()
                 TimelineView(.animation) { timeline in
                     let elapsedTime = startTime.distance(to: timeline.date)
-                    Image("vpinball-logo")
+                    Self.logo
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(maxWidth: 300)
