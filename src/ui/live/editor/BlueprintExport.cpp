@@ -702,8 +702,7 @@ namespace
          file << indent << "</g>\n";
    }
 
-   bool WriteSVG(
-      const std::filesystem::path& filename, const int width, const int height, const vector<ExportCommand>& commands, const size_t prologueEnd, const vector<PartCommandRange>& partRanges)
+   bool WriteSVG(const std::filesystem::path& filename, const int width, const int height, const vector<ExportCommand>& commands, const size_t prologueEnd, const vector<PartCommandRange>& partRanges)
    {
       SVGGroupNode root;
       for (const PartCommandRange& partRange : partRanges)
@@ -727,7 +726,15 @@ namespace
       SVGIdAllocator ids;
       WriteSVGGroup(file, commands, root, prologueEnd, ids, "  ");
       file << "</svg>\n";
-      return file.good();
+      file.close(); // Flush, so a failed final write is caught too
+      if (file.fail())
+      {
+         // Do not leave a truncated file behind, as SaveBitmap
+         std::error_code ec;
+         std::filesystem::remove(filename, ec);
+         return false;
+      }
+      return true;
    }
 
    bool SaveBitmap(const std::filesystem::path& filename, const int width, const int height, const vector<ExportCommand>& commands)
