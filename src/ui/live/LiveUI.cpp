@@ -559,9 +559,19 @@ void LiveUI::NewFrame()
       switch (stereoMode)
       {
       // Render is a vertically squashed view which is stretched back by the display
-      case STEREO_TB:
+      case STEREO_TB: io.DisplayFramebufferScale.y *= 0.5f; break;
+
+      // Interlaced: squashed along the panel's rows, i.e. horizontally on a display rotated by an odd quarter turn
       case STEREO_INT:
-      case STEREO_FLIPPED_INT: io.DisplayFramebufferScale.y *= 0.5f; break;
+      case STEREO_FLIPPED_INT:
+      {
+         const RenderView* const view = m_player->m_renderer->GetPrimaryView();
+         if (view != nullptr && view->UseColumnInterlacedStereo())
+            io.DisplayFramebufferScale.x *= 0.5f;
+         else
+            io.DisplayFramebufferScale.y *= 0.5f;
+         break;
+      }
 
       // Render is a horizontally squashed view which is stretched back by the display
       case STEREO_SBS: io.DisplayFramebufferScale.x *= 0.5f; break;
