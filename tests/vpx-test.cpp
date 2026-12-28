@@ -215,12 +215,37 @@ std::filesystem::path GetTestTmpDir()
 }
 
 
+// The tests run while the developer keeps working: nothing they open may take the input focus
+static void PreventFocusStealing()
+{
+   // Override priority, as the player forces raising its windows
+   SDL_SetHintWithPriority(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0", SDL_HINT_OVERRIDE);
+   SDL_SetHintWithPriority(SDL_HINT_WINDOW_ACTIVATE_WHEN_RAISED, "0", SDL_HINT_OVERRIDE);
+   SDL_SetHintWithPriority(SDL_HINT_FORCE_RAISEWINDOW, "0", SDL_HINT_OVERRIDE);
+   SDL_SetHintWithPriority(SDL_HINT_MAC_BACKGROUND_APP, "1", SDL_HINT_OVERRIDE);
+#ifdef _WIN32
+   // Also deny activation to the windows that SDL does not manage, like message boxes
+   SetWindowsHookEx(
+      WH_CBT, [](int code, WPARAM wParam, LPARAM lParam) -> LRESULT { return code == HCBT_ACTIVATE ? 1 : CallNextHookEx(nullptr, code, wParam, lParam); }, nullptr, GetCurrentThreadId());
+#endif
+#ifdef _MSC_VER
+   // Report CRT errors and assertions to stderr instead of opening a dialog
+   _set_error_mode(_OUT_TO_STDERR);
+   for (const int type : { _CRT_ERROR, _CRT_ASSERT })
+   {
+      _CrtSetReportMode(type, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+      _CrtSetReportFile(type, _CRTDBG_FILE_STDERR);
+   }
+#endif
+}
+
 #ifndef __STANDALONE__
 extern "C" int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPTSTR lpCmdLine, _In_ int nShowCmd)
 #else
 int main(int argc, const char** argv)
 #endif
 {
+   PreventFocusStealing();
    SDL_SetHint(SDL_HINT_WINDOW_ALLOW_TOPMOST, "0");
    SDL_InitSubSystem(SDL_INIT_VIDEO);
 
