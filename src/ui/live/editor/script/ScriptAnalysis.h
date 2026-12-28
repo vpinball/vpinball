@@ -19,6 +19,7 @@
 // - all blocks (also If, For, Do, While, Select Case, With) are checked for balance: unclosed blocks, closers
 //   without their block, Else/Case outside of their block (see Diagnostics)
 
+#include <climits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,6 +50,7 @@ struct Symbol
    std::string comment; // Comment lines above the declaration plus the trailing ' comment
    SymbolKind kind;
    int line = 0; // Zero-based line of the declaration
+   int endLine = INT_MAX; // Zero-based line of the End Sub/Function/Class/Property closing a block
    int parent = -1; // Index of the enclosing Class/Sub/... symbol, -1 at top level
    std::vector<int> children; // Indices of symbols declared inside this one
 };
@@ -61,6 +63,9 @@ struct ScriptDiagnostic
    int length = 0; // Bytes of the statement keyword(s) it is about
    std::string message;
 };
+
+// The line with its comment and string literals (quotes included) replaced by '\x01', same length
+std::string MaskNonCode(std::string_view line);
 
 class ScriptModel
 {
