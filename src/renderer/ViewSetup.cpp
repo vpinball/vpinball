@@ -193,16 +193,16 @@ void ViewSetup::ApplyTableOverrideSettings(const Settings& settings, const ViewS
    mLayback = getFloat(mLayback, Settings::m_propTableOverride_ViewDTLayback, Settings::m_propTableOverride_ViewFSSLayback, Settings::m_propTableOverride_ViewCabLayback);
 }
 
-void ViewSetup::SaveToTableOverrideSettings(Settings& settings, const ViewSetupID id) const
+void ViewSetup::SaveToSettings(Settings& settings, const ViewSetupID id, const bool asTableOverride) const
 {
    auto selectProp = [id](VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
    {
       return id == ViewSetupID::Desktop ? dt : id == ViewSetupID::FullSingleScreen ? fss : cab;
    };
-   auto setEnum = [&settings, selectProp](ViewLayoutMode v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss,
-                     VPX::Properties::PropertyRegistry::PropId cab) { return settings.Set(selectProp(dt, fss, cab), static_cast<int>(v), true); };
-   auto setFloat = [&settings, selectProp](float v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
-   { return settings.Set(selectProp(dt, fss, cab), v, true); };
+   auto setEnum = [&settings, selectProp, asTableOverride](ViewLayoutMode v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss,
+                     VPX::Properties::PropertyRegistry::PropId cab) { return settings.Set(selectProp(dt, fss, cab), static_cast<int>(v), asTableOverride); };
+   auto setFloat = [&settings, selectProp, asTableOverride](float v, VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss,
+                      VPX::Properties::PropertyRegistry::PropId cab) { return settings.Set(selectProp(dt, fss, cab), v, asTableOverride); };
    auto reset = [&settings, selectProp](VPX::Properties::PropertyRegistry::PropId dt, VPX::Properties::PropertyRegistry::PropId fss, VPX::Properties::PropertyRegistry::PropId cab)
    { settings.Reset(selectProp(dt, fss, cab)); };
    reset(Settings::m_propTableOverride_ViewDTMode, Settings::m_propTableOverride_ViewFSSMode, Settings::m_propTableOverride_ViewCabMode);

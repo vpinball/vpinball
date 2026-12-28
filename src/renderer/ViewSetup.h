@@ -28,7 +28,7 @@ public:
    ViewSetup();
 
    void ApplyTableOverrideSettings(const Settings& settings, const ViewSetupID id);
-   void SaveToTableOverrideSettings(Settings& settings, const ViewSetupID id) const;
+   void SaveToSettings(Settings& settings, const ViewSetupID id, const bool asTableOverride) const;
    void SetWindowModeFromSettings(const PinTable* const table);
    void SetViewPosFromPlayerPosition(const PinTable* const table, const vec3& playerPos, const float screenInclination);
    vec3 GetPlayerPositionFromViewPos(const PinTable* const table, const float screenInclination);
