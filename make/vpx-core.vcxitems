@@ -1017,6 +1017,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/ScriptPanel.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/script/ScriptAnalysis.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/script/ScriptApi.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/script/ScriptAssist.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/ops/SetOriginOp.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/SpinnerUIPart.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/SurfaceUIPart.cpp" />
@@ -2066,6 +2067,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/ScriptPanel.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/script/ScriptAnalysis.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/script/ScriptApi.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/script/ScriptAssist.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/Selection.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/ops/SetOriginOp.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/SpinnerUIPart.h" />

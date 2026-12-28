@@ -1,8 +1,12 @@
 // license:GPLv3+
 
 #include "core/stdafx.h"
+#include "../vpx-test.h"
 
+#include "parts/pintable.h"
+#include "parts/textbox.h"
 #include "ui/live/editor/script/ScriptAnalysis.h"
+#include "ui/live/editor/script/ScriptAssist.h"
 
 #include "textedit/TextEditor.h"
 #include "textedit/VbsLex.h"
@@ -291,5 +295,107 @@ TEST_CASE("ScriptModel: doc comment of a declaration below a large commented out
    // Only the last lines of the block are kept as its documentation
    CHECK(draw->comment.starts_with("old code 984\n"));
    CHECK(draw->comment.ends_with("old code 999"));
+}
+
+// '|' marks the position: it is removed from the script
+struct AssistFixture
+{
+   AssistFixture()
+   {
+      table = CreateTestTable();
+      Textbox *const textbox = Textbox::COMCreate();
+      textbox->Init(0.f, 0.f, false);
+      textbox->SetName("ScoreText");
+      table->AddPart(textbox);
+      textbox->Release();
+   }
+
+   void Set(const std::string &marked)
+   {
+      const size_t at = marked.find('|');
+      REQUIRE(at != std::string::npos);
+      script = marked.substr(0, at) + marked.substr(at + 1);
+      line = static_cast<size_t>(std::count(marked.begin(), marked.begin() + at, '\n'));
+      const size_t bol = marked.rfind('\n', at);
+      column = at - (bol == std::string::npos ? 0 : bol + 1);
+      model.Parse(script);
+      api.Refresh(table, script);
+   }
+
+   std::vector<std::string> Complete(const std::string &marked)
+   {
+      Set(marked);
+      std::vector<std::string> names;
+      for (const auto &c : VPX::EditorUI::CompleteScript(model, api, script, line, column))
+         names.push_back(c.text);
+      return names;
+   }
+
+   std::string Hint(const std::string &marked)
+   {
+      Set(marked);
+      return VPX::EditorUI::DescribeScript(model, api, script, line, column).title;
+   }
+
+   PinTable *table;
+   ScriptModel model;
+   VPX::EditorUI::ScriptApi api;
+   std::string script;
+   size_t line = 0, column = 0;
+};
+
+bool Has(const std::vector<std::string> &names, const char *name) { return std::ranges::find(names, name) != names.end(); }
+
+TEST_CASE("ScriptAssist: member completion only proposes the object's members")
+{
+   AssistFixture f;
+   for (const char *const script : { "Dim other\nScoreText.|", "Sub A()\n   scoretext.|\nEnd Sub", "With ScoreText\n   .|\nEnd With", "x = 1 : ScoreText.| ' c" })
+   {
+      CAPTURE(script);
+      const auto names = f.Complete(script);
+      CHECK(Has(names, "Text"));
+      CHECK(Has(names, "Visible"));
+      CHECK_FALSE(Has(names, "other"));
+      CHECK_FALSE(Has(names, "ScoreText"));
+      CHECK_FALSE(Has(names, "Dim"));
+   }
+   CHECK(f.Complete("ScoreText.Te|") == std::vector<std::string> { "Text" });
+   CHECK(f.Complete("unknown.|").empty());
+   CHECK(f.Complete("ScoreText.Text.|").empty());
+   CHECK(f.Complete("' ScoreText.|").empty());
+   CHECK(f.Complete("x = \"ScoreText.|\"").empty());
+   CHECK(Has(f.Complete("ActiveBall.|"), "VelX"));
+}
+
+TEST_CASE("ScriptAssist: completion follows the statement and the scope")
+{
+   AssistFixture f;
+   const std::string subs = "Sub Other()\n   Dim hidden\nEnd Sub\nSub Helper()\nEnd Sub\nSub A(height)\n   Dim here\n   ";
+   CHECK(f.Complete(subs + "h|\nEnd Sub") != std::vector<std::string> {});
+   CHECK(Has(f.Complete(subs + "h|\nEnd Sub"), "here"));
+   CHECK(Has(f.Complete(subs + "h|\nEnd Sub"), "height"));
+   CHECK(Has(f.Complete(subs + "h|\nEnd Sub"), "Helper"));
+   CHECK_FALSE(Has(f.Complete(subs + "h|\nEnd Sub"), "hidden"));
+   CHECK_FALSE(Has(f.Complete(subs + "x = h|\nEnd Sub"), "Helper")); // a Sub has no value
+   CHECK(f.Complete("Dim Sco|").empty());
+   CHECK(f.Complete("x = 12|").empty());
+   CHECK(Has(f.Complete("Sub Sco|"), "ScoreText_Timer"));
+   CHECK(f.Complete("ScoreText|").empty()); // already complete: Enter must insert a new line
+   CHECK(Has(f.Complete("Sco|"), "ScoreText"));
+}
+
+TEST_CASE("ScriptAssist: hover only tells what is not already written")
+{
+   AssistFixture f;
+   CHECK(f.Hint("Score|Text.Visible = True") == "ScoreText : TextBox");
+   CHECK(f.Hint("ScoreText.Vis|ible = True").starts_with("Visible"));
+   CHECK(f.Hint("' Score|Text").empty());
+   CHECK(f.Hint("x = \"Score|Text\"").empty());
+   CHECK(f.Hint("Sub Table1_Key|Down(ByVal keycode)\nEnd Sub").empty());
+   CHECK(f.Hint("Sub A(ByVal keycode)\n   x = key|code\nEnd Sub").empty());
+   CHECK(f.Hint("D|im x").empty());
+   CHECK(f.Hint("Dim x\n|x = 1").empty());
+   CHECK(f.Hint("unknown.Vis|ible = 1").empty());
+   CHECK(f.Hint("Sub A(n)\nEnd Sub\n|A 1") == "Sub A(n)");
 }
 }

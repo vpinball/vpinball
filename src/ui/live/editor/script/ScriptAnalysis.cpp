@@ -82,8 +82,8 @@ namespace
       return std::string_view::npos;
    }
 
-   // Blank string literal contents (and their quotes) to space, in place.
-   void BlankStrings(std::string &text)
+   // Blank string literal contents (and their quotes), in place.
+   void BlankStrings(std::string &text, const char blank = ' ')
    {
       bool inStr = false;
       for (size_t i = 0; i < text.size(); ++i)
@@ -92,15 +92,15 @@ namespace
          if (inStr)
          {
             if (c == '"' && i + 1 < text.size() && text[i + 1] == '"')
-               text[i++] = ' '; // "" escape
+               text[i++] = blank; // "" escape
             else
                inStr = c != '"';
-            text[i] = ' ';
+            text[i] = blank;
          }
          else if (c == '"')
          {
             inStr = true;
-            text[i] = ' ';
+            text[i] = blank;
          }
       }
    }
@@ -196,6 +196,15 @@ namespace
    }
 
 } // namespace
+
+std::string MaskNonCode(const std::string_view line)
+{
+   const size_t commentAt = std::min(FindCommentStart(line), line.size());
+   std::string mask(line.substr(0, commentAt));
+   BlankStrings(mask, '\x01');
+   mask.append(line.size() - commentAt, '\x01');
+   return mask;
+}
 
 void ScriptModel::Parse(const std::string_view script)
 {
@@ -477,7 +486,10 @@ void ScriptModel::Parse(const std::string_view script)
                const SymbolKind top = m_symbols[static_cast<size_t>(stack.back())].kind;
                const bool isProp = top == SymbolKind::PropGet || top == SymbolKind::PropLet || top == SymbolKind::PropSet;
                if (top == want || (ek == "property" && isProp))
+               {
+                  m_symbols[static_cast<size_t>(stack.back())].endLine = line0;
                   stack.pop_back();
+               }
             }
          }
          else if (kw == "dim" || kw == "const")

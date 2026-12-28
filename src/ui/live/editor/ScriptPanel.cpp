@@ -69,6 +69,16 @@ namespace
       return s;
    }
 
+   // Byte offset of a glyph index in a line (UTF-8 continuation bytes are not glyphs)
+   size_t ByteColumn(const std::string_view line, size_t glyph)
+   {
+      size_t p = 0;
+      for (; p < line.size(); ++p)
+         if ((static_cast<unsigned char>(line[p]) & 0xC0) != 0x80 && glyph-- == 0)
+            break;
+      return p;
+   }
+
    std::string LowerWord(const std::string_view s)
    {
       std::string r(s);
@@ -107,9 +117,8 @@ ScriptPanel::ScriptPanel(EditorUI &editor)
    m_acConfig.userData = this;
    m_te.SetAutoCompleteConfig(&m_acConfig);
 
-   // right-click "go to definition" and hover tooltips on symbols
+   // right-click "go to definition"
    m_te.SetTextContextMenuCallback([this](TextEditor::PopupData &data) { OnContextMenu(data); });
-   m_te.SetTextHoverCallback([this](TextEditor::PopupData &data) { OnTextHover(data); });
 
    BaseDeclarations(); // pin the base word snapshots before the first dynamic merge
    BaseIdentifiers();
@@ -149,83 +158,21 @@ void ScriptPanel::ReparseModel()
    }
 }
 
-// Fills the widget's suggestion list: "x." before the cursor completes x's members
-// (script classes, `Set x = New C` variables, core.vbs classes, table parts), a bare
-// word completes from keywords, builtins, script symbols and API globals
+// Fills the widget's suggestion list with what is valid at the cursor (see CompleteScript)
 void ScriptPanel::OnAutoComplete(TextEditor::AutoCompleteState &state)
 {
    if (state.inComment || state.inString)
       return;
 
-   const std::string ctx = m_te.GetContext(state.searchTermStart, [](ImWchar c) { return VbsLex::IsIdentChar(c) || c == '.'; });
-   const size_t lastDot = ctx.rfind('.');
-   const std::string chain = lastDot == std::string::npos ? std::string() : ctx.substr(0, lastDot);
-   const std::string prefix = LowerWord(state.searchTerm);
-
-   std::vector<std::pair<std::string, std::string>> cands;
-   std::unordered_set<std::string> seen;
-   const auto add = [&](std::string suggestion, std::string label)
+   state.suggestions.clear();
+   const TextEditor::DocPos end = state.searchTermEnd;
+   const size_t column = ByteColumn(m_te.GetLineText(end.line), end.index);
+   for (ScriptCompletion &c : CompleteScript(m_model, m_api, m_te.GetText(), end.line, column))
    {
-      const std::string key = LowerWord(suggestion);
-      if ((!prefix.empty() && key.compare(0, prefix.size(), prefix) != 0) || !seen.insert(key).second)
-         return;
-      cands.emplace_back(std::move(suggestion), std::move(label));
-   };
-   const auto addSymbol = [&](const Symbol &s)
-   {
-      if (s.name.empty())
-         return;
-      std::string label = s.signature.empty() ? s.name : s.signature;
-      label += "  \xe2\x80\x94 "; // em dash
-      label += SymbolKindName(s.kind);
-      add(s.name, std::move(label));
-   };
-
-   if (!chain.empty())
-   {
-      // member context: resolve the chain's first segment to something with members
-      // (script classes, `Set x = ...` variables, core.vbs classes, COM parts)
-      const std::string first = LowerWord(chain.substr(0, chain.find('.')));
-      for (const Symbol *s : m_api.MembersOf(first, m_model))
-         addSymbol(*s);
-   }
-   else
-   {
-      // "part_" prefix offers the part's event handler names (Sub Part_Event)
-      const size_t underscore = state.searchTerm.find('_');
-      if (underscore != std::string::npos && underscore > 0)
-      {
-         if (const ScriptApiInterface *iface = m_api.InterfaceOfName(state.searchTerm.substr(0, underscore)); iface != nullptr)
-         {
-            const std::string partName = state.searchTerm.substr(0, underscore);
-            for (int i = 0; i < iface->eventCount; ++i)
-               add(partName + "_" + iface->events[i].name, partName + "_" + iface->events[i].name + "(" + iface->events[i].signature + ")  \xe2\x80\x94 event handler");
-         }
-      }
-      for (const std::string &kw : TextEditorVbs::getDefinition()->keywords)
-         add(kw, kw + "  \xe2\x80\x94 keyword");
-      for (const std::string &w : BaseIdentifiers())
-         add(w, w + "  \xe2\x80\x94 builtin");
-      for (const Symbol &s : m_model.Symbols())
-         addSymbol(s);
-      for (const Symbol &s : m_api.Globals())
-         if (!s.name.empty())
-            add(s.name, s.name + "  \xe2\x80\x94 " + s.signature);
-   }
-
-   std::sort(cands.begin(), cands.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
-   state.suggestions.reserve(cands.size());
-   state.labels.reserve(cands.size());
-   for (auto &[suggestion, label] : cands)
-   {
-      state.suggestions.push_back(std::move(suggestion));
-      state.labels.push_back(std::move(label));
+      state.suggestions.push_back(std::move(c.text));
+      state.labels.push_back(std::move(c.label));
    }
 }
-
-// Symbol lookup for go-to-definition: only the table script's own symbols are
-// navigable (core.vbs symbols and COM members have no script location)
-const Symbol *ScriptPanel::FindDefinition(const std::string &word) const { return m_model.Find(word); }
 
 void ScriptPanel::JumpToLine(const size_t line)
 {
@@ -243,105 +190,112 @@ void ScriptPanel::ShowLine(const int line)
    JumpToLine(static_cast<size_t>(std::max(line - 1, 0))); // The text editor's DocPos is 0-based
 }
 
+// Only the table script's own symbols are navigable (core.vbs symbols and COM members have no script location)
 void ScriptPanel::GoToDefinition(const TextEditor::DocPos pos)
 {
-   const std::string ctx = m_te.GetContext(pos, [](ImWchar c) { return VbsLex::IsIdentChar(c) || c == '.'; });
-   const size_t lastDot = ctx.rfind('.');
-   if (lastDot != std::string::npos)
+   const ScriptWord at = ScriptWordAt(m_te.GetText(), pos.line, ByteColumn(m_te.GetLineText(pos.line), pos.index));
+   if (at.word.empty())
+      return;
+   if (at.member)
    {
-      // member context: navigate only when the member is declared in this script
-      // (symbols pointing into the table script's own model have a real line number)
-      const std::string first = LowerWord(ctx.substr(0, ctx.find('.')));
-      const std::string word = ctx.substr(lastDot + 1);
       const std::vector<Symbol> &scriptSymbols = m_model.Symbols();
-      for (const Symbol *s : m_api.MembersOf(first, m_model))
-         if (s->lowerName == LowerWord(word))
-         {
-            if (!scriptSymbols.empty() && s >= scriptSymbols.data() && s < scriptSymbols.data() + scriptSymbols.size())
+      if (at.chain.size() == 1)
+         for (const Symbol *s : m_api.MembersOf(at.chain[0], m_model))
+            if (s->lowerName == LowerWord(at.word))
             {
-               JumpToLine(static_cast<size_t>(s->line));
+               if (!scriptSymbols.empty() && s >= scriptSymbols.data() && s < scriptSymbols.data() + scriptSymbols.size())
+                  JumpToLine(static_cast<size_t>(s->line));
+               else
+                  m_status = s->signature;
                return;
             }
-            m_status = s->signature;
-            return;
-         }
-      m_status = "No definition for '" + word + "'";
-      return;
    }
-
-   if (const Symbol *s = FindDefinition(ctx); s != nullptr)
+   else
    {
-      JumpToLine(static_cast<size_t>(s->line));
-      return;
+      if (const Symbol *s = FindVisibleSymbol(m_model, pos.line, at.word); s != nullptr)
+      {
+         JumpToLine(static_cast<size_t>(s->line));
+         return;
+      }
+      if (const Symbol *s = m_model.Find(at.word); s != nullptr)
+      {
+         JumpToLine(static_cast<size_t>(s->line));
+         return;
+      }
+      if (const Symbol *s = m_api.CoreModel().Find(at.word); s != nullptr)
+      {
+         m_status = "'" + at.word + "' is defined in the builtin scripts (" + s->signature + ")";
+         return;
+      }
+      if (const std::string iface = m_api.InterfaceOf(at.word); !iface.empty())
+      {
+         m_status = "'" + at.word + "' is a script object (" + iface + ")";
+         return;
+      }
    }
-   if (const Symbol *s = m_api.CoreModel().Find(ctx); s != nullptr)
-   {
-      m_status = "'" + ctx + "' is defined in the builtin scripts (" + s->signature + ")";
-      return;
-   }
-   if (const std::string iface = m_api.InterfaceOf(ctx); !iface.empty())
-   {
-      m_status = "'" + ctx + "' is a script object (" + iface + ")";
-      return;
-   }
-   m_status = "No definition for '" + ctx + "'";
+   m_status = "No definition for '" + at.word + "'";
 }
 
 void ScriptPanel::OnContextMenu(TextEditor::PopupData &data)
 {
-   const std::string word = m_te.GetContext(data.pos, [](ImWchar c) { return VbsLex::IsIdentChar(c) || c == '.'; });
-   if (ImGui::MenuItem(ICON_LC_ARROW_RIGHT "  Go to definition", "F12", false, !word.empty()))
+   const bool onWord = !ScriptWordAt(m_te.GetText(), data.pos.line, ByteColumn(m_te.GetLineText(data.pos.line), data.pos.index)).word.empty();
+   if (ImGui::MenuItem(ICON_LC_ARROW_RIGHT "  Go to definition", "F12", false, onWord))
       GoToDefinition(data.pos);
 }
 
-void ScriptPanel::OnTextHover(TextEditor::PopupData &data)
+// Help on the word under a resting mouse. A plain tooltip: it never takes the mouse, and any click, key,
+// wheel or move to something else dismisses it
+void ScriptPanel::UpdateHover(const bool editorHovered)
 {
-   const auto describe = [this](const Symbol *s, const char *origin)
+   const ImGuiIO &io = ImGui::GetIO();
+   const ImVec2 mouse = ImGui::GetMousePos();
+   if (!editorHovered || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) || !m_te.IsMousePosOverGlyph(mouse))
    {
-      if (!s->signature.empty())
-         ImGui::TextUnformatted(s->signature.c_str());
-      else
-         ImGui::TextUnformatted(s->name.c_str());
-      ImGui::TextDisabled("%s%s", SymbolKindName(s->kind), origin);
-      if (!s->comment.empty())
-         ImGui::TextUnformatted(s->comment.c_str());
-   };
-
-   const std::string ctx = m_te.GetContext(data.pos, [](ImWchar c) { return VbsLex::IsIdentChar(c) || c == '.'; });
-   const size_t lastDot = ctx.rfind('.');
-   if (lastDot != std::string::npos)
-   {
-      const std::string first = LowerWord(ctx.substr(0, ctx.find('.')));
-      const std::string word = ctx.substr(lastDot + 1);
-      const std::string lower = LowerWord(word);
-      for (const Symbol *s : m_api.MembersOf(first, m_model))
-         if (s->lowerName == lower)
-         {
-            describe(s, "");
-            return;
-         }
-      ImGui::CloseCurrentPopup(); // nothing known about this member
+      m_hoverLine = SIZE_MAX;
       return;
    }
-
-   if (const Symbol *s = m_model.Find(ctx); s != nullptr)
+   const bool interacting = ImGui::IsAnyMouseDown() || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f || !io.InputQueueCharacters.empty()
+      || std::ranges::any_of(io.KeysData, [](const ImGuiKeyData &key) { return key.Down; });
+   const TextEditor::DocPos pos = m_te.GetDocPosAtMousePos(mouse);
+   const std::string word = m_te.GetWordAtMousePos(mouse);
+   const bool sameWord = pos.line == m_hoverLine && word == m_hoverWord && std::abs(mouse.x - m_hoverPos.x) <= ImGui::GetFontSize() * static_cast<float>(word.size());
+   if (!sameWord || interacting || (!m_hoverShown && (io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f)))
    {
-      describe(s, "");
+      // After a click or a key, stay quiet until the mouse moves to another word
+      m_hoverDismissed = interacting || (sameWord && m_hoverDismissed);
+      m_hoverShown = false;
+      m_hoverSince = ImGui::GetTime();
+      m_hoverLine = pos.line;
+      m_hoverWord = word;
+      m_hoverPos = mouse;
       return;
    }
-   if (const Symbol *s = m_api.CoreModel().Find(ctx); s != nullptr)
-   {
-      describe(s, " (builtin scripts)");
+   if (m_hoverDismissed || ImGui::GetTime() - m_hoverSince < 0.6)
       return;
+   if (!m_hoverShown)
+   {
+      m_hoverShown = true;
+      m_hoverPos = mouse;
+      const bool hasError = m_errorLines.contains(pos.line) // Already has its own tooltip
+         || std::ranges::any_of(m_model.Diagnostics(), [&pos](const ScriptDiagnostic &d) { return static_cast<size_t>(d.line) == pos.line; });
+      m_hoverHint = hasError ? ScriptHint {} : DescribeScript(m_model, m_api, m_te.GetText(), pos.line, ByteColumn(m_te.GetLineText(pos.line), pos.index));
    }
-   for (const Symbol &s : m_api.Globals())
-      if (s.lowerName == LowerWord(ctx))
+   if (m_hoverHint.title.empty())
+      return;
+   ImGui::SetNextWindowPos(ImVec2(m_hoverPos.x, m_hoverPos.y - ImGui::GetTextLineHeight()), ImGuiCond_Always, ImVec2(0.f, 1.f));
+   if (ImGui::BeginTooltip())
+   {
+      ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.f);
+      ImGui::TextUnformatted(m_hoverHint.title.c_str());
+      if (!m_hoverHint.detail.empty())
       {
-         ImGui::TextUnformatted(s.name.c_str());
-         ImGui::TextDisabled("script object (%s)", s.signature.c_str());
-         return;
+         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+         ImGui::TextUnformatted(m_hoverHint.detail.c_str());
+         ImGui::PopStyleColor();
       }
-   ImGui::CloseCurrentPopup(); // no info for this word: don't flash an empty popup
+      ImGui::PopTextWrapPos();
+      ImGui::EndTooltip();
+   }
 }
 
 // Gutter marker + squiggly underline for one script engine diagnostic (1-based line), the first one of each line only
@@ -1260,9 +1214,11 @@ void ScriptPanel::RenderPane(const AreaRect &rect, const int leafId)
          if (scriptWindow->ScrollTarget.y < FLT_MAX)
             m_teSavedScroll.y = scriptWindow->ScrollTarget.y;
       }
-      if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+      const bool editorHovered = ImGui::IsItemHovered();
+      if (editorHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
          HighlightOccurrences(m_te.GetWordAtMousePos(ImGui::GetMousePos())); // Under the editor font, as the widget measured it
       ImGui::PopFont();
+      UpdateHover(editorHovered);
       SyncScript(table);
       if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows))
       {

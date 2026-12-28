@@ -224,6 +224,7 @@ void ScriptApi::Refresh(const PinTable *table, const std::string_view scriptText
    };
    addGlobal("Debug", "IVPDebug");
    addGlobal("Me", "ITableGlobal");
+   m_partIface["activeball"] = "IBall"; // Not added to the globals: it is already an ITableGlobal member
    if (table != nullptr)
    {
       // the table's own script name ("Table1"), used for "Table1_Init" style handlers

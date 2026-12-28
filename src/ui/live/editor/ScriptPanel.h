@@ -12,6 +12,7 @@
 #include "textedit/TextEditor.h"
 #include "script/ScriptAnalysis.h"
 #include "script/ScriptApi.h"
+#include "script/ScriptAssist.h"
 
 class PinTable;
 
@@ -88,10 +89,18 @@ private:
    void ReparseModel();
    void OnAutoComplete(TextEditor::AutoCompleteState &state);
    void OnContextMenu(TextEditor::PopupData &data);
-   void OnTextHover(TextEditor::PopupData &data);
+
+   // Hover tooltip state
+   void UpdateHover(bool editorHovered);
+   size_t m_hoverLine = SIZE_MAX; // Line and word under the mouse (SIZE_MAX: none)
+   std::string m_hoverWord;
+   ImVec2 m_hoverPos {};
+   double m_hoverSince = 0.0;
+   bool m_hoverShown = false;
+   bool m_hoverDismissed = false;
+   ScriptHint m_hoverHint;
 
    // Word at position -> declaration: script symbols navigate, core.vbs/API names only describe
-   const Symbol *FindDefinition(const std::string &word) const;
    void GoToDefinition(TextEditor::DocPos pos);
    void JumpToLine(size_t line);
 
