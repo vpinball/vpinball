@@ -193,6 +193,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    if (const char* const drv = SDL_GetCurrentVideoDriver()) {
       PLOGI << "SDL video driver: " << drv;
    }
+   SDL_DisableScreenSaver(); // The frontend allows it again once idle (set explicitly as SDL may keep the state of a previous session)
 
    if ((m_playMode == PlayMode::Play) || (m_playMode == PlayMode::CaptureAttract))
       SDL_HideCursor();
@@ -1092,6 +1093,7 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
    g_settingsService.SetTableOverride(&m_ptable->GetSettings());
    m_pluginAPI.PluginUI().ReloadSettings();
    m_playMode = restore ? restore->playMode : playModeOverride ? *playModeOverride : (newTable->m_liveBaseTable ? PlayMode::Play : PlayMode::FullEdit);
+   SDL_DisableScreenSaver(); // Leaving an idle frontend: the screens must stay on
    if (!IsVR())
       ApplyFramePacingSettings();
    if (!sharedBaseTable)
