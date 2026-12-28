@@ -143,6 +143,7 @@ private:
 
    // Jukebox mode state machine and wake-only input capture
    void UpdateJukebox();
+   void UpdateScreenSaver();
    void EnterJukebox();
    void ExitJukebox();
    void AdvanceJukebox();

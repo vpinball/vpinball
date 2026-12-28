@@ -1409,6 +1409,20 @@ std::unique_ptr<VPX::SoundPlayer> FrontendUI::CreateAudioMedia(const std::filesy
    return sound;
 }
 
+// Let the system turn the screens off when the frontend is left unused. The delay after the last interaction
+// is needed as the system idle timer does not see all inputs, notably gamepads
+void FrontendUI::UpdateScreenSaver()
+{
+   constexpr uint32_t interactionHoldMs = 2 * 60 * 1000;
+   const bool allow = FrontendTimeMs() - m_lastInteractionAt >= interactionHoldMs;
+   if (allow == SDL_ScreenSaverEnabled())
+      return;
+   if (allow)
+      SDL_EnableScreenSaver();
+   else
+      SDL_DisableScreenSaver();
+}
+
 void FrontendUI::UpdateTableAudio()
 {
    const Settings &settings = g_settingsService.GetActiveSettings();
@@ -1769,6 +1783,7 @@ void FrontendUI::Update()
 
    UpdateNavView();
    UpdateJukebox();
+   UpdateScreenSaver();
    HandleInput();
    UpdateTableAudio();
    PollCatalogScan();
