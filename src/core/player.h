@@ -230,7 +230,7 @@ private:
    };
    CreationConfig m_creationConfig;
    bool TryRecordInPlaceRestart(PinTable *table, PlayMode playMode, VROverride vr);
-   void SetupAncillaryOutputs(const PinTable *previousTable);
+   void SetupAncillaryOutputs(bool reapplyWindowLayout = false);
 
 public:
    // Saves the used textures cache: the textures drawn by the player, uploaded at load by the next plays. Called at the end of the
@@ -437,6 +437,7 @@ public:
    void SetCloseState(CloseState state);
    void RequestCloseFromOS(); // Window close or quit requested by the OS
    CloseState GetCloseState() const { return m_closing; }
+
 private:
    volatile CloseState m_closing = CS_PLAYING;
 

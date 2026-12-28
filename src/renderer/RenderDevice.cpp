@@ -1864,7 +1864,8 @@ RenderDevice::RenderDevice(
    // It is configured as the playfield display: all of its settings come from the playfield window properties
    if (isVR && !g_isAndroid)
    {
-      VPX::Window* desktopWnd = new VPX::Window("Visual Pinball Desktop Display"s, g_settingsService.GetActiveSettings(), VPXWindowId::VPXWINDOW_Playfield);
+      VPX::Window* desktopWnd
+         = VPX::Window::GetOrCreate("Visual Pinball Desktop Display"s, g_settingsService.GetActiveSettings(), VPXWindowId::VPXWINDOW_Playfield, false, 0, 0, false, true);
 #ifdef ENABLE_BGFX
       // Color and depth format are likely wrong => use the ones selected by the OpenXR backend
       RenderTarget* backbuffer = new RenderTarget(this, SurfaceType::RT_DEFAULT, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, bgfx::TextureFormat::RGBA8, BGFX_INVALID_HANDLE,
@@ -2668,12 +2669,6 @@ RenderDevice::~RenderDevice()
    _fpreset();
 #endif
 
-   // Delete the desktop display window we eventually created in constructor, only now that the render
-   // thread is fully stopped (under BGFX, its swapchain rendering to this window is destroyed by
-   // bgfx::shutdown in the render thread, so the native window must outlive it)
-   if (g_pplayer->IsVR() && m_outputWnd.size() > 1)
-      delete m_outputWnd[1];
-
    assert(m_pendingSharedIndexBuffers.empty());
    assert(m_pendingSharedVertexBuffers.empty());
 }
@@ -2752,6 +2747,16 @@ void RenderDevice::AddWindow(VPX::Window* wnd)
 void RenderDevice::RemoveWindow(VPX::Window* wnd)
 {
    std::erase(m_outputWnd, wnd);
+}
+
+void RenderDevice::ReleaseWindow(VPX::Window* wnd)
+{
+   std::erase(m_outputWnd, wnd);
+   RenderTarget* const backBuffer = wnd->GetBackBuffer();
+   if (backBuffer == nullptr)
+      return;
+   wnd->SetBackBuffer(nullptr);
+   AddEndOfFrameCmd([backBuffer]() { delete backBuffer; });
 }
 
 bool RenderDevice::DepthBufferReadBackAvailable() const

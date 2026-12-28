@@ -52,6 +52,13 @@ Renderer::Renderer(PinTable* const table, VPX::Window* wnd, VideoSyncMode& syncM
 {
    ApplyTableSettings();
 
+   // A new session inherits shared windows which may still present a previous session's content: a session
+   // must either hide or render each of its windows (see RenderOutput::SetMode for hiding), so seed the
+   // rendered state to make the first frame without new content present at least a black clear, replacing
+   // the stale image (see RenderAncillaryWindow). The seed is only consumed for windows visible at startup
+   for (int window = 0; window <= VPXWindowId::VPXWINDOW_Topper; window++)
+      m_ancillaryWndRendered[window].store(true, std::memory_order_relaxed);
+
 #if defined(ENABLE_BGFX)
    constexpr int MSAASamples[] = { 1, 4, 6, 8, 16 };
    const int nMSAASamples = MSAASamples[m_table->GetSettings().GetPlayer_MSAASamples()];

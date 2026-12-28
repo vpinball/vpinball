@@ -326,17 +326,31 @@ TEST_CASE("Frontend ancillary renderer is dropped outside frontend sessions [ren
    frontendTable->AddRef(); // Reference owned by the test
    frontendTable->m_title = "Visual Pinball"s;
    frontendTable->GetSettings().SetIniPath(std::filesystem::path());
+   // Identical backglass window settings in the frontend and played table: transitions must reuse the OS window as-is
+   frontendTable->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_WINDOW, true);
+   frontendTable->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, 320, true);
+   frontendTable->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Backglass, 240, true);
+   frontendTable->GetSettings().SetWindow_WndX(VPXWindowId::VPXWINDOW_Backglass, 64, true);
+   frontendTable->GetSettings().SetWindow_WndY(VPXWindowId::VPXWINDOW_Backglass, 48, true);
 
    CComObject<PinTable>* table;
    CComObject<PinTable>::CreateInstance(&table);
    table->AddRef(); // Reference owned by the test
    TestFileFeedback feedback;
    CHECK(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+   table->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_WINDOW, true);
+   table->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, 320, true);
+   table->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Backglass, 240, true);
+   table->GetSettings().SetWindow_WndX(VPXWindowId::VPXWINDOW_Backglass, 64, true);
+   table->GetSettings().SetWindow_WndY(VPXWindowId::VPXWINDOW_Backglass, 48, true);
 
    struct FrontendSwitchState
    {
       PinTable* frontendTable = nullptr;
       PinTable* table = nullptr;
+      VPX::Window* backglassWindow = nullptr;
+      SDL_Window* backglassCoreWindow = nullptr;
+      uint64_t backglassRevision = 0;
       int phase = 0; // 0: waiting for the frontend renderer, 1: switching to play, 2: switching back to the frontend, 3: done, 4: timed out
    } state;
    state.frontendTable = frontendTable;
@@ -344,6 +358,14 @@ TEST_CASE("Frontend ancillary renderer is dropped outside frontend sessions [ren
 
    msgpi_msg_callback onPrepareFrame = [](const unsigned int msgId, void* context, void* msgData)
    {
+      const auto checkBackglassReused = [](const Player* player, const FrontendSwitchState* state)
+      {
+         VPX::Window* const outputWindow = player->m_backglassOutput.GetWindow();
+         CHECK(outputWindow == state->backglassWindow);
+         if (outputWindow != nullptr)
+            CHECK(outputWindow->GetCore() == state->backglassCoreWindow);
+         CHECK(state->backglassWindow->GetConfigurationRevision() == state->backglassRevision);
+      };
       FrontendSwitchState* state = reinterpret_cast<FrontendSwitchState*>(context);
       Player* const player = g_pplayer;
       const uint64_t frame = player->m_overall_frames;
@@ -362,6 +384,16 @@ TEST_CASE("Frontend ancillary renderer is dropped outside frontend sessions [ren
             break;
          CHECK(player->m_ptable == state->frontendTable);
          CHECK(player->m_playMode == Player::PlayMode::Frontend);
+         CHECK(player->m_backglassOutput.GetMode() == VPX::RenderOutput::OM_WINDOW);
+         state->backglassWindow = player->m_backglassOutput.GetWindow();
+         CHECK(state->backglassWindow != nullptr);
+         if (state->backglassWindow == nullptr)
+         {
+            state->phase = 4;
+            break;
+         }
+         state->backglassCoreWindow = state->backglassWindow->GetCore();
+         state->backglassRevision = state->backglassWindow->GetConfigurationRevision();
          state->table->AddRef(); // Reference adopted by the session switch
          player->RequestSessionRestart(state->table, Player::PlayMode::Play, Player::VROverride::Auto, false, nullptr);
          state->phase = 1;
@@ -372,6 +404,7 @@ TEST_CASE("Frontend ancillary renderer is dropped outside frontend sessions [ren
             break;
          CHECK(player->m_playMode == Player::PlayMode::Play);
          CHECK_FALSE(hasFrontendRenderer);
+         checkBackglassReused(player, state);
          state->phase = 2;
          player->SetCloseState(Player::CS_STOP_PLAY);
          break;
@@ -380,6 +413,7 @@ TEST_CASE("Frontend ancillary renderer is dropped outside frontend sessions [ren
          if (player->m_ptable != state->frontendTable || !hasFrontendRenderer)
             break;
          CHECK(player->m_playMode == Player::PlayMode::Frontend);
+         checkBackglassReused(player, state);
          state->phase = 3;
          player->SetCloseState(Player::CS_STOP_PLAY);
          break;
