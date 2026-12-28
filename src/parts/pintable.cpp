@@ -4248,7 +4248,7 @@ VPX::Sound *PinTable::ImportSound(const std::filesystem::path &filename)
    return pps;
 }
 
-void PinTable::RemoveSound(VPX::Sound *const pps)
+VPX::Sound *PinTable::DetachSound(VPX::Sound *const pps)
 {
    RemoveFromVectorSingle(m_vsound, pps);
 
@@ -4256,8 +4256,16 @@ void PinTable::RemoveSound(VPX::Sound *const pps)
    if (g_pplayer && g_pplayer->m_audioPlayer)
       g_pplayer->m_audioPlayer->ReleaseSound(pps);
 
-   delete pps;
+   return pps;
 }
+
+void PinTable::AttachSound(VPX::Sound *const pps)
+{
+   assert(FindIndexOf(m_vsound, pps) == -1);
+   m_vsound.push_back(pps);
+}
+
+void PinTable::RemoveSound(VPX::Sound *const pps) { delete DetachSound(pps); }
 
 void PinTable::AddFont(PinFont *const ppf)
 {
@@ -5324,11 +5332,13 @@ Texture *PinTable::FindImageByContent(const Texture *const image) const
    return it != m_vimage.end() ? *it : nullptr;
 }
 
-void PinTable::RemoveImage(Texture * const ppi)
+Texture *PinTable::DetachImage(Texture *const ppi)
 {
    RemoveFromVectorSingle(m_vimage, ppi);
+   if (m_liveBaseTable)
+      RemoveFromVectorSingle(m_vliveimage, ppi); // Images imported into a live copy are owned through this list
 
-   // The lookup table must not keep pointing at the deleted image: drop its entry, or hand it to another image of the same name
+   // The lookup table must not keep pointing at the detached image: drop its entry, or hand it to another image of the same name
    if (const auto it = m_textureMap.find(ppi->m_name); it != m_textureMap.end() && it->second == ppi)
    {
       const auto other = std::ranges::find_if(m_vimage, [ppi](const Texture *image) { return StrCompareNoCase(image->m_name, ppi->m_name); });
@@ -5342,8 +5352,21 @@ void PinTable::RemoveImage(Texture * const ppi)
    if (g_pplayer && g_pplayer->m_renderer)
       g_pplayer->m_renderer->m_renderDevice->m_texMan.UnloadTexture(ppi);
 
-   delete ppi;
+   return ppi;
 }
+
+void PinTable::AttachImage(Texture *const ppi)
+{
+   assert(FindIndexOf(m_vimage, ppi) == -1);
+   m_vimage.push_back(ppi);
+   // As in ImportImage: GetImage looks images up in the texture map once it is set up (play, live editor)
+   if ((m_liveBaseTable || !m_textureMap.empty()) && m_textureMap.find(ppi->m_name) == m_textureMap.end())
+      m_textureMap[ppi->m_name] = ppi;
+   if (m_liveBaseTable)
+      m_vliveimage.push_back(ppi);
+}
+
+void PinTable::RemoveImage(Texture *const ppi) { delete DetachImage(ppi); }
 
 bool PinTable::IsMaterialNameUnique(const string &name) const
 {
@@ -5398,12 +5421,32 @@ void PinTable::AddMaterial(Material * const pmat)
    m_materials.push_back(pmat);
 }
 
-void PinTable::RemoveMaterial(Material * const pmat)
+Material *PinTable::DetachMaterial(Material *const pmat)
 {
    RemoveFromVectorSingle(m_materials, pmat);
 
-   delete pmat;
+   // As for images, the playback lookup table must not keep pointing at the detached material
+   if (const auto it = m_materialMap.find(pmat->m_name); it != m_materialMap.end() && it->second == pmat)
+   {
+      const auto other = std::ranges::find_if(m_materials, [pmat](const Material *material) { return StrCompareNoCase(material->m_name, pmat->m_name); });
+      if (other != m_materials.end())
+         it->second = *other;
+      else
+         m_materialMap.erase(it);
+   }
+
+   return pmat;
 }
+
+void PinTable::AttachMaterial(Material *const pmat)
+{
+   assert(FindIndexOf(m_materials, pmat) == -1);
+   m_materials.push_back(pmat);
+   if (!m_materialMap.empty() && m_materialMap.find(pmat->m_name) == m_materialMap.end())
+      m_materialMap[pmat->m_name] = pmat;
+}
+
+void PinTable::RemoveMaterial(Material *const pmat) { delete DetachMaterial(pmat); }
 
 bool PinTable::GetImageLink(const Texture * const ppi) const
 {

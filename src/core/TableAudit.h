@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+class Collection;
 class IEditable;
 class Material;
 class PinTable;
@@ -34,6 +35,7 @@ struct TableAuditItem
    string details; // Longer explanation for a details pane (may be the same as summary)
    // Subject for navigation/selection (at most one set):
    IEditable *part = nullptr;
+   Collection *collection = nullptr;
    Texture *image = nullptr;
    VPX::Sound *sound = nullptr;
    Material *material = nullptr;
