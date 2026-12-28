@@ -41,6 +41,7 @@ public:
    float GetRotation(const int viewportWidth, const int viewportHeight, const bool applyDisplayRotation) const;
    float GetRotation(const float viewportAspect, const bool applyDisplayRotation) const;
    static float NormalizeViewportRotation(float rotation);
+   static float GetDisplayRotation(const Settings& appSettings, const ViewSetupID id, const float viewportAspect); // For the UI alone, without a table view
 
    static int2 GetUnsquashedViewport(const StereoMode mode, const int viewportWidth, const int viewportHeight);
 

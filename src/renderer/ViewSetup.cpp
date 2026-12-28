@@ -312,6 +312,15 @@ float ViewSetup::GetRotation(const float viewportAspect, const bool applyDisplay
    return rotation;
 }
 
+float ViewSetup::GetDisplayRotation(const Settings& appSettings, const ViewSetupID id, const float viewportAspect)
+{
+   ViewSetup displaySetup;
+   // Like when playing, the cabinet autofit always follows the display orientation
+   if (id != ViewSetupID::Cabinet || appSettings.GetPlayer_CabinetAutofitMode() == 0)
+      displaySetup.ApplyTableOverrideSettings(appSettings, id);
+   return displaySetup.GetRotation(viewportAspect, id == ViewSetupID::Cabinet);
+}
+
 float ViewSetup::NormalizeViewportRotation(float rotation)
 {
    if (!std::isfinite(rotation))

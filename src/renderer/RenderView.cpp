@@ -3,6 +3,7 @@
 #include "core/stdafx.h"
 #include "RenderView.h"
 
+#include "core/SettingsService.h"
 #include "core/player.h"
 #include "math/bluenoise.h"
 #include "math/math.h"
@@ -404,10 +405,13 @@ void RenderView::EnsureLayout()
    // A view outputting to a sub-rect of its target (editor panes) is framed on its own aspect, not the display's
    const float aspect = GetDisplayAspectRatio();
    const bool applyDisplayRotation = mode == ViewSetupID::Cabinet;
-   const float outputRotation = viewSetup.GetRotation(aspect, applyDisplayRotation);
+   // While the editor areas own the frame, the primary view only shows the UI: it follows the display as set up by the
+   // user, not the rotation stored in the edited table, which was made for the display of its author
+   const bool uiOnly = m_kind == Kind::Player && !m_renderScene;
+   const float outputRotation = uiOnly ? ViewSetup::GetDisplayRotation(g_settingsService.GetAppSettings(), mode, aspect) : viewSetup.GetRotation(aspect, applyDisplayRotation);
    int outputWidth, outputHeight;
    GetOutputAreaSize(outputWidth, outputHeight);
-   assert(fabsf(outputRotation - viewSetup.GetRotation(outputWidth, outputHeight, applyDisplayRotation)) < 0.001f);
+   assert(uiOnly || fabsf(outputRotation - viewSetup.GetRotation(outputWidth, outputHeight, applyDisplayRotation)) < 0.001f);
    m_outputOrientation = static_cast<int>(roundf(outputRotation / 90.f)) % 4;
    if (m_outputOrientation < 0)
       m_outputOrientation += 4;

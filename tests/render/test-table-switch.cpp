@@ -12,6 +12,7 @@
 
 #include "plugins/MsgPluginManager.h"
 #include "renderer/Renderer.h"
+#include "ui/live/LiveUI.h"
 using namespace MsgPI;
 
 // In-place table switching across unrelated tables: playing a first table, the session is switched
@@ -311,6 +312,101 @@ TEST_CASE("In-place table switch inside a live-copy chain preserves scene lighti
 
    CHECK(state.phase == 3);
    table->Release();
+}
+
+namespace
+{
+
+struct EditorOrientationState
+{
+   PinTable* table = nullptr;
+   int phase = 0; // 0: editing the first table, 1: switching to the second one, 2: editing it, 3: done
+   uint64_t phaseFrame = 0;
+};
+
+} // namespace
+
+// The view setup of a table holds the rotation needed by the display of its author: it must not turn the editor
+TEST_CASE("The editor follows the display orientation and not the edited table [render]")
+{
+   ResetVPX();
+#if defined(ENABLE_BGFX) // The backend setting only exists with BGFX
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend("Vulkan"s, false);
+#endif
+
+   Settings& appSettings = g_settingsService.GetAppSettings();
+   appSettings.SetPlayer_BGSet(1, false); // Cabinet, on a portrait display
+   appSettings.SetWindow_Width(VPXWindowId::VPXWINDOW_Playfield, 360, false);
+   appSettings.SetWindow_Height(VPXWindowId::VPXWINDOW_Playfield, 640, false);
+
+   CComObject<PinTable>* tables[2];
+   for (CComObject<PinTable>*& table : tables)
+   {
+      CComObject<PinTable>::CreateInstance(&table);
+      table->AddRef(); // Reference owned by the test
+      TestFileFeedback feedback;
+      CHECK(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+   }
+   ViewSetup& landscapeSetup = tables[1]->GetViewSetup(ViewSetupID::Cabinet);
+   landscapeSetup.mMode = ViewLayoutMode::Legacy;
+   landscapeSetup.mViewportRotation = 270.f;
+   EditorOrientationState state;
+   state.table = tables[1];
+
+   msgpi_msg_callback onPrepareFrame = [](const unsigned int msgId, void* context, void* msgData)
+   {
+      EditorOrientationState* state = static_cast<EditorOrientationState*>(context);
+      Player* const player = g_pplayer;
+      const uint64_t frame = player->m_overall_frames;
+      if (frame > 3000)
+         player->SetCloseState(Player::CS_STOP_PLAY);
+      switch (state->phase)
+      {
+      case 0:
+         if (frame < 10)
+            break;
+         CHECK(player->m_liveUI->IsEditorUIOpened());
+         CHECK(player->m_liveUI->GetUIOrientation() == 0);
+         state->table->AddRef(); // Reference adopted by the session switch
+         player->RequestSessionRestart(state->table, Player::PlayMode::FullEdit, Player::VROverride::Auto, false, nullptr);
+         state->phase = 1;
+         break;
+
+      case 1:
+         if (player->m_ptable != state->table)
+            break;
+         state->phaseFrame = frame;
+         state->phase = 2;
+         break;
+
+      case 2:
+         if (frame < state->phaseFrame + 10)
+            break;
+         CHECK(player->m_liveUI->IsEditorUIOpened());
+         CHECK(player->m_liveUI->GetUIOrientation() == 0);
+         // The view of the table itself still has its rotation, when it covers the window
+         player->m_renderer->GetPrimaryView()->SetRenderScene(true);
+         CHECK(player->m_renderer->GetPrimaryView()->GetOutputOrientation() == 3);
+         state->phase = 3;
+         player->SetCloseState(Player::CS_STOP_PLAY);
+         break;
+
+      default: break;
+      }
+   };
+
+   LoadProgress loadProgress;
+   auto player = std::make_unique<Player>(tables[0], Player::PlayMode::FullEdit, loadProgress);
+   const unsigned int onPrepareFrameMsgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+   player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), onPrepareFrameMsgId, onPrepareFrame, &state);
+   player->GameLoop();
+   player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(onPrepareFrameMsgId, onPrepareFrame, &state);
+   player->m_pluginManager.GetMsgAPI().ReleaseMsgID(onPrepareFrameMsgId);
+   player = nullptr;
+   CHECK(state.phase == 3);
+
+   for (CComObject<PinTable>* table : tables)
+      table->Release();
 }
 
 TEST_CASE("Frontend ancillary renderer is dropped outside frontend sessions [render]")

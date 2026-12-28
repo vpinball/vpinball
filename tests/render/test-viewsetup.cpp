@@ -68,6 +68,32 @@ TEST_CASE("ViewSetup viewport rotation")
    }
 }
 
+TEST_CASE("ViewSetup: rotation of a display showing no table view")
+{
+   constexpr float landscape = 1920.f / 1080.f, portrait = 1080.f / 1920.f;
+   Settings settings;
+   CHECK(ViewSetup::GetDisplayRotation(settings, ViewSetupID::Desktop, landscape) == 0.f);
+   CHECK(ViewSetup::GetDisplayRotation(settings, ViewSetupID::Desktop, portrait) == 0.f);
+   CHECK(ViewSetup::GetDisplayRotation(settings, ViewSetupID::Cabinet, landscape) == 270.f);
+   CHECK(ViewSetup::GetDisplayRotation(settings, ViewSetupID::Cabinet, portrait) == 0.f);
+
+   // The user display is mounted the other way
+   settings.SetTableOverride_ViewCabRotation(90.f, false);
+   CHECK(ViewSetup::GetDisplayRotation(settings, ViewSetupID::Cabinet, landscape) == 90.f);
+   CHECK(ViewSetup::GetDisplayRotation(settings, ViewSetupID::Desktop, landscape) == 0.f);
+
+   // The autofit does not use the rotation setting
+   settings.SetPlayer_CabinetAutofitMode(1, false);
+   CHECK(ViewSetup::GetDisplayRotation(settings, ViewSetupID::Cabinet, landscape) == 270.f);
+
+   // A table played before does not matter
+   settings.Reset();
+   ViewSetup tableSetup;
+   tableSetup.mViewportRotation = 180.f;
+   tableSetup.ApplyTableOverrideSettings(settings, ViewSetupID::Cabinet);
+   CHECK(ViewSetup::GetDisplayRotation(settings, ViewSetupID::Cabinet, landscape) == 270.f);
+}
+
 // The 3 views of a table are saved one after the other in the same settings (POV export, -Pov command line)
 TEST_CASE("ViewSetup: saving a view keeps the other ones")
 {

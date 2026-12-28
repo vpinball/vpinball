@@ -91,7 +91,14 @@ public:
    bool UseColumnInterlacedStereo() const; // Interlaced stereo reaches the display panel as columns instead of rows (display rotated by an odd quarter turn)
 
    // Pipeline features (what the view's record performs; replaces the VR desktop render's hardcoded differences)
-   void SetRenderScene(const bool render) { m_renderScene = render; }
+   void SetRenderScene(const bool render)
+   {
+      if (m_renderScene != render)
+      {
+         m_renderScene = render;
+         InvalidateLayout(); // The output orientation of the primary view depends on it
+      }
+   }
    bool IsRenderingScene() const { return m_renderScene; } // False: nothing is recorded for the view, except that the primary view still
    // clears the output and ticks the game logic while the editor areas own the frame, see RenderView::Render
    void SetRenderOverlay3D(const bool render) { m_renderOverlay3D = render; } // Record LiveUI's 3D overlays (editor gizmos, selection,...)
