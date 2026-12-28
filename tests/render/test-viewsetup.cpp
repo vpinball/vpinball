@@ -78,7 +78,7 @@ TEST_CASE("ViewSetup: saving a view keeps the other ones")
       viewSetup.mMode = ViewLayoutMode::Camera;
       viewSetup.mSceneScaleX = 1.25f + 0.25f * static_cast<float>(id);
       viewSetup.mFOV = 30.f + static_cast<float>(id);
-      viewSetup.SaveToTableOverrideSettings(settings, static_cast<ViewSetupID>(id));
+      viewSetup.SaveToSettings(settings, static_cast<ViewSetupID>(id), false);
    }
    for (int id = 0; id < static_cast<int>(ViewSetupID::Count); id++)
    {

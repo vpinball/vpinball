@@ -200,9 +200,7 @@ ExportPOVCommand::ExportPOVCommand(const std::filesystem::path& tableFilename)
 void ExportPOVCommand::Execute()
 {
    CComObject<PinTable>* table = LoadTable();
-   for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
-      table->GetViewSetup(static_cast<ViewSetupID>(i)).SaveToTableOverrideSettings(table->GetSettings(), static_cast<ViewSetupID>(i));
-   table->GetSettings().Save();
+   table->ExportBackdropPOV(table->GetSettingsFileName());
    table->Release();
 }
 

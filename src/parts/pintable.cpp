@@ -4730,7 +4730,7 @@ void PinTable::ImportBackdropPOV(const std::filesystem::path &filename, const bo
          {
             ViewSetup vs;
             vs.ApplyTableOverrideSettings(settings, static_cast<ViewSetupID>(id));
-            vs.SaveToTableOverrideSettings(settings, static_cast<ViewSetupID>(id));
+            vs.SaveToSettings(settings, static_cast<ViewSetupID>(id), false);
          }
          else
             mViewSetups[id].ApplyTableOverrideSettings(settings, static_cast<ViewSetupID>(id));
@@ -4938,7 +4938,7 @@ void PinTable::ExportBackdropPOV(const std::filesystem::path &filename) const
    // Save view setups (only overriden properties if we are given a reference view setup set)
    Settings settings;
    for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
-      mViewSetups[i].SaveToTableOverrideSettings(settings, static_cast<ViewSetupID>(i));
+      mViewSetups[i].SaveToSettings(settings, static_cast<ViewSetupID>(i), false);
    if (settings.IsModified())
    {
       settings.SetIniPath(filename);
