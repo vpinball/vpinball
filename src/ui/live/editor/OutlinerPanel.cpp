@@ -26,6 +26,7 @@ namespace VPX::EditorUI
 
 std::shared_ptr<EditorUIPart> OutlinerPanel::m_anchor;
 std::shared_ptr<EditorUIPart> OutlinerPanel::m_savedAnchor;
+int OutlinerPanel::m_focusFrame = -2;
 
 
 template <class T> static std::vector<T> SortedCaseInsensitive(std::vector<T> &list, const std::function<string(T)> &map)
@@ -495,6 +496,54 @@ void OutlinerPanel::FrameSelection()
       m_revealResource = true;
 }
 
+void OutlinerPanel::SelectViewSetup(const ViewSetupID mode)
+{
+   // Selecting a camera setup only marks the selection: the preview panes adopt the mode (the
+   // primary view is never switched)
+   if (mode == ViewSetupID::Count)
+      m_editor.ClearSelection(); // Editor camera: preview panes follow the table's mode
+   else
+      m_editor.SetSelection(Selection::Camera(mode));
+   for (const auto &[id, view] : m_editor.m_areaViews)
+      if (auto *const vp = dynamic_cast<ViewportPane *>(view.get()); vp != nullptr && vp->m_viewType == ViewMode::PreviewCam)
+         vp->m_viewMode = mode;
+}
+
+void OutlinerPanel::NavigateRows()
+{
+   const ImGuiIO &io = ImGui::GetIO();
+   if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || io.WantTextInput)
+      return;
+   m_focusFrame = ImGui::GetFrameCount();
+   const int step = ImGui::IsKeyPressed(ImGuiKey_DownArrow) ? 1 : ImGui::IsKeyPressed(ImGuiKey_UpArrow) ? -1 : 0;
+   if (step == 0 || m_rows.empty() || io.KeyCtrl || io.KeyShift || io.KeyAlt)
+      return;
+   const int count = static_cast<int>(m_rows.size());
+   const auto current = std::ranges::find(m_rows, m_editor.m_selection, &Row::selection);
+   // Without a listed selection, start from the first (Down) or last (Up) row
+   const int index = current == m_rows.end() ? (step > 0 ? 0 : count - 1) : std::clamp(static_cast<int>(current - m_rows.begin()) + step, 0, count - 1);
+   const Row &row = m_rows[index];
+   const Selection &selection = row.selection;
+   switch (selection.GetType())
+   {
+   case Selection::S_NONE:
+   case Selection::S_CAMERA: SelectViewSetup(selection.GetCamera()); break;
+   default:
+      m_editor.SetSelection(selection);
+      // Shift+click ranges start from the row reached with the keyboard
+      if (selection.GetType() == Selection::S_EDITABLE)
+         m_anchor = selection.GetPart();
+      else if (selection.GetType() == Selection::S_MATERIAL)
+         m_editor.m_outlinerMaterialAnchor = selection.GetMaterial();
+      else if (selection.GetType() == Selection::S_IMAGE)
+         m_editor.m_outlinerImageAnchor = selection.GetImage();
+      else if (selection.GetType() == Selection::S_SOUND)
+         m_editor.m_outlinerSoundAnchor = selection.GetSound();
+      break;
+   }
+   ImGui::ScrollToRect(ImGui::GetCurrentWindow(), ImRect(row.min, row.max));
+}
+
 void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
 {
    EditorUI &editor = m_editor;
@@ -668,6 +717,7 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
    // The tree scrolls under the header
    ImGui::BeginChild("##OutlinerTree", ImVec2(0.f, 0.f), ImGuiChildFlags_None);
    m_openNodeCount = 0;
+   m_rows.clear();
 
    // Drag & drop of parts and part groups to move them between groups (not supported in inspection
    // mode as the inspected table is a live copy). The drag payload is just a marker: the moved parts
@@ -776,6 +826,7 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
       const bool inactiveSel = rowSelected && edit != editor.m_selection.GetPart();
       PushRowColors(rowSelected, inactiveSel);
       const bool clicked = ImGui::Selectable(("##Outliner"s + std::to_string(itemCounter++)).c_str(), rowSelected, ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick);
+      AddRow(Selection(edit));
       ImGui::PopStyleColor(3);
       {
          // The highlight spans the whole row: the part left of the selectable (the tree indentation) gets the same color
@@ -991,6 +1042,7 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
                      ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::V(EditorTheme::TextFaint));
                   opened = ChevronTreeNode(groupLabel.c_str(), ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_SpanFullWidth | (isPartSelected(edit) ? ImGuiTreeNodeFlags_Selected : 0),
                      icon, isNewPartTarget);
+                  AddRow(Selection(edit));
                   if (groupHidden)
                      ImGui::PopStyleColor();
                   ImGui::PopStyleColor(3);
@@ -1174,6 +1226,7 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
             Selection sel(probe);
             if (ImGui::Selectable((ICON_LC_LENS " "s + probe->GetName()).c_str(), editor.m_selection == sel))
                editor.SetSelection(sel);
+            AddRow(sel);
             if (m_revealResource && editor.m_selection == sel && !ImGui::IsItemVisible())
                ImGui::SetScrollHereY();
             if (const MenuPopupPadding menuPad; ImGui::BeginPopupContextItem())
@@ -1210,6 +1263,7 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
             ImGui::PushID(collection);
             if (ImGui::Selectable((ICON_LC_LAYERS " "s + collection->m_name + "##collection"s).c_str(), editor.m_selection == sel))
                editor.SetSelection(sel);
+            AddRow(sel);
             if (m_revealResource && editor.m_selection == sel && !ImGui::IsItemVisible())
                ImGui::SetScrollHereY();
             if (const MenuPopupPadding menuPad; ImGui::BeginPopupContextItem())
@@ -1225,19 +1279,9 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
          ImGui::SetNextItemOpen(true);
       if (ChevronTreeNode(ICON_LC_VIDEO " View Setups"))
       {
-         // Selecting a camera setup only marks the selection: the preview panes adopt the mode (the
-         // primary view is never switched)
-         const auto setPreviewMode = [&editor](const ViewSetupID mode)
-         {
-            for (const auto &[id, view] : editor.m_areaViews)
-               if (auto *const vp = dynamic_cast<ViewportPane *>(view.get()); vp != nullptr && vp->m_viewType == ViewMode::PreviewCam)
-                  vp->m_viewMode = mode;
-         };
          if (ImGui::Selectable(ICON_LC_VIDEO " Editor Camera", editor.m_selection.GetType() == Selection::S_NONE))
-         {
-            editor.ClearSelection();
-            setPreviewMode(ViewSetupID::Count); // Editor camera: preview panes follow the table's mode
-         }
+            SelectViewSetup(ViewSetupID::Count);
+         AddRow(Selection());
          static constexpr struct
          {
             ViewSetupID id;
@@ -1248,16 +1292,17 @@ void OutlinerPanel::RenderPane(const AreaRect &rect, const int leafId)
             { ViewSetupID::FullSingleScreen, ICON_LC_VIDEO " Preview: Full Single Screen" },
          };
          for (const auto &preview : previews)
+         {
             if (ImGui::Selectable(preview.name, editor.m_selection == Selection::Camera(preview.id)))
-            {
-               editor.SetSelection(Selection::Camera(preview.id));
-               setPreviewMode(preview.id);
-            }
+               SelectViewSetup(preview.id);
+            AddRow(Selection::Camera(preview.id));
+         }
          ImGui::TreePop();
       }
       m_revealResource = false;
       ImGui::PopID();
    }
+   NavigateRows();
    if (m_deferredMenuAction)
    {
       // Context menu actions mutate the resource/part lists: they only run once tree iteration is over
@@ -1329,6 +1374,7 @@ void OutlinerPanel::RenderResourceList(
       if (inactiveSel)
          PushInactiveSelectionColor();
       const bool clicked = ImGui::Selectable((icon + " "s + nameOf(item)).c_str(), selected);
+      AddRow(Selection(item));
       if (inactiveSel)
          ImGui::PopStyleColor(3);
       if (m_revealResource && editor.m_selection == Selection(item) && !ImGui::IsItemVisible())
@@ -1399,6 +1445,6 @@ void OutlinerPanel::AppendStatusHints(vector<StatusHint> &hints) const
       hints = { { "Drop", "Move to Group" } };
    else
       hints = { { ICON_LC_MOUSE_LEFT, "Select" }, { mod + "+" ICON_LC_MOUSE_LEFT, "Toggle" }, { "Shift+" ICON_LC_MOUSE_LEFT, "Range" }, { ICON_LC_MOUSE_RIGHT, "Menu" },
-         { "Drag", "Move to Group" }, { mod + "+F", "Search" } };
+         { "Drag", "Move to Group" }, { ICON_LC_ARROW_UP ICON_LC_ARROW_DOWN, "Navigate" }, { mod + "+F", "Search" } };
 }
 }

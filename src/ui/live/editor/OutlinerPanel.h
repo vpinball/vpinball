@@ -39,6 +39,8 @@ public:
 
    void FocusFilter() { m_focusFilter = true; } // Ctrl+F: type a filter right away
    void FrameSelection(); // '.' over the panel: reveal the selection in the tree (Blender's View Selected)
+   // An outliner had the keyboard focus this frame or the previous one: it owns the Up/Down arrows
+   static bool HasKeyboardFocus() { return m_focusFrame >= ImGui::GetFrameCount() - 1; }
 
    // Default width of a newly hosted panel in logical pixels (scaled by the UI DPI)
    static constexpr float PaneWidth = 240.f;
@@ -68,6 +70,16 @@ public:
    static constexpr uint32_t AllTypesMask = (1u << 12) - 1u;
 
 private:
+   // A selectable row drawn this frame, for Up/Down arrow navigation
+   struct Row
+   {
+      Selection selection;
+      ImVec2 min, max;
+   };
+   void AddRow(const Selection &selection) { m_rows.push_back({ selection, ImGui::GetItemRectMin(), ImGui::GetItemRectMax() }); } // For the last submitted item
+   void NavigateRows(); // Up/Down arrows of the focused panel select the previous/next row
+   void SelectViewSetup(ViewSetupID mode); // View setup row (ViewSetupID::Count for the editor camera)
+
    // Filter text split in lowercase tokens: 'n:x' or bare words (name contains), 't:x' (type starts with), 'm:x' (material contains)
    struct FilterTokens
    {
@@ -97,6 +109,9 @@ private:
    template <class T>
    void RenderResourceList(
       const char *label, const char *icon, vector<T *> &items, vector<T *> &multiSel, T *&anchor, const std::function<string(T *)> &nameOf, const std::function<void(T *)> &menuItems);
+
+   static int m_focusFrame; // Last ImGui frame an outliner had the keyboard focus
+   vector<Row> m_rows;
 
    string m_filter;
    bool m_focusFilter = false;

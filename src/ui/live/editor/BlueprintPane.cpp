@@ -1132,7 +1132,7 @@ void BlueprintPane::RenderUI(ImDrawList* const overlayDrawList)
          FrameSelection(); // Frame the selection (Blender's View Selected)
       else if (ImGui::IsKeyPressed(ImGuiKey_Home) && !io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
          FitTable(); // Fit the whole table (Blender's View All)
-      else if (!io.WantTextInput && editor.IsSelectionInViewDomain(false)
+      else if (!io.WantTextInput && !OutlinerPanel::HasKeyboardFocus() && editor.IsSelectionInViewDomain(false)
          && (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true) || ImGui::IsKeyPressed(ImGuiKey_RightArrow, true) || ImGui::IsKeyPressed(ImGuiKey_UpArrow, true)
             || ImGui::IsKeyPressed(ImGuiKey_DownArrow, true)))
       {
