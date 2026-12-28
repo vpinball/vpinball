@@ -12,20 +12,29 @@ bool IsINIWhitespace(const char c) { return c == ' ' || c == '\t' || c == '\n' |
 
 bool IsEncodedINIString(const string& value) { return value.size() >= 2 && value.front() == '"' && value.back() == '"'; }
 
-string DecodeINIString(const string& value) { return IsEncodedINIString(value) ? value.substr(1, value.size() - 2) : value; }
+// Whether a value needs an outer quote pair to survive the INI file (the reader trims whitespace)
+bool NeedsINIQuotes(const string& value) { return !value.empty() && (IsINIWhitespace(value.front()) || IsINIWhitespace(value.back()) || IsEncodedINIString(value)); }
+
+// Strips the outer quotes of an encoded value, or of a hand-quoted one without inner quotes (e.g. "C:\Tables"). Other quoted
+// values are kept, as older versions saved them raw (e.g. the command line "C:\editor.exe" "{file}")
+string DecodeINIString(const string& value)
+{
+   if (!IsEncodedINIString(value))
+      return value;
+   string inner = value.substr(1, value.size() - 2);
+   if (inner.find('"') == string::npos || NeedsINIQuotes(inner))
+      return inner;
+   return value;
+}
 
 string EncodeINIString(const string& value)
 {
-   if (value.empty())
-      return value;
-   const bool needsEncoding = IsINIWhitespace(value.front()) || IsINIWhitespace(value.back()) || IsEncodedINIString(value);
-   if (!needsEncoding)
-      return value;
-   string encoded;
-   encoded.reserve(value.size() + 2);
-   encoded += '"';
-   encoded += value;
-   encoded += '"';
+   // The INI file is line based: line breaks are saved as spaces
+   string encoded = value;
+   std::ranges::replace(encoded, '\n', ' ');
+   std::ranges::replace(encoded, '\r', ' ');
+   if (NeedsINIQuotes(encoded))
+      encoded = '"' + encoded + '"';
    return encoded;
 }
 

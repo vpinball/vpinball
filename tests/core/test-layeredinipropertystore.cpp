@@ -185,6 +185,47 @@ TEST_CASE("LayeredINIPropertyStore")
       CHECK(loaded.GetString(ids.stringProp) == value);
    }
 
+   SUBCASE("raw values with inner quotes from older versions are kept as written")
+   {
+      for (const string value : { "\"C:\\Program Files\\Notepad++\\notepad++.exe\" \"{file}\""s, "\"a\" \"b\""s })
+      {
+         PropertyRegistry registry;
+         const auto ids = RegisterTestProps(registry);
+         const std::filesystem::path iniPath = GetTestTmpDir() / "layered-store-raw-quotes.ini";
+         {
+            std::ofstream ini(iniPath);
+            ini << "[TestGroup]\nStringProp = " << value << "\n";
+         }
+         LayeredINIPropertyStore loaded(registry);
+         loaded.SetIniPath(iniPath);
+         CHECK(loaded.Load());
+         CHECK(loaded.GetString(ids.stringProp) == value);
+
+         // And they round-trip through a save
+         loaded.Save();
+         LayeredINIPropertyStore reloaded(registry);
+         reloaded.SetIniPath(iniPath);
+         CHECK(reloaded.Load());
+         CHECK(reloaded.GetString(ids.stringProp) == value);
+      }
+   }
+
+   SUBCASE("line breaks are saved as spaces")
+   {
+      PropertyRegistry registry;
+      const auto ids = RegisterTestProps(registry);
+      const std::filesystem::path iniPath = GetTestTmpDir() / "layered-store-line-breaks.ini";
+      LayeredINIPropertyStore store(registry);
+      store.SetIniPath(iniPath);
+      store.Set(ids.stringProp, "first\r\nsecond\n"s);
+      store.Save();
+
+      LayeredINIPropertyStore loaded(registry);
+      loaded.SetIniPath(iniPath);
+      CHECK(loaded.Load());
+      CHECK(loaded.GetString(ids.stringProp) == "first  second "s);
+   }
+
    SUBCASE("string looking like an encoded value round-trips")
    {
       PropertyRegistry registry;
