@@ -207,6 +207,10 @@ private:
       std::unordered_map<size_t, float> listScroll; // Scroll offset in rows of the table list elements
       std::shared_ptr<Sampler> wheelEmpty; // Placeholder drawn in wheel cells without media
       std::filesystem::path wheelEmptyPath; // Kept for the async load fade ins
+      // Wheel art kept requested while attract mode hides the wheel: the slot range around the
+      // selection and the decode size of the last drawn wheel (0 until the wheel is drawn)
+      int wheelKeepMin = 0, wheelKeepMax = -1;
+      unsigned int wheelDecodeSize = 0;
    };
    void UpdateTheme();
    ThemeOutput &GetThemeOutput(ThemeDisplay display, float targetAspect);
@@ -215,6 +219,7 @@ private:
    void DrawMediaElement(ThemeOutput &output, size_t index, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size);
    void DrawTextElement(ThemeOutput &output, const FrontendTheme::TextElement &element, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size);
    void DrawWheelElement(ThemeOutput &output, const FrontendTheme::WheelElement &element, const ImVec2 &pos, const ImVec2 &size);
+   void KeepWheelMediaLoaded(const ThemeOutput &output);
    void DrawListElement(ThemeOutput &output, size_t index, const FrontendTheme::ListElement &element, const ImVec2 &pos, const ImVec2 &size);
    // The desktop chrome's bottom hint bar: contextual navigation hints drawn as input chips
    // followed by help text, sized and styled by the shared desktop rendering
