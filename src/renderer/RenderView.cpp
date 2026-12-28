@@ -2243,7 +2243,7 @@ void RenderView::Render()
    rd->m_ballShader->SetTexture(ShaderUniform::tex_ball_playfield, GetPreviousBackBufferTexture()->GetColorSampler());
 
    // If using static prerendering, apply nudging by shaking the screen (otherwise, apply table displacement)
-   if (!IsMirror() && !m_disableStaticPrepass && r->m_visualNudgeStrength > 0.0f && g_pplayer->m_playMode != Player::PlayMode::CaptureAttract)
+   if (!IsMirror() && IsUsingStaticPrepass() && r->m_visualNudgeStrength > 0.0f && g_pplayer->m_playMode != Player::PlayMode::CaptureAttract)
    {
       // FIXME Screen offset is applied in clip space (-1..1, -1..1) independently of the output resolution resulting in non uniform scaling of nudge
       Vertex2D offset = r->m_visualNudgeStrength * g_pplayer->m_pininput.m_nudgeHandler->GetCabinetOffset() * 2.f;
