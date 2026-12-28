@@ -1900,7 +1900,7 @@ LRESULT CALLBACK InputManager::LowLevelKeyboardProc(int nCode, WPARAM wParam, LP
       }
       return 1;
    }
-   return CallNextHookEx(g_pplayer->m_pininput.m_hKeyboardHook, nCode, wParam, lParam);
+   return CallNextHookEx(nullptr, nCode, wParam, lParam);
 }
 
 void InputManager::AllowAccessibilityShortcutKeys(bool bAllowKeys)
