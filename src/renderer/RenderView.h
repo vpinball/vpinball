@@ -241,6 +241,7 @@ private:
    void UpdateAmbientOcclusion(RenderTarget* renderedRT, unsigned int jitterIndex);
    void UpdateBloom(RenderTarget* renderedRT);
    VPX::BackBufferColorSpace GetOutputColorSpace() const; // Colorspace of the output window backbuffer (desktop window for the VR mirror), sRGB for an offscreen output or the VR headset
+   bool UseOutputDithering(const RenderTarget* outputRT) const; // Dithering of the tonemapped render
    void SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonemapRT, bool isFullTonemap);
    RenderTarget* ApplyTonemapping(RenderTarget* renderedRT, RenderTarget* tonemapRT);
    RenderTarget* ApplyAdditiveScreenSpaceReflection(RenderTarget* renderedRT);
