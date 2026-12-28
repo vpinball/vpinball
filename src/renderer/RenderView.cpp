@@ -1344,6 +1344,15 @@ RenderTarget* RenderView::ApplyAdditiveScreenSpaceReflection(RenderTarget* rende
 }
 
 
+bool RenderView::UseOutputDithering(const RenderTarget* outputRT) const
+{
+   // No dithering for the VR headset: its render is linear, where a 8 bit dither amplitude is a strong noise in dark areas once sRGB encoded, and this noise is
+   // fixed in screen space, so seen as a grain layer attached to the headset (also amplified by the sharpening applied by the streaming/compositing)
+   if (g_pplayer->m_vrDevice && !IsMirror())
+      return false;
+   return (GetOutputColorSpace() == VPX::BackBufferColorSpace::SRGB) && (outputRT->GetColorFormat() != colorFormat::RGBA10);
+}
+
 void RenderView::SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonemapRT, bool isFullTonemap)
 {
    Renderer* const r = m_renderer;
@@ -1465,7 +1474,7 @@ void RenderView::SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonema
       rd->m_FBShader->SetTexture(ShaderUniform::tex_color_lut, pin, true, SamplerFilter::SF_BILINEAR, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP);
    rd->m_FBShader->SetVector(ShaderUniform::bloom_dither_colorgrade,
       r->IsBloomEnabled() ? 1.f : 0.f, // Bloom
-      (!isHdr2020 && (outputRT->GetColorFormat() != colorFormat::RGBA10)) ? 1.f : 0.f, // Dither
+      UseOutputDithering(outputRT) ? 1.f : 0.f, // Dither
       (pin != nullptr) ? 1.f : 0.f, /* LUT colorgrade */
       0.f);
    if (r->IsBloomEnabled())
@@ -1532,10 +1541,9 @@ RenderTarget* RenderView::ApplyTonemapping(RenderTarget* renderedRT, RenderTarge
    if (!r->m_embeddedRegions.empty() && (g_pplayer->GetInfoMode() == IF_NONE) && r->m_table->GetImage(r->m_table->m_imageColorGrade) != nullptr)
    {
       // The flags SetupTonemapping just set, with only the color grade cleared
-      const bool isHdr2020 = GetOutputColorSpace() != VPX::BackBufferColorSpace::SRGB;
       rd->m_FBShader->SetVector(ShaderUniform::bloom_dither_colorgrade, //
          r->IsBloomEnabled() ? 1.f : 0.f, // Bloom
-         (!isHdr2020 && (GetOutput()->GetColorFormat() != colorFormat::RGBA10)) ? 1.f : 0.f, // Dither
+         UseOutputDithering(GetOutput()) ? 1.f : 0.f, // Dither
          0.f, // No LUT colorgrade
          0.f);
       for (const vec4& region : r->m_embeddedRegions)
