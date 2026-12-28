@@ -130,6 +130,8 @@ int MSGPIAPI FrontendUI::RenderAncillary(VPXRenderContext2D *ctx, void *context)
    return 1;
 }
 
+static std::filesystem::path ResolveMediaPath(const VPX::Frontend::FrontendTheme::MediaElement &media, const TableCatalog::Entry *selected, const std::filesystem::path &themeFolder);
+
 bool FrontendUI::BuildAncillaryUI(const VPXWindowId window, const float width, const float height)
 {
    ThemeDisplay display;
@@ -144,18 +146,25 @@ bool FrontendUI::BuildAncillaryUI(const VPXWindowId window, const float width, c
       m_media = std::make_unique<FrontendMedia>(m_player->m_renderer->m_renderDevice);
    UpdateTheme();
    ThemeOutput &output = GetThemeOutput(display, width / std::max(1.f, height));
-   const auto isAudioMedia
-      = [](const FrontendTheme::MediaElement &media) { return media.themeFile ? TableCatalog::IsAudioFile(PathFromUTF8(media.source)) : lowerCase(media.source).starts_with("audio"sv); };
-   const bool hasVisualElement = std::ranges::any_of(
-      output.layout.elements, [&isAudioMedia](const FrontendTheme::Element &element) { return element.type != FrontendTheme::Element::Type::Media || !isAudioMedia(element.media); });
-   if (!hasVisualElement)
+   // Only claim the output when something shows on it (a non media element, or visual media of the selected table):
+   // otherwise the window would be shown black, and later renderers (e.g. plugins) never tried
+   const TableCatalog::Entry *const selected = GetSelected();
+   const bool hasContent = std::ranges::any_of(output.layout.elements,
+      [this, selected](const FrontendTheme::Element &element)
+      {
+         if (element.type != FrontendTheme::Element::Type::Media)
+            return true;
+         const std::filesystem::path path = ResolveMediaPath(element.media, selected, m_themeFolder);
+         return !path.empty() && !TableCatalog::IsAudioFile(path);
+      });
+   if (!hasContent)
       return false;
 
    ImGui::SetNextWindowPos(ImVec2(0.f, 0.f));
    ImGui::SetNextWindowSize(ImVec2(width, height));
    ImGui::Begin("##FrontendAncillary", nullptr,
       ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs);
-   DrawThemedLayout(GetSelected(), output);
+   DrawThemedLayout(selected, output);
    ImGui::End();
    return true;
 }
@@ -1746,8 +1755,9 @@ void FrontendUI::Update()
       Rescan();
    m_media->BeginFrame();
 
-   UpdateTheme();
    const ImGuiIO &io = ImGui::GetIO();
+   m_playfieldUISize = io.DisplaySize;
+   UpdateTheme();
    ThemeOutput &playfieldOutput = GetThemeOutput(ThemeDisplay::Playfield, io.DisplaySize.x / std::max(1.f, io.DisplaySize.y));
 
    // HMD availability is probed in the background by the monitor (creating the OpenXR instance
@@ -1845,10 +1855,11 @@ FrontendUI::Presentation FrontendUI::ResolvePresentation() const
       return Presentation::Cabinet;
    // FSS is forced or auto-detected on portrait displays (phones, rotated screens); in XR the
    // frontend is a head locked quad layer in the HMD, where the full single screen layout fits best.
-   // Use the playfield window rather than the current ImGui context: ancillary outputs also resolve
-   // the theme while their own context is active, with a different aspect ratio.
-   const float width = m_player != nullptr && m_player->m_playfieldWnd != nullptr ? static_cast<float>(m_player->m_playfieldWnd->GetWidth()) : ImGui::GetIO().DisplaySize.x;
-   const float height = m_player != nullptr && m_player->m_playfieldWnd != nullptr ? static_cast<float>(m_player->m_playfieldWnd->GetHeight()) : ImGui::GetIO().DisplaySize.y;
+   // Use the playfield output's UI size, not the current ImGui context (ancillary outputs resolve the theme in their own context) nor the window size (which ignores the UI quarter turn)
+   const bool hasPlayfieldUISize = m_playfieldUISize.x > 0.f && m_playfieldUISize.y > 0.f;
+   const bool hasPlayfieldWnd = m_player != nullptr && m_player->m_playfieldWnd != nullptr;
+   const float width  = hasPlayfieldUISize ? m_playfieldUISize.x : hasPlayfieldWnd ? static_cast<float>(m_player->m_playfieldWnd->GetWidth()) : ImGui::GetIO().DisplaySize.x;
+   const float height = hasPlayfieldUISize ? m_playfieldUISize.y : hasPlayfieldWnd ? static_cast<float>(m_player->m_playfieldWnd->GetHeight()) : ImGui::GetIO().DisplaySize.y;
    if (bgSet == 2 || height > width || (m_player != nullptr && m_player->IsVR()))
       return Presentation::FSS;
    return Presentation::Desktop;

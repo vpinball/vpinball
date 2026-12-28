@@ -238,8 +238,9 @@ private:
    string SubstituteText(const string &markdown, const TableCatalog::Entry *selected) const;
    vector<FrontendTheme::Entry> m_themes;
    vector<std::filesystem::path> m_themeRoots;
-   string m_themeKey; // Theme settings + presentation of the loaded theme
-   std::filesystem::path m_themeFolder; // Theme files are resolved inside this folder
+   string m_themeKey;                     // Theme settings + presentation of the loaded theme
+   std::filesystem::path m_themeFolder;   // Theme files are resolved inside this folder
+   ImVec2 m_playfieldUISize { 0.f, 0.f }; // UI size of the playfield output (after UI rotation), from its last frame
    std::array<ThemeOutput, 4> m_themeOutputs;
    bool m_themeAudioSuspended = false;
    std::unordered_map<string, ImFont *> m_themeFonts;
@@ -366,13 +367,13 @@ private:
    bool m_launchWasPressed = false;
    bool m_leftMagnaWasPressed = false;
    bool m_rightMagnaWasPressed = false;
-   int m_wheelNavDir = 0; // Held wheel navigation direction, 0 when none
+   int m_wheelNavDir = 0;         // Held wheel navigation direction, 0 when none
    bool m_wheelNavResync = false;
-   uint32_t m_wheelNavSince = 0; // Hold start of the current navigation direction
-   bool m_wheelDragging = false; // A pointer drag is moving the wheel this frame (set by the drag surfaces)
-   float m_wheelVel = 0.f; // Inertial scroll speed after a flick (entries/s), decays to a cell snap
+   uint32_t m_wheelNavSince = 0;  // Hold start of the current navigation direction
+   bool m_wheelDragging = false;  // A pointer drag is moving the wheel this frame (set by the drag surfaces)
+   float m_wheelVel = 0.f;        // Inertial scroll speed after a flick (entries/s), decays to a cell snap
    float m_wheelWheelAccum = 0.f; // Accumulated mouse wheel delta, converted to whole selection steps
-   float m_wheelPos = 0.f; // Continuous wheel position (entry index), eased toward m_selected or scrolled on held navigation
+   float m_wheelPos = 0.f;        // Continuous wheel position (entry index), eased toward m_selected or scrolled on held navigation
 
    // An asynchronous table file load, started by a launch action and polled each frame in Update:
    // the worker thread parses the file then publishes the loaded table (null on failure) under
