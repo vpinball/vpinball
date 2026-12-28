@@ -2362,7 +2362,14 @@ void FrontendUI::DrawThemedLayout(const TableCatalog::Entry *const selected, The
    {
       const FrontendTheme::Element &element = output.layout.elements[i];
       if (m_jukeboxActive && !element.showInAttract)
-         continue; // Attract mode visibility is explicit in the theme layout
+      {
+         // Attract mode visibility is explicit in the theme layout. A hidden wheel still keeps its
+         // art requested, else the attract medias evict it and the wheel comes back showing the
+         // placeholders while the art decodes again
+         if (element.type == FrontendTheme::Element::Type::Wheel)
+            KeepWheelMediaLoaded(output);
+         continue;
+      }
       ImGui::PushID(static_cast<int>(i)); // Scopes the interaction ids of the element (wheel cells, list rows, text child)
       ImVec2 pos, size;
       switch (element.type)
@@ -2876,6 +2883,28 @@ void FrontendUI::DrawWheelElement(ThemeOutput &output, const FrontendTheme::Whee
       if (e.HasMedia(TableCatalog::MediaType::Wheel) && !TableCatalog::IsVideoFile(e.GetMedia(TableCatalog::MediaType::Wheel)))
          m_media->Get(
             e.GetMedia(TableCatalog::MediaType::Wheel), wheelDecodeSize, wheelDecodeSize); // Videos open when the cell actually shows; animated images are classified by the decode worker
+   }
+   output.wheelKeepMin = kMin - 3;
+   output.wheelKeepMax = kMax + 3;
+   output.wheelDecodeSize = wheelDecodeSize;
+}
+
+void FrontendUI::KeepWheelMediaLoaded(const ThemeOutput &output)
+{
+   const int count = ViewCount();
+   if (count == 0 || output.wheelDecodeSize == 0)
+      return;
+   // Still images only, at the size the wheel draws them: video and animated wheels would keep
+   // their decode sessions running behind the attract medias
+   const int kMin = std::max(output.wheelKeepMin, -((count - 1) / 2)), kMax = std::min(output.wheelKeepMax, count / 2);
+   for (int k = kMin; k <= kMax; k++)
+   {
+      const TableCatalog::Entry *const e = ViewEntry(((m_selected + k) % count + count) % count);
+      if (e == nullptr || !e->HasMedia(TableCatalog::MediaType::Wheel))
+         continue;
+      const std::filesystem::path &path = e->GetMedia(TableCatalog::MediaType::Wheel);
+      if (!TableCatalog::IsVideoFile(path) && !m_media->IsVideoBacked(path))
+         m_media->Get(path, output.wheelDecodeSize, output.wheelDecodeSize);
    }
 }
 
