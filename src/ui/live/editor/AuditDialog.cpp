@@ -5,6 +5,7 @@
 
 #include "core/editablereg.h"
 #include "core/player.h"
+#include "parts/Collection.h"
 #include "parts/Material.h"
 #include "parts/pintable.h"
 #include "parts/Sound.h"
@@ -44,6 +45,8 @@ string GetAuditItemSubject(const TableAuditItem &item)
    if (item.part != nullptr)
       return item.part->GetItemType() == eItemTable ? "Table"s
                                                     : LocalString(EditableRegistry::GetTypeNameStringID(item.part->GetItemType())).m_szbuffer + (" '" + item.part->GetName() + '\'');
+   if (item.collection != nullptr)
+      return "Collection '" + item.collection->m_name + '\'';
    if (item.image != nullptr)
       return "Image '" + item.image->m_name + '\'';
    if (item.sound != nullptr)
@@ -129,6 +132,8 @@ void AuditDialog::SelectItem(const int index)
             editor.SetSelection(Selection(it->second));
       }
    }
+   else if (item.collection != nullptr)
+      editor.SetSelection(Selection(item.collection));
    else if (item.image != nullptr)
       editor.SetSelection(Selection(item.image));
    else if (item.sound != nullptr)

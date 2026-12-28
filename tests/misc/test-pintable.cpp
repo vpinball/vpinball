@@ -478,6 +478,161 @@ TEST_CASE("PinTable part")
       table->Release();
    }
 
+   SUBCASE("audit reports orphan assets and removes them undoably")
+   {
+      PinTable* const table = CreateTestTable();
+      PinUndo undo(table);
+
+      VPX::Sound* const orphanSound = new VPX::Sound("OrphanSnd", "orphan.wav", MakeStereoSineWav(0.02f));
+      table->m_vsound.push_back(orphanSound);
+      VPX::Sound* const scriptSound = new VPX::Sound("UsedSnd", "used.wav", MakeStereoSineWav(0.02f));
+      table->m_vsound.push_back(scriptSound);
+      VPX::Sound* const joinedSound = new VPX::Sound("JoinSnd1", "joined.wav", MakeStereoSineWav(0.02f));
+      table->m_vsound.push_back(joinedSound);
+
+      const auto importImage = [&table](const string& name)
+      {
+         Texture* const image = Texture::CreateFromFile(GetAssetPath() / "test000-default-table-Ref.webp");
+         REQUIRE(image != nullptr);
+         image->m_name = name;
+         table->m_vimage.push_back(image);
+         return image;
+      };
+      Texture* const orphanImage = importImage("OrphanImg");
+      Texture* const directImage = importImage("DirectImg");
+      Texture* const markdownImage = importImage("MarkdownImg");
+      table->m_image = directImage->m_name;
+      table->m_blurb = "Table preview: ![preview](MarkdownImg)";
+
+      const auto addMaterial = [&table](const string& name)
+      {
+         Material* const material = new Material();
+         material->m_name = name;
+         table->AddMaterial(material);
+         return material;
+      };
+      Material* const orphanMaterial = addMaterial("OrphanMat");
+      Material* const directMaterial = addMaterial("DirectMat");
+      table->m_playfieldMaterial = directMaterial->m_name;
+
+      table->m_script_text = "Sub Table1_Init\nPlaySound \"UsedSnd\"\nPlaySound \"JoinSnd\" & ballIndex\nEnd Sub\n";
+      const TableAudit audit = TableAudit::Run(*table);
+      const auto findItem = [&audit](const string& needle)
+      {
+         const auto it = std::ranges::find_if(audit.items, [&needle](const TableAuditItem& item) { return item.summary.find(needle) != string::npos; });
+         return it != audit.items.end() ? &*it : nullptr;
+      };
+
+      const TableAuditItem* const soundItem = findItem("Sound 'OrphanSnd' is not used");
+      REQUIRE(soundItem != nullptr);
+      CHECK(soundItem->severity == TableAuditItem::Severity::Warning);
+      CHECK(soundItem->sound == orphanSound);
+      CHECK(soundItem->details.find("static analysis") != string::npos);
+      REQUIRE(soundItem->fix != nullptr);
+      const TableAuditItem* const imageItem = findItem("Image 'OrphanImg' is not used");
+      REQUIRE(imageItem != nullptr);
+      CHECK(imageItem->image == orphanImage);
+      REQUIRE(imageItem->fix != nullptr);
+      const TableAuditItem* const materialItem = findItem("Material 'OrphanMat' is not used");
+      REQUIRE(materialItem != nullptr);
+      CHECK(materialItem->material == orphanMaterial);
+      REQUIRE(materialItem->fix != nullptr);
+
+      CHECK(findItem("Sound 'UsedSnd' is not used") == nullptr);
+      CHECK(findItem("Sound 'JoinSnd1' is not used") == nullptr); // The script builds the name with '&'
+      CHECK(findItem("Image 'DirectImg' is not used") == nullptr);
+      CHECK(findItem("Image 'MarkdownImg' is not used") == nullptr);
+      CHECK(findItem("Material 'DirectMat' is not used") == nullptr);
+
+      undo.BeginUndo();
+      soundItem->fix(*table, undo);
+      imageItem->fix(*table, undo);
+      materialItem->fix(*table, undo);
+      undo.EndUndo();
+      CHECK(std::ranges::find(table->m_vsound, orphanSound) == table->m_vsound.end());
+      CHECK(std::ranges::find(table->m_vimage, orphanImage) == table->m_vimage.end());
+      CHECK(std::ranges::find(table->m_materials, orphanMaterial) == table->m_materials.end());
+
+      undo.Undo();
+      CHECK(std::ranges::find(table->m_vsound, orphanSound) != table->m_vsound.end());
+      CHECK(std::ranges::find(table->m_vimage, orphanImage) != table->m_vimage.end());
+      CHECK(std::ranges::find(table->m_materials, orphanMaterial) != table->m_materials.end());
+
+      undo.Redo();
+      CHECK(std::ranges::find(table->m_vsound, orphanSound) == table->m_vsound.end());
+      CHECK(std::ranges::find(table->m_vimage, orphanImage) == table->m_vimage.end());
+      CHECK(std::ranges::find(table->m_materials, orphanMaterial) == table->m_materials.end());
+      undo.Undo(); // Back to the attached state owned by the table
+      CHECK(std::ranges::find(table->m_vsound, orphanSound) != table->m_vsound.end());
+      CHECK(std::ranges::find(table->m_vimage, orphanImage) != table->m_vimage.end());
+      CHECK(std::ranges::find(table->m_materials, orphanMaterial) != table->m_materials.end());
+
+      table->Release();
+   }
+
+   SUBCASE("audit renames scriptable names shadowing VBScript builtins")
+   {
+      PinTable* const table = CreateTestTable();
+      PinUndo undo(table);
+
+      Timer* const timer = Timer::COMCreate();
+      timer->Init(10.f, 20.f, false);
+      timer->SetName("Timer");
+      table->AddPart(timer);
+      timer->Release();
+
+      CComObject<Collection>* collection;
+      CComObject<Collection>::CreateInstance(&collection);
+      collection->AddRef();
+      collection->m_name = "Array";
+      table->AddCollection(collection);
+      collection->Release();
+
+      const TableAudit audit = TableAudit::Run(*table);
+      const auto findItem = [&audit](const string& needle)
+      {
+         const auto it = std::ranges::find_if(audit.items, [&needle](const TableAuditItem& item) { return item.summary.find(needle) != string::npos; });
+         return it != audit.items.end() ? &*it : nullptr;
+      };
+      const TableAuditItem* const timerItem = findItem("'Timer' uses the name of a VBScript built-in");
+      REQUIRE(timerItem != nullptr);
+      CHECK(timerItem->severity == TableAuditItem::Severity::Warning);
+      CHECK(timerItem->part == static_cast<IEditable*>(timer));
+      CHECK(timerItem->details.find("may break scripts") != string::npos);
+      REQUIRE(timerItem->fix != nullptr);
+      CHECK(timerItem->fixLabel.find("Rename to") != string::npos);
+      const TableAuditItem* const collectionItem = findItem("Collection 'Array' uses the name of a VBScript built-in");
+      REQUIRE(collectionItem != nullptr);
+      CHECK(collectionItem->collection == collection);
+      REQUIRE(collectionItem->fix != nullptr);
+
+      undo.BeginUndo();
+      timerItem->fix(*table, undo);
+      collectionItem->fix(*table, undo);
+      undo.EndUndo();
+      CHECK(timerItem->fixFailure->empty());
+      CHECK(collectionItem->fixFailure->empty());
+      CHECK(timer->GetName() != "Timer");
+      CHECK(collection->m_name != "Array");
+      CHECK(table->GetElementByName(timer->GetName().c_str()) == timer);
+      CHECK(table->IsNameUnique("Timer"));
+      CHECK(table->IsNameUnique("Array"));
+
+      undo.Undo();
+      CHECK(timer->GetName() == "Timer");
+      CHECK(collection->m_name == "Array");
+      CHECK(table->GetElementByName("Timer") == timer);
+
+      undo.Redo();
+      CHECK(timer->GetName() != "Timer");
+      CHECK(collection->m_name != "Array");
+      undo.Undo(); // Back to the initial names
+      CHECK(timer->GetName() == "Timer");
+      CHECK(collection->m_name == "Array");
+
+      table->Release();
+   }
+
    SUBCASE("audit creates a missing PinMAMETimer timer")
    {
       PinTable* const table = CreateTestTable();

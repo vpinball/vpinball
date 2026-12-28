@@ -9,14 +9,29 @@
 #include "core/editablereg.h"
 #include "core/PhysicsProfileMigration.h"
 #include "core/pinundo.h"
+#include "parts/ball.h"
+#include "parts/bumper.h"
+#include "parts/Collection.h"
+#include "parts/decal.h"
+#include "parts/dispreel.h"
+#include "parts/flasher.h"
+#include "parts/flipper.h"
 #include "parts/gate.h"
+#include "parts/hittarget.h"
+#include "parts/kicker.h"
 #include "parts/light.h"
 #include "parts/Material.h"
 #include "parts/pintable.h"
+#include "parts/plunger.h"
 #include "parts/primitive.h"
+#include "parts/ramp.h"
+#include "parts/rubber.h"
 #include "parts/Sound.h"
+#include "parts/spinner.h"
+#include "parts/surface.h"
 #include "parts/textbox.h"
 #include "parts/timer.h"
+#include "parts/trigger.h"
 #include "renderer/Texture.h"
 
 #ifdef __STANDALONE__
@@ -83,6 +98,432 @@ template <typename TPart, typename TData, typename TField> std::function<IEditab
    {
       undo.MarkForUndo(part);
       part->m_d.*field = value;
+      return nullptr;
+   };
+}
+
+
+// A string literal of a script, lower cased, with whether it is joined to another expression with '&' or '+'
+// on either side, which makes it the start or the end of a name built at runtime
+struct ScriptLiteral
+{
+   string text;
+   bool joinedBefore = false;
+   bool joinedAfter = false;
+};
+
+// The string literals of a VBScript, comments excluded; a doubled quote inside a string is one quote.
+// A line ending in '_' continues on the next one. This is a conservative scanner, not a full parser: it only
+// needs the literals that may be asset names.
+vector<ScriptLiteral> ScriptLiterals(const string &script)
+{
+   vector<ScriptLiteral> literals;
+   // The statement text so far, literals replaced by a quote, to see what precedes a literal
+   string statement;
+   // A literal that ended a line with a continuation, waiting to see whether the next line joins it
+   std::optional<size_t> continued;
+   std::istringstream lines(script);
+   string line;
+   while (std::getline(lines, line))
+   {
+      if (!line.empty() && line.back() == '\r')
+         line.pop_back();
+      const size_t firstPos = line.find_first_not_of(" \t");
+      const char first = firstPos == string::npos ? '\0' : line[firstPos];
+      if (continued.has_value() && (first == '&' || first == '+'))
+         literals[*continued].joinedAfter = true;
+      continued.reset();
+
+      std::optional<string> current;
+      for (size_t i = 0; i < line.size(); ++i)
+      {
+         const char c = line[i];
+         if (!current.has_value())
+         {
+            if (c == '"')
+               current = string();
+            else if (c == '\'')
+               break;
+            else
+               statement.push_back(c);
+            continue;
+         }
+         if (c != '"')
+         {
+            current->push_back(c);
+            continue;
+         }
+         if (i + 1 < line.size() && line[i + 1] == '"')
+         {
+            current->push_back('"');
+            ++i;
+            continue;
+         }
+
+         const string literal = std::move(*current);
+         current.reset();
+         const bool joinedBefore = [&statement]()
+         {
+            const size_t end = statement.find_last_not_of(" \t\r");
+            return end != string::npos && (statement[end] == '&' || statement[end] == '+');
+         }();
+         const string rest = trim_string(line.substr(i + 1));
+         const bool joinedAfter = !rest.empty() && (rest.front() == '&' || rest.front() == '+');
+         literals.push_back({ lowerCase(literal), joinedBefore, joinedAfter });
+         if (rest == "_" || rest.empty())
+            continued = literals.size() - 1;
+         statement.push_back('"');
+      }
+
+      const size_t end = statement.find_last_not_of(" \t\r");
+      if (end != string::npos && statement[end] == '_')
+         statement.erase(end);
+      else
+      {
+         statement.clear();
+         continued.reset();
+      }
+   }
+   return literals;
+}
+
+
+// The table images the markdown of the table info refers to as '![alt](name)': the in game pages render the
+// blurb, the description and the rules that way and resolve the link as an image name
+vector<string> MarkdownImages(const string &text)
+{
+   vector<string> names;
+   size_t pos = 0;
+   while ((pos = text.find("![", pos)) != string::npos)
+   {
+      const size_t open = text.find("](", pos + 2);
+      if (open == string::npos)
+         break;
+      const size_t close = text.find(')', open + 2);
+      if (close == string::npos)
+         break;
+      const string name = trim_string(text.substr(open + 2, close - open - 2));
+      if (!name.empty())
+         names.push_back(lowerCase(name));
+      pos = close + 1;
+   }
+   return names;
+}
+
+// Whether the script names an asset: as a whole literal, which is how '.Image = "name"' and 'PlaySound "name"'
+// refer to it; as the start or end of a name built with '&', the way '"fx_ballrolling" & i' plays one of a
+// numbered set; or as the 'VPX.name' FlexDMD reads a table image by
+bool ScriptNames(const vector<ScriptLiteral> &literals, const string &name)
+{
+   const string lower = lowerCase(name);
+   for (const ScriptLiteral &literal : literals)
+   {
+      const string &text = literal.text;
+      if (lower == text || (literal.joinedAfter && !text.empty() && lower.starts_with(text)) || (literal.joinedBefore && !text.empty() && lower.ends_with(text)))
+         return true;
+      if (text.starts_with("vpx."))
+      {
+         const string rest = text.substr(4);
+         const size_t end = rest.find_first_of("&|");
+         if (trim_string(rest.substr(0, end)) == lower)
+            return true;
+      }
+   }
+   return false;
+}
+
+struct DirectAssetReferences
+{
+   ankerl::unordered_dense::set<string> images;
+   ankerl::unordered_dense::set<string> materials;
+   ankerl::unordered_dense::set<string> sounds;
+};
+
+
+// The lower case asset names directly referenced by the table settings, the table info markdown and the parts,
+// independent of the script (names set by it are covered by the literal scan)
+DirectAssetReferences CollectDirectAssetReferences(const PinTable &table)
+{
+   DirectAssetReferences refs;
+   const auto add = [](ankerl::unordered_dense::set<string> &names, const string &name)
+   {
+      if (!name.empty() && !StrCompareNoCase(name, g_szNoneSelection))
+         names.insert(lowerCase(name));
+   };
+   const auto addImage = [&add, &refs](const string &name) { add(refs.images, name); };
+   const auto addMaterial = [&add, &refs](const string &name) { add(refs.materials, name); };
+   const auto addSound = [&add, &refs](const string &name) { add(refs.sounds, name); };
+
+   addImage(table.m_image);
+   addImage(table.m_imageColorGrade);
+   addImage(table.m_ballImage);
+   addImage(table.m_ballImageDecal);
+   addImage(table.m_envImage);
+   addImage(table.m_screenShot);
+   for (const string &backdrop : table.m_BG_image)
+      addImage(backdrop);
+   addMaterial(table.m_playfieldMaterial);
+   for (const string *const text : { &table.m_blurb, &table.m_description, &table.m_rules })
+      for (const string &name : MarkdownImages(*text))
+         refs.images.insert(name);
+
+   for (const IEditable *const part : table.GetParts())
+   {
+      if (part == nullptr)
+         continue;
+      switch (part->GetItemType())
+      {
+      case eItemBall:
+      {
+         const BallData &data = static_cast<const Ball *>(part)->m_d;
+         addImage(data.m_szImage);
+         addImage(data.m_imageDecal);
+         break;
+      }
+      case eItemBumper:
+      {
+         const BumperData &data = static_cast<const Bumper *>(part)->m_d;
+         addMaterial(data.m_szCapMaterial);
+         addMaterial(data.m_szBaseMaterial);
+         addMaterial(data.m_szSkirtMaterial);
+         addMaterial(data.m_szRingMaterial);
+         break;
+      }
+      case eItemDecal:
+      {
+         const DecalData &data = static_cast<const Decal *>(part)->m_d;
+         addImage(data.m_szImage);
+         addMaterial(data.m_szMaterial);
+         break;
+      }
+      case eItemDispReel:
+      {
+         const DispReelData &data = static_cast<const DispReel *>(part)->m_d;
+         addImage(data.m_szImage);
+         addSound(data.m_szSound);
+         break;
+      }
+      case eItemFlasher:
+      {
+         const FlasherData &data = static_cast<const Flasher *>(part)->m_d;
+         addImage(data.m_szImageA);
+         addImage(data.m_szImageB);
+         break;
+      }
+      case eItemFlipper:
+      {
+         const FlipperData &data = static_cast<const Flipper *>(part)->m_d;
+         addImage(data.m_szImage);
+         addMaterial(data.m_szMaterial);
+         addMaterial(data.m_szRubberMaterial);
+         break;
+      }
+      case eItemGate: addMaterial(static_cast<const Gate *>(part)->m_d.m_szMaterial); break;
+      case eItemHitTarget:
+      {
+         const HitTargetData &data = static_cast<const HitTarget *>(part)->m_d;
+         addImage(data.m_szImage);
+         addMaterial(data.m_szMaterial);
+         addMaterial(data.m_szPhysicsMaterial);
+         break;
+      }
+      case eItemKicker: addMaterial(static_cast<const Kicker *>(part)->m_d.m_szMaterial); break;
+      case eItemLight: addImage(static_cast<const Light *>(part)->m_d.m_szImage); break;
+      case eItemPlunger:
+      {
+         const PlungerData &data = static_cast<const Plunger *>(part)->m_d;
+         addImage(data.m_szImage);
+         addMaterial(data.m_szMaterial);
+         break;
+      }
+      case eItemPrimitive:
+      {
+         const PrimitiveData &data = static_cast<const Primitive *>(part)->m_d;
+         addImage(data.m_szImage);
+         addImage(data.m_szNormalMap);
+         addMaterial(data.m_szMaterial);
+         addMaterial(data.m_szPhysicsMaterial);
+         break;
+      }
+      case eItemRamp:
+      {
+         const RampData &data = static_cast<const Ramp *>(part)->m_d;
+         addImage(data.m_szImage);
+         addMaterial(data.m_szMaterial);
+         addMaterial(data.m_szPhysicsMaterial);
+         break;
+      }
+      case eItemRubber:
+      {
+         const RubberData &data = static_cast<const Rubber *>(part)->m_d;
+         addImage(data.m_szImage);
+         addMaterial(data.m_szMaterial);
+         addMaterial(data.m_szPhysicsMaterial);
+         break;
+      }
+      case eItemSpinner:
+      {
+         const SpinnerData &data = static_cast<const Spinner *>(part)->m_d;
+         addImage(data.m_szImage);
+         addMaterial(data.m_szMaterial);
+         break;
+      }
+      case eItemSurface:
+      {
+         const SurfaceData &data = static_cast<const Surface *>(part)->m_d;
+         addImage(data.m_szImage);
+         addImage(data.m_szSideImage);
+         addMaterial(data.m_szTopMaterial);
+         addMaterial(data.m_szSideMaterial);
+         addMaterial(data.m_szSlingShotMaterial);
+         addMaterial(data.m_szPhysicsMaterial);
+         break;
+      }
+      case eItemTrigger: addMaterial(static_cast<const Trigger *>(part)->m_d.m_szMaterial); break;
+      default: break;
+      }
+   }
+   return refs;
+}
+
+
+// Custody of an asset removed from a table by an undoable fix. The table owns it while it is attached; the
+// custody owns (and eventually deletes) it while it is removed. If the asset is deleted by a non undoable asset
+// operation while attached, the custody is forgotten instead of deleting a dangling pointer.
+template <typename TAsset> struct RemovedAssetCustody final
+{
+   explicit RemovedAssetCustody(TAsset *asset)
+      : asset(asset)
+   {
+   }
+   ~RemovedAssetCustody()
+   {
+      if (owned)
+         delete asset;
+   }
+   TAsset *asset;
+   bool owned = false;
+};
+
+// Undoable removal of a table asset. detach/attach are the PinTable ownership transfer operations (they also
+// maintain the lookup caches and release the running player's references). As for every asset operation, a non
+// undoable delete made outside this undo record can invalidate it: the actions then no-op instead of touching a freed asset.
+template <typename TAsset>
+std::function<IEditable *(PinTable &table, PinUndo &undo)> RemoveAssetFix(
+   vector<TAsset *> PinTable::*assetsMember, TAsset *asset, const std::function<void(PinTable &, TAsset *)> &detach, const std::function<void(PinTable &, TAsset *)> &attach)
+{
+   return [assetsMember, asset, detach, attach](PinTable &table, PinUndo &undo) -> IEditable *
+   {
+      auto custody = std::make_shared<RemovedAssetCustody<TAsset>>(asset);
+      const auto isPresent = [&table, assetsMember, asset]()
+      {
+         const vector<TAsset *> &assets = table.*assetsMember;
+         return std::ranges::find(assets, asset) != assets.end();
+      };
+      const std::function<void()> remove = [&table, custody, detach, isPresent]()
+      {
+         if (isPresent())
+         {
+            detach(table, custody->asset);
+            custody->owned = true;
+         }
+         else if (!custody->owned)
+            custody->asset = nullptr; // Deleted outside the undo record while it was attached
+      };
+      const std::function<void()> restore = [&table, custody, attach, isPresent]()
+      {
+         if (custody->owned && custody->asset != nullptr && !isPresent())
+         {
+            attach(table, custody->asset);
+            custody->owned = false;
+         }
+      };
+      undo.MarkForAction(restore,
+         [isPresent, custody, remove, restore]() -> std::function<void()>
+         {
+            if (isPresent())
+               return restore;
+            if (!custody->owned)
+               custody->asset = nullptr; // Deleted outside the undo record while it was attached
+            return remove;
+         });
+      remove();
+      return nullptr;
+   };
+}
+
+std::function<IEditable *(PinTable &table, PinUndo &undo)> RemoveSoundAssetFix(VPX::Sound *sound)
+{
+   return RemoveAssetFix<VPX::Sound>(
+      &PinTable::m_vsound, sound, [](PinTable &table, VPX::Sound *asset) { table.DetachSound(asset); }, [](PinTable &table, VPX::Sound *asset) { table.AttachSound(asset); });
+}
+
+std::function<IEditable *(PinTable &table, PinUndo &undo)> RemoveImageAssetFix(Texture *image)
+{
+   return RemoveAssetFix<Texture>(
+      &PinTable::m_vimage, image, [](PinTable &table, Texture *asset) { table.DetachImage(asset); }, [](PinTable &table, Texture *asset) { table.AttachImage(asset); });
+}
+
+std::function<IEditable *(PinTable &table, PinUndo &undo)> RemoveMaterialAssetFix(Material *material)
+{
+   return RemoveAssetFix<Material>(
+      &PinTable::m_materials, material, [](PinTable &table, Material *asset) { table.DetachMaterial(asset); }, [](PinTable &table, Material *asset) { table.AttachMaterial(asset); });
+}
+
+
+// The functions, objects and intrinsic statements the VBScript engine provides, lower cased (the Windows
+// script engine global list, mirrored by Wine's vbscript global.c). Scriptable part and collection names are
+// resolved before these builtins and therefore shadow them.
+constexpr const char *const kVbsBuiltins[] = { "abs", "array", "asc", "ascb", "ascw", "atn", "cbool", "cbyte", "ccur", "cdate", "cdbl", "chr", "chrb", "chrw", "cint", "clng", "cos",
+   "createobject", "csng", "cstr", "date", "dateadd", "datediff", "datepart", "dateserial", "datevalue", "day", "err", "escape", "eval", "execute", "executeglobal", "exp", "filter", "fix",
+   "formatcurrency", "formatdatetime", "formatnumber", "formatpercent", "getlocale", "getobject", "getref", "hex", "hour", "inputbox", "instr", "instrb", "instrrev", "int", "isarray",
+   "isdate", "isempty", "isnull", "isnumeric", "isobject", "join", "lbound", "lcase", "left", "leftb", "len", "lenb", "loadpicture", "log", "ltrim", "mid", "midb", "minute", "month",
+   "monthname", "msgbox", "now", "oct", "randomize", "replace", "rgb", "right", "rightb", "rnd", "round", "rtrim", "scriptengine", "scriptenginebuildversion", "scriptenginemajorversion",
+   "scriptengineminorversion", "second", "setlocale", "sgn", "sin", "space", "split", "sqr", "strcomp", "string", "strreverse", "tan", "time", "timer", "timeserial", "timevalue", "trim",
+   "typename", "ubound", "ucase", "unescape", "vartype", "weekday", "weekdayname", "year" };
+
+bool IsVbsBuiltinName(const string &name)
+{
+   const string lower = lowerCase(name);
+   return std::ranges::any_of(kVbsBuiltins, [&lower](const char *builtin) { return lower == builtin; });
+}
+
+// Undoable rename of a collection (collections are not IEditable and can not use MarkForUndo). If the collection
+// is removed outside the undo record, the actions no-op instead of resurrecting it in the table's scriptable registry.
+std::function<IEditable *(PinTable &table, PinUndo &undo)> RenameCollectionFix(Collection *collection, const string &newName, const std::shared_ptr<string> &failure)
+{
+   return [collection, newName, failure](PinTable &table, PinUndo &undo) -> IEditable *
+   {
+      const auto inTable = [&table, collection]() { return std::ranges::any_of(table.GetCollections(), [collection](const Collection *listed) { return listed == collection; }); };
+      if (!inTable())
+      {
+         *failure = "Collection kept as is: it is no longer in the table";
+         return nullptr;
+      }
+      if (!table.IsNameUnique(newName))
+      {
+         *failure = "Collection '" + collection->m_name + "' kept as is: the name '" + newName + "' is already used";
+         return nullptr;
+      }
+      failure->clear();
+
+      const std::function<void(const string &)> rename = [&table, collection, inTable](const string &name)
+      {
+         if (!inTable() || collection->m_name == name)
+            return;
+         if (lowerCase(collection->m_name) == lowerCase(name) || table.IsNameUnique(name))
+            table.RenameCollection(collection, name);
+      };
+      const string oldName = collection->m_name;
+      undo.MarkForAction([rename, oldName]() { rename(oldName); },
+         [rename, inTable, collection]() -> std::function<void()>
+         {
+            if (!inTable())
+               return []() { };
+            const string current = collection->m_name;
+            return [rename, current]() { rename(current); };
+         });
+      rename(newName);
       return nullptr;
    };
 }
@@ -840,6 +1281,55 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
          item.scriptLine = line + 1; // 'line' counts lines from 0, the script editor is 1-based
       });
 
+
+   // Scriptable names are resolved before the VBScript runtime builtins: a part or collection using one hides it from the script
+   for (IEditable *const part : table.GetParts())
+   {
+      const string name = part == nullptr ? string() : part->GetName();
+      if (!IsVbsBuiltinName(name))
+         continue;
+      const string typeName = LocalString(EditableRegistry::GetTypeNameStringID(part->GetItemType())).m_szbuffer;
+      TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, typeName + " '" + name + "' uses the name of a VBScript built-in, which it shadows in scripts",
+         typeName + " '" + name
+            + "' uses the name of a VBScript built-in. VBScript resolves scriptable object names before its runtime functions, methods and objects, so this object hides the built-in from "
+              "the script.\n"
+              "Renaming it may break scripts that refer to it, including references that only resolved to it because of this shadowing: review and update the script after applying the "
+              "fix.");
+      item.part = part;
+      const string newName = table.GetUniqueName(name);
+      item.fixFailure = std::make_shared<string>();
+      item.fix = [part, newName, failure = item.fixFailure](PinTable &table, PinUndo &undo) -> IEditable *
+      {
+         if (!table.IsNameUnique(newName))
+         {
+            *failure = "Part kept as is: the name '" + newName + "' is already used";
+            return nullptr;
+         }
+         failure->clear();
+         undo.MarkForUndo(part);
+         table.RenamePart(part, newName);
+         return nullptr;
+      };
+      item.fixLabel = "Rename to '" + newName + "'";
+   }
+   for (Collection *const collection : table.GetCollections())
+   {
+      if (!IsVbsBuiltinName(collection->m_name))
+         continue;
+      const string name = collection->m_name;
+      TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, "Collection '" + name + "' uses the name of a VBScript built-in, which it shadows in scripts",
+         "Collection '" + name
+            + "' uses the name of a VBScript built-in. VBScript resolves scriptable object names before its runtime functions, methods and objects, so this collection hides the built-in "
+              "from the script.\n"
+              "Renaming it may break scripts that refer to it, including references that only resolved to it because of this shadowing: review and update the script after applying the "
+              "fix.");
+      item.collection = collection;
+      const string newName = table.GetUniqueName(name);
+      item.fixFailure = std::make_shared<string>();
+      item.fix = RenameCollectionFix(collection, newName, item.fixFailure);
+      item.fixLabel = "Rename to '" + newName + "'";
+   }
+
    if (FindIndexOf(identifiers, "execute"s) != -1)
       addItem(TableAuditItem::Severity::Warning, "Scripts seems to use the 'Execute' command. This command triggers computer security checks and will likely cause stutters during play.");
 
@@ -1023,6 +1513,47 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
       if (!attributed)
          addItem(TableAuditItem::Severity::Error,
             "script uses the deprecated Flasher 'VideoCap' API (VideoCapWidth/VideoCapHeight/VideoCapUpdate). It is superseded by plugins and may be removed in a future version.");
+   }
+
+
+   // Sounds, images and materials that nothing references are dead weight in the table file. References are the
+   // part/table fields plus the script string literals, which also catch the common dynamically concatenated names
+   // (a literal joined with '&' or '+'). This is static analysis, so these are warnings: the script may still build
+   // a matching name in a way the scan can not see.
+   const DirectAssetReferences directRefs = CollectDirectAssetReferences(table);
+   const vector<ScriptLiteral> scriptLiterals = ScriptLiterals(table.m_script_text);
+   const auto orphanDetails = [](const char *assetType, const string &name)
+   {
+      return string("No part or table property references the ") + assetType + " '" + name
+         + "', and no string literal in the script names it, including literals concatenated with '&' or '+'.\n"
+           "This detection is static analysis and can not be certain: a script may build the name at runtime without a matching literal. Applying the fix removes the asset from the table.";
+   };
+   for (VPX::Sound *const sound : table.m_vsound)
+   {
+      if (sound == nullptr || directRefs.sounds.contains(lowerCase(sound->GetName())) || ScriptNames(scriptLiterals, sound->GetName()))
+         continue;
+      TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, "Sound '" + sound->GetName() + "' is not used by the table", orphanDetails("sound", sound->GetName()));
+      item.sound = sound;
+      item.fix = RemoveSoundAssetFix(sound);
+      item.fixLabel = "Remove sound '" + sound->GetName() + "'";
+   }
+   for (Texture *const image : table.m_vimage)
+   {
+      if (image == nullptr || directRefs.images.contains(lowerCase(image->GetName())) || ScriptNames(scriptLiterals, image->GetName()))
+         continue;
+      TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, "Image '" + image->GetName() + "' is not used by the table", orphanDetails("image", image->GetName()));
+      item.image = image;
+      item.fix = RemoveImageAssetFix(image);
+      item.fixLabel = "Remove image '" + image->GetName() + "'";
+   }
+   for (Material *const material : table.m_materials)
+   {
+      if (material == nullptr || directRefs.materials.contains(lowerCase(material->m_name)) || ScriptNames(scriptLiterals, material->m_name))
+         continue;
+      TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, "Material '" + material->m_name + "' is not used by the table", orphanDetails("material", material->m_name));
+      item.material = material;
+      item.fix = RemoveMaterialAssetFix(material);
+      item.fixLabel = "Remove material '" + material->m_name + "'";
    }
 
    if ((FindIndexOf(identifiers, "loadvpm"s) != -1) || (FindIndexOf(identifiers, "loadvpmalt"s) != -1))

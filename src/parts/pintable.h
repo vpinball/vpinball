@@ -366,6 +366,9 @@ public:
    VPX::Sound *ImportSound(const std::filesystem::path &filename);
    void ReImportSound(VPX::Sound *const pps, const std::filesystem::path &filename);
    bool ExportSound(VPX::Sound *const pps, const std::filesystem::path &filename);
+   // Detach/attach transfer the ownership of an asset without deleting it (for undoable removals); Remove deletes it
+   VPX::Sound *DetachSound(VPX::Sound *const pps);
+   void AttachSound(VPX::Sound *const pps);
    void RemoveSound(VPX::Sound *const pps);
    Texture* ImportImage(const std::filesystem::path &filename, const string &imageName);
    // Takes ownership of an already loaded image, unless the table already holds an image with identical
@@ -376,6 +379,8 @@ public:
    Texture *ReImportImage(Texture *const oldImage, Texture *const image);
    // The first table image with the same content (file data) as 'image', or nullptr
    Texture *FindImageByContent(const Texture *image) const;
+   Texture *DetachImage(Texture *const ppi);
+   void AttachImage(Texture *const ppi);
    void RemoveImage(Texture *const ppi);
 
    Texture *GetImage(const string &szName) const;
@@ -566,6 +571,8 @@ public:
 
 #pragma region Material
 public:
+   Material *DetachMaterial(Material *const pmat);
+   void AttachMaterial(Material *const pmat);
    void RemoveMaterial(Material *const pmat);
    void AddMaterial(Material *const pmat);
    bool IsMaterialNameUnique(const string &name) const;
