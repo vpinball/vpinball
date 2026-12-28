@@ -8,6 +8,7 @@
 #include "core/VPXPluginAPIImpl.h"
 #include "parts/Collection.h"
 #include "plugins/VPXPlugin.h"
+#include "renderer/Window.h"
 
 #if defined(CRASH_HANDLER) || defined(VPX_STANDALONE_CRASH_HANDLER)
 #include "utils/CrashHandler.h"
@@ -248,6 +249,8 @@ VPApp::VPApp()
 
 VPApp::~VPApp()
 {
+   VPX::Window::ShutdownSharedWindows();
+
    #ifdef VPX_HAS_WIN32_SDK
       SDL_UnregisterApp();
    #endif

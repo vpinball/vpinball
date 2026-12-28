@@ -273,14 +273,9 @@ void StartupWizardPage::ApplyLiveAncillaryChanges()
                                                                                    : m_player->m_topperOutput;
       const auto mode = static_cast<VPX::RenderOutput::OutputMode>(m_model->GetDraft().GetWindow_Mode(output));
       const bool windowWasCreated = renderOutput.GetMode() == VPX::RenderOutput::OM_WINDOW;
-      if (windowWasCreated && mode != VPX::RenderOutput::OM_WINDOW)
-         m_player->m_renderer->m_renderDevice->RemoveWindow(renderOutput.GetWindow());
       renderOutput.SetMode(settings, mode);
       if (!windowWasCreated && mode == VPX::RenderOutput::OM_WINDOW && renderOutput.GetWindow() != nullptr)
-      {
-         m_player->m_renderer->m_renderDevice->AddWindow(renderOutput.GetWindow());
          renderOutput.GetWindow()->Show();
-      }
       if (mode == VPX::RenderOutput::OM_EMBEDDED && renderOutput.GetEmbeddedWindow() != nullptr)
       {
          renderOutput.SetPos(m_model->GetDraft().GetWindow_WndX(output), m_model->GetDraft().GetWindow_WndY(output));

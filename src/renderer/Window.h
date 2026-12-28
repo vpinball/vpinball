@@ -67,6 +67,13 @@ public:
    Window(const int width, const int height); // VR Output
    ~Window();
 
+   // OS windows are shared for the lifetime of the application. GetOrCreate creates the window on first use,
+   // then only reconfigures it (position, size, fullscreen mode) on later uses.
+   static Window* GetOrCreate(const string& title, const Settings& settings, VPXWindowId windowId, bool allowOversized = false, int overridePixelWidth = 0, int overridePixelHeight = 0,
+      bool forceWindowed = false, bool reapplyLayout = false);
+   static void ShutdownSharedWindows();
+   bool Configure(const Settings& settings, bool allowOversized = false, int overridePixelWidth = 0, int overridePixelHeight = 0, bool forceWindowed = false, bool reapplyLayout = false);
+
    enum WindowMode
    {
       Windowed,
@@ -79,7 +86,7 @@ public:
    void SetRefreshRate(const float refreshRate) { m_refreshrate = refreshRate; }
    WindowMode GetWindowMode() const { return m_windowMode; }
    int GetBitDepth() const { return m_bitdepth; }
-   bool IsWCGDisplay() const { return m_wcgDisplay; } // Whether this window is on a display in HDR mode (evaluated at creation: switching HDR on/off needs a restart)
+   bool IsWCGDisplay() const { return m_wcgDisplay; } // Whether this window is on a display in HDR mode, as evaluated when its layout was last applied
    // SDR white point and HDR headroom follow the display (see UpdateHDRProperties), and may be read from any thread
    float GetSDRWhitePoint() const; // Selected SDR White Point of display in multiple of 80nits (so 3 gives 240nits for SDR white), see the macOS note in Window.cpp
    float GetHDRHeadRoom() const { return m_hdrHeadRoom.load(std::memory_order_relaxed); } // Maximum luminance of display expressed in multiple of SDRWhitePoint (so 6 means 6 times the SDR whitepoint)
@@ -126,6 +133,10 @@ public:
    bool IsWCGBackBuffer() const { return GetBackBufferColorSpace() != BackBufferColorSpace::SRGB; } // HDR backbuffer (HDR10 or scRGB)
 
    SDL_Window* GetCore() const { return m_nwnd; }
+   bool IsVROutput() const { return m_isVR; }
+
+   // Incremented when the window is reconfigured in a way that can affect its backbuffer (display, mode, size, color depth, ...)
+   uint64_t GetConfigurationRevision() const { return m_configurationRevision.load(std::memory_order_relaxed); }
 
 #ifdef _WIN32
    HWND GetNativeHWND() const;
@@ -160,8 +171,48 @@ public:
    static DisplayConfig GetDisplayConfig(const string& displayName);
 
 private:
+   struct Configuration
+   {
+      string display;
+      int fullScreen = 0;
+      int width = 0;
+      int height = 0;
+      int fsWidth = 0;
+      int fsHeight = 0;
+      float fsRefreshRate = 0.f;
+      int fsColorDepth = 0;
+      int wndX = 0;
+      int wndY = 0;
+      // Resolved display state, so windows are laid out again if the display setup changes between sessions
+      string resolvedDisplay;
+      int resolvedDisplayLeft = 0;
+      int resolvedDisplayTop = 0;
+      int resolvedDisplayWidth = 0;
+      int resolvedDisplayHeight = 0;
+      float resolvedDisplayPixelDensity = 0.f;
+      float resolvedDisplayRefreshRate = 0.f;
+      int resolvedDisplayBitDepth = 0;
+      bool resolvedDisplayHDREnabled = false;
+      bool allowOversized = false;
+      int overridePixelWidth = 0;
+      int overridePixelHeight = 0;
+      bool forceWindowed = false;
+
+      bool operator==(const Configuration&) const = default;
+   };
+   struct Layout;
+
    static VideoMode SDLtoVPXVideoMode(const SDL_DisplayMode* mode);
-   
+   static Configuration ReadConfiguration(const Settings& settings, VPXWindowId windowId, bool allowOversized, int overridePixelWidth, int overridePixelHeight, bool forceWindowed);
+   static Layout ResolveLayout(Configuration& configuration, const Settings& settings, VPXWindowId windowId);
+   void ApplyLayout(const Layout& layout);
+   bool IsLayoutCurrent(const Layout& layout) const;
+   void UpdateWindowMetrics();
+   void UpdateDisplayColorState();
+
+   Configuration m_configuration;
+   std::atomic<uint64_t> m_configurationRevision { 1 };
+
    int m_width, m_height; // Logical units
    float m_pixelDensity; // Scale converting logical size to pixels (e.g. a 1920x1080 mode with 2.0 scale would have 3840x2160 pixels)
    int m_pixelWidth, m_pixelHeight; // Pixels
@@ -189,7 +240,7 @@ class RenderOutput final
 {
 public:
    RenderOutput(VPXWindowId windowId);
-   ~RenderOutput() = default;
+   ~RenderOutput();
 
    enum OutputMode
    {
@@ -199,7 +250,7 @@ public:
       OM_CAPTURE, // Output is an offscreen render target (media capture only, never persisted)
    };
    OutputMode GetMode() const;
-   void SetMode(const Settings& settings, OutputMode mode, bool allowOversizedWindow = false, bool forceWindowed = false);
+   void SetMode(const Settings& settings, OutputMode mode, bool allowOversizedWindow = false, bool forceWindowed = false, bool reapplyWindowLayout = false);
 
    Window* GetWindow() const;
    EmbeddedWindow* GetEmbeddedWindow() const;
@@ -214,10 +265,21 @@ public:
    void SetPos(int x, int y) const;
 
 private:
+   void UpdateWindowRegistration();
+
    const VPXWindowId m_windowId;
    OutputMode m_mode = OutputMode::OM_DISABLED;
-   std::unique_ptr<Window> m_window = nullptr;
+   Window* m_window = nullptr; // Shared application window (owned by Window::GetOrCreate)
    std::unique_ptr<EmbeddedWindow> m_embeddedWindow = nullptr;
+   int m_embeddedX = 0; // Construction geometry, kept apart from the live embedded window state
+   int m_embeddedY = 0;
+   int m_embeddedWidth = 0;
+   int m_embeddedHeight = 0;
+   bool m_windowRegistered = false;
+   bool m_windowSwapchainReleaseDeferred = false; // Sticky once queued: later swapchain creations stay ordered after releases in the frame command stream
+   uint64_t m_registeredWindowRevision = 0;
+   // Shared with deferred registration commands, letting output destruction invalidate them without a use-after-free
+   std::shared_ptr<std::atomic<unsigned int>> m_registrationSerial = std::make_shared<std::atomic<unsigned int>>(0);
    mutable int m_captureWidth = 0;
    mutable int m_captureHeight = 0;
 };

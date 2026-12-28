@@ -5,6 +5,12 @@
 
 #include "renderer/Window.h"
 
+#include "core/player.h"
+#include "parts/pintable.h"
+#include "plugins/MsgPluginManager.h"
+#include "renderer/Renderer.h"
+using namespace MsgPI;
+
 #include "doctest.h"
 
 TEST_CASE("VR output window")
@@ -17,4 +23,413 @@ TEST_CASE("VR output window")
    CHECK(wnd.IsFocused());
    CHECK(wnd.IsVisible());
    CHECK(!wnd.IsMinimized());
+}
+
+TEST_CASE("OS windows are reused across player sessions [render]")
+{
+   ResetVPX();
+
+#if defined(ENABLE_BGFX) // See the rendering backend note in the in-place switch test
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend("Vulkan"s, false);
+#endif
+
+   CComObject<PinTable>* table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef(); // Reference owned by the test
+   TestFileFeedback feedback;
+   CHECK(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+   table->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_WINDOW, true);
+   table->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, 320, true);
+   table->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Backglass, 240, true);
+   table->GetSettings().SetWindow_WndX(VPXWindowId::VPXWINDOW_Backglass, 64, true);
+   table->GetSettings().SetWindow_WndY(VPXWindowId::VPXWINDOW_Backglass, 48, true);
+
+   VPX::Window* playfieldWindow = nullptr;
+   VPX::Window* backglassWindow = nullptr;
+   SDL_Window* playfieldCoreWindow = nullptr;
+   SDL_Window* backglassCoreWindow = nullptr;
+   int initialBackglassX = 0;
+   int initialBackglassY = 0;
+   {
+      LoadProgress loadProgress;
+      auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+      playfieldWindow = player->m_playfieldWnd;
+      playfieldCoreWindow = playfieldWindow->GetCore();
+      if (player->m_backglassOutput.GetMode() == VPX::RenderOutput::OM_WINDOW)
+      {
+         backglassWindow = player->m_backglassOutput.GetWindow();
+         backglassCoreWindow = backglassWindow->GetCore();
+         CHECK(backglassWindow->GetPixelWidth() == 320);
+         if (backglassWindow->IsPositioningSupported())
+         {
+            SDL_GetWindowPosition(backglassCoreWindow, &initialBackglassX, &initialBackglassY);
+            SDL_SetWindowPosition(backglassCoreWindow, initialBackglassX + 32, initialBackglassY + 24); // Simulate a live drag
+            SDL_SyncWindow(backglassCoreWindow);
+            int movedX, movedY;
+            SDL_GetWindowPosition(backglassCoreWindow, &movedX, &movedY);
+            CHECK(movedX == initialBackglassX + 32);
+            CHECK(movedY == initialBackglassY + 24);
+         }
+
+         // Exercise the difficult reuse case: the next session must be able to reconfigure a shared
+         // fullscreen window that stayed visible back to its windowed layout.
+         backglassWindow->Show();
+         SDL_SetWindowFullscreen(backglassCoreWindow, true);
+         SDL_SyncWindow(backglassCoreWindow);
+         CHECK((SDL_GetWindowFlags(backglassCoreWindow) & SDL_WINDOW_FULLSCREEN) != 0);
+      }
+   }
+   int persistedBackglassX = 0;
+   int persistedBackglassY = 0;
+   uint64_t persistedBackglassRevision = 0;
+   bool checkPersistedPosition = false;
+   {
+      LoadProgress loadProgress;
+      auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+      CHECK(player->m_playfieldWnd == playfieldWindow);
+      CHECK(player->m_playfieldWnd->GetCore() == playfieldCoreWindow);
+      if (backglassWindow != nullptr)
+      {
+         CHECK((SDL_GetWindowFlags(backglassCoreWindow) & SDL_WINDOW_FULLSCREEN) == 0);
+         CHECK(player->m_backglassOutput.GetWindow() == backglassWindow);
+         CHECK(player->m_backglassOutput.GetWindow()->GetCore() == backglassCoreWindow);
+         CHECK(player->m_backglassOutput.GetWindow()->GetPixelWidth() == 320);
+         if (backglassWindow->IsPositioningSupported())
+         {
+            int x, y;
+            SDL_GetWindowPosition(backglassCoreWindow, &x, &y);
+            CHECK(x == initialBackglassX);
+            CHECK(y == initialBackglassY);
+
+            // Persisting a live drag back to the window settings must not make the next session
+            // reapply the layout (and recreate the swapchain) since the window is already in place.
+            SDL_SetWindowPosition(backglassCoreWindow, initialBackglassX + 16, initialBackglassY + 8);
+            SDL_SyncWindow(backglassCoreWindow);
+            SDL_GetWindowPosition(backglassCoreWindow, &x, &y);
+            SDL_Rect displayBounds;
+            const SDL_DisplayID display = SDL_GetDisplayForWindow(backglassCoreWindow);
+            if (display != 0 && SDL_GetDisplayBounds(display, &displayBounds))
+            {
+               const int storedX = backglassWindow->LogicalToPixel(x - displayBounds.x);
+               const int storedY = backglassWindow->LogicalToPixel(y - displayBounds.y);
+               if (displayBounds.x + backglassWindow->PixelToLogical(storedX) == x && displayBounds.y + backglassWindow->PixelToLogical(storedY) == y)
+               {
+                  table->GetSettings().SetWindow_WndX(VPXWindowId::VPXWINDOW_Backglass, storedX, true);
+                  table->GetSettings().SetWindow_WndY(VPXWindowId::VPXWINDOW_Backglass, storedY, true);
+                  persistedBackglassX = x;
+                  persistedBackglassY = y;
+                  persistedBackglassRevision = backglassWindow->GetConfigurationRevision();
+                  checkPersistedPosition = true;
+               }
+            }
+         }
+      }
+   }
+   if (checkPersistedPosition)
+   {
+      LoadProgress loadProgress;
+      auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+      CHECK(player->m_backglassOutput.GetWindow() == backglassWindow);
+      CHECK(backglassWindow->GetConfigurationRevision() == persistedBackglassRevision);
+      int x, y;
+      SDL_GetWindowPosition(backglassCoreWindow, &x, &y);
+      CHECK(x == persistedBackglassX);
+      CHECK(y == persistedBackglassY);
+   }
+
+   if (backglassWindow != nullptr)
+   {
+      // A fullscreen output may be hidden while its table disables it, then enabled again by the next
+      // table without any window setting change. Hiding leaves fullscreen to keep the hidden window
+      // reconfigurable, so showing it must restore its configured fullscreen state.
+      table->GetSettings().SetWindow_FullScreen(VPXWindowId::VPXWINDOW_Backglass, VPX::Window::WindowMode::BorderlessFullscreen, true);
+      backglassWindow->Configure(table->GetSettings(), false, 0, 0, false, true);
+      backglassWindow->Show(false);
+      CHECK((SDL_GetWindowFlags(backglassCoreWindow) & SDL_WINDOW_FULLSCREEN) == 0);
+      backglassWindow->Show();
+      SDL_SyncWindow(backglassCoreWindow);
+      CHECK((SDL_GetWindowFlags(backglassCoreWindow) & SDL_WINDOW_FULLSCREEN) != 0);
+      backglassWindow->Show(false);
+   }
+
+   table->Release();
+}
+
+TEST_CASE("Output window visibility is preserved across player sessions [render]")
+{
+   ResetVPX();
+
+#if defined(ENABLE_BGFX)
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend("Vulkan"s, false);
+#endif
+
+   CComObject<PinTable>* table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef(); // Reference owned by the test
+   TestFileFeedback feedback;
+   CHECK(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+   table->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_WINDOW, true);
+
+   VPX::Window* playfieldWindow = nullptr;
+   VPX::Window* backglassWindow = nullptr;
+   {
+      LoadProgress loadProgress;
+      auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+      playfieldWindow = player->m_playfieldWnd;
+      backglassWindow = player->m_backglassOutput.GetWindow();
+      REQUIRE(playfieldWindow != nullptr);
+      REQUIRE(backglassWindow != nullptr);
+      backglassWindow->Show();
+      CHECK(playfieldWindow->IsVisible());
+      CHECK(backglassWindow->IsVisible());
+   }
+
+   CHECK(playfieldWindow->IsVisible());
+   CHECK(backglassWindow->IsVisible());
+
+   {
+      LoadProgress loadProgress;
+      auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+      CHECK(player->m_playfieldWnd == playfieldWindow);
+      CHECK(player->m_backglassOutput.GetWindow() == backglassWindow);
+   }
+
+   CHECK(playfieldWindow->IsVisible());
+   CHECK(backglassWindow->IsVisible());
+
+   table->Release();
+}
+
+namespace
+{
+
+constexpr int transitionPatternWidth = 64;
+constexpr int transitionPatternHeight = 64;
+uint32_t transitionPattern[transitionPatternWidth * transitionPatternHeight];
+
+int MSGPIAPI TransitionCheckerRender(VPXRenderContext2D* ctx, void* context)
+{
+   const VPXTexture tex = *static_cast<VPXTexture*>(context);
+   ctx->DrawImage(ctx, tex, 1.f, 1.f, 1.f, 1.f, 0.f, 0.f, (float)transitionPatternWidth, (float)transitionPatternHeight, 0.f, 0.f, 0.f, 0.f, 0.f, ctx->srcWidth, ctx->srcHeight);
+   return 1;
+}
+
+double MeanAdjacentLumaDelta(const BaseTexture& bmp, const int x0, const int y0, const int x1, const int y1)
+{
+   const uint8_t* const data = static_cast<const uint8_t*>(bmp.datac());
+   const unsigned int bytesPerPixel = bmp.pitch() / bmp.width();
+   double sum = 0.;
+   size_t count = 0;
+   for (int y = y0; y < y1; y++)
+      for (int x = x0; x + 1 < x1; x++)
+      {
+         const uint8_t* const rgb0 = data + y * bmp.pitch() + x * bytesPerPixel;
+         const uint8_t* const rgb1 = rgb0 + bytesPerPixel;
+         const double luma0 = (rgb0[0] + rgb0[1] + rgb0[2]) / 3.;
+         const double luma1 = (rgb1[0] + rgb1[1] + rgb1[2]) / 3.;
+         sum += fabs(luma1 - luma0);
+         count++;
+      }
+   return count == 0 ? 0. : sum / count;
+}
+
+struct HighFrequencyTile
+{
+   double energy = 0.;
+   int x = 0;
+   int y = 0;
+   int size = 64;
+};
+
+HighFrequencyTile FindHighFrequencyTile(const BaseTexture& bmp)
+{
+   HighFrequencyTile best;
+   for (int y = 0; y + best.size <= (int)bmp.height(); y += best.size)
+      for (int x = 0; x + best.size <= (int)bmp.width(); x += best.size)
+      {
+         const double energy = MeanAdjacentLumaDelta(bmp, x, y, x + best.size, y + best.size);
+         if (energy > best.energy)
+            best = { energy, x, y, best.size };
+      }
+   return best;
+}
+
+double MeanLuma(const BaseTexture& bmp)
+{
+   const uint8_t* const data = static_cast<const uint8_t*>(bmp.datac());
+   const unsigned int bytesPerPixel = bmp.pitch() / bmp.width();
+   double sum = 0.;
+   for (unsigned int y = 0; y < bmp.height(); y++)
+      for (unsigned int x = 0; x < bmp.width(); x++)
+      {
+         const uint8_t* const rgb = data + y * bmp.pitch() + x * bytesPerPixel;
+         sum += (rgb[0] + rgb[1] + rgb[2]) / 3.;
+      }
+   return sum / (static_cast<double>(bmp.width()) * bmp.height());
+}
+
+void CheckStaleContentCleared(const std::filesystem::path& sharpPath, const std::filesystem::path& clearedPath, const string& name)
+{
+   INFO(name);
+   const std::shared_ptr<BaseTexture> sharp = BaseTexture::CreateFromFile(sharpPath);
+   const std::shared_ptr<BaseTexture> cleared = BaseTexture::CreateFromFile(clearedPath);
+   REQUIRE(sharp != nullptr);
+   REQUIRE(cleared != nullptr);
+   REQUIRE(sharp->width() == cleared->width());
+   REQUIRE(sharp->height() == cleared->height());
+   // The sharp capture must hold high frequency content, proving the window was showing the first session
+   const HighFrequencyTile tile = FindHighFrequencyTile(*sharp);
+   INFO("tile ", tile.x, ',', tile.y, " sharp energy ", tile.energy);
+   CHECK(tile.energy > 10.);
+   // The window must be cleared once the new session has taken over without rendering to it
+   const double clearedLuma = MeanLuma(*cleared);
+   INFO("cleared mean luma ", clearedLuma);
+   CHECK(clearedLuma < 1.);
+}
+
+} // namespace
+
+TEST_CASE("Ancillary window content is cleared when the next session does not render it [render]")
+{
+   ResetVPX();
+
+#if defined(ENABLE_BGFX) // See the rendering backend note in the in-place switch test
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend("Vulkan"s, false);
+#endif
+
+   for (int y = 0; y < transitionPatternHeight; y++)
+      for (int x = 0; x < transitionPatternWidth; x++)
+         transitionPattern[y * transitionPatternWidth + x] = ((x ^ y) & 1) ? 0xFFFFFFFFu : 0xFF000000u;
+
+   CComObject<PinTable>* table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef(); // Reference owned by the test
+   TestFileFeedback feedback;
+   REQUIRE(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+   table->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_WINDOW, true);
+   table->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, 320, true);
+   table->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Backglass, 240, true);
+
+   const std::filesystem::path sharpBackglass = GetAssetPath() / "test-stale-sharp-backglass.png";
+   const std::filesystem::path clearedBackglass = GetAssetPath() / "test-stale-cleared-backglass.png";
+
+   // First session: render the checker pattern to the backglass window, capture it once stable, then drop
+   // the renderer. The first frame without content presents a black clear instead: it is the only frame
+   // presenting the window from then on, so the second capture is requested in the same prepare callback as
+   // the removal, landing exactly on it (window screenshots only complete for a frame rendering the window)
+   {
+      struct RenderedState
+      {
+         VPXTexture texture = nullptr;
+         AncillaryRendererDef backglassRenderer {};
+         int phase = 0; // 0: settling, 1: sharp capture in flight, 2: renderer removed, clear capture in flight
+         std::atomic<bool> sharpCompleted { false };
+         std::atomic<bool> sharpSucceeded { false };
+         std::atomic<bool> clearedCompleted { false };
+         std::atomic<bool> clearedSucceeded { false };
+      } state;
+
+      msgpi_msg_callback onPrepareFrame = [](const unsigned int msgId, void* context, void* msgData)
+      {
+         RenderedState* state = reinterpret_cast<RenderedState*>(context);
+         Player* const player = g_pplayer;
+         if (state->texture == nullptr)
+         {
+            player->m_pluginAPI.getAPI().UpdateTexture(&state->texture, transitionPatternWidth, transitionPatternHeight, VPXTEXFMT_sRGBA8, transitionPattern);
+            state->backglassRenderer = { "StaleContentTest", "Stale Content Test", "Stale content test pattern", &state->texture, TransitionCheckerRender };
+            auto& backglassRenderers = player->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_Backglass];
+            backglassRenderers.insert(backglassRenderers.begin(), state->backglassRenderer);
+         }
+
+         if (player->m_overall_frames > 1000) // Bound the test if a capture never completes
+         {
+            player->SetCloseState(Player::CS_STOP_PLAY);
+            return;
+         }
+
+         vector<VPX::Window*> windows { player->m_backglassOutput.GetWindow() };
+         if (state->phase == 0)
+         {
+            if (player->m_overall_frames < 60 || player->m_renderer->IsTemporalAccumulationInProgress())
+               return;
+            state->phase = 1;
+            player->m_renderer->m_renderDevice->CaptureScreenshot(
+               windows, {}, { GetAssetPath() / "test-stale-sharp-backglass.png" },
+               [state](bool success)
+               {
+                  state->sharpSucceeded = success;
+                  state->sharpCompleted = true;
+               },
+               1);
+            return;
+         }
+
+         if (state->phase == 1)
+         {
+            if (!state->sharpCompleted.load())
+               return;
+            state->phase = 2;
+            auto& backglassRenderers = player->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_Backglass];
+            backglassRenderers.erase(
+               std::remove_if(backglassRenderers.begin(), backglassRenderers.end(), [](const AncillaryRendererDef& renderer) { return strcmp(renderer.id, "StaleContentTest") == 0; }),
+               backglassRenderers.end());
+            player->m_renderer->m_renderDevice->CaptureScreenshot(
+               windows, {}, { GetAssetPath() / "test-stale-cleared-backglass.png" },
+               [state](bool success)
+               {
+                  state->clearedSucceeded = success;
+                  state->clearedCompleted = true;
+               },
+               1);
+            return;
+         }
+
+         if (state->clearedCompleted.load())
+            player->SetCloseState(Player::CS_STOP_PLAY);
+      };
+
+      LoadProgress loadProgress;
+      auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+      REQUIRE(player->m_backglassOutput.GetWindow() != nullptr);
+      const unsigned int msgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+      player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), msgId, onPrepareFrame, &state);
+      player->GameLoop();
+      if (state.texture)
+         player->m_pluginAPI.getAPI().DeleteTexture(state.texture);
+      player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(msgId, onPrepareFrame, &state);
+      player->m_pluginManager.GetMsgAPI().ReleaseMsgID(msgId);
+
+      REQUIRE(state.sharpCompleted.load());
+      CHECK(state.sharpSucceeded.load());
+      REQUIRE(state.clearedCompleted.load());
+      CHECK(state.clearedSucceeded.load());
+   }
+
+   CheckStaleContentCleared(sharpBackglass, clearedBackglass, "Backglass");
+
+   // Second session, without any backglass renderer: it inherits the window still presenting the first
+   // session's checker. The seeded rendered state makes the very first frame of the session (recorded
+   // during construction, before the game loop) present the black clear validated above instead of
+   // keeping the stale image. This can not be validated through a window screenshot: captures only
+   // complete on frames presenting the window, the constructor frame is the only one presenting it,
+   // and screenshot bookkeeping does not count it. The session is still run as a smoke test
+   {
+      LoadProgress loadProgress;
+      auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+
+      msgpi_msg_callback onPrepareFrame = [](const unsigned int msgId, void* context, void* msgData)
+      {
+         Player* const player = g_pplayer;
+         if (player->m_overall_frames >= 10)
+            player->SetCloseState(Player::CS_STOP_PLAY);
+      };
+      const unsigned int msgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+      player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), msgId, onPrepareFrame, nullptr);
+      player->GameLoop();
+      player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(msgId, onPrepareFrame, nullptr);
+      player->m_pluginManager.GetMsgAPI().ReleaseMsgID(msgId);
+   }
+
+   table->Release();
+   ResetVPX();
 }

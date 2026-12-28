@@ -83,6 +83,8 @@ public:
 
    void AddWindow(VPX::Window* wnd);
    void RemoveWindow(VPX::Window* wnd);
+   // Unregister a window and release its backbuffer at the end of the frame, while keeping the OS window alive
+   void ReleaseWindow(VPX::Window* wnd);
 
    #if defined(ENABLE_BGFX)
       enum PrimitiveTypes

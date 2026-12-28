@@ -302,14 +302,9 @@ void DisplaySettingsPage::BuildPage()
                  {
                     const bool windowWasCreated = GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_WINDOW;
                     const bool wasDisabled = GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_DISABLED;
-                    if (windowWasCreated && v != VPX::RenderOutput::OM_WINDOW)
-                       m_player->m_renderer->m_renderDevice->RemoveWindow(GetOutput(m_wndId).GetWindow());
                     GetOutput(m_wndId).SetMode(g_settingsService.GetActiveSettings(), static_cast<VPX::RenderOutput::OutputMode>(v));
                     if (!windowWasCreated && v == VPX::RenderOutput::OM_WINDOW)
-                    {
-                       m_player->m_renderer->m_renderDevice->AddWindow(GetOutput(m_wndId).GetWindow());
                        GetOutput(m_wndId).GetWindow()->Show();
-                    }
                     StartFitToContent(wasDisabled && v != VPX::RenderOutput::OM_DISABLED);
                     ResetARLock();
                     RequestRebuild();
