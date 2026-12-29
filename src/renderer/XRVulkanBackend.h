@@ -382,6 +382,7 @@ public:
    const std::vector<int64_t> GetSupportedColorSwapchainFormats() override { return { VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM }; }
 
    const std::vector<int64_t> GetSupportedDepthSwapchainFormats() override { return { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D16_UNORM }; }
+   bool IsSRGBColorSwapchainFormat(int64_t format) const override { return format == VK_FORMAT_R8G8B8A8_SRGB; }
 
 private:
    const LibVulkan& m_vulkan = LibVulkan::GetInstance();

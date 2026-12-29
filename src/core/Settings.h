@@ -40,6 +40,7 @@ public:
    void Set(VPX::Properties::PropertyRegistry::PropId propId, bool v, bool asTableOverride);
    void Set(VPX::Properties::PropertyRegistry::PropId propId, const string &v, bool asTableOverride);
    void Reset(VPX::Properties::PropertyRegistry::PropId propId) { m_store.Reset(propId); }
+   bool IsDefined(VPX::Properties::PropertyRegistry::PropId propId) const { return m_store.IsDefined(propId); } // Set explicitly in this layer or a parent one
 
 private:
    static inline const VPX::Properties::PropertyRegistry::PropId m_propInvalid {};

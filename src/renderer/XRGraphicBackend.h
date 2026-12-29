@@ -22,6 +22,7 @@ public:
 
    virtual const std::vector<int64_t> GetSupportedColorSwapchainFormats() = 0;
    virtual const std::vector<int64_t> GetSupportedDepthSwapchainFormats() = 0;
+   virtual bool IsSRGBColorSwapchainFormat(int64_t format) const = 0; // The GPU sRGB encodes the writes (else the linear output is stored as is)
 
    int64_t SelectColorSwapchainFormat(const std::vector<int64_t>& formats)
    {

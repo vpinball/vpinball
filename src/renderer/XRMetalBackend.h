@@ -81,6 +81,7 @@ public:
    const std::vector<int64_t> GetSupportedColorSwapchainFormats() override { return { MTLPixelFormatRGBA8Unorm_sRGB, MTLPixelFormatRGBA8Unorm }; }
 
    const std::vector<int64_t> GetSupportedDepthSwapchainFormats() override { return { MTLPixelFormatDepth32Float }; }
+   bool IsSRGBColorSwapchainFormat(int64_t format) const override { return format == MTLPixelFormatRGBA8Unorm_sRGB; }
 
 private:
    static void* ObjcSend(void* object, const char* selector) { return reinterpret_cast<void* (*)(void*, void*)>(objc_msgSend)(object, sel_registerName(selector)); }

@@ -326,10 +326,19 @@ void GraphicSettingsPage::BuildPage()
       }));
 #endif
 
-   AddItem(std::make_unique<InGameUIItem>( //
-      Settings::m_propPlayer_FXAA, //
-      [this]() { return m_player->m_renderer->m_FXAA; }, //
-      [this](int, int v) { m_player->m_renderer->m_FXAA = v; }));
+   // In VR, an unset value falls back to the VR default (see Renderer::GetFXAASetting), so the stored value and the default must follow it
+   const bool isVR = m_player->m_renderer->m_stereo3D == STEREO_VR;
+   {
+      const VPX::Properties::EnumPropertyDef& prop = *Settings::GetRegistry().GetEnumProperty(Settings::m_propPlayer_FXAA);
+      AddItem(std::make_unique<InGameUIItem>( //
+         VPX::Properties::EnumPropertyDef(prop.m_groupId, prop.m_propId, prop.m_label, prop.m_description, prop.m_contextualProperty, prop.m_min,
+            isVR ? Renderer::VR_DEFAULT_FXAA : prop.m_def, prop.m_values), //
+         [this]() { return m_player->m_renderer->m_FXAA; }, //
+         [isVR](const Settings& settings) { return Renderer::GetFXAASetting(settings, isVR); }, //
+         [this](int, int v) { m_player->m_renderer->m_FXAA = v; }, //
+         [](Settings& settings) { settings.Reset(Settings::m_propPlayer_FXAA); }, //
+         [](int v, Settings& settings, bool isTableOverride) { settings.Set(Settings::m_propPlayer_FXAA, v, isTableOverride); }));
+   }
 
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_Sharpen, //
@@ -342,9 +351,13 @@ void GraphicSettingsPage::BuildPage()
    {
       AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Miscellaneous features"s));
       AddItem(std::make_unique<InGameUIItem>( //
-         Settings::m_propPlayer_SSRefl, //
+         VPX::Properties::BoolPropertyDef(*Settings::GetRegistry().GetBoolProperty(Settings::m_propPlayer_SSRefl),
+            isVR ? Renderer::VR_DEFAULT_SSREFL : Settings::GetRegistry().GetBoolProperty(Settings::m_propPlayer_SSRefl)->m_def), //
          [this]() { return m_player->m_renderer->HasAdditiveScreenSpaceReflection(); }, //
-         [this](bool v) { m_player->m_renderer->EnableAdditiveScreenSpaceReflection(v); }));
+         [isVR](const Settings& settings) { return Renderer::GetSSReflSetting(settings, isVR); }, //
+         [this](bool v) { m_player->m_renderer->EnableAdditiveScreenSpaceReflection(v); }, //
+         [](Settings& settings) { settings.Reset(Settings::m_propPlayer_SSRefl); }, //
+         [](bool v, Settings& settings, bool isTableOverride) { settings.Set(Settings::m_propPlayer_SSRefl, v, isTableOverride); }));
    }
 
    //////////////////////////////////////////////////////////////////////////////////////////////////

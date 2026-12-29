@@ -82,6 +82,29 @@ TEST_CASE("LayeredINIPropertyStore")
       CHECK(store.GetInt(ids.intProp) == 42);
    }
 
+   SUBCASE("explicitly set values are reported in the store and its children")
+   {
+      PropertyRegistry registry;
+      const auto ids = RegisterTestProps(registry);
+      LayeredINIPropertyStore parent(registry);
+      LayeredINIPropertyStore child(parent);
+
+      // A value equal to the default is still explicitly set
+      CHECK_FALSE(child.IsDefined(ids.boolProp));
+      parent.Set(ids.boolProp, 1);
+      CHECK(parent.IsDefined(ids.boolProp));
+      CHECK(child.IsDefined(ids.boolProp));
+      parent.Reset(ids.boolProp);
+      CHECK_FALSE(child.IsDefined(ids.boolProp));
+
+      child.Set(ids.floatProp, 3.f);
+      CHECK(child.IsDefined(ids.floatProp));
+      CHECK_FALSE(parent.IsDefined(ids.floatProp));
+      child.Set(ids.stringProp, "x"s);
+      CHECK(child.IsDefined(ids.stringProp));
+      CHECK_FALSE(child.IsDefined(ids.intProp));
+   }
+
    SUBCASE("set only marks modified on change")
    {
       PropertyRegistry registry;

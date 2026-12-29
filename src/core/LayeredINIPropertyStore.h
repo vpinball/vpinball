@@ -45,6 +45,7 @@ public:
    void GenerateTemplate(const std::filesystem::path& path) const;
 
    void Reset(PropertyRegistry::PropId propId) override;
+   bool IsDefined(PropertyRegistry::PropId propId) const; // Set in this store or one of its parents (else the property's default is used)
 
    int GetDefaultInt(PropertyRegistry::PropId propId) const;
    int GetInt(PropertyRegistry::PropId propId) const override;

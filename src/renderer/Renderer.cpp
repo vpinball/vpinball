@@ -268,9 +268,9 @@ void Renderer::ApplyTableSettings()
       m_ancillaryWndRotation[wnd] = 90 * clamp(m_table->GetSettings().GetWindow_Rotation(wnd), 0, 3); // Setting is an index in the 0 / 90 / 180 / 270 literals
    m_vrDesktop = static_cast<VRDesktopMode>(m_table->GetSettings().GetPlayerVR_DesktopDisplay());
    m_vrDesktopShrink = m_table->GetSettings().GetPlayerVR_ShrinkDesktopDisplay();
-   m_FXAA = m_table->GetSettings().GetPlayer_FXAA();
+   m_FXAA = GetFXAASetting(m_table->GetSettings(), m_stereo3D == STEREO_VR);
    m_sharpen = m_table->GetSettings().GetPlayer_Sharpen();
-   m_ss_refl = m_table->GetSettings().GetPlayer_SSRefl();
+   m_ss_refl = GetSSReflSetting(m_table->GetSettings(), m_stereo3D == STEREO_VR);
    m_bloomOff = m_table->GetSettings().GetPlayer_ForceBloomOff();
    m_motionBlurOff = m_table->GetSettings().GetPlayer_ForceMotionBlurOff();
    m_maxReflectionMode = (RenderProbe::ReflectionMode)m_table->GetSettings().GetPlayer_PFReflection();

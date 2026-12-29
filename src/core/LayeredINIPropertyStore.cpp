@@ -481,6 +481,19 @@ LayeredINIPropertyStore::IntValue& LayeredINIPropertyStore::GetIntValue(Property
    return m_intValues[propId.index];
 }
 
+bool LayeredINIPropertyStore::IsDefined(PropertyRegistry::PropId propId) const
+{
+   auto* const self = const_cast<LayeredINIPropertyStore*>(this);
+   bool defined = false;
+   switch (propId.type)
+   {
+   case PropertyRegistry::StoreType::Int:    defined = self->GetIntValue(propId).defined; break;
+   case PropertyRegistry::StoreType::Float:  defined = self->GetFloatValue(propId).defined; break;
+   case PropertyRegistry::StoreType::String: defined = self->GetStringValue(propId).defined; break;
+   }
+   return defined || (m_parent && m_parent->get().IsDefined(propId));
+}
+
 int LayeredINIPropertyStore::GetDefaultInt(PropertyRegistry::PropId propId) const
 {
    if (m_parent)
@@ -488,7 +501,7 @@ int LayeredINIPropertyStore::GetDefaultInt(PropertyRegistry::PropId propId) cons
    const PropertyDef* prop = m_registry.get().GetProperty(propId);
    switch (prop->m_type)
    {
-   case PropertyDef::Type::Int: return dynamic_cast<const IntPropertyDef*>(prop)->m_def;
+   case PropertyDef::Type::Int:  return dynamic_cast<const IntPropertyDef*>(prop)->m_def;
    case PropertyDef::Type::Enum: return dynamic_cast<const EnumPropertyDef*>(prop)->m_def;
    case PropertyDef::Type::Bool: return dynamic_cast<const BoolPropertyDef*>(prop)->m_def ? 1 : 0;
    default: assert(false); return 0;

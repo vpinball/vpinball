@@ -37,6 +37,8 @@ CHANGED SINCE 10.9.0 BETA1/2 (may need attention when updating!):
 
 - A plunger with neither 'Mech Plunger' nor 'Auto Plunger' rests fully forward again (also right at table start), same as in 10.8 (betas kept it at the park position).
 
+- VR now defaults to no 'Post processed antialiasing' and no 'Additive Screen Space Reflection', unless set explicitly (in VPinballX.ini, the table .ini, or saved from the in-game settings, which then also applies to the desktop).
+
 ------------------------
 
 Main highlighted features, detailed below:

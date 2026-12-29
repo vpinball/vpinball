@@ -260,9 +260,13 @@ RenderTarget* RenderView::GetPostProcessRenderTarget1()
       // banding risk in dark gradients), and scRGB with stereo needs values above 1.0.
       // SDR outputs stay 8 bits (dithered by the tonemapping). The RGBA10 test never matches with BGFX (floating point scene render buffer,
       // and a RGB10A2 backbuffer maps to colorFormat::RGB10), it is kept to not change the SDR output.
-      const colorFormat format = GetOutputColorSpace() != VPX::BackBufferColorSpace::SRGB ? colorFormat::RGBA16F
-         : GetBackBufferTexture()->GetColorFormat() == RGBA10                             ? colorFormat::RGBA10
-                                                                                          : colorFormat::RGBA8;
+
+      // The VR headset receives linear values (sRGB encoded by its swapchain), so it uses floating point too: 8 bits would merge the first
+      // 13 sRGB levels into 2, 10 bits still the first 3 into 1 (and the 2 bit alpha of RGB10A2 can't hold the DLAA/SMAA data).
+      const bool linearOutput = g_pplayer->m_vrDevice && !IsMirror();
+      const colorFormat format = (GetOutputColorSpace() != VPX::BackBufferColorSpace::SRGB || linearOutput) ? colorFormat::RGBA16F
+         : GetBackBufferTexture()->GetColorFormat() == RGBA10                                               ? colorFormat::RGBA10
+                                                                                                            : colorFormat::RGBA8;
       m_pPostProcessRenderTarget1 = new RenderTarget(m_renderer->m_renderDevice, GetBackBufferTexture()->m_type, "PostProcess1"s, min(GetBackBufferTexture()->GetWidth(), m_renderWidth),
          min(GetBackBufferTexture()->GetHeight(), m_renderHeight), format, false, 1, "Fatal Error: unable to create stereo3D/post-processing AA/sharpen buffer!");
    }
