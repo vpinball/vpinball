@@ -6,6 +6,7 @@
 #include "textedit/VbsLex.h"
 #include "textedit/languages/TextEditorVbs.h"
 
+#include <unordered_map>
 #include <unordered_set>
 
 namespace VPX::EditorUI
@@ -35,6 +36,58 @@ namespace
          pos = eol + 1;
       }
       return lines;
+   }
+
+   // The lines of a script, fetched on first use (only the lines around a position are read) and kept for the call
+   class LineCache
+   {
+   public:
+      explicit LineCache(const ScriptLines &source)
+         : m_source(source)
+      {
+      }
+      size_t size() const { return m_source.count; }
+      std::string_view operator[](const size_t line) const
+      {
+         auto it = m_lines.find(line);
+         if (it == m_lines.end())
+            it = m_lines.emplace(line, m_source.get(line)).first;
+         return it->second;
+      }
+
+   private:
+      const ScriptLines &m_source;
+      mutable std::unordered_map<size_t, std::string> m_lines; // Node based: the views stay valid
+   };
+
+   ScriptLines LinesOf(const std::vector<std::string_view> &lines)
+   {
+      return { lines.size(), [&lines](const size_t line) { return std::string(lines[line]); } };
+   }
+
+   // Case insensitive (ASCII) comparisons, without lower cased copies
+   bool StartsWithNoCase(const std::string_view text, const std::string_view lowerPrefix)
+   {
+      if (text.size() < lowerPrefix.size())
+         return false;
+      for (size_t i = 0; i < lowerPrefix.size(); ++i)
+         if (VbsLex::ToLower(text[i]) != lowerPrefix[i])
+            return false;
+      return true;
+   }
+
+   bool EqualsNoCase(const std::string_view text, const std::string_view lower) { return text.size() == lower.size() && StartsWithNoCase(text, lower); }
+
+   bool LessNoCase(const std::string_view a, const std::string_view b)
+   {
+      const size_t n = std::min(a.size(), b.size());
+      for (size_t i = 0; i < n; ++i)
+      {
+         const int ca = VbsLex::ToLower(a[i]), cb = VbsLex::ToLower(b[i]);
+         if (ca != cb)
+            return ca < cb;
+      }
+      return a.size() < b.size();
    }
 
    // Lower case identifiers (and numbers) of a piece of masked code
@@ -86,8 +139,11 @@ namespace
             --p;
          if (p == nameEnd)
          {
-            leadingDot = !indexed;
-            return !indexed;
+            // A leading '.' (With block member), unless the '.' follows something that is not a name: a call or index result,
+            // a [bracketed name] or a string literal (blanked by the mask), whose type is unknown
+            const char before = p > 0 ? code[p - 1] : ' ';
+            leadingDot = !indexed && before != ']' && before != '"' && before != '\x01';
+            return leadingDot;
          }
          chain.insert(chain.begin(), std::string(code.substr(p, nameEnd - p)) + (indexed ? "()" : ""));
          end = p;
@@ -95,47 +151,61 @@ namespace
       return true;
    }
 
-   // Object chain of the innermost With block open at the given line
-   std::vector<std::string> WithTarget(const std::vector<std::string_view> &lines, size_t line)
+   // Object chain of the innermost With block open before the given column of the given line. Statements are split
+   // on ':' (the mask blanks strings and comments), so 'With x : .a = 1 : End With' on one line is followed too
+   std::vector<std::string> WithTarget(const LineCache &lines, const size_t line, const size_t column)
    {
       int closed = 0;
-      while (line-- > 0)
+      for (size_t l = line + 1; l-- > 0;)
       {
-         const std::string mask = MaskNonCode(lines[line]);
-         const std::vector<std::string> words = Words(mask);
-         if (words.size() >= 2 && words[0] == "end")
+         std::string mask = MaskNonCode(lines[l]);
+         if (l == line)
+            mask.resize(std::min(column, mask.size()));
+         // Statements of the line, last first
+         size_t stmtEnd = mask.size();
+         while (true)
          {
-            if (words[1] == "with")
-               ++closed;
-            else if (words[1] == "sub" || words[1] == "function" || words[1] == "property")
-               break;
-         }
-         else if (!words.empty() && words[0] == "with" && closed-- == 0)
-         {
-            const size_t end = mask.find_last_not_of(" \t\x01") + 1;
-            size_t start = end;
-            while (start > 0 && mask[start - 1] != ' ' && mask[start - 1] != '\t')
-               --start;
-            const std::string target = mask.substr(start, end - start) + '.';
-            std::vector<std::string> chain;
-            bool leadingDot = false;
-            if (!ParseChain(target, target.size(), chain, leadingDot))
-               return {};
-            if (leadingDot)
+            const size_t colon = stmtEnd == 0 ? std::string::npos : mask.rfind(':', stmtEnd - 1);
+            const size_t stmtStart = colon == std::string::npos ? 0 : colon + 1;
+            const std::string_view statement = std::string_view(mask).substr(stmtStart, stmtEnd - stmtStart);
+            const std::vector<std::string> words = Words(statement);
+            if (words.size() >= 2 && words[0] == "end")
             {
-               const std::vector<std::string> outer = WithTarget(lines, line);
-               if (outer.empty())
+               if (words[1] == "with")
+                  ++closed;
+               else if (words[1] == "sub" || words[1] == "function" || words[1] == "property")
                   return {};
-               chain.insert(chain.begin(), outer.begin(), outer.end());
             }
-            return chain;
+            else if (!words.empty() && words[0] == "with" && closed-- == 0)
+            {
+               const size_t end = statement.find_last_not_of(" \t\x01") + 1;
+               size_t start = end;
+               while (start > 0 && statement[start - 1] != ' ' && statement[start - 1] != '\t')
+                  --start;
+               const std::string target = std::string(statement.substr(start, end - start)) + '.';
+               std::vector<std::string> chain;
+               bool leadingDot = false;
+               if (!ParseChain(target, target.size(), chain, leadingDot))
+                  return {};
+               if (leadingDot)
+               {
+                  const std::vector<std::string> outer = WithTarget(lines, l, stmtStart);
+                  if (outer.empty())
+                     return {};
+                  chain.insert(chain.begin(), outer.begin(), outer.end());
+               }
+               return chain;
+            }
+            if (colon == std::string::npos)
+               break;
+            stmtEnd = colon;
          }
       }
       return {};
    }
 
    // Resolves the chain before a word starting at `start`, With block included. Empty when unknown
-   std::vector<std::string> ChainAt(const std::vector<std::string_view> &lines, const size_t line, const std::string_view mask, const size_t start)
+   std::vector<std::string> ChainAt(const LineCache &lines, const size_t line, const std::string_view mask, const size_t start)
    {
       std::vector<std::string> chain;
       bool leadingDot = false;
@@ -143,7 +213,7 @@ namespace
          return {};
       if (leadingDot)
       {
-         const std::vector<std::string> target = WithTarget(lines, line);
+         const std::vector<std::string> target = WithTarget(lines, line, start);
          if (target.empty())
             return {};
          chain.insert(chain.begin(), target.begin(), target.end());
@@ -213,7 +283,7 @@ namespace
       else
          members = api.MembersOf(name, model);
       std::erase_if(members, [&](const Symbol *s)
-         { return s->lowerName == "class_initialize" || s->lowerName == "class_terminate" || (Lower(s->signature).starts_with("private ") && (cls < 0 || s->parent != cls)); });
+         { return s->lowerName == "class_initialize" || s->lowerName == "class_terminate" || (StartsWithNoCase(s->signature, "private ") && (cls < 0 || s->parent != cls)); });
       return members;
    }
 
@@ -231,10 +301,16 @@ namespace
 
 } // namespace
 
-ScriptWord ScriptWordAt(const std::string_view script, const size_t line, size_t column)
+ScriptWord ScriptWordAt(const std::string_view script, const size_t line, const size_t column)
+{
+   const std::vector<std::string_view> lines = SplitLines(script);
+   return ScriptWordAt(LinesOf(lines), line, column);
+}
+
+ScriptWord ScriptWordAt(const ScriptLines &source, const size_t line, size_t column)
 {
    ScriptWord result;
-   const std::vector<std::string_view> lines = SplitLines(script);
+   const LineCache lines(source);
    if (line >= lines.size())
       return result;
    const std::string mask = MaskNonCode(lines[line]);
@@ -254,6 +330,11 @@ ScriptWord ScriptWordAt(const std::string_view script, const size_t line, size_t
    return result;
 }
 
+std::vector<const Symbol *> ScriptMembers(const ScriptModel &model, const ScriptApi &api, const size_t line, const std::vector<std::string> &chain)
+{
+   return Members(model, api, line, chain);
+}
+
 const Symbol *FindVisibleSymbol(const ScriptModel &model, const size_t line, const std::string_view name)
 {
    const std::string lower = Lower(name);
@@ -265,9 +346,15 @@ const Symbol *FindVisibleSymbol(const ScriptModel &model, const size_t line, con
    return best;
 }
 
-std::vector<ScriptCompletion> CompleteScript(const ScriptModel &model, const ScriptApi &api, const std::string_view script, const size_t line, size_t column)
+std::vector<ScriptCompletion> CompleteScript(const ScriptModel &model, const ScriptApi &api, const std::string_view script, const size_t line, const size_t column)
 {
    const std::vector<std::string_view> lines = SplitLines(script);
+   return CompleteScript(model, api, LinesOf(lines), line, column);
+}
+
+std::vector<ScriptCompletion> CompleteScript(const ScriptModel &model, const ScriptApi &api, const ScriptLines &source, const size_t line, size_t column)
+{
+   const LineCache lines(source);
    if (line >= lines.size())
       return {};
    column = std::min(column, lines[line].size());
@@ -282,26 +369,27 @@ std::vector<ScriptCompletion> CompleteScript(const ScriptModel &model, const Scr
    if (!prefix.empty() && !VbsLex::IsIdentStart(prefix[0]))
       return {}; // In a number
 
+   // Candidates are filtered on the prefix before their label is built: most of them do not match
    std::vector<ScriptCompletion> result;
    std::unordered_set<std::string> seen;
-   const auto add = [&](const std::string &text, const std::string &label)
+   const auto matches = [&prefix](const std::string_view text) { return !text.empty() && StartsWithNoCase(text, prefix); };
+   const auto add = [&](const std::string_view text, const auto &label)
    {
-      const std::string key = Lower(text);
-      if (!text.empty() && key.starts_with(prefix) && seen.insert(key).second)
-         result.push_back({ text, label });
+      if (matches(text) && seen.insert(Lower(text)).second)
+         result.push_back({ std::string(text), label() });
    };
-   const auto addSymbol = [&](const Symbol &s) { add(s.name, (s.signature.empty() ? s.name : s.signature) + "  \xe2\x80\x94 " + SymbolKindName(s.kind)); };
+   const auto addSymbol = [&](const Symbol &s) { add(s.name, [&s]() { return (s.signature.empty() ? s.name : s.signature) + "  \xe2\x80\x94 " + SymbolKindName(s.kind); }); };
    const auto addKeywords = [&add](const std::initializer_list<const char *> keywords)
    {
       for (const char *kw : keywords)
-         add(kw, kw + std::string("  \xe2\x80\x94 keyword"));
+         add(kw, [kw]() { return kw + std::string("  \xe2\x80\x94 keyword"); });
    };
    const auto finish = [&]() -> std::vector<ScriptCompletion>
    {
-      // A fully typed word has nothing to complete: keep Enter for the new line
-      if (std::ranges::any_of(result, [&prefix](const ScriptCompletion &c) { return Lower(c.text) == prefix; }))
+      // A fully typed word with nothing longer to complete: keep Enter for the new line
+      if (result.size() == 1 && EqualsNoCase(result[0].text, prefix))
          return {};
-      std::ranges::sort(result, {}, [](const ScriptCompletion &c) { return Lower(c.text); });
+      std::ranges::sort(result, [](const ScriptCompletion &a, const ScriptCompletion &b) { return LessNoCase(a.text, b.text); });
       return std::move(result);
    };
 
@@ -348,13 +436,19 @@ std::vector<ScriptCompletion> CompleteScript(const ScriptModel &model, const Scr
    {
       // Event handlers of the table parts
       for (const Symbol &part : api.Globals())
+      {
+         // 'Part_Event' can only match if the part name and the prefix agree on their common length
+         const size_t common = std::min(prefix.size(), part.lowerName.size());
+         if (std::string_view(prefix).substr(0, common) != std::string_view(part.lowerName).substr(0, common))
+            continue;
          if (const ScriptApiInterface *iface = api.InterfaceOfName(part.name); iface != nullptr)
             for (int i = 0; i < iface->eventCount; ++i)
             {
                const std::string name = part.name + '_' + iface->events[i].name;
-               if (model.Find(name) == nullptr)
-                  add(name, name + '(' + iface->events[i].signature + ")  \xe2\x80\x94 event handler");
+               if (matches(name) && model.Find(name) == nullptr)
+                  add(name, [&name, iface, i]() { return name + '(' + iface->events[i].signature + ")  \xe2\x80\x94 event handler"; });
             }
+      }
       return finish();
    }
    const bool declaring = first == "dim" || first == "redim" || first == "const" || (modified && first.empty());
@@ -375,7 +469,7 @@ std::vector<ScriptCompletion> CompleteScript(const ScriptModel &model, const Scr
    const int scope = ScopeAt(model, line);
    if (!afterNew)
       for (const std::string &param : ScopeParameters(model, scope))
-         add(param, param + "  \xe2\x80\x94 parameter");
+         add(param, [&param]() { return param + "  \xe2\x80\x94 parameter"; });
    const auto isValidHere = [&](const Symbol &s)
    { return (s.kind == SymbolKind::Class) == afterNew && (callable || s.kind != SymbolKind::Sub) && s.lowerName != "class_initialize" && s.lowerName != "class_terminate"; };
    for (const Symbol &s : model.Symbols())
@@ -383,10 +477,12 @@ std::vector<ScriptCompletion> CompleteScript(const ScriptModel &model, const Scr
          addSymbol(s);
    for (const Symbol &s : api.Globals())
    {
+      if (!matches(s.name))
+         continue;
       if (const std::string iface = api.InterfaceOf(s.name); !iface.empty())
       {
          if (!afterNew)
-            add(s.name, s.name + "  \xe2\x80\x94 " + TypeName(iface));
+            add(s.name, [&s, &iface]() { return s.name + "  \xe2\x80\x94 " + TypeName(iface); });
       }
       else if (isValidHere(s))
          addSymbol(s);
@@ -398,7 +494,7 @@ std::vector<ScriptCompletion> CompleteScript(const ScriptModel &model, const Scr
       {
          const ScriptApiEntry &entry = iface->members[i];
          if (callable || !std::string_view(entry.signature).starts_with("Sub "))
-            add(entry.name, entry.signature);
+            add(entry.name, [&entry]() { return std::string(entry.signature); });
       }
    if (statementStart)
       addKeywords({ "Call", "Class", "Const", "Dim", "Do", "Else", "ElseIf", "End", "Erase", "Execute", "ExecuteGlobal", "Exit", "For", "Function", "If", "Loop", "Next", "On", "Option",
@@ -406,21 +502,24 @@ std::vector<ScriptCompletion> CompleteScript(const ScriptModel &model, const Scr
    else
       addKeywords(
          { "And", "ByRef", "ByVal", "Each", "Empty", "False", "In", "Is", "Me", "Mod", "New", "Not", "Nothing", "Null", "Or", "Step", "Then", "To", "True", "Until", "While", "Xor" });
-   // VBScript builtins: the language word set also holds the script's and builtin libraries' symbols, filtered above
-   std::unordered_set<std::string> symbols;
-   for (const Symbol &s : model.Symbols())
-      symbols.insert(s.lowerName);
-   for (const Symbol &s : api.Globals())
-      symbols.insert(s.lowerName);
+   // VBScript builtins: the language word set also holds the script's and builtin libraries' symbols, filtered above (only the
+   // few words matching the prefix are looked up there)
    for (const std::string &w : TextEditorVbs::getDefinition()->identifiers)
-      if (!symbols.contains(w))
-         add(w, w + "  \xe2\x80\x94 builtin");
+      if (matches(w) && std::ranges::none_of(model.Symbols(), [&w](const Symbol &s) { return s.lowerName == w; })
+         && std::ranges::none_of(api.Globals(), [&w](const Symbol &s) { return s.lowerName == w; }))
+         add(w, [&w]() { return w + "  \xe2\x80\x94 builtin"; });
    return finish();
 }
 
 ScriptHint DescribeScript(const ScriptModel &model, const ScriptApi &api, const std::string_view script, const size_t line, const size_t column)
 {
-   const ScriptWord at = ScriptWordAt(script, line, column);
+   const std::vector<std::string_view> lines = SplitLines(script);
+   return DescribeScript(model, api, LinesOf(lines), line, column);
+}
+
+ScriptHint DescribeScript(const ScriptModel &model, const ScriptApi &api, const ScriptLines &lines, const size_t line, const size_t column)
+{
+   const ScriptWord at = ScriptWordAt(lines, line, column);
    if (at.word.empty())
       return {};
    const std::string lower = Lower(at.word);
@@ -478,7 +577,7 @@ ScriptHint DescribeScript(const ScriptModel &model, const ScriptApi &api, const 
       }
    if (const ScriptApiInterface *iface = TableGlobals(); iface != nullptr)
       for (int i = 0; i < iface->memberCount; ++i)
-         if (Lower(iface->members[i].name) == lower)
+         if (EqualsNoCase(iface->members[i].name, lower))
             return { iface->members[i].signature, "Table script API" };
    return {};
 }

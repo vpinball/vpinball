@@ -8,6 +8,8 @@
 #include "audio/OpusDecoder.h"
 #include "core/editablereg.h"
 #include "core/PhysicsProfileMigration.h"
+#include "core/ScriptPhysicsAudit.h"
+#include "core/VPApp.h"
 #include "core/pinundo.h"
 #include "parts/ball.h"
 #include "parts/bumper.h"
@@ -213,6 +215,30 @@ vector<string> MarkdownImages(const string &text)
 // Whether the script names an asset: as a whole literal, which is how '.Image = "name"' and 'PlaySound "name"'
 // refer to it; as the start or end of a name built with '&', the way '"fx_ballrolling" & i' plays one of a
 // numbered set; or as the 'VPX.name' FlexDMD reads a table image by
+// The literals of the table script and of the script files it names (e.g. 'ExecuteGlobal GetTextFile("B2B.vbs")' or the machine
+// scripts of LoadVPM), which may name table assets too, found where the script engine finds them
+vector<ScriptLiteral> ScriptLiteralsWithIncludes(const PinTable &table)
+{
+   vector<ScriptLiteral> literals = ScriptLiterals(table.m_script_text);
+   if (g_app == nullptr)
+      return literals;
+   ankerl::unordered_dense::set<string> scanned;
+   for (size_t i = 0; i < literals.size() && scanned.size() < 64; i++)
+   {
+      const string file = literals[i].text; // Copied: scanning a file appends to the literals
+      if (!file.ends_with(".vbs") || !scanned.insert(file).second)
+         continue;
+      const std::filesystem::path path = g_app->m_fileLocator.SearchScript(&table, PathFromUTF8(file));
+      if (path.empty())
+         continue;
+      std::ifstream in(path, std::ios::binary);
+      const string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      for (ScriptLiteral &literal : ScriptLiterals(content))
+         literals.push_back(std::move(literal));
+   }
+   return literals;
+}
+
 bool ScriptNames(const vector<ScriptLiteral> &literals, const string &name)
 {
    const string lower = lowerCase(name);
@@ -223,9 +249,11 @@ bool ScriptNames(const vector<ScriptLiteral> &literals, const string &name)
          return true;
       if (text.starts_with("vpx."))
       {
+         // 'VPX.name&options', or the start of a numbered set ('"VPX.digit" & n', when nothing follows the name in the literal)
          const string rest = text.substr(4);
          const size_t end = rest.find_first_of("&|");
-         if (trim_string(rest.substr(0, end)) == lower)
+         const string imageName = trim_string(rest.substr(0, end));
+         if (imageName == lower || (literal.joinedAfter && end == string::npos && !imageName.empty() && lower.starts_with(imageName)))
             return true;
       }
    }
@@ -472,8 +500,7 @@ std::function<IEditable *(PinTable &table, PinUndo &undo)> RemoveMaterialAssetFi
 
 
 // The functions, objects and intrinsic statements the VBScript engine provides, lower cased (the Windows
-// script engine global list, mirrored by Wine's vbscript global.c). Scriptable part and collection names are
-// resolved before these builtins and therefore shadow them.
+// script engine global list, mirrored by Wine's vbscript global.c).
 constexpr const char *const kVbsBuiltins[] = { "abs", "array", "asc", "ascb", "ascw", "atn", "cbool", "cbyte", "ccur", "cdate", "cdbl", "chr", "chrb", "chrw", "cint", "clng", "cos",
    "createobject", "csng", "cstr", "date", "dateadd", "datediff", "datepart", "dateserial", "datevalue", "day", "err", "escape", "eval", "execute", "executeglobal", "exp", "filter", "fix",
    "formatcurrency", "formatdatetime", "formatnumber", "formatpercent", "getlocale", "getobject", "getref", "hex", "hour", "inputbox", "instr", "instrb", "instrrev", "int", "isarray",
@@ -486,46 +513,6 @@ bool IsVbsBuiltinName(const string &name)
 {
    const string lower = lowerCase(name);
    return std::ranges::any_of(kVbsBuiltins, [&lower](const char *builtin) { return lower == builtin; });
-}
-
-// Undoable rename of a collection (collections are not IEditable and can not use MarkForUndo). If the collection
-// is removed outside the undo record, the actions no-op instead of resurrecting it in the table's scriptable registry.
-std::function<IEditable *(PinTable &table, PinUndo &undo)> RenameCollectionFix(Collection *collection, const string &newName, const std::shared_ptr<string> &failure)
-{
-   return [collection, newName, failure](PinTable &table, PinUndo &undo) -> IEditable *
-   {
-      const auto inTable = [&table, collection]() { return std::ranges::any_of(table.GetCollections(), [collection](const Collection *listed) { return listed == collection; }); };
-      if (!inTable())
-      {
-         *failure = "Collection kept as is: it is no longer in the table";
-         return nullptr;
-      }
-      if (!table.IsNameUnique(newName))
-      {
-         *failure = "Collection '" + collection->m_name + "' kept as is: the name '" + newName + "' is already used";
-         return nullptr;
-      }
-      failure->clear();
-
-      const std::function<void(const string &)> rename = [&table, collection, inTable](const string &name)
-      {
-         if (!inTable() || collection->m_name == name)
-            return;
-         if (lowerCase(collection->m_name) == lowerCase(name) || table.IsNameUnique(name))
-            table.RenameCollection(collection, name);
-      };
-      const string oldName = collection->m_name;
-      undo.MarkForAction([rename, oldName]() { rename(oldName); },
-         [rename, inTable, collection]() -> std::function<void()>
-         {
-            if (!inTable())
-               return []() { };
-            const string current = collection->m_name;
-            return [rename, current]() { rename(current); };
-         });
-      rename(newName);
-      return nullptr;
-   };
 }
 
 // Opus codec rate for a source sample rate: the codec only accepts 8/12/16/24/48kHz input, so the smallest covering the source
@@ -1264,6 +1251,7 @@ int TableAudit::EstimateJpegQuality(const uint8_t *data, const size_t size, bool
 TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(const VPX::Sound &)> &soundInformations)
 {
    // Perform a simple table audit (disable lighting vs static, script reference of static parts, png vs webp, hdr vs exr,...)
+   table.FlushScriptEdits();
    TableAudit audit;
    auto &items = audit.items;
    const auto addItem = [&items](TableAuditItem::Severity severity, const string &summary, const string &details = {}) -> TableAuditItem &
@@ -1282,52 +1270,31 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
       });
 
 
-   // Scriptable names are resolved before the VBScript runtime builtins: a part or collection using one hides it from the script
+   // A scriptable part or collection named like a VBScript built-in conflicts with it: the engine resolves the name to one of them,
+   // hiding the other from the script. No automatic rename: a part or collection is also referred to by name from script event
+   // handlers ('Sub Name_Hit'), other parts (surfaces) and light sequencers, which a rename would silently break
+   const string conflictDetails = "' uses the name of a VBScript built-in. The script engine resolves the name to either the object or the built-in, hiding the "
+                                  "other from the script.\n"
+                                  "To fix it, rename it and update everything that refers to it by name: the script (including event handlers like 'Sub "
+                                  "Name_Hit'), parts placed on it (surface), and light sequencers using it (collection).";
    for (IEditable *const part : table.GetParts())
    {
       const string name = part == nullptr ? string() : part->GetName();
       if (!IsVbsBuiltinName(name))
          continue;
       const string typeName = LocalString(EditableRegistry::GetTypeNameStringID(part->GetItemType())).m_szbuffer;
-      TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, typeName + " '" + name + "' uses the name of a VBScript built-in, which it shadows in scripts",
-         typeName + " '" + name
-            + "' uses the name of a VBScript built-in. VBScript resolves scriptable object names before its runtime functions, methods and objects, so this object hides the built-in from "
-              "the script.\n"
-              "Renaming it may break scripts that refer to it, including references that only resolved to it because of this shadowing: review and update the script after applying the "
-              "fix.");
-      item.part = part;
-      const string newName = table.GetUniqueName(name);
-      item.fixFailure = std::make_shared<string>();
-      item.fix = [part, newName, failure = item.fixFailure](PinTable &table, PinUndo &undo) -> IEditable *
-      {
-         if (!table.IsNameUnique(newName))
-         {
-            *failure = "Part kept as is: the name '" + newName + "' is already used";
-            return nullptr;
-         }
-         failure->clear();
-         undo.MarkForUndo(part);
-         table.RenamePart(part, newName);
-         return nullptr;
-      };
-      item.fixLabel = "Rename to '" + newName + "'";
+      addItem(TableAuditItem::Severity::Warning, typeName + " '" + name + "' uses the name of a VBScript built-in, which conflicts with it in scripts", typeName + " '" + name + conflictDetails)
+         .part
+         = part;
    }
    for (Collection *const collection : table.GetCollections())
    {
       if (!IsVbsBuiltinName(collection->m_name))
          continue;
-      const string name = collection->m_name;
-      TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, "Collection '" + name + "' uses the name of a VBScript built-in, which it shadows in scripts",
-         "Collection '" + name
-            + "' uses the name of a VBScript built-in. VBScript resolves scriptable object names before its runtime functions, methods and objects, so this collection hides the built-in "
-              "from the script.\n"
-              "Renaming it may break scripts that refer to it, including references that only resolved to it because of this shadowing: review and update the script after applying the "
-              "fix.");
-      item.collection = collection;
-      const string newName = table.GetUniqueName(name);
-      item.fixFailure = std::make_shared<string>();
-      item.fix = RenameCollectionFix(collection, newName, item.fixFailure);
-      item.fixLabel = "Rename to '" + newName + "'";
+      addItem(TableAuditItem::Severity::Warning, "Collection '" + collection->m_name + "' uses the name of a VBScript built-in, which conflicts with it in scripts",
+         "Collection '" + collection->m_name + conflictDetails)
+         .collection
+         = collection;
    }
 
    if (FindIndexOf(identifiers, "execute"s) != -1)
@@ -1521,12 +1488,27 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
    // (a literal joined with '&' or '+'). This is static analysis, so these are warnings: the script may still build
    // a matching name in a way the scan can not see.
    const DirectAssetReferences directRefs = CollectDirectAssetReferences(table);
-   const vector<ScriptLiteral> scriptLiterals = ScriptLiterals(table.m_script_text);
+   const vector<ScriptLiteral> scriptLiterals = ScriptLiteralsWithIncludes(table);
    const auto orphanDetails = [](const char *assetType, const string &name)
    {
       return string("No part or table property references the ") + assetType + " '" + name
          + "', and no string literal in the script names it, including literals concatenated with '&' or '+'.\n"
            "This detection is static analysis and can not be certain: a script may build the name at runtime without a matching literal. Applying the fix removes the asset from the table.";
+   };
+   // The table may have changed since the audit ran: the removal checks again that nothing references the asset
+   const auto guardedRemoval = [](std::function<IEditable *(PinTable &, PinUndo &)> remove, std::function<bool(const PinTable &)> isReferenced, const string &assetLabel,
+                                  const std::shared_ptr<string> &failure)
+   {
+      return [remove = std::move(remove), isReferenced = std::move(isReferenced), assetLabel, failure](PinTable &table, PinUndo &undo) -> IEditable *
+      {
+         if (isReferenced(table))
+         {
+            *failure = assetLabel + " kept: the table uses it now";
+            return nullptr;
+         }
+         failure->clear();
+         return remove(table, undo);
+      };
    };
    for (VPX::Sound *const sound : table.m_vsound)
    {
@@ -1534,8 +1516,15 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
          continue;
       TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, "Sound '" + sound->GetName() + "' is not used by the table", orphanDetails("sound", sound->GetName()));
       item.sound = sound;
-      item.fix = RemoveSoundAssetFix(sound);
-      item.fixLabel = "Remove sound '" + sound->GetName() + "'";
+      item.fixFailure = std::make_shared<string>();
+      item.fix = guardedRemoval(RemoveSoundAssetFix(sound),
+         [sound](const PinTable &table)
+         {
+            return std::ranges::find(table.m_vsound, sound) != table.m_vsound.end()
+               && (CollectDirectAssetReferences(table).sounds.contains(lowerCase(sound->GetName())) || ScriptNames(ScriptLiteralsWithIncludes(table), sound->GetName()));
+         },
+         "Sound '" + sound->GetName() + '\'', item.fixFailure);
+      item.fixLabel = "Remove sound '" + sound->GetName() + '\'';
    }
    for (Texture *const image : table.m_vimage)
    {
@@ -1543,8 +1532,15 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
          continue;
       TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, "Image '" + image->GetName() + "' is not used by the table", orphanDetails("image", image->GetName()));
       item.image = image;
-      item.fix = RemoveImageAssetFix(image);
-      item.fixLabel = "Remove image '" + image->GetName() + "'";
+      item.fixFailure = std::make_shared<string>();
+      item.fix = guardedRemoval(RemoveImageAssetFix(image),
+         [image](const PinTable &table)
+         {
+            return std::ranges::find(table.m_vimage, image) != table.m_vimage.end()
+               && (CollectDirectAssetReferences(table).images.contains(lowerCase(image->GetName())) || ScriptNames(ScriptLiteralsWithIncludes(table), image->GetName()));
+         },
+         "Image '" + image->GetName() + '\'', item.fixFailure);
+      item.fixLabel = "Remove image '" + image->GetName() + '\'';
    }
    for (Material *const material : table.m_materials)
    {
@@ -1552,8 +1548,15 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
          continue;
       TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, "Material '" + material->m_name + "' is not used by the table", orphanDetails("material", material->m_name));
       item.material = material;
-      item.fix = RemoveMaterialAssetFix(material);
-      item.fixLabel = "Remove material '" + material->m_name + "'";
+      item.fixFailure = std::make_shared<string>();
+      item.fix = guardedRemoval(RemoveMaterialAssetFix(material),
+         [material](const PinTable &table)
+         {
+            return std::ranges::find(table.m_materials, material) != table.m_materials.end()
+               && (CollectDirectAssetReferences(table).materials.contains(lowerCase(material->m_name)) || ScriptNames(ScriptLiteralsWithIncludes(table), material->m_name));
+         },
+         "Material '" + material->m_name + '\'', item.fixFailure);
+      item.fixLabel = "Remove material '" + material->m_name + '\'';
    }
 
    if ((FindIndexOf(identifiers, "loadvpm"s) != -1) || (FindIndexOf(identifiers, "loadvpmalt"s) != -1))
@@ -1636,7 +1639,7 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
       //ss << "  . Sound: '" << sound->m_name << "', size: " << SizeToReadable(sound->m_cdata) << "\r\n";
       totalSize += sound->GetFileSize();
    }
-   addItem(TableAuditItem::Severity::Info, "Total sound size: "s + SizeToReadable(totalSize));
+   addItem(TableAuditItem::Severity::Info, "Total sound size: " + SizeToReadable(totalSize));
 
    totalSize = 0;
    for (const auto image : table.m_vimage)
@@ -1647,7 +1650,7 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
       totalSize += imageSize;
       totalGpuSize += gpuSize;
    }
-   addItem(TableAuditItem::Severity::Info, "Total image size: "s + SizeToReadable(totalSize) + " in VPX file, at least "s + SizeToReadable(totalGpuSize) + " in GPU memory when played");
+   addItem(TableAuditItem::Severity::Info, "Total image size: " + SizeToReadable(totalSize) + " in VPX file, at least " + SizeToReadable(totalGpuSize) + " in GPU memory when played");
 
    // Backdrop images referenced per view mode but not present in the table would render black.
    // An empty name or the "<None>" sentinel means no backdrop is set.
@@ -1674,7 +1677,7 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
          nPrimTris += (int)((Primitive *)part)->m_mesh.NumIndices() / 3;
       }
    addItem(
-      TableAuditItem::Severity::Info, "Total number of faces used in primitives: "s + std::to_string(nPrimTris) + ", needing "s + SizeToReadable(primMemSize) + " in GPU memory when played");
+      TableAuditItem::Severity::Info, "Total number of faces used in primitives: " + std::to_string(nPrimTris) + ", needing " + SizeToReadable(primMemSize) + " in GPU memory when played");
 
    return audit;
 }

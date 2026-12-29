@@ -1964,8 +1964,8 @@ bool TextEditor::isMousePosOverGlyph(const ImVec2& mousePos) const {
 		// convert mouse position to screen coordinates
 		const auto local = mousePos - cursorScreenPos;
 
-		// ignore negative coordinates
-		if (local.x < 0.0f || local.y < 0.0f) {
+		// VPX PATCH ignore coordinates left of the text (line numbers) or above it: they would convert to a negative column
+		if (local.x < textLeftOffset || local.y < 0.0f) {
 			return false;
 		}
 
@@ -2008,8 +2008,8 @@ TextEditor::DocPos TextEditor::getDocPosAtMousePos(const ImVec2& mousePos) const
 		if (local.y < 0.0f) {
 			return DocPos(0, 0);
 
-		} else if (local.x < 0.0f) {
-			local.x = 0.0f;
+		} else if (local.x < textLeftOffset) {
+			local.x = textLeftOffset; // VPX PATCH left of the text (line numbers): first column, not a negative one
 		}
 
 		// convert to document position

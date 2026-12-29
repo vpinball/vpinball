@@ -276,6 +276,7 @@ float PhysicsProfileMigration::ConvertedStrength(const Flipper &flipper, const f
 
 PhysicsProfileMigration PhysicsProfileMigration::Analyze(PinTable &table)
 {
+   table.FlushScriptEdits();
    PhysicsProfileMigration migration;
    for (IEditable *const part : table.GetParts())
    {

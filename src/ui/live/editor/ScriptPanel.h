@@ -58,7 +58,13 @@ private:
    // Embedded code editor hosting the table script (see third-party/include/textedit)
    TextEditor m_te;
    PinTable *m_teTable = nullptr; // Table whose script text is currently loaded in m_te
-   bool m_teEdited = false; // The widget's document changed (typing, autocomplete, find/replace, menus, undo,...): synced after its render
+   bool m_teEdited = false; // The widget's document changed (typing, autocomplete, find/replace, menus, undo,...): written to the table script
+                            // once the edits pause (see SyncScript), or before anything reads the script (PinTable::FlushScriptEdits)
+   double m_teEditedAt = 0.0; // ImGui time of the last widget edit
+   PinTable *m_teEditedTable = nullptr; // Table the pending edits belong to, referenced until they are written to it (even if the pane edits another table by then)
+   void MarkEdited(); // The widget's document changed: the edits are pending until written (SyncScript)
+   void DropPendingEdits();
+   std::shared_ptr<ScriptPanel *> m_flushToken = std::make_shared<ScriptPanel *>(this); // Cleared on destruction: the table's flush hook outlives the panel
    string m_teSynced; // Widget text last loaded from or written to the table script (line feeds only)
    string m_teSyncedScript; // Table script last loaded into or written from the widget: if the script differs, another editor changed
                             // it (Win32 code view, external editor, script file override) and the widget reloads it
@@ -72,7 +78,8 @@ private:
    bool m_teViewStateValid = false; // A captured editor view state is available for the next hosted pane
    bool m_teRestoreViewState = false; // Restore the captured state on the first render of a newly hosted pane
    void LoadScript(const string &script, bool keepUndo);
-   void SyncScript(PinTable *table);
+   void SyncScript(bool force); // Writes the pending edits to their table once they pause (or now if forced)
+   void FlushScriptEdits();     // Writes the pending widget edits to the table script now (PinTable::FlushScriptEdits)
    void StoreScriptText(PinTable *table, string text);
    void AcceptLossyScriptText(PinTable *table); // User accepted the lossy round trip: the widget text replaces the script, edition enabled
 
@@ -87,6 +94,7 @@ private:
    double m_modelDirtyAt = 0.0; // ImGui time of the last edit; the model reparses after a short delay
    bool m_modelDirty = true;
    void ReparseModel();
+   ScriptLines WidgetLines() const; // Lines of the code editor widget, read one by one (no copy of the whole document)
    void OnAutoComplete(TextEditor::AutoCompleteState &state);
    void OnContextMenu(TextEditor::PopupData &data);
 

@@ -99,6 +99,37 @@ TEST_CASE("PinTable part")
       table->Release();
    }
 
+   SUBCASE("readers of the script get the pending edits of an editor first")
+   {
+      PinTable* const table = CreateTestTable();
+      table->m_script_text = "Sub Old\nEnd Sub\n";
+      const string pending = "Sub Table1_Init\nPlaySound \"PendingSnd\"\nEnd Sub\n";
+      int flushes = 0;
+      // As the live editor script pane: its edits are only written to the table script by the flush
+      table->m_scriptEditsFlush = [&flushes, table, &pending]()
+      {
+         ++flushes;
+         table->m_script_text = pending;
+      };
+      table->m_vsound.push_back(new VPX::Sound("PendingSnd", "pending.wav", MakeStereoSineWav(0.02f)));
+
+      const TableAudit audit = TableAudit::Run(*table);
+      CHECK(flushes >= 1);
+      CHECK(std::ranges::none_of(audit.items, [](const TableAuditItem& item) { return item.summary.find("Sound 'PendingSnd' is not used") != string::npos; }));
+
+      table->m_script_text = "Sub Old\nEnd Sub\n";
+      const int flushesBeforeCopy = flushes;
+      PinTable* const copy = table->CopyForPlay();
+      REQUIRE(copy != nullptr);
+      CHECK(flushes > flushesBeforeCopy);
+      CHECK(copy->m_script_text == pending);
+      CHECK_FALSE(copy->m_scriptEditsFlush); // The play copy has no editor
+      copy->Release();
+
+      table->m_scriptEditsFlush = nullptr;
+      table->Release();
+   }
+
    SUBCASE("POV export to the table settings file keeps its other settings")
    {
       PinTable* const table = CreateTestTable();
@@ -518,6 +549,14 @@ TEST_CASE("PinTable part")
       table->m_vsound.push_back(scriptSound);
       VPX::Sound* const joinedSound = new VPX::Sound("JoinSnd1", "joined.wav", MakeStereoSineWav(0.02f));
       table->m_vsound.push_back(joinedSound);
+      VPX::Sound* const includedSound = new VPX::Sound("IncludedSnd3", "included.wav", MakeStereoSineWav(0.02f));
+      table->m_vsound.push_back(includedSound);
+      // A script the table loads names a sound too (found along the table file, like the script engine does)
+      table->m_filename = GetTestTmpDir() / "audit-orphans.vpx";
+      {
+         std::ofstream included(GetTestTmpDir() / "audit-orphans-include.vbs");
+         included << "Sub PlayIncluded(n)\nPlaySound \"IncludedSnd\" & n\nEnd Sub\n";
+      }
 
       const auto importImage = [&table](const string& name)
       {
@@ -530,6 +569,7 @@ TEST_CASE("PinTable part")
       Texture* const orphanImage = importImage("OrphanImg");
       Texture* const directImage = importImage("DirectImg");
       Texture* const markdownImage = importImage("MarkdownImg");
+      importImage("Digit7"); // FlexDMD numbered image, named as "VPX.Digit" & n
       table->m_image = directImage->m_name;
       table->m_blurb = "Table preview: ![preview](MarkdownImg)";
 
@@ -544,7 +584,8 @@ TEST_CASE("PinTable part")
       Material* const directMaterial = addMaterial("DirectMat");
       table->m_playfieldMaterial = directMaterial->m_name;
 
-      table->m_script_text = "Sub Table1_Init\nPlaySound \"UsedSnd\"\nPlaySound \"JoinSnd\" & ballIndex\nEnd Sub\n";
+      table->m_script_text = "ExecuteGlobal GetTextFile(\"Audit-Orphans-Include.vbs\")\nSub Table1_Init\nPlaySound \"UsedSnd\"\nPlaySound \"JoinSnd\" & ballIndex\n"
+                             "Set img = FlexDMD.NewImage(\"d\", \"VPX.Digit\" & n)\nEnd Sub\n";
       const TableAudit audit = TableAudit::Run(*table);
       const auto findItem = [&audit](const string& needle)
       {
@@ -569,6 +610,8 @@ TEST_CASE("PinTable part")
 
       CHECK(findItem("Sound 'UsedSnd' is not used") == nullptr);
       CHECK(findItem("Sound 'JoinSnd1' is not used") == nullptr); // The script builds the name with '&'
+      CHECK(findItem("Sound 'IncludedSnd3' is not used") == nullptr); // Named by a script the table loads
+      CHECK(findItem("Image 'Digit7' is not used") == nullptr); // FlexDMD image with a built name
       CHECK(findItem("Image 'DirectImg' is not used") == nullptr);
       CHECK(findItem("Image 'MarkdownImg' is not used") == nullptr);
       CHECK(findItem("Material 'DirectMat' is not used") == nullptr);
@@ -599,10 +642,9 @@ TEST_CASE("PinTable part")
       table->Release();
    }
 
-   SUBCASE("audit renames scriptable names shadowing VBScript builtins")
+   SUBCASE("audit reports scriptable names conflicting with VBScript builtins, without renaming them")
    {
       PinTable* const table = CreateTestTable();
-      PinUndo undo(table);
 
       Timer* const timer = Timer::COMCreate();
       timer->Init(10.f, 20.f, false);
@@ -623,41 +665,17 @@ TEST_CASE("PinTable part")
          const auto it = std::ranges::find_if(audit.items, [&needle](const TableAuditItem& item) { return item.summary.find(needle) != string::npos; });
          return it != audit.items.end() ? &*it : nullptr;
       };
+      // Reported only: a rename would silently break the references by name (event handlers, surfaces, light sequencers)
       const TableAuditItem* const timerItem = findItem("'Timer' uses the name of a VBScript built-in");
       REQUIRE(timerItem != nullptr);
       CHECK(timerItem->severity == TableAuditItem::Severity::Warning);
       CHECK(timerItem->part == static_cast<IEditable*>(timer));
-      CHECK(timerItem->details.find("may break scripts") != string::npos);
-      REQUIRE(timerItem->fix != nullptr);
-      CHECK(timerItem->fixLabel.find("Rename to") != string::npos);
+      CHECK(timerItem->details.find("Sub Name_Hit") != string::npos);
+      CHECK(timerItem->fix == nullptr);
       const TableAuditItem* const collectionItem = findItem("Collection 'Array' uses the name of a VBScript built-in");
       REQUIRE(collectionItem != nullptr);
       CHECK(collectionItem->collection == collection);
-      REQUIRE(collectionItem->fix != nullptr);
-
-      undo.BeginUndo();
-      timerItem->fix(*table, undo);
-      collectionItem->fix(*table, undo);
-      undo.EndUndo();
-      CHECK(timerItem->fixFailure->empty());
-      CHECK(collectionItem->fixFailure->empty());
-      CHECK(timer->GetName() != "Timer");
-      CHECK(collection->m_name != "Array");
-      CHECK(table->GetElementByName(timer->GetName().c_str()) == timer);
-      CHECK(table->IsNameUnique("Timer"));
-      CHECK(table->IsNameUnique("Array"));
-
-      undo.Undo();
-      CHECK(timer->GetName() == "Timer");
-      CHECK(collection->m_name == "Array");
-      CHECK(table->GetElementByName("Timer") == timer);
-
-      undo.Redo();
-      CHECK(timer->GetName() != "Timer");
-      CHECK(collection->m_name != "Array");
-      undo.Undo(); // Back to the initial names
-      CHECK(timer->GetName() == "Timer");
-      CHECK(collection->m_name == "Array");
+      CHECK(collectionItem->fix == nullptr);
 
       table->Release();
    }

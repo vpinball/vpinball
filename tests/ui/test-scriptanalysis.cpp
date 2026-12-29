@@ -398,4 +398,23 @@ TEST_CASE("ScriptAssist: hover only tells what is not already written")
    CHECK(f.Hint("unknown.Vis|ible = 1").empty());
    CHECK(f.Hint("Sub A(n)\nEnd Sub\n|A 1") == "Sub A(n)");
 }
+
+TEST_CASE("ScriptAssist: With blocks, chains and exact matches")
+{
+   AssistFixture f;
+   // A With block closed on the same line as its member does not hide the outer one
+   CHECK(Has(f.Complete("With ScoreText\n   With unknown : .x = 1 : End With\n   .|\nEnd With"), "Text"));
+   CHECK(Has(f.Complete("With ScoreText : .|"), "Text"));
+   // Members of a [bracketed] name or a string are not With block members
+   CHECK(f.Complete("With ScoreText\n   x = [ScoreText].|\nEnd With").empty());
+   CHECK(f.Complete("With ScoreText\n   x = \"a\".|\nEnd With").empty());
+   // A fully typed word still lists the longer names starting with it
+   const auto names = f.Complete("Sub Helper()\nEnd Sub\nSub HelperTwo()\nEnd Sub\nHelper|");
+   CHECK(Has(names, "Helper"));
+   CHECK(Has(names, "HelperTwo"));
+   // Members of 'Me' inside a class
+   f.Set("Class C\n   Public Sub M()\n   End Sub\n   Sub N()\n      Me.|\n   End Sub\nEnd Class");
+   const auto members = VPX::EditorUI::ScriptMembers(f.model, f.api, f.line, { "Me" });
+   CHECK(std::ranges::any_of(members, [](const Symbol *sym) { return sym->lowerName == "m"; }));
+}
 }

@@ -246,9 +246,13 @@ std::string ScriptApi::InterfaceOf(const std::string_view name) const
 
 const ScriptApiInterface *ScriptApi::FindInterface(const std::string_view name)
 {
-   const std::string lower = Lower(name);
+   // Case insensitive name compare, without lower cased copies (called per part when completing event handlers)
+   const auto equalsNoCase = [name](const std::string_view other)
+   {
+      return other.size() == name.size() && std::ranges::equal(other, name, [](const char a, const char b) { return VbsLex::ToLower(a) == VbsLex::ToLower(b); });
+   };
    for (const ScriptApiInterface *iface = s_scriptApiInterfaces; iface->name != nullptr; ++iface)
-      if (lower == Lower(iface->name))
+      if (equalsNoCase(iface->name))
          return iface;
    return nullptr;
 }

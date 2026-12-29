@@ -544,6 +544,7 @@ string PinTable::GetFileDisplayName() const
 
 PinTable* PinTable::CopyForPlay() const
 {
+   FlushScriptEdits();
    const PinTable * const src = this;
    CComObject<PinTable> *live_table;
    CComObject<PinTable>::CreateInstance(&live_table);
@@ -1327,6 +1328,7 @@ void PinTable::LoadCustomInfo(POLE::Storage &storage, TableHash *const hash, int
 
 void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
 {
+   FlushScriptEdits();
    writer.WriteFloat(FID(LEFT), m_left);
    writer.WriteFloat(FID(TOPX), m_top);
    writer.WriteFloat(FID(RGHT), m_right);
@@ -2593,7 +2595,7 @@ static void WritePackSound(JSONSerializer::Serializer &pack, PackFilePool &pool,
    sidecar["volume_offset"] = pps->GetVolume();
    sidecar["left_right_offset"] = pps->GetPan();
    sidecar["rear_front_offset"] = pps->GetFrontRearFade(); // -100 is full rear, +100 is full front
-   pack.AddTextFile(std::filesystem::path("sounds") / (stem + ".json"s), sidecar.dump(2));
+   pack.AddTextFile(std::filesystem::path("sounds") / (stem + ".json"), sidecar.dump(2));
 }
 
 // Writes a font to the pack: the raw file bytes alongside a JSON sidecar holding the import properties
@@ -2609,7 +2611,7 @@ static void WritePackFont(JSONSerializer::Serializer &pack, PackFilePool &pool, 
    sidecar["$type"] = "font";
    SetPackDocName(sidecar, font->m_name, dataFile);
    sidecar["import_path"] = PathToUTF8(font->m_path);
-   pack.AddTextFile(std::filesystem::path("fonts") / (stem + ".json"s), sidecar.dump(2));
+   pack.AddTextFile(std::filesystem::path("fonts") / (stem + ".json"), sidecar.dump(2));
 }
 
 // Writes the manifest identifying the pack format and its version
@@ -5478,6 +5480,7 @@ PinBinary *PinTable::GetImageLinkBinary(const int id)
 void PinTable::ParseScript(const string& script, vector<string>& functions, vector<string>& identifiers, const std::function<void(const string&, int)>& onDuplicate) const
 {
    // Ultra basic parser to get a (somewhat) valid list of referenced parts
+   FlushScriptEdits();
    const char *const szText = m_script_text.c_str();
    const char *wordStart = nullptr;
    const char *wordPos = szText;

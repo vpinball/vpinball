@@ -895,6 +895,7 @@ void CodeViewer::ReloadScript()
 {
    if (!m_hwndScintilla)
       return;
+   m_tableEditor->m_table->FlushScriptEdits();
    const string &script = m_tableEditor->m_table->m_script_text;
    const size_t length = ::SendMessage(m_hwndScintilla, SCI_GETTEXTLENGTH, 0, 0);
    if (length == script.size())
@@ -937,6 +938,7 @@ BOOL CodeViewer::PreTranslateMessage(MSG &msg)
 
 void CodeViewer::Compile(const bool message)
 {
+   m_tableEditor->m_table->FlushScriptEdits();
    CComObject<ScriptInterpreter>* interpreter;
    CComObject<ScriptInterpreter>::CreateInstance(&interpreter);
    interpreter->AddRef();
@@ -1329,7 +1331,7 @@ void CodeViewer::FindCodeFromEvent()
       // Add the new function at the end
       ::SendMessage(m_hwndScintilla, SCI_SETSEL, codelen, codelen);
 
-      string szNewCode = "Sub "s + szItemName + '(' + GetParamsFromEvent((UINT)iEventIndex) + ")\n\t";
+      string szNewCode = "Sub " + szItemName + '(' + GetParamsFromEvent((UINT)iEventIndex) + ")\n\t";
       const size_t subtitlelen = szNewCode.length();
       szNewCode += "\nEnd Sub"sv;
 

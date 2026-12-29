@@ -823,6 +823,14 @@ public:
    bool m_external_script_bom = false;    // That file starts with a UTF-8 BOM (kept when saving)
    bool m_external_script_cp1252 = false; // That file is legacy Windows-1252 (kept when saving, while all characters fit)
    string m_script_text; // Actual script (either a copy of the original or the one loaded from the override file)
+   // Pending script edits of an editor that writes them to m_script_text once typing pauses (live editor script pane):
+   // every reader of the script calls FlushScriptEdits first
+   std::function<void()> m_scriptEditsFlush;
+   void FlushScriptEdits() const
+   {
+      if (m_scriptEditsFlush)
+         m_scriptEditsFlush();
+   }
 
    CComObject<class ScriptGlobalTable> *m_psgt; // Object to expose to script for global functions
 

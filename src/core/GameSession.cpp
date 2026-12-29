@@ -501,6 +501,7 @@ void GameSession::SetupPartBatch(Player &host, TableSessionPreparationState &pre
 
 void GameSession::StartScript(Player &host)
 {
+   host.m_ptable->FlushScriptEdits();
    PLOGI << "Starting script"; // For profiling
    host.m_loadProgress->SetProgress("Starting Game Scripts..."s, host.m_loadProgress->GetProgress() + progressVisualLength);
 

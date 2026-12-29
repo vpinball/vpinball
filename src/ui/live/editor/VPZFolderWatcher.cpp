@@ -163,7 +163,7 @@ void VPZFolderWatcher::Update()
       if (!m_scanFailed)
       {
          m_scanFailed = true;
-         m_editor.m_liveUI.PushNotification("VPZ folder: failed to scan '" + PathToUTF8(m_root) + "'", 8000);
+         m_editor.m_liveUI.PushNotification("VPZ folder: failed to scan '" + PathToUTF8(m_root) + '\'', 8000);
       }
       return;
    }
@@ -393,7 +393,7 @@ bool VPZFolderWatcher::UpdateImage(const std::string &dataRelPath)
    Texture *const loaded = Texture::CreateFromFile(dataPath);
    if (loaded == nullptr)
    {
-      m_editor.m_liveUI.PushNotification("VPZ folder: failed to import updated image '" + PathToUTF8(dataPath.filename()) + "'", 10000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: failed to import updated image '" + PathToUTF8(dataPath.filename()) + '\'', 10000);
       return false;
    }
 
@@ -410,7 +410,7 @@ bool VPZFolderWatcher::UpdateImage(const std::string &dataRelPath)
       loaded->m_name = assetName;
       applyMetadata(loaded);
       Texture *const imported = table->ImportImage(loaded);
-      m_editor.m_liveUI.PushNotification("VPZ folder: imported image '" + imported->m_name + "'", 8000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: imported image '" + imported->m_name + '\'', 8000);
       return true;
    }
 
@@ -432,7 +432,7 @@ bool VPZFolderWatcher::UpdateImage(const std::string &dataRelPath)
          m_editor.m_outlinerImageAnchor = replacement;
    }
    m_editor.m_renderer->MarkStaticsDirty();
-   m_editor.m_liveUI.PushNotification("VPZ folder: updated image '" + replacement->m_name + "'", 8000);
+   m_editor.m_liveUI.PushNotification("VPZ folder: updated image '" + replacement->m_name + '\'', 8000);
    return true;
 }
 
@@ -473,21 +473,21 @@ bool VPZFolderWatcher::UpdateSound(const std::string &dataRelPath)
       VPX::Sound *const sound = table->ImportSound(dataPath);
       if (sound == nullptr)
       {
-         m_editor.m_liveUI.PushNotification("VPZ folder: failed to import new sound '" + PathToUTF8(dataPath.filename()) + "'", 10000);
+         m_editor.m_liveUI.PushNotification("VPZ folder: failed to import new sound '" + PathToUTF8(dataPath.filename()) + '\'', 10000);
          return false;
       }
       sound->SetName(assetName);
       if (const std::string importPathString = sidecar.value("import_path", ""s); !importPathString.empty())
          sound->SetImportPath(PathFromUTF8(importPathString));
       applyMetadata(sound);
-      m_editor.m_liveUI.PushNotification("VPZ folder: imported sound '" + sound->GetName() + "'", 8000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: imported sound '" + sound->GetName() + '\'', 8000);
       return true;
    }
 
    vector<uint8_t> data = read_file(dataPath);
    if (data.empty())
    {
-      m_editor.m_liveUI.PushNotification("VPZ folder: failed to read updated sound '" + PathToUTF8(dataPath.filename()) + "'", 10000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: failed to read updated sound '" + PathToUTF8(dataPath.filename()) + '\'', 10000);
       return false;
    }
    const std::filesystem::path previousImportPath = existing->GetImportPath();
@@ -497,7 +497,7 @@ bool VPZFolderWatcher::UpdateSound(const std::string &dataRelPath)
    else
       existing->SetImportPath(previousImportPath);
    applyMetadata(existing);
-   m_editor.m_liveUI.PushNotification("VPZ folder: updated sound '" + existing->GetName() + "'", 8000);
+   m_editor.m_liveUI.PushNotification("VPZ folder: updated sound '" + existing->GetName() + '\'', 8000);
    return true;
 }
 
@@ -514,7 +514,7 @@ bool VPZFolderWatcher::UpdateFont(const std::string &dataRelPath)
    vector<uint8_t> data = read_file(dataPath);
    if (data.empty())
    {
-      m_editor.m_liveUI.PushNotification("VPZ folder: failed to read updated font '" + PathToUTF8(dataPath.filename()) + "'", 10000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: failed to read updated font '" + PathToUTF8(dataPath.filename()) + '\'', 10000);
       return false;
    }
 
@@ -532,7 +532,7 @@ bool VPZFolderWatcher::UpdateFont(const std::string &dataRelPath)
       font->m_path = importPath;
       font->m_buffer = std::move(data);
       table->AddFont(font);
-      m_editor.m_liveUI.PushNotification("VPZ folder: imported font '" + font->m_name + "'", 8000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: imported font '" + font->m_name + '\'', 8000);
    }
    else
    {
@@ -541,7 +541,7 @@ bool VPZFolderWatcher::UpdateFont(const std::string &dataRelPath)
       // Open fonts read the previous data in place until the text parts are reinitialized (next frame): keep it until the next scan
       m_retiredFontBuffers.push_back(std::move(existing->m_buffer));
       existing->m_buffer = std::move(data);
-      m_editor.m_liveUI.PushNotification("VPZ folder: updated font '" + existing->m_name + "'", 8000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: updated font '" + existing->m_name + '\'', 8000);
    }
 
    // Embedded fonts are rasterized into the text parts: rebuild them to pick up the new font data
@@ -558,7 +558,7 @@ bool VPZFolderWatcher::UpdateMesh(const std::string &meshRelPath)
    Mesh mesh;
    if (!LoadMeshData(meshPath, mesh))
    {
-      m_editor.m_liveUI.PushNotification("VPZ folder: failed to load updated mesh '" + PathToUTF8(meshPath.filename()) + "'", 10000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: failed to load updated mesh '" + PathToUTF8(meshPath.filename()) + '\'', 10000);
       return false;
    }
 
@@ -624,7 +624,7 @@ bool VPZFolderWatcher::UpdateMaterial(const std::string &materialRelPath)
    loaded.Load(reader);
    if (reader.HasError())
    {
-      m_editor.m_liveUI.PushNotification("VPZ folder: failed to update material '" + existing->m_name + "'", 10000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: failed to update material '" + existing->m_name + '\'', 10000);
       return false;
    }
    loaded.m_name = existing->m_name; // Material identity is name based: a content update is not a rename
@@ -634,7 +634,7 @@ bool VPZFolderWatcher::UpdateMaterial(const std::string &materialRelPath)
    for (IEditable *const part : table->GetParts())
       if (part->GetIHitable())
          m_editor.m_player->m_physics->Update(part);
-   m_editor.m_liveUI.PushNotification("VPZ folder: updated material '" + existing->m_name + "'", 8000);
+   m_editor.m_liveUI.PushNotification("VPZ folder: updated material '" + existing->m_name + '\'', 8000);
    return true;
 }
 
@@ -666,7 +666,7 @@ bool VPZFolderWatcher::UpdateRenderProbe(const std::string &probeRelPath)
    loaded.Load(jsonReader);
    if (jsonReader.HasError())
    {
-      m_editor.m_liveUI.PushNotification("VPZ folder: failed to update render probe '" + existing->GetName() + "'", 10000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: failed to update render probe '" + existing->GetName() + '\'', 10000);
       return false;
    }
 
@@ -689,7 +689,7 @@ bool VPZFolderWatcher::UpdateRenderProbe(const std::string &probeRelPath)
       m_editor.m_renderer->m_renderDevice->AddEndOfFrameCmd(applyProbe);
    else
       applyProbe();
-   m_editor.m_liveUI.PushNotification("VPZ folder: updated render probe '" + existing->GetName() + "'", 8000);
+   m_editor.m_liveUI.PushNotification("VPZ folder: updated render probe '" + existing->GetName() + '\'', 8000);
    return true;
 }
 
@@ -724,7 +724,7 @@ bool VPZFolderWatcher::UpdateCollection(const std::string &collectionRelPath)
    if (jsonReader.HasError())
    {
       loaded->Release();
-      m_editor.m_liveUI.PushNotification("VPZ folder: failed to update collection '" + existing->m_name + "'", 10000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: failed to update collection '" + existing->m_name + '\'', 10000);
       return false;
    }
 
@@ -780,7 +780,7 @@ bool VPZFolderWatcher::UpdateCollection(const std::string &collectionRelPath)
       if (part->GetItemType() == eItemPrimitive)
          m_editor.m_renderer->ReinitRenderable(part->GetIRenderable());
    }
-   m_editor.m_liveUI.PushNotification("VPZ folder: updated collection '" + existing->m_name + "'", 8000);
+   m_editor.m_liveUI.PushNotification("VPZ folder: updated collection '" + existing->m_name + '\'', 8000);
    return true;
 }
 
@@ -822,7 +822,7 @@ bool VPZFolderWatcher::UpdatePart(const std::string &partRelPath)
       {
          std::string meshRel = doc.value("mesh", ""s);
          if (meshRel.empty())
-            meshRel = PackPath(std::filesystem::path("meshes") / (JSONSerializer::SanitizeFileName(name) + ".glb"s));
+            meshRel = PackPath(std::filesystem::path("meshes") / (JSONSerializer::SanitizeFileName(name) + ".glb"));
          Mesh mesh;
          if (LoadMeshData(m_root / PathFromUTF8(meshRel), mesh))
             primitive->m_mesh = std::move(mesh);
@@ -831,7 +831,7 @@ bool VPZFolderWatcher::UpdatePart(const std::string &partRelPath)
    if (jsonReader.HasError())
    {
       loaded->Release();
-      m_editor.m_liveUI.PushNotification("VPZ folder: failed to update part '" + existing->GetName() + "'", 10000);
+      m_editor.m_liveUI.PushNotification("VPZ folder: failed to update part '" + existing->GetName() + '\'', 10000);
       return false;
    }
 
@@ -928,6 +928,7 @@ bool VPZFolderWatcher::UpdateScript()
    if (!std::filesystem::is_regular_file(scriptPath, ec))
       return false;
    // Unsaved script edits are never overwritten, as the script is not in the undo history
+   table->FlushScriptEdits();
    if (table->m_script_text != m_knownScript)
    {
       m_editor.m_liveUI.PushNotification("VPZ folder: script.vbs changed, but the table script has unsaved edits: not reloaded", 10000);
@@ -946,6 +947,7 @@ bool VPZFolderWatcher::UpdateScript()
 bool VPZFolderWatcher::UpdateTable()
 {
    PinTable *const table = m_editor.m_table;
+   table->FlushScriptEdits();
    nlohmann::ordered_json doc;
    if (!ReadJsonDocument(m_root / "table.json", doc))
       return false;
