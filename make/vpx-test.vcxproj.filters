@@ -98,6 +98,9 @@
     <ClCompile Include="../../tests/input/test-plunger-kalman.cpp">
       <Filter>input</Filter>
     </ClCompile>
+    <ClCompile Include="../../tests/input/test-plunger-sensor.cpp">
+      <Filter>input</Filter>
+    </ClCompile>
     <ClCompile Include="../../tests/input/test-scancodes.cpp">
       <Filter>input</Filter>
     </ClCompile>

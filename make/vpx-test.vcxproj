@@ -69,6 +69,7 @@
     <ClCompile Include="../../tests/input/test-inputaction.cpp" />
     <ClCompile Include="../../tests/input/test-touchregions.cpp" />
     <ClCompile Include="../../tests/input/test-plunger-kalman.cpp" />
+    <ClCompile Include="../../tests/input/test-plunger-sensor.cpp" />
     <ClCompile Include="../../tests/input/test-scancodes.cpp" />
     <ClCompile Include="../../tests/input/test-sensormapping.cpp" />
     <ClCompile Include="../../tests/misc/test-bc6h.cpp">

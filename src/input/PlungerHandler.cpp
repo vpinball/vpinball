@@ -374,7 +374,7 @@ float PlungerSensor::GetHitVelocity(float restPos) const
       const float releaseApexPu = *std::max_element(m_prevPosition.begin(), m_prevPosition.end());
 
       // If the plunger is not far enough from the release apex (evaluated in p.u.), then we're not in a fire situation
-      if (GetRawPosition() > releaseApexPu - 0.1f)
+      if (GetRawPosition() > releaseApexPu - 0.1f || GetRawPosition() > 0.5f * releaseApexPu)
          return 0.f;
 
       // Pull distance in t.u.: the apex mapped to table space is lerp(restPos, 1, releaseApexPu)
