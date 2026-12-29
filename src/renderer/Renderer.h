@@ -521,6 +521,7 @@ public:
    bool m_vrApplyColorKey = false;
    int m_showCabinet = 0; // Player.ShowCabinetOverride: 0 = off, 1 = VR cabinet, 2 = VR cabinet and room, when playing without a headset
    bool m_vrDesktopShrink = false;
+   bool m_vrDesktopLimitReflections = false; // Restrict the VR desktop scene render to ball reflections
 
    float GetVisualNudgeStrength() const { return m_visualNudgeStrength; }
    void SetVisualNudgeStrength(float strength) { m_visualNudgeStrength = strength; }
