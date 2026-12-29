@@ -33,6 +33,7 @@ set(VPX_TEST_SOURCES
    tests/input/test-inputaction.cpp
    tests/input/test-touchregions.cpp
    tests/input/test-plunger-kalman.cpp
+   tests/input/test-plunger-sensor.cpp
    tests/input/test-scancodes.cpp
    tests/input/test-sensormapping.cpp
    tests/misc/test-collection.cpp
