@@ -473,6 +473,9 @@ private:
    uint64_t m_ancillaryWndShowTime[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // SDL_GetTicks() of the last lazy show (a demotion is only repaired shortly after it)
    int64_t m_ancillaryWndNextRenderTime[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // Deadline (us, SDL_GetTicksNS time base) of the next OM_WINDOW render pass (per display refresh rate throttling)
    RenderTarget* m_ancillaryWndLastRT[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // Backbuffer of the last OM_WINDOW render pass; a change (swapchain recreation) forces a render
+   int64_t m_ancillaryWndKeepUntil[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // Until when (us) an OM_WINDOW may keep its last frame (then a render is forced)
+   std::array<int, 3> m_ancillaryWndLastLayout[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // Output size and rotation of the last OM_WINDOW render
+   const char* m_ancillaryWndLastRenderer[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // Id of the renderer that drew the last OM_WINDOW render
    int m_ancillaryWndRotation[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // Live rotation of the window content, in clockwise degrees
    vec4 m_ancillaryContentBounds[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // See GetAncillaryContentBounds
    struct AncillaryRenderSetup

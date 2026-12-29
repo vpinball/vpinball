@@ -139,7 +139,8 @@ typedef struct VPXRenderContext2D
       const float dispPadL, const float dispPadT, const float dispPadR, const float dispPadB, // Display padding from glass bounds
       //
       const float srcX, const float srcY, const float srcW, const float srcH); // coordinates in source surface (0..srcWidth, 0..srcHeight)
-   void* rendererData; // Custom renderer data pointer to be used by the rendering functions
+   void* rendererData;  // Custom renderer data pointer to be used by the rendering functions
+   int canKeepPrevious; // Nonzero: the output is a separate window still showing the renderer's last render, which may return 2 (see AncillaryRendererDef::Render)
 } VPXRenderContext2D;
 
 typedef struct AncillaryRendererDef
@@ -152,6 +153,8 @@ typedef struct AncillaryRendererDef
    // The frame is cleared before rendering, so a renderer having content must draw it on every frame. When no
    // renderer renders content anymore, one cleared frame is presented: a window without content is black, it
    // does not retain its last rendered frame.
+   // If renderCtx->canKeepPrevious is nonzero, a renderer whose content did not change since its last render may return 2
+   // without drawing: the window keeps showing its last frame (nothing is drawn nor presented).
    int(MSGPIAPI* Render)(VPXRenderContext2D* renderCtx, void* context);
 } AncillaryRendererDef;
 

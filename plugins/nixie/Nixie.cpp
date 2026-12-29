@@ -4,6 +4,7 @@
 
 #include "plugins/ControllerPlugin.h"
 
+#include <bit>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -217,7 +218,7 @@ void Nixie::Select(const VPXWindowId window, const float scoreW, const float sco
       m_bestLayout = nullptr;
 }
 
-bool Nixie::Render(VPXRenderContext2D* ctx)
+int Nixie::Render(VPXRenderContext2D* ctx)
 {
    if (m_invalidBestLayout)
    {
@@ -226,7 +227,38 @@ bool Nixie::Render(VPXRenderContext2D* ctx)
    }
 
    if (m_bestLayout == nullptr)
-      return false;
+   {
+      m_lastRenderKey.clear();
+      return 0;
+   }
+
+   // Unchanged since the last render (same layout, output size and frame of each visual): a separate window keeps its last frame
+   vector<uint64_t> renderKey { reinterpret_cast<uintptr_t>(m_bestLayout), (static_cast<uint64_t>(std::bit_cast<uint32_t>(ctx->outWidth)) << 32) | std::bit_cast<uint32_t>(ctx->outHeight) };
+   renderKey.reserve(2 + 3 * m_bestLayout->visuals.size());
+   for (const auto& visual : m_bestLayout->visuals)
+   {
+      uint64_t frameKey = 0, sourceKey = 0;
+      if (visual.type == VisualType::DMD || visual.type == VisualType::Screen)
+      {
+         const PinballPlugin::ResURIResolver::DisplayState dmd = m_resURIResolver.GetDisplayState(visual.srcUri);
+         frameKey = dmd.state.frame == nullptr ? ~0ull : dmd.state.frameId;
+         sourceKey = reinterpret_cast<uintptr_t>(dmd.source);
+      }
+      else if (visual.type == VisualType::SegDisplay)
+      {
+         const PinballPlugin::ResURIResolver::SegDisplayState seg = m_resURIResolver.GetSegDisplayState(visual.srcUri);
+         frameKey = seg.state.frame == nullptr ? ~0ull : seg.state.frameId;
+         sourceKey = reinterpret_cast<uintptr_t>(seg.source);
+      }
+      else
+         sourceKey = reinterpret_cast<uintptr_t>(visual.pictureTex);
+      renderKey.push_back(frameKey);
+      renderKey.push_back(sourceKey);
+      renderKey.push_back((static_cast<uint64_t>(static_cast<uint32_t>(visual.liveStyle)) << 32) | static_cast<uint32_t>(reinterpret_cast<uintptr_t>(visual.glass)));
+   }
+   if (ctx->canKeepPrevious && renderKey == m_lastRenderKey)
+      return 2;
+   m_lastRenderKey = std::move(renderKey);
 
    // Fit the layout inside the output
    const float outAR = ctx->outWidth / ctx->outHeight;
@@ -384,7 +416,7 @@ bool Nixie::Render(VPXRenderContext2D* ctx)
       }
       }
    }
-   return true;
+   return 1;
 }
 
 }

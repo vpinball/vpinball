@@ -37,7 +37,7 @@ public:
    void Load(const std::filesystem::path& path);
    void Reset() { m_layouts.clear(); }
 
-   bool Render(VPXRenderContext2D* ctx);
+   int Render(VPXRenderContext2D* ctx); // 0: nothing rendered, 1: rendered, 2: unchanged since the last render (only if ctx->canKeepPrevious)
 
 private:
    void Parse(const std::filesystem::path& path);
@@ -75,6 +75,7 @@ private:
 
    vector<Layout> m_layouts;
    bool m_invalidBestLayout = true;
+   vector<uint64_t> m_lastRenderKey; // What the last render showed (layout, output size, frame of each visual)
    Layout* m_bestLayout = nullptr;
 
    PinballPlugin::ResURIResolver m_resURIResolver;

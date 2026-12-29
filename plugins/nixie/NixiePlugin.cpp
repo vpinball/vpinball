@@ -121,7 +121,7 @@ static int OnRender(VPXRenderContext2D* ctx, void*)
    if (nixies[windowIndex].renderer == nullptr)
       nixies[windowIndex].renderer = std::make_unique<Nixie>(msgApi, endpointId, vpxApi);
    EnsureLayouts(windowIndex);
-   return nixies[windowIndex].renderer->Render(ctx) ? 1 : 0;
+   return nixies[windowIndex].renderer->Render(ctx);
 }
 
 static void OnGetRenderer(const unsigned int msgId, void* context, void* msgData)
