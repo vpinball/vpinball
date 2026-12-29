@@ -2761,7 +2761,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
             if (!item.is_string())
                continue;
             const string name = item.get<string>();
-            const std::filesystem::path file = folder / (JSONSerializer::SanitizeFileName(name) + ".json"s);
+            const std::filesystem::path file = folder / (JSONSerializer::SanitizeFileName(name) + ".json");
             if (!pack->Exists(file))
             {
                PLOGW << "No file found for " << folder << " entry \"" << name << '"';
@@ -2925,7 +2925,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
                         const string partName = doc.value("name", ""s);
                         std::filesystem::path meshFile = PathFromUTF8(doc.value("mesh", ""s));
                         if (meshFile.empty() && !partName.empty())
-                           meshFile = std::filesystem::path("meshes") / (JSONSerializer::SanitizeFileName(partName) + ".glb"s);
+                           meshFile = std::filesystem::path("meshes") / (JSONSerializer::SanitizeFileName(partName) + ".glb");
                         vector<uint8_t> meshData;
                         if (meshFile.empty() || !pack->ReadBinaryFile(meshFile, meshData) || !prim->m_mesh.LoadGLB(meshData.data(), meshData.size()))
 			{
@@ -3715,7 +3715,7 @@ std::unique_ptr<JSONSerializer::Deserializer> PinTable::CreateImportDeserializer
    {
       for (int index = 2;; ++index)
       {
-         const string candidate = name + "_"s + std::to_string(index);
+         const string candidate = name + '_' + std::to_string(index);
          if (!exists(candidate) && !packNames.contains(lowerCase(candidate)) && !used.contains(lowerCase(candidate)) && IsNameUnique(candidate))
             return candidate;
       }
@@ -4941,15 +4941,22 @@ void PinTable::ImportBackdropPOV(const std::filesystem::path &filename, const bo
 }
 
 // Select file and export the point of view definition
-void PinTable::ExportBackdropPOV(const std::filesystem::path &filename) const
+void PinTable::ExportBackdropPOV(const std::filesystem::path &filename)
 {
-   // Save view setups (only overriden properties if we are given a reference view setup set)
-   Settings settings;
+   // The table's settings file holds its other overrides too: write the views through the table's settings layer, which keeps them
+   // (a separate settings document would replace the whole file). Views are contextual properties, so they are always written
+   const std::filesystem::path tableSettingsFile = GetSettingsFileName();
+   std::error_code ec;
+   const bool toTableSettings
+      = !filename.empty() && !tableSettingsFile.empty() && (filename == tableSettingsFile || std::filesystem::equivalent(filename, tableSettingsFile, ec));
+   Settings exportSettings;
+   Settings &settings = toTableSettings ? m_settings : exportSettings;
    for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
-      mViewSetups[i].SaveToSettings(settings, static_cast<ViewSetupID>(i), false);
+      mViewSetups[i].SaveToSettings(settings, static_cast<ViewSetupID>(i), toTableSettings);
    if (settings.IsModified())
    {
-      settings.SetIniPath(filename);
+      if (!toTableSettings)
+         settings.SetIniPath(filename);
       settings.Save();
       if (g_pplayer)
          g_pplayer->m_liveUI->PushNotification("POV exported to " + PathToUTF8(filename), 5000);
@@ -5592,7 +5599,7 @@ string PinTable::AuditTable(bool log) const
 {
    // The audit checks live in TableAudit (items carry subjects and optional fixes for the
    // live editor's Audit & Fix dialog); this is the legacy textual report of its findings.
-   const string msg = "Table audit:\r\n"s + TableAudit::Run(const_cast<PinTable &>(*this)).Format();
+   const string msg = "Table audit:\r\n" + TableAudit::Run(const_cast<PinTable &>(*this)).Format();
    if (log)
    {
       string msg2 = msg;
@@ -7298,14 +7305,14 @@ std::optional<VPX::Properties::PropertyRegistry::PropId> PinTable::RegisterOptio
       auto prop
          = std::make_unique<VPX::Properties::IntPropertyDef>("TableOption"s, optId, name, ""s, true, static_cast<int>(minValue), static_cast<int>(maxValue), static_cast<int>(defaultValue));
       const auto propId = Settings::GetRegistry().Register(std::move(prop));
-      m_tableOptions.emplace_back(propId, displayScale, (unit == 1 ? "%3d"s : "%d"s) + unitSuffix, static_cast<float>(m_settings.GetInt(propId)));
+      m_tableOptions.emplace_back(propId, displayScale, (unit == 1 ? "%3d" : "%d") + unitSuffix, static_cast<float>(m_settings.GetInt(propId)));
       return propId;
    }
    else
    {
       auto prop = std::make_unique<VPX::Properties::FloatPropertyDef>("TableOption"s, optId, name, ""s, true, minValue, maxValue, step, defaultValue);
       const auto propId = Settings::GetRegistry().Register(std::move(prop));
-      m_tableOptions.emplace_back(propId, displayScale, "%4.1f"s + unitSuffix, m_settings.GetFloat(propId));
+      m_tableOptions.emplace_back(propId, displayScale, "%4.1f" + unitSuffix, m_settings.GetFloat(propId));
       return propId;
    }
 

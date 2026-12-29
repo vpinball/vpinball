@@ -354,7 +354,7 @@ public:
    bool GetEMReelsEnabled() const { return m_renderEMReels; } // Enable dispreel on backdrop
 
    void ImportBackdropPOV(const std::filesystem::path &filename, const bool toUserSettings);
-   void ExportBackdropPOV(const std::filesystem::path &filename) const;
+   void ExportBackdropPOV(const std::filesystem::path &filename);
 
    static std::array<string, 18> VPPelementNames; // names of the fields in a .vpp file
    void ImportVPP(const std::filesystem::path &filename);

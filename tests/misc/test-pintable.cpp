@@ -99,6 +99,35 @@ TEST_CASE("PinTable part")
       table->Release();
    }
 
+   SUBCASE("POV export to the table settings file keeps its other settings")
+   {
+      PinTable* const table = CreateTestTable();
+      const std::filesystem::path iniPath = GetTestTmpDir() / "pov-export-table.ini";
+      {
+         std::ofstream ini(iniPath);
+         ini << "[TableOverride]\nDifficulty = 0.25\n\n[UnknownPluginGroup]\nKey = Value\n";
+      }
+      table->SetSettingsFileName(iniPath);
+      REQUIRE(table->GetSettingsFileName() == iniPath);
+      table->GetViewSetup(ViewSetupID::Desktop).mFOV = 42.f;
+      table->ExportBackdropPOV(iniPath);
+
+      Settings exported;
+      exported.SetIniPath(iniPath);
+      REQUIRE(exported.Load(false));
+      CHECK(exported.GetTableOverride_Difficulty() == 0.25f);
+      CHECK(exported.GetTableOverride_ViewDTFOV() == 42.f);
+      std::ifstream in(iniPath);
+      const string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      CHECK(content.find("[UnknownPluginGroup]") != string::npos);
+      CHECK(content.find("Key = Value") != string::npos);
+      in.close();
+
+      table->Release();
+      std::error_code ec;
+      std::filesystem::remove(iniPath, ec);
+   }
+
    SUBCASE("part add/remove lifecycle and name lookup")
    {
       PinTable* const table = CreateTestTable();
