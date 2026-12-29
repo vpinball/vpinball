@@ -316,7 +316,7 @@ void PUPManager::LoadConfig(const ControllerDef& controller)
       // The picked file is staged: it lands in 'PUPDisplays' at the next successful commit, so
       // cancelling the edit leaves no orphan files. The staged path keeps the picker encoding
       display.glassPending = PluginStrings::PathToNative(picked);
-      display.glassPath = "PUPDisplays/"s + PluginStrings::PathToUTF8(picked.filename());
+      display.glassPath = "PUPDisplays/" + PluginStrings::PathToUTF8(picked.filename());
       return true;
    };
    m_overlayDoc.clearGlass = [](PUPDMDDisplay& display)
@@ -565,14 +565,14 @@ namespace
             for (int n = 1; std::filesystem::exists(dst, ec); n++)
             {
                std::filesystem::path candidate = src.stem();
-               candidate += "_" + std::to_string(n);
+               candidate += '_' + std::to_string(n);
                candidate += src.extension();
                dst = glassDir / candidate;
             }
             if (!std::filesystem::copy_file(src, dst, std::filesystem::copy_options::overwrite_existing, ec))
                LOGE("Failed to copy glass image " + PluginStrings::PathToUTF8(src) + " to " + PluginStrings::PathToUTF8(dst) + ": " + ec.message());
          }
-         display.glassPath = "PUPDisplays/"s + PluginStrings::PathToUTF8(dst.filename());
+         display.glassPath = "PUPDisplays/" + PluginStrings::PathToUTF8(dst.filename());
          display.glassPending.clear();
       }
    }
@@ -746,7 +746,7 @@ void PUPManager::RegisterOverlaySheet()
    if (m_pagedUIApi == nullptr || m_overlaySheetRegistered || m_overlayDoc.path.empty())
       return;
    m_overlayDoc.requestRefresh = [this]() { m_pagedUIApi->RequestSheetRefresh(m_endpointId, "displays"); };
-   const string name = "Modify \""s + PluginStrings::PathToUTF8(m_overlayDoc.path.filename()) + "\"";
+   const string name = "Modify \"" + PluginStrings::PathToUTF8(m_overlayDoc.path.filename()) + '"';
    PagedUISheetDef sheet {};
    sheet.version = 1;
    sheet.id = "displays";

@@ -1576,7 +1576,7 @@ void PropertiesPanel::ImageProperties(PropertyPane &props, Texture *texture)
                editor.Report(*fix.fixFailure);
             }
             else
-               editor.Report("Re-encoded image '"s + texture->m_name + '\'');
+               editor.Report("Re-encoded image '" + texture->m_name + '\'');
          }
       }
       props.EndSection();
@@ -1918,7 +1918,7 @@ void PropertiesPanel::SoundProperties(PropertyPane &props, VPX::Sound *sound)
             }
             else
             {
-               editor.Report("Re-encoded sound '"s + sound->GetName() + '\'');
+               editor.Report("Re-encoded sound '" + sound->GetName() + '\'');
                m_soundInfoFor = nullptr; // Refresh the displayed specifications
             }
          }

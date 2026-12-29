@@ -28,7 +28,7 @@ public:
    void UnregisterScriptArray(ScriptArrayDef *arrayDef);
 
    ScriptClassDef *ResolveClass(const char * name) const;
-   int ResolveMemberId(const ScriptClassDef *classDef, const char *memberName) const;
+   int ResolveMemberId(const ScriptClassDef *classDef, string memberName) const;
 
    HRESULT Invoke(const ScriptClassDef * classDef, void *nativeObject, DISPID dispIdMember, REFIID, LCID, WORD wFlags, DISPPARAMS *pDispParams, VARIANT *pVarResult, EXCEPINFO *, UINT *) const;
 
@@ -155,11 +155,10 @@ public:
          return E_POINTER;
       for (UINT i = 0; i < cNames; ++i)
       {
-         const string sname = MakeString(rgszNames[i]);
-         rgDispId[i] = m_typeLibrary->ResolveMemberId(m_classDef, sname.c_str());
+         rgDispId[i] = m_typeLibrary->ResolveMemberId(m_classDef, MakeString(rgszNames[i]));
          if (rgDispId[i] < 0)
          {
-            PLOGE << m_classDef->name.name << '.' << sname << " was referenced while it is not declared. Did you forget to register a class member ?";
+            PLOGE << m_classDef->name.name << '.' << MakeString(rgszNames[i]) << " was referenced while it is not declared. Did you forget to register a class member ?";
             return DISP_E_UNKNOWNNAME;
          }
          else

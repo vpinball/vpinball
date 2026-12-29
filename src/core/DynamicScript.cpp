@@ -327,7 +327,7 @@ ScriptClassDef* DynamicTypeLibrary::ResolveClass(const char* name) const
    return def.classDef->classDef;
 }
 
-int DynamicTypeLibrary::ResolveMemberId(const ScriptClassDef* classDef, const char* memberName) const
+int DynamicTypeLibrary::ResolveMemberId(const ScriptClassDef* classDef, string memberName) const
 {
    if ((classDef->name.id == TypeID::TYPEID_UNRESOLVED) || (classDef->name.id >= m_types.size()))
       return -1;
@@ -337,7 +337,7 @@ int DynamicTypeLibrary::ResolveMemberId(const ScriptClassDef* classDef, const ch
       return -1;
 
    const ClassDef* cd = type.classDef;
-   if (const auto& member = type.classDef->memberMap.find(lowerCase(memberName)); member != type.classDef->memberMap.end())
+   if (const auto& member = type.classDef->memberMap.find(lowerCase(std::move(memberName))); member != type.classDef->memberMap.end())
       return member->second;
 
    return -1;

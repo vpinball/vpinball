@@ -144,7 +144,7 @@ void LoadingPage::RenderLoadingScreen(const ImVec4& rect)
    const bool canSkip = CanSkipCompression();
    const string info = canSkip ? "Compressing textures (one-time operation, results are cached for future launches).\nYou can adjust compression settings by pressing any UI button."s
       : stats.skipCompression.load(std::memory_order_relaxed) ? "Loading the remaining textures with compression skipped."s
-      : m_player->m_isStartupLoading                          ? m_player->m_startupLoadingPhase + "..."s
+      : m_player->m_isStartupLoading                          ? m_player->m_startupLoadingPhase + "..."
       : totalPixels > 0                                       ? "Loading table textures."s
                                                               : "Loading table."s;
    ImFont* const font = ImGui::GetFont();

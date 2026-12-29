@@ -127,7 +127,7 @@ CaptureSpec CaptureSpec::Load(const std::filesystem::path& filename)
 {
    std::ifstream input(filename, std::ios::binary);
    if (!input.is_open())
-      throw std::runtime_error("Unable to open capture specification '"s + PathToUTF8(filename) + '\'');
+      throw std::runtime_error("Unable to open capture specification '" + PathToUTF8(filename) + '\'');
    std::stringstream buffer;
    buffer << input.rdbuf();
    const ordered_json doc = ordered_json::parse(buffer.str(), nullptr, true, true);
@@ -143,7 +143,7 @@ CaptureSpec CaptureSpec::Load(const std::filesystem::path& filename)
    else if (mode == "video"s)
       spec.mode = Mode::Video;
    else
-      throw std::runtime_error("Invalid capture mode '"s + mode + '\'');
+      throw std::runtime_error("Invalid capture mode '" + mode + '\'');
 
    spec.hide = GetBool(doc, "hide", false);
    spec.progressEvents = GetBool(doc, "progressEvents", false);
@@ -163,7 +163,7 @@ CaptureSpec CaptureSpec::Load(const std::filesystem::path& filename)
       else if (output == "f4v"s)
          spec.video.output = VideoOutput::F4v;
       else
-         throw std::runtime_error("Invalid video output '"s + output + '\'');
+         throw std::runtime_error("Invalid video output '" + output + '\'');
       spec.video.crf = GetInt(*videoIt, "crf", spec.video.crf);
       spec.video.preset = GetString(*videoIt, "preset", spec.video.preset);
    }
@@ -177,7 +177,7 @@ CaptureSpec CaptureSpec::Load(const std::filesystem::path& filename)
          Display display;
          const string id = GetString(displayJson, "id");
          if (!TryParseDisplayId(id, display.id))
-            throw std::runtime_error("Invalid capture display '"s + id + '\'');
+            throw std::runtime_error("Invalid capture display '" + id + '\'');
          display.width = GetInt(displayJson, "width");
          display.height = GetInt(displayJson, "height");
          display.file = ResolvePath(baseDir, GetPath(displayJson, "file"));
@@ -233,7 +233,7 @@ void CaptureSpec::Save(const std::filesystem::path& filename) const
 
    std::ofstream output(filename, std::ios::binary | std::ios::trunc);
    if (!output.is_open())
-      throw std::runtime_error("Unable to write capture specification '"s + PathToUTF8(filename) + '\'');
+      throw std::runtime_error("Unable to write capture specification '" + PathToUTF8(filename) + '\'');
    output << doc.dump(2);
 }
 
@@ -245,7 +245,7 @@ bool CaptureSpec::Validate(string& error) const
       return false;
    };
    if (version != 1)
-      return fail("Unsupported capture specification version "s + std::to_string(version));
+      return fail("Unsupported capture specification version " + std::to_string(version));
    if (table.empty())
       return fail("Capture specification does not define a table"s);
    if (startupWaitSeconds < 0 || startupWaitSeconds > 300)
@@ -261,40 +261,40 @@ bool CaptureSpec::Validate(string& error) const
       if (video.crf < 0 || video.crf > 51)
          return fail("x264 CRF must be between 0 and 51"s);
       if (!IsX264Preset(video.preset))
-         return fail("Invalid x264 preset '"s + video.preset + '\'');
+         return fail("Invalid x264 preset '" + video.preset + '\'');
    }
    std::set<DisplayId> uniqueDisplays;
    std::set<std::filesystem::path> uniqueOutputs;
    for (const Display& display : displays)
    {
       if (!uniqueDisplays.insert(display.id).second)
-         return fail("Duplicate capture display '"s + GetDisplayId(display.id) + '\'');
+         return fail("Duplicate capture display '" + GetDisplayId(display.id) + '\'');
       const bool legacyOptionalBackglass = display.width == -1 && display.height == -1 && display.id == DisplayId::Backglass;
       if (!legacyOptionalBackglass && (display.width < 0 || display.width > 8192 || display.height < 0 || display.height > 8192))
-         return fail("Invalid capture size for display '"s + GetDisplayId(display.id) + '\'');
+         return fail("Invalid capture size for display '" + GetDisplayId(display.id) + '\'');
       if (!legacyOptionalBackglass && display.width == 0 && display.height != 0)
-         return fail("Capture width is missing for display '"s + GetDisplayId(display.id) + '\'');
+         return fail("Capture width is missing for display '" + GetDisplayId(display.id) + '\'');
       if (!legacyOptionalBackglass && display.height == 0 && display.width != 0)
-         return fail("Capture height is missing for display '"s + GetDisplayId(display.id) + '\'');
+         return fail("Capture height is missing for display '" + GetDisplayId(display.id) + '\'');
       const bool sequence = mode == Mode::Video && video.output == VideoOutput::QoiSequence;
       if (sequence)
       {
          if (display.sequencePrefix.empty())
-            return fail("Missing QOI sequence prefix for display '"s + GetDisplayId(display.id) + '\'');
+            return fail("Missing QOI sequence prefix for display '" + GetDisplayId(display.id) + '\'');
       }
       else
       {
          if (display.file.empty())
-            return fail("Missing output file for display '"s + GetDisplayId(display.id) + '\'');
+            return fail("Missing output file for display '" + GetDisplayId(display.id) + '\'');
          const string extension = lowerCase(PathToUTF8(display.file.extension()));
          if (mode == Mode::Still && extension != ".webp"s)
-            return fail("Still capture output for display '"s + GetDisplayId(display.id) + "' must use the .webp extension"s);
+            return fail("Still capture output for display '" + GetDisplayId(display.id) + "' must use the .webp extension");
          if (mode == Mode::Video && video.output == VideoOutput::F4v && extension != ".f4v"s)
-            return fail("Video capture output for display '"s + GetDisplayId(display.id) + "' must use the .f4v extension"s);
+            return fail("Video capture output for display '" + GetDisplayId(display.id) + "' must use the .f4v extension");
       }
       const std::filesystem::path outputKey = (sequence ? display.sequencePrefix : display.file).lexically_normal();
       if (!uniqueOutputs.insert(outputKey).second)
-         return fail("Duplicate capture output target for display '"s + GetDisplayId(display.id) + '\'');
+         return fail("Duplicate capture output target for display '" + GetDisplayId(display.id) + '\'');
    }
    return true;
 }

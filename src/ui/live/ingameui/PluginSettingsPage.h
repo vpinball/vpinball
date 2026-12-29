@@ -40,7 +40,7 @@ public:
    void Save() override;
    bool IsModified() const override;
 
-   static string RootPagePath(const string& pluginId, const string& sheetId) { return "sheet/"s + pluginId + '/' + sheetId; }
+   static string RootPagePath(const string& pluginId, const string& sheetId) { return "sheet/" + pluginId + '/' + sheetId; }
    static string PagePath(const string& pluginId, const string& sheetId, const string& pageId) { return RootPagePath(pluginId, sheetId) + '/' + pageId; }
 
 protected:

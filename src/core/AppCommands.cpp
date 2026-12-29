@@ -403,7 +403,7 @@ void FrontendCommand::Execute()
                   for (const Player::CaptureResult &result : player->m_captureResults)
                      if (!result.error.empty())
                      {
-                        captureFeedback = "Table media capture failed: "s + result.error;
+                        captureFeedback = "Table media capture failed: " + result.error;
                         break;
                      }
                }
@@ -471,7 +471,7 @@ void CaptureAttractCommand::Execute()
 
    if (!std::filesystem::exists(m_tableFilename) || !IsTableFile(m_tableFilename))
    {
-      const string message = "Capture table file '"s + PathToUTF8(m_tableFilename) + "' was not found or is not a Visual Pinball table"s;
+      const string message = "Capture table file '" + PathToUTF8(m_tableFilename) + "' was not found or is not a Visual Pinball table";
       if (spec.progressEvents)
          EmitCaptureProtocolError(message);
       PLOGE << message;
@@ -609,7 +609,7 @@ void ConvertTableCommand::Execute()
    const HRESULT hr = table->LoadGameFromFilename(m_tableFilename, feedback);
    if (FAILED(hr) && (hr != APPX_E_BLOCK_HASH_INVALID) && (hr != APPX_E_CORRUPT_CONTENT))
    {
-      ShowMessage(MsgSeverity::Error, "Failed to load table '"s + PathToUTF8(m_tableFilename) + '\'', "Table Conversion Error"s);
+      ShowMessage(MsgSeverity::Error, "Failed to load table '" + PathToUTF8(m_tableFilename) + '\'', "Table Conversion Error"s);
       table->Release();
       m_exitCode = 1;
       return;
@@ -623,7 +623,7 @@ void ConvertTableCommand::Execute()
    table->Release();
    if (FAILED(saveResult))
    {
-      ShowMessage(MsgSeverity::Error, "Failed to save table to '"s + PathToUTF8(m_targetFilename) + '\'', "Table Conversion Error"s);
+      ShowMessage(MsgSeverity::Error, "Failed to save table to '" + PathToUTF8(m_targetFilename) + '\'', "Table Conversion Error"s);
       m_exitCode = 1;
       return;
    }
@@ -1089,7 +1089,7 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
          const ConvertPathKind targetKind = ClassifyConvertPath(targetFileName);
          if (sourceKind == ConvertPathKind::Invalid || targetKind == ConvertPathKind::Invalid || sourceKind == targetKind)
          {
-            OnCommandLineError("Command Line Error"s, "Option '"s + options[OPTION_CONVERT].arg + "' expects a .vpx path and a VPZ pack path (.vpz file or folder)");
+            OnCommandLineError("Command Line Error"s, "Option '" + options[OPTION_CONVERT].arg + "' expects a .vpx path and a VPZ pack path (.vpz file or folder)");
             exit(1);
          }
          if (!std::filesystem::exists(sourceFileName))
@@ -1141,7 +1141,7 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
       auto tableCmd = dynamic_cast<TableBasedCommand*>(m_command.get());
       if (tableCmd == nullptr)
       {
-         OnCommandLineError("Command Line Error"s, "Option '"s + options[OPTION_TABLE_INI].arg + "' must be used in conjunction with a command that specifies a table filename");
+         OnCommandLineError("Command Line Error"s, "Option '" + options[OPTION_TABLE_INI].arg + "' must be used in conjunction with a command that specifies a table filename");
          exit(1);
       }
       if (!FileExists(tableIniFileName))

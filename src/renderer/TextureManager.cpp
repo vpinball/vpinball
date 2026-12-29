@@ -405,14 +405,14 @@ std::shared_ptr<Sampler> TextureManager::CreateSampler(MapEntry& entry, const Sa
       {
          PLOGW << "GPU memory limit: image '" << entry.tex->GetName() << "' was downsized to " << downsized->width() << 'x' << downsized->height();
          if (m_notify)
-            m_downsizeNotifId = m_notify("Image '" + entry.tex->GetName() + "' was downsized due to low GPU memory"s, 5000, m_downsizeNotifId);
+            m_downsizeNotifId = m_notify("Image '" + entry.tex->GetName() + "' was downsized due to low GPU memory", 5000, m_downsizeNotifId);
          bitmap = std::move(downsized);
       }
       else
       {
          PLOGW << "GPU memory limit: image '" << entry.tex->GetName() << "' skipped (out of GPU memory)";
          if (m_notify)
-            m_downsizeNotifId = m_notify("Image '" + entry.tex->GetName() + "' could not be uploaded, out of GPU memory"s, 5000, m_downsizeNotifId);
+            m_downsizeNotifId = m_notify("Image '" + entry.tex->GetName() + "' could not be uploaded, out of GPU memory", 5000, m_downsizeNotifId);
          bitmap = m_rd.m_fallbackTexture;
       }
       est = bitmap->GetEstimatedGPUSize();

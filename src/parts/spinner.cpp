@@ -284,7 +284,7 @@ void Spinner::RenderSetup(Renderer *renderer)
 
    std::shared_ptr<IndexBuffer> bracketIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, spinnerBracketNumFaces, spinnerBracketIndices);
    std::shared_ptr<VertexBuffer> bracketVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, spinnerBracketNumVertices);
-   m_bracketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Bracket"s, bracketVertexBuffer, bracketIndexBuffer, true);
+   m_bracketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Bracket", bracketVertexBuffer, bracketIndexBuffer, true);
 
    m_fullMatrix = Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
 
@@ -310,7 +310,7 @@ void Spinner::RenderSetup(Renderer *renderer)
    // The plate animation is applied through the object transform, so the vertex buffer holds the mesh in object space and is static
    std::shared_ptr<IndexBuffer> plateIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, spinnerPlateNumFaces, spinnerPlateIndices);
    std::shared_ptr<VertexBuffer> plateVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, spinnerPlateNumVertices, (float *)spinnerPlate);
-   m_plateMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Plate"s, plateVertexBuffer, plateIndexBuffer, true);
+   m_plateMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Plate", plateVertexBuffer, plateIndexBuffer, true);
 }
 
 void Spinner::RenderRelease()

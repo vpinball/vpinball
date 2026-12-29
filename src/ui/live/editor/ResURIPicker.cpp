@@ -247,7 +247,7 @@ void ResURIPicker::Render()
             ImGui::TableNextColumn();
             const auto* sel = std::get_if<ResURIBuilder::StateItem>(&s_picker.selected);
             const bool isSelected = sel != nullptr && sel->endpointId == item.endpointId && sel->groupId == item.groupId && sel->mappingId == item.mappingId;
-            const std::string name = item.name.empty() ? "#" + std::to_string(item.mappingId) : item.name;
+            const std::string name = item.name.empty() ? '#' + std::to_string(item.mappingId) : item.name;
             if (ImGui::Selectable(name.c_str(), isSelected, ImGuiSelectableFlags_SpanAllColumns))
                s_picker.selected = item;
             if (!item.desc.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))

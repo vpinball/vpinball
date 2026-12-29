@@ -296,7 +296,7 @@ void Light::RenderSetup(Renderer *renderer)
 
       std::shared_ptr<IndexBuffer> bulbLightIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, bulbLightNumFaces, bulbLightIndices);
       std::shared_ptr<VertexBuffer> bulbLightVBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, bulbLightNumVertices);
-      m_bulbLightMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Bulb"s, bulbLightVBuffer, bulbLightIndexBuffer, true);
+      m_bulbLightMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Bulb", bulbLightVBuffer, bulbLightIndexBuffer, true);
 
       Vertex3D_NoTex2 *buf;
       bulbLightVBuffer->Lock(buf);
@@ -315,7 +315,7 @@ void Light::RenderSetup(Renderer *renderer)
 
       std::shared_ptr<IndexBuffer> bulbSocketIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, bulbSocketNumFaces, bulbSocketIndices);
       std::shared_ptr<VertexBuffer> bulbSocketVBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, bulbSocketNumVertices);
-      m_bulbSocketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Socket"s, bulbSocketVBuffer, bulbSocketIndexBuffer, true);
+      m_bulbSocketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Socket", bulbSocketVBuffer, bulbSocketIndexBuffer, true);
 
       bulbSocketVBuffer->Lock(buf);
       for (unsigned int i = 0; i < bulbSocketNumVertices; i++)
@@ -369,7 +369,7 @@ void Light::RenderSetup(Renderer *renderer)
    customMoverIBuffer->Lock(bufi);
    memcpy(bufi, vtri.data(), vtri.size()*sizeof(WORD));
    customMoverIBuffer->Unlock();
-   m_lightmapMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Lightmap"s, customMoverVBuffer, customMoverIBuffer, true);
+   m_lightmapMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Lightmap", customMoverVBuffer, customMoverIBuffer, true);
    m_lightmapMeshBufferDirty = true;
 }
 

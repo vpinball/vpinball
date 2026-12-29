@@ -203,7 +203,7 @@ void ReferenceImageOp::Add(const string &image, const float width, const float h
 
    ed.m_undo.BeginUndo();
    ed.m_undo.MarkForCreate(flasher);
-   ed.m_undo.SetLabel("Add Reference Image: "s + image);
+   ed.m_undo.SetLabel("Add Reference Image: " + image);
    ed.m_undo.EndUndo();
 
    ed.UpdateEditableList();
@@ -212,7 +212,7 @@ void ReferenceImageOp::Add(const string &image, const float width, const float h
       ed.SetSelection(Selection(it->second));
       OutlinerPanel::m_anchor = it->second;
    }
-   ed.Report("Added reference image "s + flasher->GetName() + " (" + image + "), hidden in play");
+   ed.Report("Added reference image " + flasher->GetName() + " (" + image + "), hidden in play");
 }
 
 Texture *ReferenceImageOp::ImportFile(const string &file)
@@ -230,7 +230,7 @@ Texture *ReferenceImageOp::ImportFile(const string &file)
    loaded->m_name = name;
    Texture *const tex = table->ImportImage(loaded); // A file identical to an existing image is not imported again: the existing image is used
    if (tex != loaded)
-      m_editor.m_liveUI.PushNotification("'" + PathToUTF8(path.filename()) + "' is a duplicate of image '"s + tex->m_name + "': the existing image is used"s, 8000);
+      m_editor.m_liveUI.PushNotification('\'' + PathToUTF8(path.filename()) + "' is a duplicate of image '" + tex->m_name + "': the existing image is used", 8000);
    else
       table->SetNonUndoableDirty(SaveDirtyState::Dirty); // Images are not part of the undo history (Images panel import)
    g_settingsService.GetAppSettings().SetRecentDir_ImageDir(PathToString(path.parent_path()), false);
@@ -387,7 +387,7 @@ void ReferenceImageOp::RenderModal()
          if (const Texture *const tex = ImportFile(dlg.file))
             image = tex->m_name;
          else
-            dlg.error = "Failed to import '"s + dlg.file + '\'';
+            dlg.error = "Failed to import '" + dlg.file + '\'';
       }
       else
          image = dlg.tableImage;

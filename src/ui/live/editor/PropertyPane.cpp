@@ -342,7 +342,7 @@ void PropertyPane::PollImageFieldImport()
    if (tex != loaded)
    {
       if (g_pplayer != nullptr && g_pplayer->m_liveUI != nullptr)
-         g_pplayer->m_liveUI->PushNotification("'" + PathToUTF8(path.filename()) + "' is a duplicate of image '"s + tex->m_name + "': linked to the existing image"s, 8000);
+         g_pplayer->m_liveUI->PushNotification('\'' + PathToUTF8(path.filename()) + "' is a duplicate of image '" + tex->m_name + "': linked to the existing image", 8000);
    }
    else
       m_table->SetNonUndoableDirty(SaveDirtyState::Dirty);

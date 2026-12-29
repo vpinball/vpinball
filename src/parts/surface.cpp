@@ -673,7 +673,7 @@ void Surface::RenderSetup(Renderer *renderer)
       delete[] rgIdx;
       slingIBuffer->Unlock();
 
-      m_slingshotMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Slingshot"s, slingshotVBuffer, slingIBuffer, true);
+      m_slingshotMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Slingshot", slingshotVBuffer, slingIBuffer, true);
    }
 
    // Prepare mesh buffer for dropped and non-dropped surfaces

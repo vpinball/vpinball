@@ -804,14 +804,14 @@ void EditorUI::FinishFileOp()
          m_player->SetTable(table, Player::TableTransition::Replace); // The loaded table reference is adopted by the player
       }
       else
-         m_liveUI.PushNotification(op->type == AsyncFileOp::Type::NewTable ? "Failed to create new table from '"s + op->displayPath : "Failed to load table '"s + op->displayPath, 10000);
+         m_liveUI.PushNotification(op->type == AsyncFileOp::Type::NewTable ? "Failed to create new table from '" + op->displayPath : "Failed to load table '" + op->displayPath, 10000);
       break;
 
    case AsyncFileOp::Type::Save:
       PinTable *const savedTable = op->saveTable != nullptr ? op->saveTable : m_table;
       // Failures are already reported by PinTable::WriteTableFile; a partial pack save also keeps the complete copy in its temp folder
       if (FAILED(result) && savedTable->m_packSaveReport.tempPreserved)
-         m_liveUI.PushNotification("The save partly failed: the complete saved pack is kept in '" + PathToUTF8(savedTable->m_packSaveReport.tempPath) + "'", 15000);
+         m_liveUI.PushNotification("The save partly failed: the complete saved pack is kept in '" + PathToUTF8(savedTable->m_packSaveReport.tempPath) + '\'', 15000);
       if (SUCCEEDED(result))
       {
          m_liveUI.PushNotification("Saved '" + PathToUTF8(op->savedPath) + '\'', 5000);
@@ -1897,7 +1897,7 @@ void EditorUI::UndoSteps(const size_t count)
       SyncPartsVisibility(); // Before the next step's RestorePartsVisibility
    }
    RestoreUndoState(state);
-   Report((done == 1 ? "Undo: " + label : "Undo: " + std::to_string(done) + " steps (" + label + ")") + (stoppedEarly ? ", stopped before a step that can not be redone" : ""));
+   Report((done == 1 ? "Undo: " + label : "Undo: " + std::to_string(done) + " steps (" + label + ')') + (stoppedEarly ? ", stopped before a step that can not be redone" : ""));
 }
 
 void EditorUI::RedoSteps(const size_t count)
@@ -1918,7 +1918,7 @@ void EditorUI::RedoSteps(const size_t count)
       SyncPartsVisibility(); // Before the next step's RestorePartsVisibility
    }
    RestoreUndoState(state);
-   Report(done == 1 ? "Redo: " + label : "Redo: " + std::to_string(done) + " steps (" + label + ")");
+   Report(done == 1 ? "Redo: " + label : "Redo: " + std::to_string(done) + " steps (" + label + ')');
 }
 
 const char *EditorUI::LastOperationName(const LastOperation::Type type)
@@ -3658,7 +3658,7 @@ void EditorUI::Report(const string &message)
 void EditorUI::NotifyLockedPart(const IEditable *part)
 {
    if (part != nullptr)
-      m_liveUI.PushNotification("'"s + part->GetName() + "' is locked", 3000);
+      m_liveUI.PushNotification('\'' + part->GetName() + "' is locked", 3000);
 }
 
 void EditorUI::NotifyLockedParts(const int lockedCount)
@@ -3667,7 +3667,7 @@ void EditorUI::NotifyLockedParts(const int lockedCount)
       return;
    const int total = (int)m_multiSel.size();
    if (lockedCount >= total)
-      m_liveUI.PushNotification(total == 1 ? "Nothing done: '"s + m_multiSel[0]->GetEditable()->GetName() + "' is locked" : "Nothing done: all the selected parts are locked"s, 3000);
+      m_liveUI.PushNotification(total == 1 ? "Nothing done: '" + m_multiSel[0]->GetEditable()->GetName() + "' is locked" : "Nothing done: all the selected parts are locked"s, 3000);
    else
       m_liveUI.PushNotification("Skipped " + std::to_string(lockedCount) + " locked part(s)", 3000);
 }

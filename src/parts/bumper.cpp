@@ -454,7 +454,7 @@ void Bumper::RenderSetup(Renderer *renderer)
       // The skirt animation is applied through the object transform, so the vertex buffer holds the mesh in object space and is static
       std::shared_ptr<IndexBuffer> socketIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, bumperSocketNumIndices, bumperSocketIndices);
       std::shared_ptr<VertexBuffer> socketVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, bumperSocketNumVertices, (float *)bumperSocket);
-      m_socketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Socket"s, socketVertexBuffer, socketIndexBuffer, true);
+      m_socketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Socket", socketVertexBuffer, socketIndexBuffer, true);
    }
 
    //if (m_d.m_ringVisible)
@@ -469,7 +469,7 @@ void Bumper::RenderSetup(Renderer *renderer)
       ringVertexBuffer->Lock(buf);
       memcpy(buf, m_ringVertices, bumperRingNumVertices * sizeof(Vertex3D_NoTex2));
       ringVertexBuffer->Unlock();
-      m_ringMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Ring"s, ringVertexBuffer, ringIndexBuffer, true);
+      m_ringMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Ring", ringVertexBuffer, ringIndexBuffer, true);
    }
 
    //if (m_d.m_capVisible)
@@ -481,7 +481,7 @@ void Bumper::RenderSetup(Renderer *renderer)
       capVertexBuffer->Lock(buf);
       GenerateCapMesh(buf);
       capVertexBuffer->Unlock();
-      m_capMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Cap"s, capVertexBuffer, capIndexBuffer, true);
+      m_capMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Cap", capVertexBuffer, capIndexBuffer, true);
    }
 }
 

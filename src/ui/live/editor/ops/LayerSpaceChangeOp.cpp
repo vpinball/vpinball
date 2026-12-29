@@ -227,8 +227,8 @@ void LayerSpaceChangeOp::Request(PartGroup *const group, const PartGroupData::Sp
    }
 
    Apply(change);
-   m_editor.Report("Layer '"s + group->GetName() + "' moved to the "s + spaceNames[static_cast<int>(newSpace)] + " reference space: "s
-      + std::to_string(change.parts.size() + change.groups.size()) + " children re-expressed"s);
+   m_editor.Report("Layer '" + group->GetName() + "' moved to the " + spaceNames[static_cast<int>(newSpace)] + " reference space: "
+      + std::to_string(change.parts.size() + change.groups.size()) + " children re-expressed");
 }
 
 // Reparenting parts to a group on another reference space re-expresses their transforms (the same
@@ -320,9 +320,9 @@ void LayerSpaceChangeOp::ApplyAll()
    m_pending.clear();
    if (movedCount > 0)
       m_editor.UpdateEditableList(); // Refresh the outliner paths and ordering after the reparenting
-   const string prefix = movedCount > 0 ? std::to_string(movedCount) + " part(s) moved: "s : ""s;
-   m_editor.Report(prefix + std::to_string(partCount) + " children re-expressed in the new reference space"s
-      + (approximatedCount > 0 ? ", "s + std::to_string(approximatedCount) + " approximated"s : ""s));
+   const string prefix = movedCount > 0 ? std::to_string(movedCount) + " part(s) moved: " : ""s;
+   m_editor.Report(prefix + std::to_string(partCount) + " children re-expressed in the new reference space"
+      + (approximatedCount > 0 ? ", " + std::to_string(approximatedCount) + " approximated" : ""s));
 }
 
 void LayerSpaceChangeOp::RenderModal()

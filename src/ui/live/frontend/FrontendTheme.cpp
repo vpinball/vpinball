@@ -795,7 +795,7 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
          }
       }
       else
-         fail("unknown or misplaced field '" + key + "'");
+         fail("unknown or misplaced field '" + key + '\'');
    }
 
    if (hasType)

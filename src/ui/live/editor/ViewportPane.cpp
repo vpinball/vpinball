@@ -3211,7 +3211,7 @@ void ViewportPane::RenderUI(ImDrawList* const overlayDrawList)
                if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_0 + i)) || ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_Keypad0 + i)))
                   text += (char)('0' + i);
             if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract))
-               text = text.starts_with('-') ? text.substr(1) : "-" + text;
+               text = text.starts_with('-') ? text.substr(1) : '-' + text;
             if ((ImGui::IsKeyPressed(ImGuiKey_Period) || ImGui::IsKeyPressed(ImGuiKey_KeypadDecimal)) && text.find('.') == string::npos)
                text += '.';
          }

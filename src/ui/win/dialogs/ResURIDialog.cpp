@@ -278,7 +278,7 @@ void ResURIDialog::RefreshItems()
          m_selectedItemIndex = idx;
       if (const auto* floatItem = std::get_if<ResURIBuilder::StateItem>(&item))
       {
-         const std::string name = floatItem->name.empty() ? "#" + std::to_string(floatItem->mappingId) : floatItem->name;
+         const std::string name = floatItem->name.empty() ? '#' + std::to_string(floatItem->mappingId) : floatItem->name;
          m_itemListView.InsertItem(idx, name.c_str());
          m_itemListView.SetItemText(idx, 1, std::to_string(floatItem->mappingId).c_str());
          m_itemListView.SetItemText(idx, 2, std::format("{} ({})", floatItem->groupName, floatItem->groupId).c_str());

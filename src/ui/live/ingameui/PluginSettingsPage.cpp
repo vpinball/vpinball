@@ -169,14 +169,14 @@ void PluginSheetPage::Save()
          return;
       if (m_sheet->retired || m_sheet->def.CommitEdit == nullptr || m_sheet->def.CommitEdit(m_sheet->def.context) != 0)
       {
-         m_player->m_liveUI->PushNotification("Failed to save '"s + m_sheet->name + "'"s, 5000);
+         m_player->m_liveUI->PushNotification("Failed to save '" + m_sheet->name + '\'', 5000);
          return;
       }
       m_sheet->editCommitted = 1;
       VPXPluginPagedUI::RefreshSheetSnapshot(*m_sheet);
       if (!m_sheet->hasHostItems)
       {
-         m_player->m_liveUI->PushNotification("'"s + m_sheet->name + "' was saved"s, 5000);
+         m_player->m_liveUI->PushNotification('\'' + m_sheet->name + "' was saved", 5000);
          return;
       }
    }
@@ -416,7 +416,7 @@ void PluginSheetPage::AddPropItem(const PagedUIItemDef& item)
       // Plugin stored documents: the values are snapshotted in the sheet registry at session start, which
       // reuses the host modified state tracking and 'reset to stored value' undo machinery
       auto& snapshot = sheet->docSnapshot;
-      const string groupId = "Plugin."s + sheet->pluginId; // Unregistered group, only used to hold the inline property def
+      const string groupId = "Plugin." + sheet->pluginId; // Unregistered group, only used to hold the inline property def
       switch (item.type)
       {
       case PAGEDUI_ITEM_FLOAT:

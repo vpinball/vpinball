@@ -58,12 +58,12 @@ public:
             else if (renderOutput->GetMode() == VPX::RenderOutput::OM_CAPTURE)
                output.renderTarget = m_player->m_renderer->EnableCaptureAncillaryOutput(CaptureSpec::GetWindowId(display.id), renderOutput->GetWidth(), renderOutput->GetHeight());
             else if (!legacyOptionalBackglass)
-               m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' is not a dedicated output window"s;
+               m_initializationError = "Capture display '" + CaptureSpec::GetDisplayId(display.id) + "' is not a dedicated output window";
          }
          if (output.window == nullptr && output.renderTarget == nullptr)
          {
             if (!legacyOptionalBackglass && m_initializationError.empty())
-               m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' is not available"s;
+               m_initializationError = "Capture display '" + CaptureSpec::GetDisplayId(display.id) + "' is not available";
             if (legacyOptionalBackglass)
                continue;
          }
@@ -87,8 +87,8 @@ public:
          }
          if (output.display.width > 0 && output.display.height > 0 && (output.GetWidth() != output.display.width || output.GetHeight() != output.display.height))
          {
-            m_initializationError = "Capture display '"s + CaptureSpec::GetDisplayId(display.id) + "' size is "s + std::to_string(output.GetWidth()) + "x"s
-               + std::to_string(output.GetHeight()) + " instead of the requested "s + std::to_string(output.display.width) + "x"s + std::to_string(output.display.height);
+            m_initializationError = "Capture display '" + CaptureSpec::GetDisplayId(display.id) + "' size is " + std::to_string(output.GetWidth()) + 'x'
+               + std::to_string(output.GetHeight()) + " instead of the requested " + std::to_string(output.display.width) + 'x' + std::to_string(output.display.height);
          }
          if (output.renderTarget != nullptr && m_player->m_captureProgressScreen != nullptr)
             m_player->m_captureProgressScreen->SetPreview(display.id, output.GetWidth(), output.GetHeight(), output.renderTarget);
@@ -312,7 +312,7 @@ public:
 
    static std::filesystem::path GetTemporaryCaptureFile(const std::filesystem::path &target)
    {
-      return target.parent_path() / PathFromUTF8(PathToUTF8(target.stem()) + ".capturetmp"s + PathToUTF8(target.extension()));
+      return target.parent_path() / PathFromUTF8(PathToUTF8(target.stem()) + ".capturetmp" + PathToUTF8(target.extension()));
    }
 
    static bool InstallCaptureFile(const std::filesystem::path &temporary, const std::filesystem::path &target, string &error)
@@ -320,14 +320,14 @@ public:
 #ifdef _WIN32
       if (MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0)
          return true;
-      error = "Failed to install capture output '"s + PathToUTF8(target) + "' (error #"s + std::to_string(GetLastError()) + ")"s;
+      error = "Failed to install capture output '" + PathToUTF8(target) + "' (error #" + std::to_string(GetLastError()) + ')';
       return false;
 #else
       std::error_code ec;
       std::filesystem::rename(temporary, target, ec);
       if (!ec)
          return true;
-      error = "Failed to install capture output '"s + PathToUTF8(target) + "': "s + ec.message();
+      error = "Failed to install capture output '" + PathToUTF8(target) + "': " + ec.message();
       return false;
 #endif
    }

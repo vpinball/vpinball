@@ -524,7 +524,7 @@ namespace
       const string left = FormatNumber(center.x - radius);
       const string right = FormatNumber(center.x + radius);
       const string y = FormatNumber(center.y);
-      return 'M' + left + ' ' + y + "A" + r + ' ' + r + " 0 1 0 " + right + ' ' + y + "A" + r + ' ' + r + " 0 1 0 " + left + ' ' + y + 'Z';
+      return 'M' + left + ' ' + y + 'A' + r + ' ' + r + " 0 1 0 " + right + ' ' + y + 'A' + r + ' ' + r + " 0 1 0 " + left + ' ' + y + 'Z';
    }
 
    void AddStrokeOnlyPath(vector<SVGPathElement>& elements, string&& data, const ExportPen& pen)
@@ -603,9 +603,9 @@ namespace
    {
       string output = "<path";
       if (!id.empty())
-         output += " id=\"" + EscapeXML(id) + "\"";
-      output += " d=\"" + element.data + "\"";
-      output += element.fillColor != -1 ? " fill=\"" + FormatColor(element.fillColor) + "\"" : " fill=\"none\"";
+         output += " id=\"" + EscapeXML(id) + '"';
+      output += " d=\"" + element.data + '"';
+      output += element.fillColor != -1 ? " fill=\"" + FormatColor(element.fillColor) + '"' : " fill=\"none\"";
       if (element.fillColor != -1 && element.fillEvenOdd)
          output += " fill-rule=\"evenodd\"";
       if (element.strokeColor != -1)

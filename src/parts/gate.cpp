@@ -585,12 +585,12 @@ void Gate::RenderSetup(Renderer *renderer)
    bracketVertexBuffer->Lock(buf);
    GenerateBracketMesh(buf, m_baseHeight);
    bracketVertexBuffer->Unlock();
-   m_bracketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Bracket"s, bracketVertexBuffer, bracketIndexBuffer, true);
+   m_bracketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Bracket", bracketVertexBuffer, bracketIndexBuffer, true);
 
    // The wire animation is applied through the object transform, so the vertex buffer holds the mesh in object space and is static
    std::shared_ptr<IndexBuffer> wireIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_renderWire.numIndices, m_renderWire.indices);
    std::shared_ptr<VertexBuffer> wireVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, m_renderWire.numVertices, (float *)m_renderWire.vertices);
-   m_wireMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Wire"s, wireVertexBuffer, wireIndexBuffer, true);
+   m_wireMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Wire", wireVertexBuffer, wireIndexBuffer, true);
 }
 
 void Gate::RenderRelease()

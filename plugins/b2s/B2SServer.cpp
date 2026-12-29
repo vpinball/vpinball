@@ -355,7 +355,7 @@ B2SServer::B2SServer(const MsgPluginAPI* const msgApi, unsigned int endpointId, 
    {
       if (!DMDOverlay::ReadFileBytes(picked, display.glassImage))
       {
-         LOGE("Failed to read glass image file: "s + PluginStrings::PathToUTF8(picked));
+         LOGE("Failed to read glass image file: " + PluginStrings::PathToUTF8(picked));
          return false;
       }
       return true;
@@ -456,7 +456,7 @@ std::filesystem::path B2SServer::FindB2SFile() const
    const std::filesystem::path dir = m_workingDir.empty() ? m_tableDir : m_workingDir;
    if (dir.empty() || m_tableName.empty())
       return {};
-   const auto tryFile = [&dir](const string& name) { return name.empty() ? std::filesystem::path() : find_case_insensitive_file_path(dir / (name + ".directb2s"s)); };
+   const auto tryFile = [&dir](const string& name) { return name.empty() ? std::filesystem::path() : find_case_insensitive_file_path(dir / (name + ".directb2s")); };
 
    if (auto file = tryFile(m_tableName); !file.empty())
       return file;
@@ -514,7 +514,7 @@ void B2SServer::RegisterOverlaySheet()
 
    m_overlayDoc.path = m_b2sPath;
    m_overlayDoc.requestRefresh = [this]() { m_pagedUIApi->RequestSheetRefresh(m_endpointId, "backglass"); };
-   const string name = "Edit \""s + PluginStrings::PathToUTF8(m_b2sPath.filename()) + "\"";
+   const string name = "Edit \"" + PluginStrings::PathToUTF8(m_b2sPath.filename()) + '"';
    PagedUISheetDef sheet {};
    sheet.version = 1;
    sheet.id = "backglass";
@@ -1187,7 +1187,7 @@ void B2SServer::B2SPlaySound(const string& soundName)
       WavData wav;
       if (!DecodeWav(*sound.m_wav, wav))
       {
-         LOGW("B2SPlaySound: unsupported WAV format for sound '"s + soundName + "'"s);
+         LOGW("B2SPlaySound: unsupported WAV format for sound '" + soundName + '\'');
          return;
       }
       struct PlayCtx
@@ -1337,7 +1337,7 @@ B2SAnimationEffects B2SServer::GetAnimationEffects()
    {
       std::unordered_map<string, float> snapshot;
       for (const auto& [id, lampState] : m_lampStates)
-         snapshot["#"s + std::to_string(id)] = lampState.value.load();
+         snapshot['#' + std::to_string(id)] = lampState.value.load();
       for (const auto& [group, groupState] : m_groupStates)
          snapshot[group] = groupState.value.load();
       return snapshot;

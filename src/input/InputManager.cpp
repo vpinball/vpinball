@@ -1012,7 +1012,7 @@ void InputManager::OnTouchActionChanged(unsigned int actionId, bool isPressed)
 void InputManager::CreateInputActions()
 {
 
-   auto keyMapping = [](const SDL_Scancode sdlScancode) { return sdlScancode == SDL_SCANCODE_UNKNOWN ? ""s : ("Key;"s + std::to_string(static_cast<int>(sdlScancode))); };
+   auto keyMapping = [](const SDL_Scancode sdlScancode) { return sdlScancode == SDL_SCANCODE_UNKNOWN ? ""s : ("Key;" + std::to_string(static_cast<int>(sdlScancode))); };
 
    auto addKeyAction = [this, keyMapping](const string& settingId, const string& label, const SDL_Scancode sdlScancode)
    {

@@ -429,12 +429,12 @@ B2SImage::~B2SImage()
 
 
 B2SReelImage::B2SReelImage(const tinyxml2::XMLNode& root, int setId) noexcept
-   : m_name(GetStringAttribute(root, ""s, "Name"s, ""s) + (setId > 0 ? "_"s + std::to_string(setId) : ""s))
+   : m_name(GetStringAttribute(root, ""s, "Name"s, ""s) + (setId > 0 ? '_' + std::to_string(setId) : ""s))
    , m_countOfIntermediate(GetIntAttribute(root, ""s, "CountOfIntermediates"s, 0))
    , m_image(GetTextureAttribute(root, ""s, "Image"s))
 {
    for (int i = 1; i <= m_countOfIntermediate; i++)
-      m_intermediates.push_back(GetTextureAttribute(root, ""s, "IntermediateImage"s + std::to_string(i)));
+      m_intermediates.push_back(GetTextureAttribute(root, ""s, "IntermediateImage" + std::to_string(i)));
 }
 
 B2SReelImage::~B2SReelImage()
@@ -494,7 +494,7 @@ const B2SReelImage* B2SReel::GetImage(const string& name, int index, bool illumi
    else
       imgName = std::format("{}{:01}", base, index);
    if (illuminated && setId > 0)
-      imgName += "_"s + std::to_string(setId);
+      imgName += '_' + std::to_string(setId);
    const auto& pool = illuminated ? m_illuImages : m_images;
    for (const auto& img : pool)
    {
@@ -615,7 +615,7 @@ B2SScore::B2SScore(const tinyxml2::XMLNode& root) noexcept
         {
            vector<string> names;
            for (int i = 1; i <= m_digits; i++)
-              names.push_back(GetStringAttribute(root, ""s, "Sound"s + std::to_string(i), ""s));
+              names.push_back(GetStringAttribute(root, ""s, "Sound" + std::to_string(i), ""s));
            return names;
         }())
    , m_ledSegments(
@@ -666,7 +666,7 @@ vector<int> B2SScore::DistributeScore(int value) const
 
 B2SScores::B2SScores(const tinyxml2::XMLNode& root) noexcept
    : m_reelCountOfIntermediates(GetIntAttribute(root, "Scores"s, "ReelCountOfIntermediates"s, 0))
-   , m_reelRollingDirection(GetStringAttribute(root, "Scores"s, "ReelRollingDirection"s, "Up"s) == "Up"s ? B2SReelRollingDirection::Up : B2SReelRollingDirection::Down)
+   , m_reelRollingDirection(GetStringAttribute(root, "Scores"s, "ReelRollingDirection"s, "Up"s) == "Up" ? B2SReelRollingDirection::Up : B2SReelRollingDirection::Down)
    , m_reelRollingInterval(GetIntAttribute(root, "Scores"s, "ReelRollingInterval"s, 0))
 {
 }

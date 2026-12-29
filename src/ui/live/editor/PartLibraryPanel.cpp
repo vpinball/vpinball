@@ -137,10 +137,10 @@ void PartLibraryPanel::Update()
                break;
             }
          }
-         m_editor.m_liveUI.PushNotification("Exported "s + std::to_string(parts.size()) + " part(s) to '"s + PathToUTF8(file.filename()) + "': "s + exported, 10000);
+         m_editor.m_liveUI.PushNotification("Exported " + std::to_string(parts.size()) + " part(s) to '" + PathToUTF8(file.filename()) + "': " + exported, 10000);
       }
       else
-         m_editor.m_liveUI.PushNotification("Failed to export selection to '"s + PathToUTF8(file) + '\'', 10000);
+         m_editor.m_liveUI.PushNotification("Failed to export selection to '" + PathToUTF8(file) + '\'', 10000);
    }
    // Apply the file picked by the asynchronous 'Import' file dialog (deferred to the main thread)
    if (m_pendingImportPath && !m_pendingImportPath->empty())
@@ -431,7 +431,7 @@ void PartLibraryPanel::RemoveLibraryFolder(size_t index)
    const std::filesystem::path defaultFolder = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets) / "library";
    string stored;
    if (StrCompareNoCase(PathToUTF8(removed.lexically_normal()), PathToUTF8(defaultFolder.lexically_normal())))
-      stored = "-"s + PathToString(defaultFolder.lexically_normal());
+      stored = '-' + PathToString(defaultFolder.lexically_normal());
    for (const std::filesystem::path &folder : folders)
       stored += (stored.empty() ? ""s : ";"s) + PathToString(folder);
    g_settingsService.GetAppSettings().SetEditor_PartLibraryFolders(stored, false);
@@ -516,7 +516,7 @@ void PartLibraryPanel::ImportPack(const std::filesystem::path &path)
    if (FAILED(hr) && (hr != APPX_E_BLOCK_HASH_INVALID) && (hr != APPX_E_CORRUPT_CONTENT))
    {
       temp->Release();
-      m_editor.m_liveUI.PushNotification("Failed to import '"s + PathToUTF8(path) + '\'', 10000);
+      m_editor.m_liveUI.PushNotification("Failed to import '" + PathToUTF8(path) + '\'', 10000);
       return;
    }
 
@@ -548,7 +548,7 @@ void PartLibraryPanel::ImportPack(const std::filesystem::path &path)
       m_editor.m_selection = Selection(m_editor.m_multiSel.back());
 
    m_editor.m_liveUI.PushNotification(
-      "Imported "s + std::to_string(imported.size()) + " part(s) from '"s + PathToUTF8(path.filename()) + "' into '"s + (target != nullptr ? target->GetName() : "(table root)"s) + '\'',
+      "Imported " + std::to_string(imported.size()) + " part(s) from '" + PathToUTF8(path.filename()) + "' into '" + (target != nullptr ? target->GetName() : "(table root)"s) + '\'',
       10000);
 }
 
@@ -590,7 +590,7 @@ void PartLibraryPanel::StartPlacement()
    if ((FAILED(hr) && (hr != APPX_E_BLOCK_HASH_INVALID) && (hr != APPX_E_CORRUPT_CONTENT)) || temp->GetParts().empty())
    {
       temp->Release();
-      m_editor.m_liveUI.PushNotification("Failed to load '"s + PathToUTF8(m_placementPack) + '\'', 10000);
+      m_editor.m_liveUI.PushNotification("Failed to load '" + PathToUTF8(m_placementPack) + '\'', 10000);
       return;
    }
 
@@ -728,7 +728,7 @@ void PartLibraryPanel::CommitPlacement()
    if (!m_editor.m_multiSel.empty())
       m_editor.m_selection = Selection(m_editor.m_multiSel.back());
 
-   m_editor.m_liveUI.PushNotification("Placed "s + std::to_string(imported.size()) + " part(s) from '"s + PathToUTF8(m_placementPack.filename()) + "' into '"s
+   m_editor.m_liveUI.PushNotification("Placed " + std::to_string(imported.size()) + " part(s) from '" + PathToUTF8(m_placementPack.filename()) + "' into '"
          + (target != nullptr ? target->GetName() : "(table root)"s) + '\'',
       10000);
 

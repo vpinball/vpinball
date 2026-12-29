@@ -328,13 +328,13 @@ void Controller::Run(int32_t hParentWnd, int nMinVersion)
    }
    else
    {
-      LOGE("Failed to start emulation of rom '"s + m_szRomName + '\'');
+      LOGE("Failed to start emulation of rom '" + m_szRomName + '\'');
       VPXPluginAPI* vpxApi = nullptr;
       unsigned int getVpxApiId = m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_API);
       m_msgApi->BroadcastMsg(m_endpointId, getVpxApiId, &vpxApi);
       m_msgApi->ReleaseMsgID(getVpxApiId);
       if (vpxApi)
-         vpxApi->PushNotification(("Failed to start emulation of rom '"s + m_szRomName + '\'').c_str(), 10000);
+         vpxApi->PushNotification(("Failed to start emulation of rom '" + m_szRomName + '\'').c_str(), 10000);
    }
    if (status == PINMAME_STATUS_GAME_ALREADY_RUNNING)
    {

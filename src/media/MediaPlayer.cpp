@@ -23,7 +23,7 @@ static string AVErrorName(const int err)
    case AVERROR_INVALIDDATA: return "invalid data"s;
    case AVERROR(ENOMEM): return "out of memory"s;
    case AVERROR(EINVAL): return "invalid argument"s;
-   default: return "error "s + std::to_string(err);
+   default: return "error " + std::to_string(err);
    }
 }
 

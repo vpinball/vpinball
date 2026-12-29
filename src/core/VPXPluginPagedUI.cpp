@@ -36,7 +36,7 @@ void VPXPluginPagedUI::UpdateSetting(const std::string& pluginId, MsgPI::MsgPlug
    // Register property and get or set value
    Settings& settings = m_settings != nullptr ? *m_settings : g_settingsService.GetActiveSettings();
    const bool asTableOverride = m_settings != nullptr || g_pplayer != nullptr;
-   const std::string sectionName = "Plugin."s + pluginId;
+   const std::string sectionName = "Plugin." + pluginId;
    switch (settingDef->type)
    {
    case MSGPI_SETTING_TYPE_FLOAT:
@@ -524,7 +524,7 @@ std::optional<VPX::Properties::PropertyRegistry::PropId> VPXPluginPagedUI::Ensur
    }
    // Property ids are prefixed by the sheet id so that item ids only need to be unique within a sheet
    // (except the default "settings" sheet which keeps the raw propIds of legacy RegisterSetting entries)
-   const string groupId = "Plugin."s + sheet.pluginId;
+   const string groupId = "Plugin." + sheet.pluginId;
    const string propKey = sheet.propKeyPrefix + item.id;
    const string label = item.label != nullptr ? item.label : "";
    const string tooltip = item.tooltip != nullptr ? item.tooltip : "";

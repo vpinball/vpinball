@@ -276,9 +276,9 @@ void TableDataActions::ReimportImages(vector<Texture *> targets)
          if (missing > 0)
             m_actionStatus = std::to_string(missing) + " file(s) not found or failed to load";
          else if (unchanged > 0)
-            m_actionStatus = std::to_string(unchanged) + " image(s) already up to date"s;
+            m_actionStatus = std::to_string(unchanged) + " image(s) already up to date";
          if (duplicated > 0)
-            editor.m_liveUI.PushNotification(std::to_string(duplicated) + " image(s) are now duplicates of existing images"s, 8000);
+            editor.m_liveUI.PushNotification(std::to_string(duplicated) + " image(s) are now duplicates of existing images", 8000);
          if (replaced > 0)
             table->SetNonUndoableDirty(SaveDirtyState::Dirty);
       });
@@ -330,9 +330,9 @@ void TableDataActions::ReimportAllImages()
    if (missing > 0)
       m_actionStatus = std::to_string(missing) + " file(s) not found or failed to load";
    else if (unchanged > 0)
-      m_actionStatus = std::to_string(unchanged) + " image(s) already up to date"s;
+      m_actionStatus = std::to_string(unchanged) + " image(s) already up to date";
    if (duplicated > 0)
-      editor.m_liveUI.PushNotification(std::to_string(duplicated) + " image(s) are now duplicates of existing images"s, 8000);
+      editor.m_liveUI.PushNotification(std::to_string(duplicated) + " image(s) are now duplicates of existing images", 8000);
    if (replaced > 0)
       table->SetNonUndoableDirty(SaveDirtyState::Dirty);
 }
@@ -357,7 +357,7 @@ void TableDataActions::ApplyPendingImageActions()
       g_settingsService.GetAppSettings().SetRecentDir_ImageDir(PathToString(PathFromUTF8(m_pendingImageImport->front()).parent_path()), false);
       m_pendingImageImport = nullptr;
       if (reused > 0)
-         editor.m_liveUI.PushNotification(std::to_string(reused) + " file(s) were already in the table: the existing image(s) were used"s, 8000);
+         editor.m_liveUI.PushNotification(std::to_string(reused) + " file(s) were already in the table: the existing image(s) were used", 8000);
       if (!imported.empty())
       {
          sel = imported;
@@ -381,7 +381,7 @@ void TableDataActions::ApplyPendingImageActions()
          Texture *dup = nullptr;
          Texture *const tex = ReimportImageFile(table, old, PathFromUTF8(file), &dup);
          if (tex == nullptr)
-            m_actionStatus = "Failed to reimport '"s + file + '\'';
+            m_actionStatus = "Failed to reimport '" + file + '\'';
          else
          {
             if (tex != old)
@@ -390,9 +390,9 @@ void TableDataActions::ApplyPendingImageActions()
                table->SetNonUndoableDirty(SaveDirtyState::Dirty);
             }
             else
-               editor.m_liveUI.PushNotification("'"s + old->m_name + "' is already up to date"s, 8000);
+               editor.m_liveUI.PushNotification('\'' + old->m_name + "' is already up to date", 8000);
             if (dup != nullptr)
-               editor.m_liveUI.PushNotification("'"s + tex->m_name + "' is now a duplicate of image '"s + dup->m_name + "'"s, 8000);
+               editor.m_liveUI.PushNotification('\'' + tex->m_name + "' is now a duplicate of image '" + dup->m_name + '\'', 8000);
          }
          g_settingsService.GetAppSettings().SetRecentDir_ImageDir(PathToString(PathFromUTF8(file).parent_path()), false);
       }
@@ -417,7 +417,7 @@ void TableDataActions::ApplyPendingImageActions()
       }
       m_pendingImageExportSel.clear();
       if (failed > 0)
-         m_actionStatus = "Failed to export "s + std::to_string(failed) + " image(s)"s;
+         m_actionStatus = "Failed to export " + std::to_string(failed) + " image(s)";
       g_settingsService.GetAppSettings().SetRecentDir_ImageDir(PathToString(path.parent_path()), false);
    }
 }
@@ -558,7 +558,7 @@ void TableDataActions::ReimportSounds(vector<VPX::Sound *> targets)
             else
                missing++;
          if (missing > 0)
-            m_actionStatus = std::to_string(missing) + " file(s) not found"s;
+            m_actionStatus = std::to_string(missing) + " file(s) not found";
          table->SetNonUndoableDirty(SaveDirtyState::Dirty);
       });
 }
@@ -645,7 +645,7 @@ void TableDataActions::ApplyPendingSoundActions()
       }
       m_pendingSoundExportSel.clear();
       if (failed > 0)
-         m_actionStatus = "Failed to export "s + std::to_string(failed) + " sound(s)"s;
+         m_actionStatus = "Failed to export " + std::to_string(failed) + " sound(s)";
       g_settingsService.GetAppSettings().SetRecentDir_SoundDir(PathToString(path.parent_path()), false);
    }
 }
@@ -959,7 +959,7 @@ void TableDataActions::AddRenderProbe()
    string name;
    do
    {
-      name = "RenderProbe"s + std::to_string(suffix++);
+      name = "RenderProbe" + std::to_string(suffix++);
    } while (std::ranges::any_of(table->m_vrenderprobe, [&name](const RenderProbe *existing) { return StrCompareNoCase(existing->GetName(), name); }));
    RenderProbe *const probe = table->NewRenderProbe();
    table->RenameRenderProbe(probe, name);

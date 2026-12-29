@@ -857,7 +857,7 @@ void Primitive::RenderSetup(Renderer *renderer)
             }
          }
          vertexBuffer->Unlock();
-         m_meshBuffer = std::make_shared<MeshBuffer>(GetName() + ".RenderGroup"s, vertexBuffer, indexBuffer, true);
+         m_meshBuffer = std::make_shared<MeshBuffer>(GetName() + ".RenderGroup", vertexBuffer, indexBuffer, true);
       }
       return;
    }

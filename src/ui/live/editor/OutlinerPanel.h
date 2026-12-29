@@ -108,7 +108,7 @@ private:
    // When asTree is set, the list is wrapped in a twirl-down node labelled label.
    template <class T>
    void RenderResourceList(
-      const char *label, const char *icon, vector<T *> &items, vector<T *> &multiSel, T *&anchor, const std::function<string(T *)> &nameOf, const std::function<void(T *)> &menuItems);
+      const char *label, const char *icon, vector<T *> &items, vector<T *> &multiSel, T *&anchor, const std::function<const string &(T *)> &nameOf, const std::function<void(T *)> &menuItems);
 
    static int m_focusFrame; // Last ImGui frame an outliner had the keyboard focus
    vector<Row> m_rows;

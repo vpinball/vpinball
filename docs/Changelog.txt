@@ -24,6 +24,10 @@ CHANGED SINCE 10.9.0 BETA1/2 (may need attention when updating!):
   VPinMAME's debug 'add/remove ball' (keyAddBall) is back on the 'B' key, not mappable, as in 10.8. Mappings of this action from betas are kept and now trigger the buy-in.
 - Touch controls default to the 'Classic' layout (flippers, nudge, magna saves, start, credit, plunger), with no Extra Ball/Buy-In and Lockbar areas: select the 'Extended' layout (the betas' new one) with the 'Touch Layout' setting for these.
 
+- The sound output modes '2 Front channels' (the default) and '2 Rear channels' now play on the speakers they name on 4 to 8 channel devices: the front mode used to
+  play on both the front and rear pairs (4 to 7 channels) or on the rear pair (7.1), the rear mode on the front pair. Cabinets with playfield speakers or exciters on the rear
+  outputs of a multichannel sound card may need to select '2 Rear channels' now.
+
 - AlphaDMD now supports Police Force, Hyperball, Black Hole/Haunted House/Eclipse and games with additional small displays (e.g. James Bond, Dragonfist, Vegas, not shown),
   and its colorization (identify) frames now match PinMAME's for Williams System 6/7/9, Bally 6803 and Gottlieb Black Hole/Haunted House/Eclipse/Striker games:
   colorizations made from PinMAME/dmdext frames now work, colorizations made from AlphaDMD frames of the betas no longer match for these games.

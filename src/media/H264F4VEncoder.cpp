@@ -161,7 +161,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
       std::vector<uint8_t> encoded;
       if (!ReadFile(qoiFrames[frameIndex], encoded))
       {
-         localError = "Failed to read capture frame '"s + PathToUTF8(qoiFrames[frameIndex]) + '\'';
+         localError = "Failed to read capture frame '" + PathToUTF8(qoiFrames[frameIndex]) + '\'';
          ok = false;
          break;
       }

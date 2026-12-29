@@ -189,7 +189,7 @@ void Kicker::RenderSetup(Renderer *renderer)
 
       std::shared_ptr<VertexBuffer> plateVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, kickerPlateNumVertices, (float *)buf);
       std::shared_ptr<IndexBuffer> plateIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, kickerPlateNumIndices, kickerPlateIndices);
-      m_plateMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Plate"s, plateVertexBuffer, plateIndexBuffer, true);
+      m_plateMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Plate", plateVertexBuffer, plateIndexBuffer, true);
 
       delete[] buf;
    }
@@ -260,7 +260,7 @@ void Kicker::RenderSetup(Renderer *renderer)
    vertexBuffer->Unlock();
    m_triIndices = indices;
    std::shared_ptr<IndexBuffer> indexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_numIndices, indices);
-   m_meshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Kicker"s, vertexBuffer, indexBuffer, true);
+   m_meshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Kicker", vertexBuffer, indexBuffer, true);
 }
 
 void Kicker::RenderRelease()

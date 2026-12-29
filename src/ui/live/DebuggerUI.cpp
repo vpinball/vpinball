@@ -58,7 +58,7 @@ void DebuggerUI::EvaluateCommand()
       return;
    m_history.push_back(cmd);
    m_historyPos = -1;
-   AddLog("> "s + cmd);
+   AddLog("> " + cmd);
    if (g_pplayer->m_scriptInterpreter)
       g_pplayer->m_scriptInterpreter->Evaluate(cmd, true);
 }
