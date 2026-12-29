@@ -395,8 +395,7 @@ void MediaPlayer::ReceiveFrames(AVCodecContext* codecContext)
 }
 
 // Sends a packet to its decoder, draining a full one (EAGAIN) and sending again. A refused packet is dropped, as by FFmpeg's
-// players. A broken stream refuses all of them (the read loop runs on to the end of the file): only the first 3, then every
-// power of 2 are logged
+// players. A broken stream refuses all of them (the read loop runs on to the end of the file): only the first 3, then every power of 2 are logged
 void MediaPlayer::SendPacket(AVCodecContext* codecContext, const AVPacket* packet)
 {
    int ret = m_libAV._avcodec_send_packet(codecContext, packet);
@@ -412,8 +411,10 @@ void MediaPlayer::SendPacket(AVCodecContext* codecContext, const AVPacket* packe
       return;
    m_sendErrors++;
    if (m_sendErrors <= 3 || (m_sendErrors & (m_sendErrors - 1)) == 0)
+   {
       PLOGE << "MediaPlayer: unable to send packet to the " << (codecContext == m_videoContext ? "video"s : codecContext == m_audioContext ? "audio"s : "alpha"s)
             << " decoder (" << AVErrorName(ret) << "), " << m_sendErrors << " packets dropped so far";
+   }
 }
 
 void MediaPlayer::ReceiveAlphaFrames()
