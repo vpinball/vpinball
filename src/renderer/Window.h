@@ -72,6 +72,7 @@ public:
    static Window* GetOrCreate(const string& title, const Settings& settings, VPXWindowId windowId, bool allowOversized = false, int overridePixelWidth = 0, int overridePixelHeight = 0,
       bool forceWindowed = false, bool reapplyLayout = false);
    static void ShutdownSharedWindows();
+   static Window* GetShared(VPXWindowId windowId); // The shared window of an output, or nullptr if not created
    bool Configure(const Settings& settings, bool allowOversized = false, int overridePixelWidth = 0, int overridePixelHeight = 0, bool forceWindowed = false, bool reapplyLayout = false);
 
    enum WindowMode

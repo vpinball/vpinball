@@ -30,6 +30,7 @@
 #include "parts/textbox.h"
 #include "parts/timer.h"
 #include "parts/trigger.h"
+#include "renderer/Window.h"
 #include "ui/live/LiveUI.h"
 #include "ui/VPXFileFeedback.h"
 #include "ui/win/PinTableMDI.h"
@@ -953,6 +954,10 @@ void WinEditor::DoPlay(const int playMode)
       if (sessionSwitch.openEditor)
          player->m_liveUI->OpenEditorUI();
    }
+
+   // Output windows are shared across the sessions of a play test, but not with the editor: destroy them, which also
+   // restores a changed fullscreen display mode and the screensaver (released with the video subsystem)
+   VPX::Window::ShutdownSharedWindows();
 
    // Play session ended with a request to close the application: go through the normal frame close path
    // (dirty-table prompts, settings persistence). Posted, so it is processed once the message loop resumes.

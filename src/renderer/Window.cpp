@@ -160,6 +160,12 @@ Window* Window::GetOrCreate(
    return slot.get();
 }
 
+Window* Window::GetShared(VPXWindowId windowId)
+{
+   const size_t index = static_cast<size_t>(windowId);
+   return index < s_sharedWindows.size() ? s_sharedWindows[index].get() : nullptr;
+}
+
 void Window::ShutdownSharedWindows()
 {
    for (std::unique_ptr<Window>& window : s_sharedWindows)
@@ -954,18 +960,21 @@ void RenderOutput::SetMode(const Settings& settings, OutputMode mode, bool allow
    // playfield window, without the media of a running game (they come back with playtests)
    if (g_pplayer != nullptr && g_pplayer->m_playMode == Player::PlayMode::FullEdit)
       m_mode = OM_DISABLED;
+   // An output that does not use its window hides it, including a window still showing the last frame of a previous session
+   // (this session's output has not taken it over: m_window is null)
+   if (m_mode != OM_WINDOW)
+   {
+      if (Window* const window = m_window != nullptr ? m_window : Window::GetShared(m_windowId); window != nullptr)
+         window->Show(false);
+   }
    switch (m_mode)
    {
    case OM_DISABLED:
       m_embeddedWindow = nullptr;
-      if (m_window != nullptr)
-         m_window->Show(false);
       break;
 
    case OM_EMBEDDED:
    {
-      if (m_window != nullptr)
-         m_window->Show(false);
       int x = settings.GetWindow_WndX(m_windowId);
       int y = settings.GetWindow_WndY(m_windowId);
       int width = settings.GetWindow_Width(m_windowId);
@@ -1009,8 +1018,6 @@ void RenderOutput::SetMode(const Settings& settings, OutputMode mode, bool allow
 
    case OM_CAPTURE:
       m_embeddedWindow = nullptr;
-      if (m_window != nullptr)
-         m_window->Show(false);
       m_captureWidth = settings.GetWindow_Width(m_windowId);
       m_captureHeight = settings.GetWindow_Height(m_windowId);
       if ((m_captureWidth <= 0 || m_captureWidth >= 16384 || m_captureHeight <= 0 || m_captureHeight >= 16384) && g_pplayer != nullptr && g_pplayer->m_playfieldWnd != nullptr)
