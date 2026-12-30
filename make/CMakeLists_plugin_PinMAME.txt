@@ -106,6 +106,13 @@ if(BUILD_SHARED)
       COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/plugins/pinmame/plugin.cfg" "${PLUGINS_DIR}/pinmame/plugin.cfg"
    )
 
+   # PinMAME's change log, copied along its library by the platform external scripts
+   if(EXISTS "${RUNTIME_LIBS_DIR}/pinmame-whatsnew.txt")
+      add_custom_command(TARGET PinMAMEPlugin POST_BUILD
+         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/pinmame-whatsnew.txt" "${PLUGINS_DIR}/pinmame/whatsnew.txt"
+      )
+   endif()
+
    # Ship the machine data fetched by the platform external scripts as a default data source
    foreach(dataFolder memmaps gamedefs)
       if(EXISTS "${CMAKE_SOURCE_DIR}/third-party/${dataFolder}")

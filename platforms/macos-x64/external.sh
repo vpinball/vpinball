@@ -839,6 +839,7 @@ mkdir -p ../../../third-party/include/openxr
 cp openxr/openxr/build/include/openxr/*.h ../../../third-party/include/openxr
 
 cp -a pinmame/pinmame/build/libpinmame.{dylib,*.dylib} ../../../third-party/runtime-libs/macos-x64
+cp pinmame/pinmame/release/whatsnew.txt ../../../third-party/runtime-libs/macos-x64/pinmame-whatsnew.txt
 mkdir -p ../../../third-party/include/pinmame
 cp pinmame/pinmame/src/libpinmame/libpinmame.h ../../../third-party/include/pinmame
 cp pinmame/pinmame/src/libpinmame/PinMAMEPlugin.h ../../../third-party/include/pinmame

@@ -60,6 +60,20 @@
         	xcopy /y /d /q "$(SolutionDir)..\..\third-party\runtime-libs\windows-x86\pinmame.dll" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)-$(Platform)\plugins\pinmame\"
         )
 
+        if $(Platform) EQU x64 (
+        	if exist "$(SolutionDir)..\..\third-party\runtime-libs\windows-x64\pinmame-whatsnew.txt" (
+        		copy /y "$(SolutionDir)..\..\third-party\runtime-libs\windows-x64\pinmame-whatsnew.txt" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_BGFX-$(Platform)\plugins\pinmame\whatsnew.txt" &gt; nul
+        		copy /y "$(SolutionDir)..\..\third-party\runtime-libs\windows-x64\pinmame-whatsnew.txt" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_GL-$(Platform)\plugins\pinmame\whatsnew.txt" &gt; nul
+        		copy /y "$(SolutionDir)..\..\third-party\runtime-libs\windows-x64\pinmame-whatsnew.txt" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)-$(Platform)\plugins\pinmame\whatsnew.txt" &gt; nul
+        	)
+        ) ELSE (
+        	if exist "$(SolutionDir)..\..\third-party\runtime-libs\windows-x86\pinmame-whatsnew.txt" (
+        		copy /y "$(SolutionDir)..\..\third-party\runtime-libs\windows-x86\pinmame-whatsnew.txt" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_BGFX-$(Platform)\plugins\pinmame\whatsnew.txt" &gt; nul
+        		copy /y "$(SolutionDir)..\..\third-party\runtime-libs\windows-x86\pinmame-whatsnew.txt" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_GL-$(Platform)\plugins\pinmame\whatsnew.txt" &gt; nul
+        		copy /y "$(SolutionDir)..\..\third-party\runtime-libs\windows-x86\pinmame-whatsnew.txt" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)-$(Platform)\plugins\pinmame\whatsnew.txt" &gt; nul
+        	)
+        )
+
         if exist "$(SolutionDir)..\..\third-party\memmaps\" (
         	xcopy /y /d /q /s "$(SolutionDir)..\..\third-party\memmaps\*" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_BGFX-$(Platform)\plugins\pinmame\memmaps\"
         	xcopy /y /d /q /s "$(SolutionDir)..\..\third-party\memmaps\*" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_GL-$(Platform)\plugins\pinmame\memmaps\"

@@ -869,6 +869,7 @@ cp bgfx/bgfx.cmake/bgfx/tools/bin/windows/dxil.dll ../../../third-party/tools/wi
 cp bgfx/bgfx.cmake/bgfx/tools/bin/windows/d3dcompiler_47.dll ../../../third-party/tools/windows-mingw-x64/
 
 cp pinmame/pinmame/build/pinmame64.dll ../../../third-party/runtime-libs/windows-mingw-x64
+cp pinmame/pinmame/release/whatsnew.txt ../../../third-party/runtime-libs/windows-mingw-x64/pinmame-whatsnew.txt
 cp pinmame/pinmame/build/libpinmame64.dll.a ../../../third-party/build-libs/windows-mingw-x64
 mkdir -p ../../../third-party/include/pinmame
 cp pinmame/pinmame/src/libpinmame/libpinmame.h ../../../third-party/include/pinmame
