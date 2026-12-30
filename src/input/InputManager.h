@@ -134,6 +134,9 @@ public:
    void PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_t timestampNs, bool isPressed);
    // Input events are discarded during the first game frames, except while this is set (to detect all buttons held at startup)
    void SetAcceptStartupEvents(bool accept) { m_acceptStartupEvents = accept; }
+   // Reconciles the event-derived button states with the actual hardware state (a missed or spurious event around
+   // device opening would otherwise leave buttons stuck in the wrong state, e.g. falsely detected as held at startup)
+   void SyncButtonStates();
    void PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t timestampNs, float position);
    void PushTouchEvent(uint64_t touchId, uint64_t fingerId, float relativeX, float relativeY, bool isPressed);
 
@@ -177,6 +180,8 @@ public:
       virtual ~InputHandler() = default;
       virtual void Update() = 0;
       virtual void PlayRumble(const float lowFrequencySpeed, const float highFrequencySpeed, const int ms_duration, const bool kickLow, const bool kickHigh) { }
+      // Push the current hardware state of all buttons of this handler's devices (used to reconcile event-derived states)
+      virtual void SyncButtonStates() { }
    };
 
    // Used by actions to report state changes and query if local processing should be performed

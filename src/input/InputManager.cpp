@@ -802,6 +802,12 @@ float InputManager::UINavWheelForAxis(uint32_t deviceAndAxisId, float position, 
    return wheel;
 }
 
+void InputManager::SyncButtonStates()
+{
+   for (const auto& handler : m_inputHandlers)
+      handler->SyncButtonStates();
+}
+
 void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t timestampNs, float position)
 {
    m_lastButtonEventNs = timestampNs;

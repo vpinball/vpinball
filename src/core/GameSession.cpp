@@ -337,6 +337,10 @@ void GameSession::InitializePhysics(Player &host, const bool isInitial)
          host.ProcessOSMessages();
          SDL_Delay(10);
       }
+      // Joystick buttons are tracked purely from events: reconcile with the hardware state as a spurious or missed
+      // event around device opening would otherwise leave them stuck pressed (e.g. HID controllers reporting before
+      // their first input report settles) or released (a press genuinely held since before the events were accepted)
+      host.m_pininput.SyncButtonStates();
       host.m_pininput.SetAcceptStartupEvents(false);
       bool leftFlipPressed = host.m_pininput.IsPressed(host.m_pininput.GetLeftFlipperActionId());
       bool rightFlipPressed = host.m_pininput.IsPressed(host.m_pininput.GetRightFlipperActionId());
