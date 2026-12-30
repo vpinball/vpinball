@@ -91,6 +91,21 @@ float PlungerHandler::GetHitVelocity(float restPos) const
    return 0.f;
 }
 
+bool PlungerHandler::IsReleaseInProgress() const
+{
+   if (g_pplayer != nullptr && g_pplayer->m_liveUI != nullptr && g_pplayer->m_liveUI->IsGameplayInputSuspended())
+      return false;
+   if (m_externalOverride)
+   {
+      constexpr float minimumReleaseSpeedMetersPerSecond = 0.5f;
+      return m_externalVelocity * VPUTOM(INCHESTOVPU(3.f)) < -minimumReleaseSpeedMetersPerSecond;
+   }
+   for (const auto& sensor : m_sensors)
+      if (sensor->IsActive())
+         return sensor->IsReleaseInProgress();
+   return false;
+}
+
 float PlungerHandler::GetPosition(float restPos) const
 {
    // Symmetric calibration: 0 is rest, 1 is fully retracted, scale is symmetric along rest position
@@ -317,7 +332,7 @@ void PlungerSensor::StepOneMillisecond()
    if (false && IsActive())
    {
       const float restPos = 0.f;
-      const float releaseApex = *std::max_element(m_prevPosition.begin(), m_prevPosition.end());
+      const float releaseApex = GetMaxPositionInAgeRange(0, 100);
       const float hitSpeed = (m_position >= (0.5f + 0.5f * restPos) || m_emaVelocity.Get() >= 0.f) ? 0.f : -max(0.f, releaseApex - restPos) * (100.f / 13.0f);
       PLOGD << std::format(";{:8.5f};{:8.5f};{:8.5f};{:8.5f};{:8.5f};{};{}", //
          m_positionSensor->GetValue(), m_velocitySensor->GetValue(), // Sensors
@@ -351,6 +366,30 @@ void PlungerSensor::StepOneMillisecond()
 //   Pinscape that provides either the speed of the plunger after a release when it crosses the park zone, or a stable rest state speed)
 // . either we compute a velocity from the position where the plunger was released if any, leading to either no velocity or a peak standard
 //   speed, matching the one we would have obtained from a keyboard plunger
+float PlungerSensor::GetMaxPositionInAgeRange(const int startAgeMs, const int endAgeMs) const
+{
+   const int historySize = static_cast<int>(m_prevPosition.size());
+   const int newestPos = (m_PrevPositionPos + historySize - 1) % historySize;
+   float result = m_prevPosition[(newestPos - startAgeMs + historySize) % historySize];
+   for (int ageMs = startAgeMs + 1; ageMs < endAgeMs; ++ageMs)
+      result = max(result, m_prevPosition[(newestPos - ageMs + historySize) % historySize]);
+   return result;
+}
+
+bool PlungerSensor::IsPositionHistoryRelease() const
+{
+   const float releaseApexPu = GetMaxPositionInAgeRange(0, 100);
+   return GetRawPosition() <= releaseApexPu - 0.1f && GetRawPosition() <= 0.5f * releaseApexPu;
+}
+
+bool PlungerSensor::HasPriorForwardMotion() const
+{
+   const float releaseApexPu = GetMaxPositionInAgeRange(0, 100);
+   const float releaseTravelPu = releaseApexPu - GetRawPosition();
+   const float previousApexPu = GetMaxPositionInAgeRange(100, 200);
+   return previousApexPu > releaseApexPu + 0.25f * releaseTravelPu;
+}
+
 float PlungerSensor::GetHitVelocity(float restPos) const
 {
    if (m_velocitySensor->IsMapped())
@@ -371,10 +410,10 @@ float PlungerSensor::GetHitVelocity(float restPos) const
       // The 100/13 factor is a magic conversion factor that matches what is used for keyboard driven plunger.
 
       // Apex of the pull, in sensor units (p.u.: 0 = rest, +1 = fully retracted)
-      const float releaseApexPu = *std::max_element(m_prevPosition.begin(), m_prevPosition.end());
+      const float releaseApexPu = GetMaxPositionInAgeRange(0, 100);
 
       // If the plunger is not far enough from the release apex (evaluated in p.u.), then we're not in a fire situation
-      if (GetRawPosition() > releaseApexPu - 0.1f || GetRawPosition() > 0.5f * releaseApexPu)
+      if (!IsPositionHistoryRelease() || HasPriorForwardMotion())
          return 0.f;
 
       // Pull distance in t.u.: the apex mapped to table space is lerp(restPos, 1, releaseApexPu)
@@ -385,3 +424,5 @@ float PlungerSensor::GetHitVelocity(float restPos) const
       return -max(0.f, dx) * (100.f / 13.f);
    }
 }
+
+bool PlungerSensor::IsReleaseInProgress() const { return IsPositionHistoryRelease() && !HasPriorForwardMotion(); }
