@@ -139,14 +139,14 @@ TEST_CASE("PhysicsProfileMigration: script findings")
 {
    PinTable *const table = CreateTestTable();
    AddFlipper(table, "LeftFlipper");
-   table->m_script_text = "Sub Table1_Init\n"
+   table->SetScript("Sub Table1_Init\n"
                           "   LeftFlipper.Mass = 2 ' heavier\n"
                           "   If x.Mass = 1 Then Gate1.TwoWay = True\n"
                           "   ' LeftFlipper.Strength = 3000\n"
                           "   LeftFlipper.Strength = 3000 : Kicker1.HitAccuracy = 0.5\n"
                           "   Flippers(1).Strength = 2000\n"
                           "   x = \"" + string(5000, 'a') + "\" : LeftFlipper.Mass = 3\n" // Too long for the regex scan: skipped
-                          "End Sub\n";
+                          "End Sub\n");
    const PhysicsProfileMigration migration = PhysicsProfileMigration::Analyze(*table);
    vector<int> lines;
    for (const TableAuditItem &item : migration.findings)
@@ -164,14 +164,14 @@ TEST_CASE("PhysicsProfileMigration: script physics routines")
 {
    // nFozzy/VPW and JP routines are each reported once, at their first line; a commented out one is not
    PinTable *const table = CreateTestTable();
-   table->m_script_text = "' Const FullStrokeEOS_Torque = 0.9\n"
+   table->SetScript("' Const FullStrokeEOS_Torque = 0.9\n"
                           "Class FlipperPolarity\n"
                           "End Class\n"
                           "Sub FlipperTricks (Flipper, FlipperPress, FCount, FEndAngle, FState)\n"
                           "End Sub\n"
                           "Const FullStrokeEOS_Torque = 0.9\n"
                           "Const LiveStrokeEOS_Torque = 0.2\n"
-                          "speedfactorx = ABS(maxvel / BOT(b).VelX)\n";
+                          "speedfactorx = ABS(maxvel / BOT(b).VelX)\n");
    const PhysicsProfileMigration migration = PhysicsProfileMigration::Analyze(*table);
    vector<std::pair<string, int>> routines;
    for (const TableAuditItem &item : migration.findings)

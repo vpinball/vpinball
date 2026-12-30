@@ -895,8 +895,7 @@ void CodeViewer::ReloadScript()
 {
    if (!m_hwndScintilla)
       return;
-   m_tableEditor->m_table->FlushScriptEdits();
-   const string &script = m_tableEditor->m_table->m_script_text;
+   const string &script = m_tableEditor->m_table->GetScript();
    const size_t length = ::SendMessage(m_hwndScintilla, SCI_GETTEXTLENGTH, 0, 0);
    if (length == script.size())
    {
@@ -907,7 +906,7 @@ void CodeViewer::ReloadScript()
    const LRESULT firstLine = ::SendMessage(m_hwndScintilla, SCI_GETFIRSTVISIBLELINE, 0, 0);
    const LRESULT anchor = ::SendMessage(m_hwndScintilla, SCI_GETANCHOR, 0, 0);
    const LRESULT caret = ::SendMessage(m_hwndScintilla, SCI_GETCURRENTPOS, 0, 0);
-   const string copy(script); // The replace notifies SCEN_CHANGE, which rewrites m_script_text from the new text
+   const string copy(script); // The replace notifies SCEN_CHANGE, which sets the table script from the new text
    ::SendMessage(m_hwndScintilla, SCI_BEGINUNDOACTION, 0, 0);
    ::SendMessage(m_hwndScintilla, SCI_TARGETWHOLEDOCUMENT, 0, 0);
    ::SendMessage(m_hwndScintilla, SCI_REPLACETARGET, copy.size(), reinterpret_cast<LPARAM>(copy.c_str()));
@@ -938,14 +937,13 @@ BOOL CodeViewer::PreTranslateMessage(MSG &msg)
 
 void CodeViewer::Compile(const bool message)
 {
-   m_tableEditor->m_table->FlushScriptEdits();
    CComObject<ScriptInterpreter>* interpreter;
    CComObject<ScriptInterpreter>::CreateInstance(&interpreter);
    interpreter->AddRef();
    interpreter->Start(m_tableEditor->m_table);
    interpreter->SetScriptErrorHandler([this](ScriptInterpreter::ErrorType type, int line, int column, const string& description, const vector<string>& stackDump)
       { OnScriptError(type, line, column, description, stackDump); });
-   interpreter->Evaluate(m_tableEditor->m_table->m_script_text, false);
+   interpreter->Evaluate(m_tableEditor->m_table->GetScript(), false);
    if (message && !interpreter->HasError())
       MessageBox("Compilation successful", "Compile", MB_OK);
    interpreter->Stop(m_tableEditor->m_table);
@@ -2312,12 +2310,11 @@ BOOL CodeViewer::OnCommand(WPARAM wparam, LPARAM lparam)
             pcv->UncolorError();
          pcv->m_tableEditor->m_table->SetDirtyScript(SaveDirtyState::Dirty);
 
-         // Called on every single edit, so fetch straight into the table's script
          const size_t cchar = ::SendMessage(m_hwndScintilla, SCI_GETTEXTLENGTH, 0, 0);
-         string& script = pcv->m_tableEditor->m_table->m_script_text;
-         script.resize(cchar + 1); // Scintilla expects a buffer with an extra byte for the null terminator
+         string script(cchar + 1, '\0'); // Scintilla expects a buffer with an extra byte for the null terminator
          ::SendMessage(m_hwndScintilla, SCI_GETTEXT, cchar + 1, (LPARAM)script.data());
          script.resize(cchar); // remove that terminator again
+         pcv->m_tableEditor->m_table->SetScript(std::move(script));
          return TRUE;
       }
       case CBN_SETFOCUS:

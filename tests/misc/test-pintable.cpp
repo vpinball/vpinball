@@ -83,7 +83,7 @@ TEST_CASE("PinTable part")
    {
       PinTable* const table = CreateTestTable();
 
-      table->m_title = "Table1"s;
+      table->m_title = "Table1";
       table->m_filename.clear();
       CHECK(table->GetFileDisplayName() == "Table1");
 
@@ -93,7 +93,7 @@ TEST_CASE("PinTable part")
       table->m_filename = std::filesystem::path("tables") / "pack.vpz" / "";
       CHECK(table->GetFileDisplayName() == "pack.vpz");
 
-      table->m_title = "test [READ ONLY]"s;
+      table->m_title = "test [READ ONLY]";
       CHECK(table->GetFileDisplayName() == "pack.vpz [READ ONLY]");
 
       table->Release();
@@ -101,32 +101,52 @@ TEST_CASE("PinTable part")
 
    SUBCASE("readers of the script get the pending edits of an editor first")
    {
-      PinTable* const table = CreateTestTable();
-      table->m_script_text = "Sub Old\nEnd Sub\n";
-      const string pending = "Sub Table1_Init\nPlaySound \"PendingSnd\"\nEnd Sub\n";
-      int flushes = 0;
-      // As the live editor script pane: its edits are only written to the table script by the flush
-      table->m_scriptEditsFlush = [&flushes, table, &pending]()
+      // As the live editor script pane: its edits are only written to the table script when a reader asks for it
+      struct Editor final : PendingScriptEdits
       {
-         ++flushes;
-         table->m_script_text = pending;
+         PinTable* table = nullptr;
+         string pending;
+         int writes = 0;
+         void Edit(string text)
+         {
+            pending = std::move(text);
+            table->SetPendingScriptEdits(this);
+         }
+         void WritePendingScriptEdits() override
+         {
+            ++writes;
+            table->SetPendingScriptEdits(nullptr);
+            table->SetScript(pending);
+         }
       };
+      PinTable* const table = CreateTestTable();
+      table->SetScript("Sub Old\nEnd Sub\n");
+      Editor editor;
+      editor.table = table;
+      editor.Edit("Sub Table1_Init\nPlaySound \"PendingSnd\"\nEnd Sub\n");
       table->m_vsound.push_back(new VPX::Sound("PendingSnd", "pending.wav", MakeStereoSineWav(0.02f)));
 
+      const uint64_t revisionBefore = table->GetScriptRevision();
       const TableAudit audit = TableAudit::Run(*table);
-      CHECK(flushes >= 1);
+      CHECK(editor.writes == 1);
+      CHECK_FALSE(table->HasPendingScriptEdits());
+      CHECK(table->GetScriptRevision() != revisionBefore);
       CHECK(std::ranges::none_of(audit.items, [](const TableAuditItem& item) { return item.summary.find("Sound 'PendingSnd' is not used") != string::npos; }));
 
-      table->m_script_text = "Sub Old\nEnd Sub\n";
-      const int flushesBeforeCopy = flushes;
+      editor.Edit("Sub Pending\nEnd Sub\n");
       PinTable* const copy = table->CopyForPlay();
       REQUIRE(copy != nullptr);
-      CHECK(flushes > flushesBeforeCopy);
-      CHECK(copy->m_script_text == pending);
-      CHECK_FALSE(copy->m_scriptEditsFlush); // The play copy has no editor
+      CHECK(editor.writes == 2);
+      CHECK(copy->GetScript() == editor.pending);
+      CHECK_FALSE(copy->HasPendingScriptEdits()); // The play copy has no editor
+      CHECK(copy->GetScriptRevision() != table->GetScriptRevision()); // Revisions are unique across tables
       copy->Release();
 
-      table->m_scriptEditsFlush = nullptr;
+      // An unchanged text is not a change
+      const uint64_t revision = table->GetScriptRevision();
+      CHECK_FALSE(table->SetScript(table->GetScript()));
+      CHECK(table->GetScriptRevision() == revision);
+
       table->Release();
    }
 
@@ -239,7 +259,7 @@ TEST_CASE("PinTable part")
                names.push_back(line);
          return names;
       };
-      const auto hasObject = [](const vector<string>& names, const string& name) { return std::ranges::find(names, "o "s + name) != names.end(); };
+      const auto hasObject = [](const vector<string>& names, const string& name) { return std::ranges::find(names, "o " + name) != names.end(); };
 
       const std::filesystem::path scenePath = GetTestTmpDir() / "table-scene.obj";
       REQUIRE(table->ExportTableMesh(scenePath, false));
@@ -468,16 +488,16 @@ TEST_CASE("PinTable part")
       table->AddPart(flasher);
       flasher->Release();
 
-      table->m_script_text = "Sub Table1_Init\nFlasher1.VideoCapWidth = 320\nFlasher1.VideoCapUpdate \"cap\"\nEnd Sub\n";
+      table->SetScript("Sub Table1_Init\nFlasher1.VideoCapWidth = 320\nFlasher1.VideoCapUpdate \"cap\"\nEnd Sub\n");
       const string audit = table->AuditTable(false);
       CHECK(audit.find("deprecated") != string::npos);
       CHECK(audit.find("Flasher1") != string::npos);
 
       // Indirect use (e.g. through a With block or an expression) still reports a generic error
-      table->m_script_text = "Sub Table1_Init\nVideoCapUpdate \"cap\"\nEnd Sub\n";
+      table->SetScript("Sub Table1_Init\nVideoCapUpdate \"cap\"\nEnd Sub\n");
       CHECK(table->AuditTable(false).find("VideoCap") != string::npos);
 
-      table->m_script_text = "Sub Table1_Init\nEnd Sub\n";
+      table->SetScript("Sub Table1_Init\nEnd Sub\n");
       CHECK(table->AuditTable(false).find("VideoCap") == string::npos);
 
       table->Release();
@@ -584,8 +604,8 @@ TEST_CASE("PinTable part")
       Material* const directMaterial = addMaterial("DirectMat");
       table->m_playfieldMaterial = directMaterial->m_name;
 
-      table->m_script_text = "ExecuteGlobal GetTextFile(\"Audit-Orphans-Include.vbs\")\nSub Table1_Init\nPlaySound \"UsedSnd\"\nPlaySound \"JoinSnd\" & ballIndex\n"
-                             "Set img = FlexDMD.NewImage(\"d\", \"VPX.Digit\" & n)\nEnd Sub\n";
+      table->SetScript("ExecuteGlobal GetTextFile(\"Audit-Orphans-Include.vbs\")\nSub Table1_Init\nPlaySound \"UsedSnd\"\nPlaySound \"JoinSnd\" & ballIndex\n"
+                             "Set img = FlexDMD.NewImage(\"d\", \"VPX.Digit\" & n)\nEnd Sub\n");
       const TableAudit audit = TableAudit::Run(*table);
       const auto findItem = [&audit](const string& needle)
       {
@@ -685,7 +705,7 @@ TEST_CASE("PinTable part")
       PinTable* const table = CreateTestTable();
       PinUndo undo(table);
 
-      table->m_script_text = "Sub Table1_Init\nLoadVPM \"x\", \"y\", 0\nvpmInit Me\nEnd Sub\n";
+      table->SetScript("Sub Table1_Init\nLoadVPM \"x\", \"y\", 0\nvpmInit Me\nEnd Sub\n");
       const TableAudit audit = TableAudit::Run(*table);
       const auto it = std::ranges::find_if(audit.items, [](const TableAuditItem& item) { return item.summary.find("PinMAMETimer") != string::npos; });
       REQUIRE(it != audit.items.end());
@@ -1454,8 +1474,8 @@ TEST_CASE("PinTable render probe ownership keeps the lookup table synchronized")
    CHECK(table->GetRenderProbe("initial"s) == initial);
    CHECK(table->GetRenderProbe("renamed"s) == probe);
    CHECK(table->RenameRenderProbe(probe, "Renamed"s)); // its own name, another case
-   CHECK(table->GetUniqueRenderProbeName("fresh"s) == "fresh"s);
-   CHECK(table->GetUniqueRenderProbeName("initial"s) == "initial 2"s);
+   CHECK(table->GetUniqueRenderProbeName("fresh"s) == "fresh");
+   CHECK(table->GetUniqueRenderProbeName("initial"s) == "initial 2");
 
    table->RemoveRenderProbe(probe); // Deletes 'probe': do not touch it anymore
    CHECK(table->GetRenderProbe("renamed"s) == nullptr);
@@ -1463,7 +1483,7 @@ TEST_CASE("PinTable render probe ownership keeps the lookup table synchronized")
 
    RenderProbe* const outside = new RenderProbe();
    table->RenameRenderProbe(outside, "outside"s);
-   CHECK(outside->GetName() != "outside"s);
+   CHECK(outside->GetName() != "outside");
    delete outside;
 
    RenderProbe* const builtin = table->NewRenderProbe();

@@ -515,7 +515,6 @@ void GameSession::SetupPartBatch(Player &host, TableSessionPreparationState &pre
 
 void GameSession::StartScript(Player &host)
 {
-   host.m_ptable->FlushScriptEdits();
    PLOGI << "Starting script"; // For profiling
    host.m_loadProgress->SetProgress("Starting Game Scripts..."s, host.m_loadProgress->GetProgress() + progressVisualLength);
 
@@ -525,7 +524,7 @@ void GameSession::StartScript(Player &host)
    m_scriptInterpreter->SetScriptErrorHandler([this, &host](ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump)
       { host.OnScriptError(type, line, column, description, stackDump); });
    m_scriptInterpreter->Start(host.m_ptable);
-   m_scriptInterpreter->Evaluate(host.m_pluginAPI.ApplyScriptCOMObjectOverrides(host.m_ptable->m_script_text), false);
+   m_scriptInterpreter->Evaluate(host.m_pluginAPI.ApplyScriptCOMObjectOverrides(host.m_ptable->GetScript()), false);
 
    // Fire Init event for table object itself and all table parts, also fire Animate event of parts having it, since initial setup is considered as the initial animation event
    host.m_ptable->FireVoidEvent(DISPID_GameEvents_Init);

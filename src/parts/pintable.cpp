@@ -538,13 +538,29 @@ string PinTable::GetFileDisplayName() const
    const std::filesystem::path filename = m_filename.has_filename() ? m_filename.filename() : m_filename.parent_path().filename();
    string displayName = PathToUTF8(filename);
    if (m_title.ends_with(" [READ ONLY]"sv))
-      displayName += " [READ ONLY]"s;
+      displayName += " [READ ONLY]";
    return displayName;
+}
+
+const string &PinTable::GetScript() const
+{
+   if (m_pendingScriptEdits != nullptr)
+      m_pendingScriptEdits->WritePendingScriptEdits();
+   return m_script;
+}
+
+bool PinTable::SetScript(string script)
+{
+   static std::atomic<uint64_t> s_lastRevision = 0;
+   if (script == m_script)
+      return false;
+   m_script = std::move(script);
+   m_scriptRevision = ++s_lastRevision;
+   return true;
 }
 
 PinTable* PinTable::CopyForPlay() const
 {
-   FlushScriptEdits();
    const PinTable * const src = this;
    CComObject<PinTable> *live_table;
    CComObject<PinTable>::CreateInstance(&live_table);
@@ -558,7 +574,7 @@ PinTable* PinTable::CopyForPlay() const
    dst->m_external_script_name = src->m_external_script_name;
    dst->m_external_script_bom = src->m_external_script_bom;
    dst->m_external_script_cp1252 = src->m_external_script_cp1252;
-   dst->m_script_text = src->m_script_text;
+   dst->SetScript(src->GetScript());
 
    dst->GetSettings().SetIniPath(src->GetSettings().GetIniPath());
    dst->GetSettings().Load(src->GetSettings());
@@ -1328,7 +1344,6 @@ void PinTable::LoadCustomInfo(POLE::Storage &storage, TableHash *const hash, int
 
 void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
 {
-   FlushScriptEdits();
    writer.WriteFloat(FID(LEFT), m_left);
    writer.WriteFloat(FID(TOPX), m_top);
    writer.WriteFloat(FID(RGHT), m_right);
@@ -1495,7 +1510,7 @@ void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
 
       writer.WriteRaw(FID(CCUS), m_rgcolorcustom, sizeof(COLORREF) * 16);
 
-      string script = m_script_text;
+      string script = GetScript();
       if (!m_external_script_name.empty())
       {
          // Saved in the encoding it was loaded with (Windows-1252 only while all characters fit)
@@ -1621,7 +1636,7 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
 
    if (m_tableEditor)
    {
-      m_tableEditor->SetScript(m_script_text);
+      m_tableEditor->SetScript(GetScript());
       m_tableEditor->OnScriptableAdded(this, false);
       m_tableEditor->OnScriptableAdded(m_psgt, true);
    }
@@ -2159,7 +2174,7 @@ void PinTable::FinalizeLoadedParts(vector<IEditable *> &parts)
    parts = GetParts();
    vector<string> functions;
    vector<string> identifiers;
-   ParseScript(m_script_text, functions, identifiers, [](const string&, int) {});
+   ParseScript(GetScript(), functions, identifiers, [](const string&, int) {});
    for (auto part : parts)
    {
       if (const string& requestedLayerName = part->m_onLoadExpectedPartGroup; !requestedLayerName.empty())
@@ -2341,7 +2356,7 @@ void PinTable::ApplyLoadedVersionFixups(const int loadfileversion)
    if (loadfileversion < 1081)
    {
       // Rename layers that have been automatically converted to group if there aren't any name conflict (checking for collection objects, as well as script variable names)
-      const string script = lowerCase(m_script_text);
+      const string script = lowerCase(GetScript());
       std::ranges::for_each(m_vedit,
          [&](IEditable *editable)
          {
@@ -2562,8 +2577,8 @@ static void WritePackMesh(JSONSerializer::Serializer &pack, PackFilePool &pool, 
 static void WritePackImage(JSONSerializer::Serializer &pack, PackFilePool &pool, const Texture *const tex)
 {
    string ext = lowerCase(PathToUTF8(tex->GetFilePath().extension()));
-   if (ext.empty() || ext == ".json"s)
-      ext = ".png"s;
+   if (ext.empty() || ext == ".json")
+      ext = ".png";
    const string stem = pool.UniqueStem("images", JSONSerializer::SanitizeFileName(tex->m_name), { ext, ".json"s });
    const std::filesystem::path dataFile = std::filesystem::path("images") / (stem + ext);
    pack.AddBinaryFile(dataFile, vector<uint8_t>(tex->GetFileRaw(), tex->GetFileRaw() + tex->GetFileSize()));
@@ -2575,15 +2590,15 @@ static void WritePackImage(JSONSerializer::Serializer &pack, PackFilePool &pool,
    sidecar["height"] = tex->m_height.load();
    sidecar["alpha_test"] = tex->m_alphaTestValue * 255.f; // 0..255 scale, negative when disabled
    sidecar["opaque"] = tex->IsOpaque();
-   pack.AddTextFile(std::filesystem::path("images") / (stem + ".json"s), sidecar.dump(2));
+   pack.AddTextFile(std::filesystem::path("images") / (stem + ".json"), sidecar.dump(2));
 }
 
 // Writes a sound to the pack: the original file bytes alongside a JSON sidecar holding the import properties
 static void WritePackSound(JSONSerializer::Serializer &pack, PackFilePool &pool, const VPX::Sound *const pps)
 {
    string ext = lowerCase(PathToUTF8(pps->GetImportPath().extension()));
-   if (ext.empty() || ext == ".json"s)
-      ext = ".wav"s;
+   if (ext.empty() || ext == ".json")
+      ext = ".wav";
    const string stem = pool.UniqueStem("sounds", JSONSerializer::SanitizeFileName(pps->GetName()), { ext, ".json"s });
    const std::filesystem::path dataFile = std::filesystem::path("sounds") / (stem + ext);
    pack.AddBinaryFile(dataFile, vector<uint8_t>(pps->GetFileRaw(), pps->GetFileRaw() + pps->GetFileSize()));
@@ -2602,8 +2617,8 @@ static void WritePackSound(JSONSerializer::Serializer &pack, PackFilePool &pool,
 static void WritePackFont(JSONSerializer::Serializer &pack, PackFilePool &pool, const PinFont *const font)
 {
    string ext = lowerCase(PathToUTF8(font->m_path.extension()));
-   if (ext.empty() || ext == ".json"s)
-      ext = ".ttf"s;
+   if (ext.empty() || ext == ".json")
+      ext = ".ttf";
    const string stem = pool.UniqueStem("fonts", JSONSerializer::SanitizeFileName(font->m_name), { ext, ".json"s });
    const std::filesystem::path dataFile = std::filesystem::path("fonts") / (stem + ext);
    pack.AddBinaryFile(dataFile, font->m_buffer);
@@ -2697,7 +2712,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
       const nlohmann::json manifest = nlohmann::json::parse(content);
       const string format = manifest.value("file_format", ""s);
       const int formatVersion = manifest.value("file_version", 0);
-      if (format != "vpinball-pack"s)
+      if (format != "vpinball-pack")
       {
          ShowError(std::format("Unsupported file format \"{}\" in \"{}\"", format, PathToUTF8(m_filename)));
          return E_FAIL;
@@ -3058,7 +3073,7 @@ HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VP
          const string name = sidecar.value("name", defaultName);
          VPX::Sound *const pps = new VPX::Sound(name, PathFromUTF8(sidecar.value("import_path", PackPathToJSON(dataFile))), data);
          const string outputTarget = sidecar.value("output_target", "playfield"s);
-         pps->SetOutputTarget(outputTarget == "backglass"s ? VPX::SNDOUT_BACKGLASS : VPX::SNDOUT_TABLE);
+         pps->SetOutputTarget(outputTarget == "backglass" ? VPX::SNDOUT_BACKGLASS : VPX::SNDOUT_TABLE);
          pps->SetVolume(sidecar.value("volume_offset", 0));
          pps->SetPan(sidecar.value("left_right_offset", 0));
          pps->SetFrontRearFade(sidecar.value("rear_front_offset", 0));
@@ -3838,11 +3853,11 @@ void PinTable::LoadScriptOverride(const std::filesystem::path& scriptPath)
    }
 
    const size_t bom = (buffer.size() >= 3 && memcmp(buffer.data(), "\xEF\xBB\xBF", 3) == 0) ? 3 : 0; // UTF-8 BOM
-   m_script_text = string_from_utf8_or_cp1252(buffer.data() + bom, buffer.size() - bom);
+   SetScript(string_from_utf8_or_cp1252(buffer.data() + bom, buffer.size() - bom));
    m_external_script_bom = bom != 0;
-   m_external_script_cp1252 = m_script_text.size() != buffer.size() - bom; // Only converted (and so longer) if it was not UTF-8
+   m_external_script_cp1252 = m_script.size() != buffer.size() - bom; // Only converted (and so longer) if it was not UTF-8
    if (m_tableEditor)
-      m_tableEditor->SetScript(m_script_text);
+      m_tableEditor->SetScript(GetScript());
 
    m_external_script_name = scriptPath;
 }
@@ -4071,7 +4086,7 @@ void PinTable::Load(IObjectReader& reader)
          }
          case FID(CODE):
             m_original_table_script = reader.AsScript(m_script_protected); // save original script, in case an external vbs is loaded
-            m_script_text = string_from_utf8_or_cp1252(m_original_table_script.c_str(), m_original_table_script.length());
+            SetScript(string_from_utf8_or_cp1252(m_original_table_script.c_str(), m_original_table_script.length()));
             break;
          case FID(CCUS): reader.AsRaw(m_rgcolorcustom, sizeof(COLORREF) * 16); break;
          case FID(TDFT): m_difficulty = reader.AsFloat(); break;
@@ -5480,8 +5495,7 @@ PinBinary *PinTable::GetImageLinkBinary(const int id)
 void PinTable::ParseScript(const string& script, vector<string>& functions, vector<string>& identifiers, const std::function<void(const string&, int)>& onDuplicate) const
 {
    // Ultra basic parser to get a (somewhat) valid list of referenced parts
-   FlushScriptEdits();
-   const char *const szText = m_script_text.c_str();
+   const char *const szText = script.c_str();
    const char *wordStart = nullptr;
    const char *wordPos = szText;
    string inClass;

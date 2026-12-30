@@ -130,8 +130,9 @@ ScriptPanel::ScriptPanel(EditorUI &editor)
 void ScriptPanel::ReparseModel()
 {
    const TextEditor::Language *lang = TextEditorVbs::getDefinition();
-   m_model.Parse(m_editor.m_table->m_script_text);
-   m_api.Refresh(m_editor.m_table, m_editor.m_table->m_script_text);
+   const string &script = m_editor.m_table->GetScript();
+   m_model.Parse(script);
+   m_api.Refresh(m_editor.m_table, script);
 
    TextEditor::Language *mutableLang = const_cast<TextEditor::Language *>(lang);
    mutableLang->declarations = BaseDeclarations();
@@ -330,9 +331,11 @@ bool ScriptPanel::HasKeyboardFocus() const { return m_teFocusFrame == ImGui::Get
 // Loads the table script into the widget, which keeps line feeds only: CR LF and lone CR line ends are loaded as line feeds,
 // and written back as CR LF if the script had any CR. Any other difference between the script and what the widget holds
 // (text that is not valid UTF-8) makes the widget read-only, so that an edit can not silently rewrite the whole script.
-void ScriptPanel::LoadScript(const string &script, const bool keepUndo)
+void ScriptPanel::LoadScript(const PinTable *const table, const bool keepUndo)
 {
-   m_teSyncedScript = script;
+   DropPendingEdits(); // Replaced by the loaded text (and not written by GetScript below)
+   const string &script = table->GetScript();
+   m_teSyncedRevision = table->GetScriptRevision();
    m_teCrlf = script.find('\r') != string::npos;
    string text;
    text.reserve(script.size());
@@ -356,9 +359,8 @@ void ScriptPanel::LoadScript(const string &script, const bool keepUndo)
    }
    else
       m_te.SetText(text);
-   m_teSynced = m_te.GetText();
-   m_teLossy = m_teSynced != text;
-   DropPendingEdits();
+   m_teLossy = m_te.GetText() != text;
+   DropPendingEdits(); // The widget reported the load as an edit
 }
 
 // Writes a widget text (line feeds only) to the table script, restoring CR LF line ends when the script had them
@@ -376,10 +378,12 @@ void ScriptPanel::StoreScriptText(PinTable *const table, string text)
       }
       text = std::move(crlf);
    }
-   table->m_script_text = std::move(text);
-   m_teSyncedScript = table->m_script_text;
+   if (!table->SetScript(std::move(text)))
+      return;
+   if (table == m_teTable)
+      m_teSyncedRevision = table->GetScriptRevision();
    // Written once the edits paused: tell the Win32 code view and reparse the model right away
-   m_notifyTableEditorAt = 0.0;
+   m_notifyTableEditor = true;
    table->SetDirtyScript(SaveDirtyState::Dirty);
    m_modelDirty = true;
    m_modelDirtyAt = 0.0;
@@ -389,7 +393,7 @@ void ScriptPanel::StoreScriptText(PinTable *const table, string text)
 
 // Writes the widget text back to the table script after any change of the widget's document (typing, autocomplete,
 // find/replace, menu actions, undo/redo); reloads (LoadScript) are already in sync. Copying the whole script costs a few ms on large
-// scripts, so it is done once the edits pause, or when forced before something reads the script (see PinTable::FlushScriptEdits)
+// scripts, so it is done once the edits pause, or when forced before something reads the script (see PinTable::GetScript)
 void ScriptPanel::SyncScript(const bool force)
 {
    if (!m_teEdited || (!force && ImGui::GetTime() - m_teEditedAt < 0.25))
@@ -399,12 +403,9 @@ void ScriptPanel::SyncScript(const bool force)
    m_teEdited = false;
    if (table == nullptr)
       return;
-   string text = m_te.GetText();
-   if (!m_teLossy && text != m_teSynced) // Lossy: read-only, but some widget API edits do not check it
-   {
-      m_teSynced = text;
-      StoreScriptText(table, std::move(text));
-   }
+   table->SetPendingScriptEdits(nullptr);
+   if (!m_teLossy) // Lossy: read-only, but some widget API edits do not check it
+      StoreScriptText(table, m_te.GetText());
    table->Release();
 }
 
@@ -416,6 +417,7 @@ void ScriptPanel::MarkEdited()
    {
       m_teEditedTable = m_teTable;
       m_teEditedTable->AddRef();
+      m_teEditedTable->SetPendingScriptEdits(this);
    }
 }
 
@@ -424,12 +426,11 @@ void ScriptPanel::DropPendingEdits()
    m_teEdited = false;
    if (m_teEditedTable != nullptr)
    {
+      m_teEditedTable->SetPendingScriptEdits(nullptr);
       m_teEditedTable->Release();
       m_teEditedTable = nullptr;
    }
 }
-
-void ScriptPanel::FlushScriptEdits() { SyncScript(true); }
 
 // The user accepts the lossy round trip: the widget's normalized text replaces the table script, dropping
 // the text the widget can not hold (invalid UTF-8), and edition is force-enabled
@@ -438,8 +439,7 @@ void ScriptPanel::AcceptLossyScriptText(PinTable *const table)
    if (!m_teLossy)
       return;
    m_teLossy = false;
-   m_teSynced = m_te.GetText();
-   StoreScriptText(table, m_teSynced);
+   StoreScriptText(table, m_te.GetText());
 }
 
 // Runtime error during a play test: mark it in the editor and log it
@@ -554,7 +554,6 @@ void ScriptPanel::HighlightOccurrences(const std::string &word)
 // (part property writes saved with the table, sounds, renderer settings, an endless loop freezing the editor)
 void ScriptPanel::CheckSyntax()
 {
-   FlushScriptEdits();
    ClearErrors();
    std::erase_if(m_errorLog, [](const ErrorLogEntry &entry) { return entry.type == ScriptInterpreter::ErrorType::Compile; }); // Replaced by this check's
    int errorCount = 0;
@@ -575,7 +574,7 @@ void ScriptPanel::CheckSyntax()
             AddErrorLog(type, line, column, description, stackDump);
          }
       });
-   interpreter->Parse(m_editor.m_table->m_script_text);
+   interpreter->Parse(m_editor.m_table->GetScript());
    const bool hasError = interpreter->HasError();
    interpreter->Stop(m_editor.m_table);
    interpreter->Release();
@@ -883,7 +882,6 @@ void ScriptPanel::ConvertIndentation(const bool toTabs)
 
 ScriptPanel::~ScriptPanel()
 {
-   *m_flushToken = nullptr;
    SyncScript(true); // The table may outlive the editor (back to the Win32 editor): keep the last edits (no ImGui call on this path)
    StopExternalSession();
 }
@@ -944,7 +942,6 @@ void ScriptPanel::OpenInExternalEditor()
 {
    if (m_extEditorCmd.empty() || m_editor.IsInspectMode() || m_editor.m_table->IsLocked())
       return;
-   FlushScriptEdits();
 
    // Write the script of the edited (base) table to the watched temporary file
    PinTable *const baseTable = m_editor.m_table->m_liveBaseTable ? m_editor.m_table->m_liveBaseTable : m_editor.m_table;
@@ -971,7 +968,8 @@ void ScriptPanel::OpenInExternalEditor()
          m_editor.m_liveUI.PushNotification("Failed to write the script file '" + PathToUTF8(m_extFile) + '\'', 10000);
          return;
       }
-      file.write(m_extTable->m_script_text.data(), static_cast<std::streamsize>(m_extTable->m_script_text.size()));
+      const string &script = m_extTable->GetScript();
+      file.write(script.data(), static_cast<std::streamsize>(script.size()));
    }
    std::error_code ec;
    m_extFileTime = std::filesystem::last_write_time(m_extFile, ec);
@@ -1023,12 +1021,10 @@ void ScriptPanel::SyncExternalScript()
    if (size > 0 && !file.read(buffer.data(), size))
       return;
    const size_t bom = (buffer.size() >= 3 && memcmp(buffer.data(), "\xEF\xBB\xBF", 3) == 0) ? 3 : 0; // UTF-8 BOM
-   string script = string_from_utf8_or_cp1252(buffer.data() + bom, buffer.size() - bom);
-   if (script != m_extTable->m_script_text)
+   if (m_extTable->SetScript(string_from_utf8_or_cp1252(buffer.data() + bom, buffer.size() - bom)))
    {
-      m_extTable->m_script_text = script;
       m_extTable->SetDirtyScript(SaveDirtyState::Dirty);
-      m_notifyTableEditorAt = ImGui::GetTime(); // The embedded editor picks the new text up by itself (see RenderPane), the Win32 code view is told
+      m_notifyTableEditor = true; // The embedded editor picks the new text up by itself (see RenderPane), the Win32 code view is told
    }
 }
 
@@ -1054,11 +1050,11 @@ void ScriptPanel::Update()
    if (m_extTable != nullptr && m_extTable != baseTable)
       StopExternalSession();
 
-   // The Win32 code view of the same table keeps its own copy of the script: tell it once the edits here pause (it replaces its
-   // whole text, too slow for every keystroke on a large script). It also checks when it gets the focus, before any edit there
-   if (m_notifyTableEditorAt >= 0.0 && ImGui::GetTime() - m_notifyTableEditorAt > 0.25)
+   // The Win32 code view of the same table keeps its own copy of the script: tell it once the edits here are written (it replaces
+   // its whole text, too slow for every keystroke on a large script). It also checks when it gets the focus, before any edit there
+   if (m_notifyTableEditor)
    {
-      m_notifyTableEditorAt = -1.0;
+      m_notifyTableEditor = false;
       if (baseTable->m_tableEditor)
          baseTable->m_tableEditor->OnScriptChanged();
    }
@@ -1158,24 +1154,18 @@ void ScriptPanel::RenderPane(const AreaRect &rect, const int leafId)
       // code view of the same table (it writes it on each edit), the external editor file sync, or a script file override.
       // Without this, the next edit here would overwrite the other editor's changes with the stale text
       PinTable *const table = m_editor.m_table;
-      const bool scriptTextChanged = table->m_script_text != m_teSyncedScript;
+      const bool scriptTextChanged = table->GetScriptRevision() != m_teSyncedRevision;
       if (m_teTable != table)
       {
          SyncScript(true); // Pending edits go to their table before the widget reloads another one
          m_teTable = table;
-         // Readers of the table script get the pending edits first (only while this panel edits that table)
-         table->m_scriptEditsFlush = [token = std::weak_ptr<ScriptPanel *>(m_flushToken), table]()
-         {
-            if (const std::shared_ptr<ScriptPanel *> panel = token.lock(); panel && *panel && (*panel)->m_teEditedTable == table)
-               (*panel)->FlushScriptEdits();
-         };
-         LoadScript(table->m_script_text, false);
+         LoadScript(table, false);
          m_modelDirty = true;
          m_modelDirtyAt = 0.0;
       }
       else if (scriptTextChanged)
       {
-         LoadScript(table->m_script_text, true);
+         LoadScript(table, true);
          ClearErrors(); // diagnostics point at stale positions
          m_modelDirty = true;
          m_modelDirtyAt = ImGui::GetTime();

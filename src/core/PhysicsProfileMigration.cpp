@@ -156,7 +156,7 @@ namespace
       // Assignments at statement start (also after ':', a single line If's Then/Else, and in With blocks): object[.member][(index)].property = value
       static const std::regex assignment(R"((?:^|:|\bthen\b|\belse\b)\s*(?:set\s+)?([a-z_][\w]*(?:\([^)]*\))?(?:\.[a-z_]\w*(?:\([^)]*\))?)*)?\.(mass|strength|twoway|hitaccuracy)\s*=[^=])",
          std::regex::icase | std::regex::optimize);
-      std::istringstream stream(table.m_script_text);
+      std::istringstream stream(table.GetScript());
       string line;
       int lineNumber = 0;
       bool nFozzyReported = false, jpReported = false;
@@ -276,7 +276,6 @@ float PhysicsProfileMigration::ConvertedStrength(const Flipper &flipper, const f
 
 PhysicsProfileMigration PhysicsProfileMigration::Analyze(PinTable &table)
 {
-   table.FlushScriptEdits();
    PhysicsProfileMigration migration;
    for (IEditable *const part : table.GetParts())
    {

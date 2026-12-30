@@ -218,7 +218,7 @@ vector<string> MarkdownImages(const string &text)
 // scripts of LoadVPM), which may name table assets too, found where the script engine finds them
 vector<ScriptLiteral> ScriptLiteralsWithIncludes(const PinTable &table)
 {
-   vector<ScriptLiteral> literals = ScriptLiterals(table.m_script_text);
+   vector<ScriptLiteral> literals = ScriptLiterals(table.GetScript());
    if (g_app == nullptr)
       return literals;
    ankerl::unordered_dense::set<string> scanned;
@@ -1250,7 +1250,6 @@ int TableAudit::EstimateJpegQuality(const uint8_t *data, const size_t size, bool
 TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(const VPX::Sound &)> &soundInformations)
 {
    // Perform a simple table audit (disable lighting vs static, script reference of static parts, png vs webp, hdr vs exr,...)
-   table.FlushScriptEdits();
    TableAudit audit;
    auto &items = audit.items;
    const auto addItem = [&items](TableAuditItem::Severity severity, const string &summary, const string &details = {}) -> TableAuditItem &
@@ -1261,7 +1260,7 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
 
    vector<string> functions;
    vector<string> identifiers;
-   table.ParseScript(table.m_script_text, functions, identifiers,
+   table.ParseScript(table.GetScript(), functions, identifiers,
       [&addItem](const string &functionName, int line)
       {
          TableAuditItem &item = addItem(TableAuditItem::Severity::Error, "Duplicate declaration of '" + functionName + "' in script at line " + std::to_string(line));
@@ -1456,7 +1455,7 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
    if (FindIndexOf(identifiers, "videocapwidth"s) != -1 || FindIndexOf(identifiers, "videocapheight"s) != -1 || FindIndexOf(identifiers, "videocapupdate"s) != -1)
    {
       // Name the flashers referenced as '<name>.VideoCap...' (whole name, case insensitive like VBScript), or the script for an indirect use
-      const string script = lowerCase(table.m_script_text);
+      const string script = lowerCase(table.GetScript());
       bool attributed = false;
       for (const auto part : table.GetParts())
       {

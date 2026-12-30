@@ -514,7 +514,7 @@ TEST_CASE("BIFF reader/writer round-trip")
    CHECK(gotInt == -42);
    CHECK(gotUInt == 0xDEADBEEFu);
    CHECK(gotFloat == 1.25f);
-   CHECK(gotString == "biff string"s);
+   CHECK(gotString == "biff string");
    CHECK(gotWideString == L"wide string"s);
    CHECK(gotV3.x == 1.f);
    CHECK(gotV3.y == 2.f);
@@ -617,7 +617,7 @@ static void CheckSameTableContent(const PinTable *table, const PinTable *reloade
       reloadedPartNames.insert(part->GetName());
    CHECK(reloadedPartNames == partNames);
    CHECK(reloaded->m_tableName == table->m_tableName);
-   CHECK(reloaded->m_script_text == table->m_script_text);
+   CHECK(reloaded->GetScript() == table->GetScript());
    CHECK(reloaded->m_customInfo == table->m_customInfo);
    CHECK(reloaded->m_physicProfile == table->m_physicProfile);
 }
@@ -728,7 +728,7 @@ TEST_CASE("VPZ pack save/load round-trip")
       CHECK(partDoc.begin().key() == "$type");
       // Render probes are saved as asset files of the pack (in renderprobes/), table.json keeps the name list
       CHECK(tableDoc.value("renderprobes", nlohmann::json()).is_array());
-      REQUIRE(std::ranges::find_if(tableDoc["renderprobes"], [](const nlohmann::json &item) { return item.is_string() && item.get<string>() == "test_probe"s; })
+      REQUIRE(std::ranges::find_if(tableDoc["renderprobes"], [](const nlohmann::json &item) { return item.is_string() && item.get<string>() == "test_probe"; })
          != tableDoc["renderprobes"].end());
       const nlohmann::ordered_json probeDoc = nlohmann::ordered_json::parse(std::ifstream(packPath / "renderprobes" / "test_probe.json"));
       CHECK(!probeDoc.contains("name"));
@@ -935,7 +935,7 @@ TEST_CASE("VPZ pack save/load round-trip")
       CHECK(std::filesystem::exists(victimPath / "victim.txt"));
       char content[16] = {};
       std::ifstream(victimPath / "victim.txt", std::ios::binary).read(content, sizeof(content));
-      CHECK(string(content) == "victim"s);
+      CHECK(string(content) == "victim");
       int victimFiles = 0;
       for (const auto &entry : std::filesystem::directory_iterator(victimPath, ec))
          victimFiles++;
@@ -1052,14 +1052,14 @@ TEST_CASE("VPZ pack save/load round-trip")
       REQUIRE(SUCCEEDED(table->SaveAs(packPath / "", saveFeedback)));
       CHECK(std::filesystem::exists(packPath / "manifest.json"));
       CHECK(table->m_filename == packPath);
-      CHECK(table->m_title == "saveas"s);
+      CHECK(table->m_title == "saveas");
 
       // A failed save leaves the table file unchanged (here the target's folder is a file)
       const std::filesystem::path blocker = GetTmpDir() / "saveas-blocker.txt";
       std::ofstream(blocker, std::ios::binary) << "file";
       CHECK(FAILED(table->SaveAs(blocker / "table.vpx", saveFeedback)));
       CHECK(table->m_filename == packPath);
-      CHECK(table->m_title == "saveas"s);
+      CHECK(table->m_title == "saveas");
       std::filesystem::remove(blocker, ec);
       std::filesystem::remove_all(packPath, ec);
    }
@@ -1609,7 +1609,7 @@ TEST_CASE("VPZ partial pack export and import")
       writeFile("manifest.json", R"({"$type":"manifest","file_format":"vpinball-pack","file_version":1,"name":"lib"})");
       writeFile("parts/libsurface.json", R"({"$type":"surface","image":"brick","side_image":"stone","top_material":"metal"})");
       const auto imageSidecar = [](const Texture *const tex)
-      { return "{\"$type\":\"image\",\"alpha_test\":"s + std::to_string(tex->m_alphaTestValue * 255.f) + ",\"opaque\":"s + (tex->IsOpaque() ? "true"s : "false"s) + "}"s; };
+      { return "{\"$type\":\"image\",\"alpha_test\":" + std::to_string(tex->m_alphaTestValue * 255.f) + ",\"opaque\":" + (tex->IsOpaque() ? "true"s : "false"s) + "}"; };
       writeFile("images/brick.png", string(packBrickData.begin(), packBrickData.end())); // Same name, different content
       writeFile("images/brick.json", imageSidecar(brick));
       writeFile("images/stone.png", string(stoneData.begin(), stoneData.end())); // Same name and content: shared, not duplicated
@@ -1994,7 +1994,7 @@ TEST_CASE("Gate size serialization")
    const auto findGate = [](const PinTable *reloaded) -> Gate *
    {
       for (IEditable *const part : reloaded->GetParts())
-         if (part->GetItemType() == eItemGate && part->GetName() == "test_gate"s)
+         if (part->GetItemType() == eItemGate && part->GetName() == "test_gate")
             return static_cast<Gate *>(part);
       return nullptr;
    };
@@ -2107,7 +2107,7 @@ TEST_CASE("Light emitter radius serialization")
    const auto findLight = [](const PinTable *reloaded) -> Light *
    {
       for (IEditable *const part : reloaded->GetParts())
-         if (part->GetItemType() == eItemLight && part->GetName() == "test_light"s)
+         if (part->GetItemType() == eItemLight && part->GetName() == "test_light")
             return static_cast<Light *>(part);
       return nullptr;
    };
@@ -2357,7 +2357,7 @@ TEST_CASE("VPZ pack inventory classification")
       CHECK(inventory.ClassOf(PathFromUTF8("manifest.json"s)) == PackFileClass::Format);
       // Every part file of the pack was consumed by the load: they are all format files (parts load in parallel, the recording must not lose any)
       for (const auto &entry : std::filesystem::directory_iterator(packPath / "parts", ec))
-         if (entry.path().extension() == ".json"s)
+         if (entry.path().extension() == ".json")
          {
             INFO("part file: ", PathToUTF8(entry.path().filename()));
             CHECK(inventory.ClassOf(std::filesystem::path("parts") / entry.path().filename()) == PackFileClass::Format);

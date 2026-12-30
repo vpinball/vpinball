@@ -9,12 +9,11 @@
 
 #include "EditorAreaView.h"
 #include "core/ScriptInterpreter.h"
+#include "parts/pintable.h"
 #include "textedit/TextEditor.h"
 #include "script/ScriptAnalysis.h"
 #include "script/ScriptApi.h"
 #include "script/ScriptAssist.h"
-
-class PinTable;
 
 namespace VPX::EditorUI
 {
@@ -25,7 +24,7 @@ class EditorUI;
 // Alternatively, when an external editor command is configured, the script can be written to
 // a temporary file opened in that editor, and synchronized back to the table whenever the
 // file changes on disk.
-class ScriptPanel
+class ScriptPanel final : private PendingScriptEdits
 {
 public:
    explicit ScriptPanel(EditorUI &editor);
@@ -59,16 +58,15 @@ private:
    TextEditor m_te;
    PinTable *m_teTable = nullptr; // Table whose script text is currently loaded in m_te
    bool m_teEdited = false; // The widget's document changed (typing, autocomplete, find/replace, menus, undo,...): written to the table script
-                            // once the edits pause (see SyncScript), or before anything reads the script (PinTable::FlushScriptEdits)
+                            // once the edits pause (see SyncScript), or before anything reads the script (PinTable::GetScript)
    double m_teEditedAt = 0.0; // ImGui time of the last widget edit
-   PinTable *m_teEditedTable = nullptr; // Table the pending edits belong to, referenced until they are written to it (even if the pane edits another table by then)
+   PinTable *m_teEditedTable = nullptr; // Table the pending edits belong to: referenced, and registered as its PendingScriptEdits, until they are written (even if the pane edits another table by then)
    void MarkEdited(); // The widget's document changed: the edits are pending until written (SyncScript)
    void DropPendingEdits();
-   std::shared_ptr<ScriptPanel *> m_flushToken = std::make_shared<ScriptPanel *>(this); // Cleared on destruction: the table's flush hook outlives the panel
-   string m_teSynced; // Widget text last loaded from or written to the table script (line feeds only)
-   string m_teSyncedScript; // Table script last loaded into or written from the widget: if the script differs, another editor changed
-                            // it (Win32 code view, external editor, script file override) and the widget reloads it
-   double m_notifyTableEditorAt = -1.0; // ImGui time of the last script write the Win32 code view was not told yet (-1: none)
+   void WritePendingScriptEdits() override { SyncScript(true); }
+   uint64_t m_teSyncedRevision = 0;  // Table script revision last loaded into or written from the widget: if the table has another one, another
+                                     // editor changed the script (Win32 code view, external editor, script file override) and the widget reloads it
+   bool m_notifyTableEditor = false; // The script was written: the Win32 code view of the table is told on the next update
    bool m_teCrlf = false; // The table script has CR line ends: written back with CR LF (the widget keeps line feeds only)
    bool m_teLossy = false; // The widget can not hold the script text unchanged: shown read-only so an edit can not rewrite it
    int m_teFocusFrame = -1; // ImGui frame in which the code editor last had the keyboard focus
@@ -77,9 +75,8 @@ private:
    ImVec2 m_teSavedScroll {}; // Last scroll offset rendered by the embedded editor child window
    bool m_teViewStateValid = false; // A captured editor view state is available for the next hosted pane
    bool m_teRestoreViewState = false; // Restore the captured state on the first render of a newly hosted pane
-   void LoadScript(const string &script, bool keepUndo);
+   void LoadScript(const PinTable *table, bool keepUndo); // Drops the pending edits
    void SyncScript(bool force); // Writes the pending edits to their table once they pause (or now if forced)
-   void FlushScriptEdits();     // Writes the pending widget edits to the table script now (PinTable::FlushScriptEdits)
    void StoreScriptText(PinTable *table, string text);
    void AcceptLossyScriptText(PinTable *table); // User accepted the lossy round trip: the widget text replaces the script, edition enabled
 
@@ -153,7 +150,7 @@ private:
    string m_extEditorCmd; // External editor command, mirrored to the Editor.ExternalScriptEditor app setting
    bool m_extCmdLoaded = false;
 
-   // External editing session: m_script_text of the armed table is written to a temporary file,
+   // External editing session: the script of the armed table is written to a temporary file,
    // opened in the configured external editor, then written back whenever the file changes on disk
    PinTable *m_extTable = nullptr;
    std::filesystem::path m_extFile;

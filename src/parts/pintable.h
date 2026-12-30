@@ -92,7 +92,7 @@ public:
    virtual void OnScriptableRemoved(IScriptable *scriptable) = 0;
    virtual void OnScriptableRenamed(IScriptable *scriptable, const string &newName) = 0; // Must be called before the rename, as the code view finds the item by its current name
    virtual void SetScript(const string &script) = 0;
-   virtual void OnScriptChanged() = 0; // m_script_text was changed by another editor (live editor script pane): the code view takes it, keeping its undo history
+   virtual void OnScriptChanged() = 0; // The script was changed by another editor (live editor script pane): the code view takes it, keeping its undo history
    virtual void OnScriptError(ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump) = 0;
 
    // The table was saved at the given level: records the undo clean point and updates the script save state
@@ -104,6 +104,16 @@ public:
    virtual void OnTableBoundsChanged() = 0;
    virtual void Redraw() = 0;
    virtual void RefreshProperties() = 0;
+};
+
+// An editor holding script edits it has not written to the table yet (live editor script pane), registered on the table while it has some
+class PendingScriptEdits
+{
+public:
+   virtual void WritePendingScriptEdits() = 0; // Writes them with PinTable::SetScript, and unregisters
+
+protected:
+   ~PendingScriptEdits() = default;
 };
 
 class PinTable : public CComObjectRootEx<CComSingleThreadModel>,
@@ -822,15 +832,20 @@ public:
    std::filesystem::path m_external_script_name; // if defined, file that override internal script
    bool m_external_script_bom = false;    // That file starts with a UTF-8 BOM (kept when saving)
    bool m_external_script_cp1252 = false; // That file is legacy Windows-1252 (kept when saving, while all characters fit)
-   string m_script_text; // Actual script (either a copy of the original or the one loaded from the override file)
-   // Pending script edits of an editor that writes them to m_script_text once typing pauses (live editor script pane):
-   // every reader of the script calls FlushScriptEdits first
-   std::function<void()> m_scriptEditsFlush;
-   void FlushScriptEdits() const
-   {
-      if (m_scriptEditsFlush)
-         m_scriptEditsFlush();
-   }
+   // Script (a copy of the original, or the override file's). GetScript first writes the pending edits of an editor (see PendingScriptEdits),
+   // so every reader gets the current text
+   const string &GetScript() const;
+   bool SetScript(string script); // Returns whether the text changed
+   uint64_t GetScriptRevision() const { return m_scriptRevision; } // Changes with the written text, unique across tables (pending edits not included)
+   bool HasPendingScriptEdits() const { return m_pendingScriptEdits != nullptr; }
+   void SetPendingScriptEdits(PendingScriptEdits *editor) { m_pendingScriptEdits = editor; } // nullptr once written or dropped
+
+private:
+   string m_script;
+   uint64_t m_scriptRevision = 0;
+   PendingScriptEdits *m_pendingScriptEdits = nullptr;
+
+public:
 
    CComObject<class ScriptGlobalTable> *m_psgt; // Object to expose to script for global functions
 

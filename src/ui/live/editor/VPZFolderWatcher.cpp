@@ -254,7 +254,7 @@ void VPZFolderWatcher::TakeSnapshot()
       m_files.clear();
    m_pending.clear();
    // The table matches its files here (loaded or just saved)
-   m_knownScript = m_editor.m_table->m_script_text;
+   m_knownScriptRevision = m_editor.m_table->GetScriptRevision();
    m_nextScan = std::chrono::steady_clock::now() + 1s;
 }
 
@@ -928,8 +928,7 @@ bool VPZFolderWatcher::UpdateScript()
    if (!std::filesystem::is_regular_file(scriptPath, ec))
       return false;
    // Unsaved script edits are never overwritten, as the script is not in the undo history
-   table->FlushScriptEdits();
-   if (table->m_script_text != m_knownScript)
+   if (table->HasPendingScriptEdits() || table->GetScriptRevision() != m_knownScriptRevision)
    {
       m_editor.m_liveUI.PushNotification("VPZ folder: script.vbs changed, but the table script has unsaved edits: not reloaded", 10000);
       return false;
@@ -938,8 +937,8 @@ bool VPZFolderWatcher::UpdateScript()
    size_t bom = 0;
    if (data.size() >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
       bom = 3;
-   table->m_script_text = data.empty() ? std::string() : string_from_utf8_or_cp1252(reinterpret_cast<const char *>(data.data() + bom), data.size() - bom);
-   m_knownScript = table->m_script_text;
+   table->SetScript(data.empty() ? std::string() : string_from_utf8_or_cp1252(reinterpret_cast<const char *>(data.data() + bom), data.size() - bom));
+   m_knownScriptRevision = table->GetScriptRevision();
    m_editor.m_liveUI.PushNotification("VPZ folder: updated table script from script.vbs", 8000);
    return true;
 }
@@ -947,7 +946,6 @@ bool VPZFolderWatcher::UpdateScript()
 bool VPZFolderWatcher::UpdateTable()
 {
    PinTable *const table = m_editor.m_table;
-   table->FlushScriptEdits();
    nlohmann::ordered_json doc;
    if (!ReadJsonDocument(m_root / "table.json", doc))
       return false;
@@ -972,10 +970,13 @@ bool VPZFolderWatcher::UpdateTable()
    doc.erase("renderprobes");
    const auto pack = JSONSerializer::CreateReader(m_root);
    JSONObjectReader reader(doc, eItemTable, pack.get(), CURRENT_FILE_FORMAT_VERSION);
-   // Load also reads the script, which only script.vbs changes update (see UpdateScript)
-   std::string script = std::move(table->m_script_text);
+   // Load also reads the script, which only script.vbs changes update (see UpdateScript): restored, and still known if it was
+   std::string script = table->GetScript();
+   const bool scriptKnown = table->GetScriptRevision() == m_knownScriptRevision;
    table->Load(reader);
-   table->m_script_text = std::move(script);
+   table->SetScript(std::move(script));
+   if (scriptKnown)
+      m_knownScriptRevision = table->GetScriptRevision();
    if (reader.HasError())
    {
       m_editor.m_liveUI.PushNotification("VPZ folder: failed to fully update the table from table.json", 10000);
