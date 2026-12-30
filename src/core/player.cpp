@@ -140,7 +140,7 @@ void UpdatePlayerWindowTitle(Player *player, const bool force = false)
       title = player->m_ptable->GetFileDisplayName();
       if (player->m_ptable->GetDirtyState() > SaveDirtyState::Clean)
          title += '*';
-      title += " - Visual Pinball"s;
+      title += " - Visual Pinball";
    }
    player->m_playfieldWnd->SetTitle(title);
 }
@@ -196,7 +196,9 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    }
    SDL_DisableScreenSaver(); // The frontend allows it again once idle (set explicitly as SDL may keep the state of a previous session)
 
-   if (persistedPlayerCursorVisible)
+   // The edit modes are mouse driven: the cursor is always shown there
+   const bool editMode = m_playMode == PlayMode::EditPOV || m_playMode == PlayMode::LiveEdit || m_playMode == PlayMode::FullEdit;
+   if (persistedPlayerCursorVisible || editMode)
       SDL_ShowCursor();
    else
       SDL_HideCursor();
