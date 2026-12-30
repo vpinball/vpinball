@@ -2840,29 +2840,51 @@ void TextEditor::toggleComments() {
 	const auto transaction = startTransaction();
 	const auto comment = config.language->singleLineComment;
 
+	// see if line starts with a comment (after possible leading whitespaces)
+	const auto lineStartsWithComment = [&](size_t line, size_t& start) {
+		start = 0;
+		size_t i = 0;
+
+		while (start < document[line].size() && CodePoint::isWhiteSpace(document[line][start].codepoint)) {
+			start++;
+		}
+
+		while (start + i < document[line].size() && i < comment.size() && document[line][start + i].codepoint == static_cast<ImWchar>(comment[i])) {
+			i++;
+		}
+
+		return i == comment.size();
+	};
+
 	// process all cursors
 	for (auto cursor = cursors.begin(); cursor < cursors.end(); cursor++) {
 		const auto cursorStart = cursor->getSelectionStart();
 		const auto cursorEnd = cursor->getSelectionEnd();
+		const auto isTargetLine = [&](size_t line) {
+			return (!cursor->hasSelection() || DocPos(line, 0) != cursorEnd) && document[line].size();
+		};
+
+		// uncomment only when every line in this cursor is commented; otherwise comment the whole block
+		bool uncomment = true;
+		for (auto line = cursorStart.line; line <= cursorEnd.line; line++) {
+			if (isTargetLine(line)) {
+				size_t start;
+				if (!lineStartsWithComment(line, start)) {
+					uncomment = false;
+					break;
+				}
+			}
+		}
 
 		// process all lines in this cursor
 		for (auto line = cursorStart.line; line <= cursorEnd.line; line++) {
-			if ((!cursor->hasSelection() || DocPos(line, 0) != cursorEnd) && document[line].size()) {
-				// see if line starts with a comment (after possible leading whitespaces)
-				size_t start = 0;
-				size_t i = 0;
+			if (isTargetLine(line)) {
+				size_t start;
+				lineStartsWithComment(line, start);
 
-				while (start < document[line].size() && CodePoint::isWhiteSpace(document[line][start].codepoint)) {
-					start++;
-				}
-
-				while (start + i < document[line].size() && i < comment.size() && document[line][start + i].codepoint == static_cast<ImWchar>(comment[i])) {
-					i++;
-				}
-
-				if (i == comment.size()) {
+				if (uncomment) {
 					const auto deleteStart = DocPos(line, start);
-					auto endOfComment = start + i;
+					auto endOfComment = start + comment.size();
 
 					if (endOfComment < document[line].size() - 1 && document[line][endOfComment].codepoint == ' ') {
 						endOfComment++;
