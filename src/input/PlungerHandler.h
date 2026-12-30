@@ -25,6 +25,7 @@ public:
    float GetRawPosition() const { return m_position; } // p.u.
    float GetRawVelocity() const; // p.u/s
    float GetHitVelocity(float restPos) const; // restPos must be in t.u., returned velocity is in t.u/s.
+   bool IsReleaseInProgress() const;
    float GetPosition(float restPos) const; // t.u.
 
    bool IsPullBackandRetract() const;
@@ -70,6 +71,7 @@ public:
    float GetRawPosition() const { return m_position; } // p.u.
    float GetRawVelocity() const { return m_emaVelocity.Get(); } // p.u/s
    float GetHitVelocity(float restPos) const; // restPos must be in t.u., returned velocity is in t.u/s.
+   bool IsReleaseInProgress() const;
 
    bool IsActive() const;
 
@@ -90,7 +92,11 @@ private:
    ExponentialMovingAverage m_emaPosition; // p.u.
    ExponentialMovingAverage m_emaVelocity; // p.u./s
 
+   float GetMaxPositionInAgeRange(int startAgeMs, int endAgeMs) const;
+   bool IsPositionHistoryRelease() const;
+   bool HasPriorForwardMotion() const;
+
    float m_position = 0.f; // p.u.
-   std::array<float, 100> m_prevPosition {}; // p.u.
+   std::array<float, 200> m_prevPosition {}; // p.u.
    int m_PrevPositionPos = 0;
 };

@@ -461,11 +461,17 @@ void PlungerMoverObject::UpdateVelocities()
       // would reach the ball too late (or too slowly) for the launch impulse to be applied.  Driving the tip at
       // the launch speed also makes the fallback impulse (m_speed) consistent with the hit velocity model, and
       // lets the tip overshoot its target and bounce back like a real released plunger once it gets there.
+      constexpr float plungerFriction = 0.95f;
+      constexpr float dt = 0.1f; // 1ms in VPT
+      const float springSpeed = m_speed * plungerFriction + dt * m_plunger->m_d.m_mechStrength * dx * m_frameLen / (m_mass * 13.0f);
+
       const float hitVelocity = isMech && plungerHandler ? plungerHandler->GetHitVelocity(m_restPos) : 0.f;
-      if (hitVelocity < 0.f && dx < 0.f)
+      const bool isRelease = isMech && plungerHandler && plungerHandler->IsReleaseInProgress();
+      const float hitSpeed = hitVelocity * m_frameLen * (m_plunger->m_d.m_speedFire / 100.f) / m_mass;
+      if (isRelease && hitVelocity < 0.f && dx < 0.f && hitSpeed < springSpeed)
       {
          // Drive at the launch speed, using the same conversion as the ball hit impulse
-         m_speed = hitVelocity * m_frameLen * (m_plunger->m_d.m_speedFire / 100.f) / m_mass;
+         m_speed = hitSpeed;
       }
       else
       {
@@ -481,10 +487,7 @@ void PlungerMoverObject::UpdateVelocities()
          // 1.0 equals the amount of real time in one VP 9 physics frame. The other normalization factors were originally chosen for VP 9
          // timing, so we need to adjust for the new VP 10 time base.  VP 10 runs physics frames at roughly 10x the rate of VP 9, so the time
          // per frame is about 1/10 the VP 9 time.
-         constexpr float plungerFriction = 0.95f;
-         constexpr float dt = 0.1f; // 1ms in VPT
-         m_speed *= plungerFriction;
-         m_speed += dt * m_plunger->m_d.m_mechStrength * dx * m_frameLen / (m_mass * 13.0f);
+         m_speed = springSpeed;
       }
 
       // add any reverse impulse to the result
