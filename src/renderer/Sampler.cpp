@@ -434,6 +434,8 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool withMipmaps)
       if (m_rd->m_activeViewId < 2 // Check that we have enough views available to perform the resolution mipmapping
          || m_rd->m_activeViewId >= static_cast<int>(bgfx::getCaps()->limits.maxFrameBuffers) - 16 // We approximate the number of framebuffer used by the view index
          || m_rd->m_activeViewId >= static_cast<int>(bgfx::getCaps()->limits.maxViews) - 32)
+         // TODO without a no-mip variant, the update went to mip 0 of m_mipsTexture, whose lower mips stay stale until the generation runs
+         // (possibly several frames near the view limits): recreate the no-mip variant from mip 0 (as at the end of this function) and return it
          return bgfx::isValid(m_nomipsTexture) ? m_nomipsTexture : m_mipsTexture;
 
       const bool keepMipResources = m_dynamic;

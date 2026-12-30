@@ -432,13 +432,18 @@ TEST_CASE("Continuously updated ancillary textures have stable GPU memory [rende
    player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(msgId, onPrepareFrame, &state);
    player->m_pluginManager.GetMsgAPI().ReleaseMsgID(msgId);
 
-   REQUIRE(state.firstTotal > 0);
-   REQUIRE(state.lastTotal > 0);
+   // Not all backends report the total (e.g. Direct3D 11 only through NVAPI, OpenGL never), but textures and render targets are always
+   // reported or estimated by type, and they are what grows when native textures churn
    INFO("GPU memory total: ", state.firstTotal, " -> ", state.lastTotal);
-   CHECK(state.lastTotal <= state.firstTotal + 16 * 1024 * 1024);
+   if (state.firstTotal > 0 && state.lastTotal > 0)
+      CHECK(state.lastTotal <= state.firstTotal + 16 * 1024 * 1024);
+   REQUIRE(state.first[bgfx::MemoryType::Texture] >= 0);
+   REQUIRE(state.last[bgfx::MemoryType::Texture] >= 0);
    static const char* const names[] = { "Texture", "RenderTarget", "Buffer", "UniformBuffer", "Staging", "SwapChain", "Internal" };
    for (int type = 0; type < bgfx::MemoryType::Count; type++)
    {
+      if (state.first[type] < 0 || state.last[type] < 0) // Not reported by this backend
+         continue;
       INFO(names[type], " memory: ", state.first[type], " -> ", state.last[type]);
       CHECK(state.last[type] <= state.first[type] + 4 * 1024 * 1024);
    }
@@ -611,7 +616,7 @@ TEST_CASE("Unclaimed embedded ancillary output keeps scene postprocessing [rende
    // continuous across its boundary instead of being redone without the LUT inside the rectangle.
    table->m_colorbackdrop = RGB(0x40, 0x80, 0xC0);
    REQUIRE(table->ImportImage(WriteColorGradeLUT(), "EmbeddedOutputColorGradeTest"s) != nullptr);
-   table->m_imageColorGrade = "EmbeddedOutputColorGradeTest"s;
+   table->m_imageColorGrade = "EmbeddedOutputColorGradeTest";
    constexpr int outputX = 1500;
    constexpr int outputY = 840;
    constexpr int outputW = 320;

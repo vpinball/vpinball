@@ -380,7 +380,7 @@ inline void PropertyPane::Checkbox(T* obj, const string& label, const std::funct
    ImGui::PushID(label.c_str());
    bool value = getter(sync.display);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
-   if (ImGui::Checkbox(("##" + label).c_str(), &value))
+   if (ImGui::Checkbox("##v", &value))
    {
       setter(sync.display, value);
       for (const CoTarget<T>& target : targets)
@@ -404,7 +404,7 @@ inline void PropertyPane::InputInt(T* obj, const string& label, const std::funct
    ImGui::PushID(label.c_str());
    int value = getter(sync.display);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
-   if (ImGui::InputInt(("##" + label).c_str(), &value))
+   if (ImGui::InputInt("##v", &value))
    {
       setter(sync.display, value);
       for (const CoTarget<T>& target : targets)
@@ -429,7 +429,7 @@ inline void PropertyPane::SliderInt(
    ImGui::PushID(label.c_str());
    int value = getter(sync.display);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
-   if (ImGui::SliderInt(("##" + label).c_str(), &value, minValue, maxValue))
+   if (ImGui::SliderInt("##v", &value, minValue, maxValue))
    {
       setter(sync.display, value);
       for (const CoTarget<T>& target : targets)
@@ -478,7 +478,7 @@ inline void PropertyPane::InputFloat(
    float displayValue = value;
    ConvertUnit(unit, displayUnit, displayValue, nDecimalAdjust);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
-   if (ImGui::InputFloat(("##" + label).c_str(), &displayValue, 0.f, 0.f, format.c_str(), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_CharsNoBlank))
+   if (ImGui::InputFloat("##v", &displayValue, 0.f, 0.f, format.c_str(), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_CharsNoBlank))
    {
       value = displayValue;
       ConvertUnit(displayUnit, unit, value, nDecimalAdjust);
@@ -514,7 +514,7 @@ inline void PropertyPane::InputFloat2(
    ConvertUnit(unit, displayUnit, displayValue.y, nDecimalAdjust);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
    const Vertex2D prevDisplayValue = displayValue;
-   if (ImGui::InputFloat2(("##" + label).c_str(), &displayValue.x, format.c_str(), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_CharsNoBlank))
+   if (ImGui::InputFloat2("##v", &displayValue.x, format.c_str(), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_CharsNoBlank))
    {
       value = displayValue;
       ConvertUnit(displayUnit, unit, value.x, nDecimalAdjust);
@@ -560,7 +560,7 @@ inline void PropertyPane::InputFloat3(
    ConvertUnit(unit, displayUnit, displayValue.z, nDecimalAdjust);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
    const vec3 prevDisplayValue = displayValue;
-   if (ImGui::InputFloat3(("##" + label).c_str(), &displayValue.x, format.c_str(), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_CharsNoBlank))
+   if (ImGui::InputFloat3("##v", &displayValue.x, format.c_str(), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_CharsNoBlank))
    {
       value = displayValue;
       ConvertUnit(displayUnit, unit, value.x, nDecimalAdjust);
@@ -598,7 +598,7 @@ inline void PropertyPane::InputRGB(T* obj, const string& label, const std::funct
    ImGui::PushID(label.c_str());
    vec3 value = getter(sync.display);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
-   if (ImGui::ColorEdit3(("##" + label).c_str(), &value.x))
+   if (ImGui::ColorEdit3("##v", &value.x))
    {
       setter(sync.display, value);
       for (const CoTarget<T>& target : targets)
@@ -622,7 +622,7 @@ inline void PropertyPane::InputString(T* obj, const string& label, const std::fu
    ImGui::PushID(label.c_str());
    string value = getter(sync.display);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
-   if (ImGui::InputText(("##" + label).c_str(), &value))
+   if (ImGui::InputText("##v", &value))
    {
       setter(sync.display, value);
       for (const CoTarget<T>& target : targets)
@@ -660,7 +660,7 @@ inline void PropertyPane::InputMultilineString(T* obj, const string& label, cons
    string value = getter(sync.display);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
    const float height = ImGui::GetTextLineHeight() * lines + ImGui::GetStyle().FramePadding.y * 2.f;
-   if (ImGui::InputTextMultiline(("##" + label).c_str(), &value, ImVec2(0.f, height), ImGuiInputTextFlags_WordWrap))
+   if (ImGui::InputTextMultiline("##v", &value, ImVec2(0.f, height), ImGuiInputTextFlags_WordWrap))
    {
       setter(sync.display, value);
       for (const CoTarget<T>& target : targets)
@@ -688,7 +688,7 @@ inline void PropertyPane::InputResURI(T* obj, const string& label, const std::fu
    T* display = sync.display;
    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, IsMixed(getter, sync.display, targets));
-   if (ImGui::InputText(("##" + label).c_str(), &value))
+   if (ImGui::InputText("##v", &value))
    {
       setter(display, value);
       for (const CoTarget<T>& target : targets)
@@ -730,7 +730,7 @@ inline void PropertyPane::Combo(T* obj, const string& label, const std::vector<s
    const bool mixed = IsMixed(getter, sync.display, targets);
    if (trailing) // Leave room for the trailing widget inside the field column
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 2.f * m_syncWidth - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemInnerSpacing.x);
-   if (const MenuPopupPadding comboPad; ImGui::BeginCombo(("##" + label).c_str(), mixed ? "-" : (displayIndex < 0 ? "" : values[displayIndex].c_str())))
+   if (const MenuPopupPadding comboPad; ImGui::BeginCombo("##v", mixed ? "-" : (displayIndex < 0 ? "" : values[displayIndex].c_str())))
    {
       for (size_t i = 0; i < values.size(); i++)
       {
