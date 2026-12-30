@@ -618,12 +618,12 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error, c
 {
    if (m_tableLoad)
    {
-      error = "A table is already being loaded"s;
+      error = "A table is already being loaded";
       return false;
    }
    if (!TableCatalog::TableExists(entry))
    {
-      error = "The selected table no longer exists"s;
+      error = "The selected table no longer exists";
       Rescan();
       return false;
    }
@@ -634,14 +634,14 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error, c
       captureEntry.mediaFolder = captureEntry.tablePath.parent_path() / "medias"s;
    if (captureEntry.mediaFolder.empty())
    {
-      error = "The selected table does not have a media folder"s;
+      error = "The selected table does not have a media folder";
       return false;
    }
    std::error_code ec;
    std::filesystem::create_directories(captureEntry.mediaFolder, ec);
    if (ec)
    {
-      error = "Failed to create the table media folder"s;
+      error = "Failed to create the table media folder";
       return false;
    }
 
@@ -655,10 +655,10 @@ bool FrontendUI::CaptureMedia(const TableCatalog::Entry &entry, string &error, c
    spec->mode = settings.GetFrontend_CaptureMode() == 1 ? CaptureSpec::Mode::Still : CaptureSpec::Mode::Video;
    switch (settings.GetFrontend_CapturePlayfieldViewMode())
    {
-   case 0: spec->playfieldViewMode = "system"s; break;
-   case 1: spec->playfieldViewMode = "desktop"s; break;
-   case 2: spec->playfieldViewMode = "cabinet"s; break;
-   case 3: spec->playfieldViewMode = "fullSingleScreen"s; break;
+   case 0: spec->playfieldViewMode = "system"; break;
+   case 1: spec->playfieldViewMode = "desktop"; break;
+   case 2: spec->playfieldViewMode = "cabinet"; break;
+   case 3: spec->playfieldViewMode = "fullSingleScreen"; break;
    default: break;
    }
    spec->video.fps = settings.GetFrontend_CaptureVideoFPS();
@@ -737,7 +737,7 @@ bool FrontendUI::CaptureAllMissingMedia(string &error)
 {
    if (s_captureBatch != nullptr)
    {
-      error = "A media capture batch is already running"s;
+      error = "A media capture batch is already running";
       return false;
    }
    const Settings &settings = g_settingsService.GetActiveSettings();
@@ -757,7 +757,7 @@ bool FrontendUI::CaptureAllMissingMedia(string &error)
    }
    if (entries.empty())
    {
-      error = "No enabled media is missing from the table catalog"s;
+      error = "No enabled media is missing from the table catalog";
       return false;
    }
    const auto batch = std::make_shared<PendingCaptureBatch>();
@@ -770,7 +770,7 @@ bool FrontendUI::CaptureAllMissingMedia(string &error)
    if (!StartNextBatchCapture())
    {
       s_captureBatch.reset();
-      error = "No missing media capture could be started"s;
+      error = "No missing media capture could be started";
       return false;
    }
    m_liveUI.PushNotification(std::format("Starting capture of {} missing medias on {} tables", batch->state->missingMediaCount, batch->state->total), 6000);
@@ -2095,9 +2095,9 @@ ImFont *FrontendUI::ResolveTextFont(const string &fontFile, ImFont *const fallba
 {
    if (fontFile.empty())
       return fallback;
-   if (fontFile == "builtin:regular"s)
+   if (fontFile == "builtin:regular")
       return m_liveUI.GetOverlayFont();
-   if (fontFile == "builtin:bold"s)
+   if (fontFile == "builtin:bold")
       return m_liveUI.GetOverlayBoldFont();
    if (ImFont *const font = GetThemeFont(fontFile); font != nullptr)
       return font;
@@ -2112,33 +2112,33 @@ string FrontendUI::SubstituteText(const string &markdown, const TableCatalog::En
       [selected](const string &key, string &value)
       {
          value.clear();
-         if (key == "title"s)
+         if (key == "title")
             value = selected != nullptr ? selected->title : string();
-         else if (key == "manufacturer"s)
+         else if (key == "manufacturer")
             value = selected != nullptr ? selected->info.manufacturer : string();
-         else if (key == "year"s)
+         else if (key == "year")
             value = selected != nullptr && selected->info.year != 0 ? std::to_string(selected->info.year) : string();
-         else if (key == "description"s)
+         else if (key == "description")
             value = selected != nullptr ? selected->info.description : string();
-         else if (key == "authors"s)
+         else if (key == "authors")
          {
             if (selected != nullptr)
                for (size_t i = 0; i < selected->info.authors.size(); i++)
                   value += (i == 0 ? ""s : ", "s) + selected->info.authors[i];
          }
-         else if (key == "playcount"s)
+         else if (key == "playcount")
             value = selected != nullptr && selected->vpx.startCount > 0 ? std::to_string(selected->vpx.startCount) : string();
-         else if (key == "runtime"s)
+         else if (key == "runtime")
             value = selected != nullptr ? FormatRunTime(selected->vpx.runTime) : string();
-         else if (key == "last-played"s)
+         else if (key == "last-played")
             value = selected != nullptr && !selected->vpx.lastRun.empty() ? selected->vpx.lastRun.substr(0, 10) : string();
-         else if (key == "rating"s)
+         else if (key == "rating")
             value = selected != nullptr && selected->user.rating > 0 ? std::format("{}/10", selected->user.rating) : string();
-         else if (key == "table-filename"s)
+         else if (key == "table-filename")
             value = selected != nullptr ? PathToUTF8(selected->tablePath.filename()) : string();
-         else if (key.starts_with("media:"s) || key.starts_with("no-media:"s))
+         else if (key.starts_with("media:") || key.starts_with("no-media:"))
          {
-            const bool missingKey = key.starts_with("no-media:"s);
+            const bool missingKey = key.starts_with("no-media:");
             const string type = key.substr(missingKey ? std::size("no-media:") - 1 : std::size("media:") - 1);
             const bool hasMedia = selected != nullptr && !type.empty() && selected->HasMedia(type);
             value = hasMedia != missingKey ? type : string();
@@ -2316,7 +2316,7 @@ void FrontendUI::MakeDefaultLayout(ThemeOutput &output, const ThemeDisplay displ
       element.text.fontSize = 0.017f;
       element.text.color = FrontendTheme::Color { 0.667f, 0.667f, 0.745f, 0.902f };
       element.text.padding = { 0.006f, 0.006f, 0.006f, 0.006f };
-      element.text.headings[0].fontFile = "builtin:bold"s;
+      element.text.headings[0].fontFile = "builtin:bold";
       element.text.headings[0].scale = 1.65f;
       element.text.headings[0].color = FrontendTheme::Color { 1.f, 1.f, 1.f, 1.f };
       element.text.headings[0].separator = true;
@@ -2580,12 +2580,12 @@ ImGui::MarkdownImageData FrontendUI::MarkdownImageCallback(ImGui::MarkdownLinkCa
 
    const string url(data.link, data.linkLength);
    FrontendTheme::MediaElement media;
-   if (url.starts_with("table-type:"s))
+   if (url.starts_with("table-type:"))
    {
       media.themeFile = false;
       media.source = url.substr(std::size("table-type:") - 1);
    }
-   else if (url.starts_with("theme-file:"s))
+   else if (url.starts_with("theme-file:"))
    {
       media.themeFile = true;
       media.source = url.substr(std::size("theme-file:") - 1);

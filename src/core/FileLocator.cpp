@@ -143,7 +143,7 @@ void FileLocator::SetupPrefPath()
               "DefaultProps\\Wall"s, "DefaultProps\\Target"s, "DefaultProps\\TextBox"s, "DefaultProps\\Timer"s, "DefaultProps\\Trigger"s, "Defaults\\Camera"s };
       for (const string& regKey : regKeys)
       {
-         string regpath = (regKey == "Controller"s ? "Software\\Visual Pinball\\"s : "Software\\Visual Pinball\\VP10\\"s) + regKey;
+         string regpath = (regKey == "Controller" ? "Software\\Visual Pinball\\"s : "Software\\Visual Pinball\\VP10\\"s) + regKey;
          HKEY hk;
          LSTATUS res = RegOpenKeyEx(HKEY_CURRENT_USER, regpath.c_str(), 0, KEY_READ, &hk);
          if (res != ERROR_SUCCESS)
@@ -167,9 +167,9 @@ void FileLocator::SetupPrefPath()
             {
                string value((char*)pvalue);
                // old Win32xx and Win32xx 9+ docker keys
-               if (value == "Dock Windows"s) // should not happen, as a folder, not value.. BUT also should save these somehow and restore for Win32++, or not ?
+               if (value == "Dock Windows") // should not happen, as a folder, not value.. BUT also should save these somehow and restore for Win32++, or not ?
                   continue;
-               if (value == "Dock Settings"s) // should not happen, as a folder, not value.. BUT also should save these somehow and restore for Win32++, or not ?
+               if (value == "Dock Settings") // should not happen, as a folder, not value.. BUT also should save these somehow and restore for Win32++, or not ?
                   continue;
                ini[regKey][szName] = value;
             }

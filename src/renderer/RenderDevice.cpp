@@ -1002,17 +1002,17 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
    string vendorString;
    switch (vendorId)
    {
-      case BGFX_PCI_ID_SOFTWARE_RASTERIZER: vendorString = "Software Raster"s; break;
-      case BGFX_PCI_ID_NVIDIA: vendorString = "NVIDIA"s; break;
+      case BGFX_PCI_ID_SOFTWARE_RASTERIZER: vendorString = "Software Raster"; break;
+      case BGFX_PCI_ID_NVIDIA: vendorString = "NVIDIA"; break;
       case BGFX_PCI_ID_AMD:
       case 0x1022: vendorString = "AMD"s; break;
-      case BGFX_PCI_ID_INTEL: vendorString = "Intel"s; break;
-      case BGFX_PCI_ID_ARM: vendorString = "arm"s; break;
-      case 0x5143: vendorString = "Qualcomm"s; break;
-      case 0x1010: vendorString = "ImgTec (PowerVR)"s; break;
-      case BGFX_PCI_ID_APPLE: vendorString = "Apple"s; break;
-      case BGFX_PCI_ID_MICROSOFT: vendorString = "Microsoft"s; break;
-      default: vendorString = "Unknown"s; break;
+      case BGFX_PCI_ID_INTEL: vendorString = "Intel"; break;
+      case BGFX_PCI_ID_ARM: vendorString = "arm"; break;
+      case 0x5143: vendorString = "Qualcomm"; break;
+      case 0x1010: vendorString = "ImgTec (PowerVR)"; break;
+      case BGFX_PCI_ID_APPLE: vendorString = "Apple"; break;
+      case BGFX_PCI_ID_MICROSOFT: vendorString = "Microsoft"; break;
+      default: vendorString = "Unknown"; break;
    }
    rd->m_GPU_name = vendorString + '/' + std::to_string(bgfx::getCaps()->deviceId);
    rd->m_driver_name = bgfx::getRendererName(bgfx::getRendererType()) + " backend"s;
@@ -1932,7 +1932,7 @@ RenderDevice::RenderDevice(
       validBackends += ", " + name;
    // The setting is case sensitive and an unknown/unsupported value silently falls back to the platform
    // default, so warn rather than leave the user guessing (e.g. 'opengl' instead of 'OpenGL').
-   if (!backendMatched && !gfxBackend.empty() && gfxBackend != "Default"s) {
+   if (!backendMatched && !gfxBackend.empty() && gfxBackend != "Default") {
       PLOGW << "Ignoring unknown or unsupported graphics backend '" << gfxBackend << "' (case sensitive), using platform default. Valid values: " << validBackends;
    }
    if (init.type == bgfx::RendererType::Noop)

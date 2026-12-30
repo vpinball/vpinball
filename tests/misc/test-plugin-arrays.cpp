@@ -504,3 +504,134 @@ TEST_CASE("Plugin errors reported during a call are raised as script errors")
    delete static_cast<int*>(obj);
    typeLib.UnregisterScriptClass(&testErrClass);
 }
+
+
+// Handlers for byref argument checks: VBScript passes variables by reference, the plugin must receive the
+// converted value while the script variable is left unchanged
+namespace TestPluginByRef
+{
+
+static int g_receivedInt = 0;
+static std::string g_receivedString;
+
+static void take_Int(void*, int, ScriptVariant* pArgs, ScriptVariant*) { g_receivedInt = pArgs[0].vInt; }
+static void take_String(void*, int, ScriptVariant* pArgs, ScriptVariant*) { g_receivedString = pArgs[0].vString.string; }
+
+// 2 rows x 3 cols, row major: the reverse orientation of the string/bool checks, through the numeric copy path
+static void get_IntArray2D(void*, int, ScriptVariant*, ScriptVariant* pRet)
+{
+   ScriptArray* array = static_cast<ScriptArray*>(malloc(sizeof(ScriptArray) + 2 * sizeof(unsigned int) + 6 * sizeof(int)));
+   array->Release = [](ScriptArray* me) { free(me); };
+   array->lengths[0] = 2;
+   array->lengths[1] = 3;
+   int* pData = reinterpret_cast<int*>(&array->lengths[2]);
+   for (int i = 0; i < 6; i++)
+      pData[i] = 10 * (i / 3) + (i % 3); // value = 10 * row + col
+   pRet->vArray = array;
+}
+
+static ScriptArrayDef intArray2DDef = { { "TestIntArray2D" }, { "int" }, 2, { 0, 0 } };
+
+static ScriptClassDef testByRefClass = { { "TestByRefClass" }, []() { return static_cast<void*>(new int(0)); }, 5,
+   {
+      { { "AddRef" }, { "ulong" }, 0, {}, TestPluginArrays::TestAddRef },
+      { { "Release" }, { "ulong" }, 0, {}, TestPluginArrays::TestRelease },
+      { { "TakeInt" }, { "void" }, 1, { { "int" } }, take_Int },
+      { { "TakeString" }, { "void" }, 1, { { "string" } }, take_String },
+      { { "IntArray2D" }, { "TestIntArray2D" }, 0, {}, get_IntArray2D },
+   } };
+
+} // namespace TestPluginByRef
+
+
+// Helper: invoke a method by name with a single argument passed by reference (as VBScript does for variables)
+static HRESULT InvokeMethodByRef(DynamicDispatch* disp, const wchar_t* name, VARIANT* var)
+{
+   DISPID dispId = -1;
+   BSTR bstrName = SysAllocString(name);
+   LPOLESTR names[] = { bstrName };
+   HRESULT hr = disp->GetIDsOfNames(IID_NULL, names, 1, 0, &dispId);
+   SysFreeString(bstrName);
+   if (hr != S_OK)
+      return hr;
+
+   VARIANT arg;
+   VariantInit(&arg);
+   V_VT(&arg) = VT_BYREF | VT_VARIANT;
+   V_VARIANTREF(&arg) = var;
+   DISPPARAMS params = { &arg, nullptr, 1, 0 };
+   VARIANT result;
+   VariantInit(&result);
+   UINT argErr = 0;
+   hr = disp->Invoke(dispId, IID_NULL, 0, DISPATCH_METHOD, &params, &result, nullptr, &argErr);
+   VariantClear(&result);
+   return hr;
+}
+
+
+TEST_CASE("Plugin byref arguments are converted but not written back, 2D int arrays keep their layout")
+{
+   using namespace TestPluginByRef;
+
+   DynamicTypeLibrary typeLib;
+   typeLib.RegisterScriptArray(&intArray2DDef);
+   typeLib.RegisterScriptClass(&testByRefClass);
+   typeLib.ResolveAllClasses();
+
+   void* obj = testByRefClass.CreateObject();
+   DynamicDispatch* disp = new DynamicDispatch(&typeLib, &testByRefClass, obj);
+
+   SUBCASE("double variable passed to an int parameter")
+   {
+      VARIANT var;
+      VariantInit(&var);
+      V_VT(&var) = VT_R8;
+      V_R8(&var) = 1.6;
+      g_receivedInt = 0;
+      CHECK(InvokeMethodByRef(disp, L"TakeInt", &var) == S_OK);
+      CHECK(g_receivedInt == 2);
+      CHECK(V_VT(&var) == VT_R8);
+      CHECK(V_R8(&var) == 1.6);
+   }
+
+   SUBCASE("number variable passed to a string parameter")
+   {
+      VARIANT var;
+      VariantInit(&var);
+      V_VT(&var) = VT_I2;
+      V_I2(&var) = 42;
+      g_receivedString.clear();
+      CHECK(InvokeMethodByRef(disp, L"TakeString", &var) == S_OK);
+      CHECK(g_receivedString == "42");
+      CHECK(V_VT(&var) == VT_I2);
+      CHECK(V_I2(&var) == 42);
+   }
+
+   SUBCASE("2D int array")
+   {
+      VARIANT result = InvokePropertyGet(disp, L"IntArray2D");
+      CHECK(V_VT(&result) == (VT_ARRAY | VT_VARIANT));
+      SAFEARRAY* psa = V_ARRAY(&result);
+      REQUIRE(psa != nullptr);
+      LONG uBound0, uBound1;
+      SafeArrayGetUBound(psa, 1, &uBound0);
+      SafeArrayGetUBound(psa, 2, &uBound1);
+      CHECK(uBound0 == 1);
+      CHECK(uBound1 == 2);
+      for (LONG row = 0; row < 2; row++)
+         for (LONG col = 0; col < 3; col++)
+         {
+            VARIANT val = SafeArrayGet2D(psa, row, col);
+            CHECK(V_VT(&val) == VT_INT);
+            if (V_VT(&val) == VT_INT)
+               CHECK(V_INT(&val) == 10 * row + col);
+            VariantClear(&val);
+         }
+      VariantClear(&result);
+   }
+
+   disp->Release();
+   delete static_cast<int*>(obj);
+   typeLib.UnregisterScriptClass(&testByRefClass);
+   typeLib.UnregisterScriptArray(&intArray2DDef);
+}

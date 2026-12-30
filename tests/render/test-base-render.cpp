@@ -210,7 +210,7 @@ KickerInLight RenderKickerInLight(const bool lightOn, const int msaaSamples)
    kicker->Init(state.pos.x, state.pos.y, false);
    kicker->SetName("TestKicker");
    kicker->m_d.m_kickertype = KickerCup;
-   kicker->m_d.m_szMaterial = "TestKicker"s;
+   kicker->m_d.m_szMaterial = "TestKicker";
    kicker->m_d.m_radius = 25.f;
    table->AddPart(kicker);
    kicker->Release();

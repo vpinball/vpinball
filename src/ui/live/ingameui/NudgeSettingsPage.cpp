@@ -156,7 +156,7 @@ void NudgeSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
    InGameUIPage::CollectPanes(panes);
 
    InGameUIPane pane;
-   pane.id = "nudgePlots"s;
+   pane.id = "nudgePlots";
    pane.measure = [](float availW, float availH) { return ImVec2(availW, 400.f); };
    pane.render = [this](const ImVec4& rect) { RenderNudgePlots(rect); };
    panes.push_back(std::move(pane));

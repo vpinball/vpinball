@@ -213,7 +213,7 @@ void InGameUIDesktopRenderer::RenderPages(const vector<InGameUIPage*>& pages, fl
          if (item->m_type == InGameUIItem::Type::Navigation)
          {
             string label = item->m_label;
-            if (item->m_path.starts_with("settings/"s) && label.ends_with(" Settings"sv))
+            if (item->m_path.starts_with("settings/") && label.ends_with(" Settings"sv))
                label.resize(label.size() - " Settings"sv.size());
             m_navEntries.push_back({ label, item->m_path });
          }
@@ -226,13 +226,13 @@ void InGameUIDesktopRenderer::RenderPages(const vector<InGameUIPage*>& pages, fl
       const auto& items = page->GetItems();
       bool isPluginHome = false;
       for (const auto& item : items)
-         if (item->m_type == InGameUIItem::Type::Navigation && item->m_path.starts_with("plugin/"s))
+         if (item->m_type == InGameUIItem::Type::Navigation && item->m_path.starts_with("plugin/"))
             isPluginHome = true;
       if (!isPluginHome)
          continue;
       m_pluginEntries.clear();
       for (const auto& item : items)
-         if (item->m_type == InGameUIItem::Type::Navigation && item->m_path.starts_with("plugin/"s))
+         if (item->m_type == InGameUIItem::Type::Navigation && item->m_path.starts_with("plugin/"))
             m_pluginEntries.push_back({ item->m_label, item->m_path });
       break;
    }
@@ -261,11 +261,11 @@ void InGameUIDesktopRenderer::RenderPages(const vector<InGameUIPage*>& pages, fl
    const string selectedNavPath = activePath;
    if (contentPage == rootPage)
       m_selectedGroup = NavRootGroup(rootPath);
-   else if (!activePath.starts_with("popup/"s))
+   else if (!activePath.starts_with("popup/"))
       m_selectedGroup = groupOf(activePath);
    // Individual plugin pages ("plugin/<id>") and plugin sheets
    // ("sheet/<pluginId>/...") live under the "plugins" category
-   if (m_selectedGroup == "plugin"s || m_selectedGroup == "sheet"s)
+   if (m_selectedGroup == "plugin" || m_selectedGroup == "sheet")
       m_selectedGroup = "plugins"s;
 
    // Navigation entries per top-level category (first path segment)
@@ -1176,7 +1176,7 @@ void InGameUIDesktopRenderer::RenderContentPage(InGameUIPage& page, const vector
    // liner with the description and "by <author>" on the left and the version
    // on the right, then a clickable homepage link
    std::shared_ptr<MsgPI::MsgPlugin> plugin;
-   if (pagePath.starts_with("plugin/"s) && pagePath.find('/', 7) == string::npos)
+   if (pagePath.starts_with("plugin/") && pagePath.find('/', 7) == string::npos)
       plugin = g_pplayer->m_pluginManager.GetPlugin(pagePath.substr(7));
    if (plugin != nullptr)
    {
@@ -1195,7 +1195,7 @@ void InGameUIDesktopRenderer::RenderContentPage(InGameUIPage& page, const vector
       }
       string byline = plugin->m_description;
       if (!plugin->m_author.empty())
-         byline += (byline.empty() ? ""s : " "s) + "by "s + plugin->m_author;
+         byline += (byline.empty() ? ""s : " "s) + "by " + plugin->m_author;
       if (!byline.empty())
       {
          const ImVec4 clip(linePos.x, linePos.y, rightX - 8.f * dpi, linePos.y + lineH);

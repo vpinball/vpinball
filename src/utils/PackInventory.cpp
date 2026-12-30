@@ -74,12 +74,12 @@ bool PackInventory::IsPackRelative(const std::filesystem::path& relPath)
    if (relPath.empty() || relPath.has_root_name() || relPath.has_root_directory())
       return false;
    const std::filesystem::path normalized = relPath.lexically_normal();
-   if (normalized.empty() || PathToUTF8(normalized) == "."s)
+   if (normalized.empty() || PathToUTF8(normalized) == ".")
       return false;
    for (const std::filesystem::path& component : normalized)
    {
       const std::string name = PathToUTF8(component);
-      if (name == ".."s)
+      if (name == "..")
          return false;
 #ifdef _WIN32
       // 'file:stream' addresses an alternate data stream, 'C:' a drive relative path
@@ -123,7 +123,7 @@ void PackInventory::LoadSidecar()
    if (!in || !(content << in.rdbuf()))
       return;
    const nlohmann::json doc = nlohmann::json::parse(content.str(), nullptr, false);
-   if (!doc.is_object() || doc.value("file_format", ""s) != "vpinball-pack-annotations"s)
+   if (!doc.is_object() || doc.value("file_format", ""s) != "vpinball-pack-annotations")
    {
       PLOGW << "Invalid pack annotations sidecar in " << PathToUTF8(m_root) << ", its entries are ignored";
       return;

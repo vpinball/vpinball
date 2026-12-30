@@ -349,7 +349,7 @@ void DisplayProfileSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
 #endif
 
    InGameUIPane pane;
-   pane.id = "displayPreview"s;
+   pane.id = "displayPreview";
    pane.measure = [this](float availW, float availH)
    {
       if (m_selectedProfile < nDMDProfiles)
@@ -365,7 +365,7 @@ void DisplayProfileSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
    {
       InGameUIPane drawnAs;
       drawnAs.placement = InGameUIPane::Placement::Embedded;
-      drawnAs.id = "dmdDrawnAs"s;
+      drawnAs.id = "dmdDrawnAs";
       drawnAs.render = [this](const ImVec4&)
       {
          const int profile = m_selectedProfile;

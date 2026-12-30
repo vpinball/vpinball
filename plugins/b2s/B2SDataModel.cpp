@@ -1039,7 +1039,7 @@ B2STable::B2STable(const tinyxml2::XMLNode& root) noexcept
       {
          B2SDMDDisplay& display = m_dmdDisplays.emplace_back();
          const char* const target = dmd->Attribute("Target");
-         display.target = target != nullptr && string_to_lower(target) == "scoreview"s ? 1 : 0;
+         display.target = target != nullptr && string_to_lower(target) == "scoreview" ? 1 : 0;
          if (const char* const source = dmd->Attribute("Source"); source != nullptr)
             display.source = source;
          display.x = dmd->IntAttribute("X", 0);

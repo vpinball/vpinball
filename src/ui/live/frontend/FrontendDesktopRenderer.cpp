@@ -56,7 +56,7 @@ string FrontendDesktopRenderer::NavGroup(const string &path) const
 {
    // The frontend's table actions page is its TABLE section: it is registered
    // under the frontend path (the "table" group is the play session's own pages)
-   return path == "frontend/table"s ? "table"s : InGameUIDesktopRenderer::NavGroup(path);
+   return path == "frontend/table" ? "table"s : InGameUIDesktopRenderer::NavGroup(path);
 }
 
 string FrontendDesktopRenderer::NavRootGroup(const string &) const

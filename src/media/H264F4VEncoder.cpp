@@ -35,18 +35,18 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
    const LibAV::LibAV& av = LibAV::LibAV::GetInstance();
    if (!av.isLoaded)
    {
-      error = "FFmpeg runtime is not available"s;
+      error = "FFmpeg runtime is not available";
       return false;
    }
    const AVCodec* codec = av._avcodec_find_encoder_by_name("libx264");
    if (codec == nullptr)
    {
-      error = "FFmpeg libx264 encoder is not available"s;
+      error = "FFmpeg libx264 encoder is not available";
       return false;
    }
    if (qoiFrames.empty() || width <= 0 || height <= 0 || fps <= 0)
    {
-      error = "Invalid video encoder input"s;
+      error = "Invalid video encoder input";
       return false;
    }
 
@@ -54,7 +54,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
    const string outputUtf8 = PathToUTF8(output);
    if (av._avformat_alloc_output_context2(&formatContext, nullptr, "f4v", outputUtf8.c_str()) < 0 || formatContext == nullptr)
    {
-      error = "Failed to allocate F4V output context"s;
+      error = "Failed to allocate F4V output context";
       return false;
    }
 
@@ -78,7 +78,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
    av._av_dict_free(&codecOptions);
    if (ret < 0)
    {
-      error = "Failed to open libx264 encoder"s;
+      error = "Failed to open libx264 encoder";
       av._avcodec_free_context(&codecContext);
       av._avformat_free_context(formatContext);
       return false;
@@ -87,7 +87,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
    AVStream* stream = av._avformat_new_stream(formatContext, nullptr);
    if (stream == nullptr || av._avcodec_parameters_from_context(stream->codecpar, codecContext) < 0)
    {
-      error = "Failed to create F4V video stream"s;
+      error = "Failed to create F4V video stream";
       av._avcodec_free_context(&codecContext);
       av._avformat_free_context(formatContext);
       return false;
@@ -96,14 +96,14 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
 
    if (av._avio_open(&formatContext->pb, outputUtf8.c_str(), AVIO_FLAG_WRITE) < 0)
    {
-      error = "Failed to open F4V output file"s;
+      error = "Failed to open F4V output file";
       av._avcodec_free_context(&codecContext);
       av._avformat_free_context(formatContext);
       return false;
    }
    if (av._avformat_write_header(formatContext, nullptr) < 0)
    {
-      error = "Failed to write F4V header"s;
+      error = "Failed to write F4V header";
       av._avio_closep(&formatContext->pb);
       av._avcodec_free_context(&codecContext);
       av._avformat_free_context(formatContext);
@@ -130,7 +130,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
       int sendResult = av._avcodec_send_frame(codecContext, inputFrame);
       if (sendResult < 0)
       {
-         localError = "Failed to submit frame to libx264"s;
+         localError = "Failed to submit frame to libx264";
          return false;
       }
       for (;;)
@@ -140,7 +140,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
             break;
          if (receiveResult < 0)
          {
-            localError = "Failed to receive packet from libx264"s;
+            localError = "Failed to receive packet from libx264";
             return false;
          }
          av._av_packet_rescale_ts(packet, codecContext->time_base, stream->time_base);
@@ -148,7 +148,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
          if (av._av_interleaved_write_frame(formatContext, packet) < 0)
          {
             av._av_packet_unref(packet);
-            localError = "Failed to write F4V packet"s;
+            localError = "Failed to write F4V packet";
             return false;
          }
          av._av_packet_unref(packet);
@@ -171,7 +171,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
       {
          if (pixels != nullptr)
             free(pixels);
-         localError = "Capture frame has invalid QOI data or dimensions"s;
+         localError = "Capture frame has invalid QOI data or dimensions";
          ok = false;
          break;
       }
@@ -180,7 +180,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
       if (scaleContext == nullptr)
       {
          free(pixels);
-         localError = "Failed to allocate video frame converter"s;
+         localError = "Failed to allocate video frame converter";
          ok = false;
          break;
       }
@@ -192,7 +192,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
       free(pixels);
       if (ok && progress && !progress(static_cast<int>(frameIndex + 1), static_cast<int>(qoiFrames.size())))
       {
-         localError = "Video encode cancelled"s;
+         localError = "Video encode cancelled";
          ok = false;
       }
    }
@@ -201,7 +201,7 @@ bool EncodeF4V(const std::vector<std::filesystem::path>& qoiFrames, int width, i
       ok = encodeFrame(nullptr);
    if (ok && av._av_write_trailer(formatContext) < 0)
    {
-      localError = "Failed to write F4V trailer"s;
+      localError = "Failed to write F4V trailer";
       ok = false;
    }
 

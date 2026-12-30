@@ -135,12 +135,12 @@ QuadCapture CaptureQuad(const string& screenshot, const NormalMap type, const Fr
    if (useBaseImage)
    {
       REQUIRE(table->ImportImage(WriteBaseColor(), "NormalMapTestBase"s) != nullptr);
-      quad->m_d.m_szImage = "NormalMapTestBase"s;
+      quad->m_d.m_szImage = "NormalMapTestBase";
    }
    if (type != NormalMap::None)
    {
       REQUIRE(table->ImportImage(WriteNormalMap(type, signs), "NormalMapTest"s) != nullptr);
-      quad->m_d.m_szNormalMap = "NormalMapTest"s;
+      quad->m_d.m_szNormalMap = "NormalMapTest";
       quad->m_d.m_objectSpaceNormalMap = type == NormalMap::ObjectSpace;
    }
    table->AddPart(quad);
@@ -281,7 +281,7 @@ TEST_CASE("Normal mapping render [render]")
       s_backend = backend;
       s_lastRenderer = bgfx::RendererType::Count;
       CheckNormalMapping(prefix);
-      CheckNormalMapOnly(prefix + "-only"s);
+      CheckNormalMapOnly(prefix + "-only");
       s_backend.clear();
       CHECK(s_lastRenderer == type);
    };

@@ -112,7 +112,7 @@ void PrimitiveUIPart::UpdatePropertyPane(PropertyPane& props)
    {
       // A file was selected: reset the options to their defaults and show the export option dialog
       std::filesystem::path file = PathFromUTF8(*m_pendingMeshExport);
-      if (lowerCase(PathToUTF8(file.extension())) != ".obj"s)
+      if (lowerCase(PathToUTF8(file.extension())) != ".obj")
          file += ".obj";
       m_meshExportFileName = PathToUTF8(file);
       m_pendingMeshExport = nullptr;

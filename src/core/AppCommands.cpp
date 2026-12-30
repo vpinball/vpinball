@@ -41,7 +41,7 @@ static bool IsTableFile(const std::filesystem::path& path)
       return false;
    unsigned char sig[8] = {};
    f.read(reinterpret_cast<char*>(sig), sizeof(sig));
-   if (lowerCase(PathToUTF8(path.extension())) == ".vpz"s)
+   if (lowerCase(PathToUTF8(path.extension())) == ".vpz")
       return f.gcount() >= 2 && sig[0] == 'P' && sig[1] == 'K'; // zip archive
    static constexpr unsigned char cfb[8] = { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 };
    if (f.gcount() != static_cast<std::streamsize>(sizeof(sig)))
@@ -307,7 +307,7 @@ void LiveEditCommand::Execute()
       const std::filesystem::path blankTable = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "blankTable.vpz");
       g_app->m_fileLocator.FetchAppFile(blankTable, feedback);
       table->LoadGameFromFilename(blankTable, feedback);
-      table->m_title = "Table1"s;
+      table->m_title = "Table1";
       table->GetSettings().SetIniPath(std::filesystem::path());
       table->m_filename.clear();
    }
@@ -339,7 +339,7 @@ void FrontendCommand::Execute()
       CComObject<PinTable>* table;
       CComObject<PinTable>::CreateInstance(&table);
       table->AddRef();
-      table->m_title = "Visual Pinball"s;
+      table->m_title = "Visual Pinball";
       table->GetSettings().SetIniPath(std::filesystem::path()); // No per-table settings file on the frontend table
 
       Player::SessionSwitch sessionSwitch;
@@ -396,10 +396,10 @@ void FrontendCommand::Execute()
                      captureSpec->batchState->failed++;
                }
                if (cancelled)
-                  captureFeedback = "Table media capture cancelled"s;
+                  captureFeedback = "Table media capture cancelled";
                else if (player->m_captureFailed)
                {
-                  captureFeedback = "Table media capture failed"s;
+                  captureFeedback = "Table media capture failed";
                   for (const Player::CaptureResult &result : player->m_captureResults)
                      if (!result.error.empty())
                      {
@@ -408,7 +408,7 @@ void FrontendCommand::Execute()
                      }
                }
                else
-                  captureFeedback = "Table media capture complete"s;
+                  captureFeedback = "Table media capture complete";
             }
             // A session that ends without a switch sends the host back to the frontend, which
             // resumes in the VR state the ended session was actually in (XR frontend round trip)
@@ -514,7 +514,7 @@ void CaptureAttractCommand::Execute()
          break;
       }
    if (player->m_captureFailed && captureError.empty())
-      captureError = "Capture failed"s;
+      captureError = "Capture failed";
 
    if (spec.progressEvents)
    {
@@ -592,9 +592,9 @@ static ConvertPathKind ClassifyConvertPath(const std::filesystem::path& path)
    if (std::filesystem::is_directory(path, ec))
       return ConvertPathKind::Vpz;
    const string extension = lowerCase(PathToUTF8(path.extension()));
-   if (extension == ".vpx"s)
+   if (extension == ".vpx")
       return ConvertPathKind::Vpx;
-   if (extension == ".vpz"s)
+   if (extension == ".vpz")
       return ConvertPathKind::Vpz;
    return ConvertPathKind::Invalid;
 }
@@ -989,7 +989,7 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
          if (i + 1 < nArgs)
          {
             const std::filesystem::path specFileName = GetPathFromArg(szArglist[i + 1]);
-            if (lowerCase(PathToUTF8(specFileName.extension())) == ".json"s)
+            if (lowerCase(PathToUTF8(specFileName.extension())) == ".json")
             {
                if (!FileExists(specFileName))
                {

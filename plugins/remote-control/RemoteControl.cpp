@@ -402,7 +402,7 @@ static void onGameStart(const unsigned int eventId, void* userData, void* eventD
          return;
       }
       runMode = RunMode::RunModePlayer;
-      LOGI("RemoteControl plugin started as player (server mode, using port: "s + std::to_string(portProp_Val) + ')');
+      LOGI("RemoteControl plugin started as player (server mode, using port: " + std::to_string(portProp_Val) + ')');
       udpThread = std::thread(
          []()
          {

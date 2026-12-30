@@ -129,7 +129,7 @@ void HomePage::CollectPanes(vector<InGameUIPane>& panes)
    // (embedded in the page content, so also shown in VR where it used to be skipped as a fullscreen backdrop)
    InGameUIPane pane;
    pane.placement = InGameUIPane::Placement::Embedded;
-   pane.id = "tableInfo"s;
+   pane.id = "tableInfo";
    pane.render = [this](const ImVec4& rect)
    {
       std::ostringstream info;

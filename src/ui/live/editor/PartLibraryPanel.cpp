@@ -117,7 +117,7 @@ void PartLibraryPanel::Update()
    {
       std::filesystem::path file = PathFromUTF8(*m_pendingExportPath);
       m_pendingExportPath = nullptr;
-      if (lowerCase(PathToUTF8(file.extension())) != ".vpz"s)
+      if (lowerCase(PathToUTF8(file.extension())) != ".vpz")
          file += ".vpz";
       vector<IEditable *> parts;
       for (const auto &part : m_editor.m_multiSel)
@@ -133,7 +133,7 @@ void PartLibraryPanel::Update()
             exported += (exported.empty() ? ""s : ", "s) + parts[i]->GetName();
             if (i == 4 && parts.size() > 5)
             {
-               exported += ", ..."s;
+               exported += ", ...";
                break;
             }
          }
@@ -449,7 +449,7 @@ void PartLibraryPanel::RescanLibrary()
       {
          if (entry.is_directory(ec))
             subdirs.push_back(entry.path());
-         else if (entry.is_regular_file(ec) && lowerCase(PathToUTF8(entry.path().extension())) == ".vpz"s)
+         else if (entry.is_regular_file(ec) && lowerCase(PathToUTF8(entry.path().extension())) == ".vpz")
             node.packs.push_back(entry.path());
       }
       std::ranges::sort(subdirs);
@@ -480,19 +480,19 @@ PartLibraryPanel::PackInfo PartLibraryPanel::ScanPack(const std::filesystem::pat
    for (const std::filesystem::path &file : pack->ListFiles())
    {
       const std::filesystem::path folder = file.parent_path();
-      if (file == "table.json"s)
+      if (file == "table.json")
          info.hasTable = true;
-      else if (file.extension() == ".json" && folder == "parts"s)
+      else if (file.extension() == ".json" && folder == "parts")
          info.parts++;
-      else if (file.extension() == ".json" && folder == "collections"s)
+      else if (file.extension() == ".json" && folder == "collections")
          info.collections++;
-      else if (file.extension() == ".json" && folder == "materials"s)
+      else if (file.extension() == ".json" && folder == "materials")
          info.materials++;
-      else if (file.extension() == ".json" && folder == "images"s)
+      else if (file.extension() == ".json" && folder == "images")
          info.images++;
-      else if (file.extension() == ".json" && folder == "sounds"s)
+      else if (file.extension() == ".json" && folder == "sounds")
          info.sounds++;
-      else if (file.extension() == ".json" && folder == "fonts"s)
+      else if (file.extension() == ".json" && folder == "fonts")
          info.fonts++;
    }
    return info;

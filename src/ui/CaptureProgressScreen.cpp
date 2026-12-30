@@ -22,13 +22,13 @@ namespace
 
 string GetPhaseCaption(const string& phase)
 {
-   if (phase == "warmup"s)
+   if (phase == "warmup")
       return "WARMING UP"s;
-   if (phase == "capture"s)
+   if (phase == "capture")
       return "CAPTURING"s;
-   if (phase == "encode"s)
+   if (phase == "encode")
       return "ENCODING"s;
-   if (phase == "preparing"s)
+   if (phase == "preparing")
       return "PREPARING CAPTURE"s;
    return upperCase(phase);
 }

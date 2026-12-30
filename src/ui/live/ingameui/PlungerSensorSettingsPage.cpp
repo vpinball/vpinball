@@ -92,7 +92,7 @@ void PlungerSensorSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
       return;
 
    InGameUIPane pane;
-   pane.id = "sensorPlots"s;
+   pane.id = "sensorPlots";
    pane.measure = [](float availW, float availH) { return ImVec2(availW, 400.f); };
    pane.render = [this](const ImVec4& rect) { RenderSensorPlots(rect); };
    panes.push_back(std::move(pane));

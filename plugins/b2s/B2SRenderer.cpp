@@ -734,7 +734,7 @@ void B2SRenderer::RenderLegacyScoreDisplay(VPXRenderContext2D* ctx, B2SServer* s
          d7->SetShear(static_cast<float>(reel.m_shear) / 100.f);
          d7->SetGlow(static_cast<float>(std::lround(static_cast<float>(reel.m_glow) / 100.f)));
          // 'Taxi' patch to shear the third LED display (reference FormBackglass)
-         if (reel.m_id == 3 && string_to_lower(m_b2s->m_name) == "taxi"s)
+         if (reel.m_id == 3 && string_to_lower(m_b2s->m_name) == "taxi")
          {
             d7->SetAngle(4.f);
             d7->SetShear(d7->GetShear() / 2.f);

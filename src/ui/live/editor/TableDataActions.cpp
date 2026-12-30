@@ -367,7 +367,7 @@ void TableDataActions::ApplyPendingImageActions()
             table->SetNonUndoableDirty(SaveDirtyState::Dirty);
       }
       else
-         m_actionStatus = "Failed to import the selected file(s)"s;
+         m_actionStatus = "Failed to import the selected file(s)";
    }
    if (m_pendingImageReimport && !m_pendingImageReimport->empty())
    {
@@ -611,7 +611,7 @@ void TableDataActions::ApplyPendingSoundActions()
          table->SetNonUndoableDirty(SaveDirtyState::Dirty);
       }
       else
-         m_actionStatus = "Failed to import the selected file(s)"s;
+         m_actionStatus = "Failed to import the selected file(s)";
    }
    if (m_pendingSoundReimport && !m_pendingSoundReimport->empty())
    {
@@ -813,7 +813,7 @@ void TableDataActions::ApplyPendingMaterialActions()
       int version = 0, count = 0;
       f.read(reinterpret_cast<char *>(&version), sizeof(version));
       if (!f || version != MATERIAL_VERSION)
-         m_actionStatus = "Materials are not compatible with this version!"s;
+         m_actionStatus = "Materials are not compatible with this version!";
       else
       {
          f.read(reinterpret_cast<char *>(&count), sizeof(count));
@@ -844,12 +844,12 @@ void TableDataActions::ApplyPendingMaterialActions()
    if (m_pendingMaterialExport && !m_pendingMaterialExport->empty())
    {
       std::filesystem::path file = PathFromUTF8(*m_pendingMaterialExport);
-      if (lowerCase(PathToUTF8(file.extension())) != ".mat"s)
+      if (lowerCase(PathToUTF8(file.extension())) != ".mat")
          file += ".mat";
       m_pendingMaterialExport = nullptr;
       std::ofstream f(file, std::ios::binary | std::ios::trunc);
       if (!f)
-         m_actionStatus = "Failed to export materials"s;
+         m_actionStatus = "Failed to export materials";
       else
       {
          constexpr int mv = MATERIAL_VERSION;

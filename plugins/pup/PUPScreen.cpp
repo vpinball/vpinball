@@ -603,23 +603,23 @@ void PUPScreen::SetPage(int pagenum, int durationMs, const string& special)
    // page switches, animations end, and labels on the new page get 'clear' / their default
    // visibility (pages above 1 only, and only when dodefault is on).
    const string szSpecial = lowerCase(special);
-   if (szSpecial == "hidehudplay"s)
+   if (szSpecial == "hidehudplay")
    {
       m_hudReturn = HudReturn::RestoreHud;
       if (PUPLabel* pBackground = GetLabel("pBackground"s); pBackground && !pBackground->IsAnimating())
          pBackground->SetVisible(false);
    }
-   else if (szSpecial == "returnplay"s)
+   else if (szSpecial == "returnplay")
       m_hudReturn = HudReturn::RestorePage;
    else
       m_hudReturn = HudReturn::None;
 
-   if (special == "forceshow"s || special == "forcehide"s)
+   if (special == "forceshow" || special == "forcehide")
    {
       if (pagenum >= 0)
          for (PUPLabel* pLabel : m_labels)
             if (pLabel->GetPagenum() == pagenum)
-               pLabel->SetVisible(special == "forceshow"s && pLabel->GetOnShowVisible());
+               pLabel->SetVisible(special == "forceshow" && pLabel->GetOnShowVisible());
       return;
    }
 
@@ -638,7 +638,7 @@ void PUPScreen::SetPage(int pagenum, int durationMs, const string& special)
       pLabel->ClearAnimation();
       if (pLabel->GetPagenum() != pagenum)
          continue;
-      if (szSpecial == "clear"s)
+      if (szSpecial == "clear")
          pLabel->SetCaption(""s);
       if (pagenum > 1 && pLabel->GetDoDefault())
          pLabel->SetVisible(pLabel->GetOnShowVisible());

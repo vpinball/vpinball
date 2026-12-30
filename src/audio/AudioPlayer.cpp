@@ -477,10 +477,10 @@ AudioPlayer::OutputInfo AudioPlayer::GetOutputInfo(SoundOutTypes out) const
    {
    case ma_format_u8:  info.sampleFormat = device->ditherFormat != ma_format_unknown ? "U8 (dithered)"s : "U8"s;  break;
    case ma_format_s16: info.sampleFormat = device->ditherFormat != ma_format_unknown ? "S16 (dithered)"s : "S16"s; break;
-   case ma_format_s24: info.sampleFormat = "S24"s; break;
-   case ma_format_s32: info.sampleFormat = "S32"s; break;
-   case ma_format_f32: info.sampleFormat = "F32"s; break;
-   default: info.sampleFormat = "?"s; break;
+   case ma_format_s24: info.sampleFormat = "S24"; break;
+   case ma_format_s32: info.sampleFormat = "S32"; break;
+   case ma_format_f32: info.sampleFormat = "F32"; break;
+   default: info.sampleFormat = "?"; break;
    }
    if (const SpatialAudioMixer* const mixer = GetSpatialMixer(out); mixer)
    {

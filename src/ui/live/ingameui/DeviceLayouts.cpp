@@ -310,7 +310,7 @@ const DeviceLayout* FindDeviceLayout(const InputManager& input, uint16_t deviceI
    case InputManager::DeviceType::VRController: return &GetLayout(kVRLayout);
    default: break;
    }
-   if (input.GetDeviceName(deviceId).starts_with("Arcade2TV-XR"s))
+   if (input.GetDeviceName(deviceId).starts_with("Arcade2TV-XR"))
       return &GetLayout(kArcade2TVLayout);
    // SDL gamepads expose standard element names (registered from the gamepad bindings)
    const auto elements = input.GetDeviceElements(deviceId);
@@ -338,12 +338,12 @@ string XRElementNameToFriendly(const string& elementName)
    const std::string_view right { "user_hand_right_input_" };
    if (name.starts_with(left))
    {
-      prefix = "Left "s;
+      prefix = "Left ";
       name = name.substr(left.size());
    }
    else if (name.starts_with(right))
    {
-      prefix = "Right "s;
+      prefix = "Right ";
       name = name.substr(right.size());
    }
    else

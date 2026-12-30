@@ -29,15 +29,15 @@ TEST_CASE("FrontendTheme::SelectVariant")
 
    // The nearest variant ratio is preferred, preferring the wider one on ties;
    // unsuffixed files only apply when no ratio variant exists
-   CHECK(FrontendTheme::SelectVariant(theme, "underlay"s, 16.f / 9.f).filename() == "underlay.webp"s);
-   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 16.f / 9.f).filename() == "overlay-16x9.webp"s);
-   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 4.f).filename() == "overlay-16x9.webp"s);
+   CHECK(FrontendTheme::SelectVariant(theme, "underlay"s, 16.f / 9.f).filename() == "underlay.webp");
+   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 16.f / 9.f).filename() == "overlay-16x9.webp");
+   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 4.f).filename() == "overlay-16x9.webp");
    CHECK(FrontendTheme::SelectVariant(theme, "missing"s, 1.f).empty());
    // Videos are ignored by default but participate in the aspect ratio selection when allowed
-   CHECK(FrontendTheme::SelectVariant(theme, "underlay"s, 16.f / 9.f, true).filename() == "underlay-16x9.mp4"s);
-   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.f, true).filename() == "overlay-16x9.webp"s);
-   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.1f, true).filename() == "overlay-21x9.mkv"s);
-   CHECK(FrontendTheme::SelectVariant(theme, "tie"s, 2.f).filename() == "tie-3x1.webp"s); // Tie: prefer the wider variant
+   CHECK(FrontendTheme::SelectVariant(theme, "underlay"s, 16.f / 9.f, true).filename() == "underlay-16x9.mp4");
+   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.f, true).filename() == "overlay-16x9.webp");
+   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.1f, true).filename() == "overlay-21x9.mkv");
+   CHECK(FrontendTheme::SelectVariant(theme, "tie"s, 2.f).filename() == "tie-3x1.webp"); // Tie: prefer the wider variant
 }
 
 TEST_CASE("FrontendTheme::SelectLayoutFile")
@@ -55,15 +55,15 @@ TEST_CASE("FrontendTheme::SelectLayoutFile")
    touch(theme / "layout.webp"s); // Media files are not layouts
 
    float aspect = 0.f;
-   CHECK(FrontendTheme::SelectLayoutFile(theme, 16.f / 9.f, aspect).filename() == "layout-21x9.yaml"s);
+   CHECK(FrontendTheme::SelectLayoutFile(theme, 16.f / 9.f, aspect).filename() == "layout-21x9.yaml");
    CHECK(aspect == doctest::Approx(21.f / 9.f));
-   CHECK(FrontendTheme::SelectLayoutFile(theme, 0.5f, aspect).filename() == "layout-9x16.yaml"s);
+   CHECK(FrontendTheme::SelectLayoutFile(theme, 0.5f, aspect).filename() == "layout-9x16.yaml");
    CHECK(aspect == doctest::Approx(9.f / 16.f));
    // Between the two variants: the nearest ratio, even when narrower than the display
-   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.f, aspect).filename() == "layout-9x16.yaml"s);
-   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.5f, aspect).filename() == "layout-21x9.yaml"s);
+   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.f, aspect).filename() == "layout-9x16.yaml");
+   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.5f, aspect).filename() == "layout-21x9.yaml");
    // The unsuffixed file only applies when no ratio variant exists... it never does here
-   CHECK(FrontendTheme::SelectLayoutFile(theme, 4.f, aspect).filename() == "layout-21x9.yaml"s);
+   CHECK(FrontendTheme::SelectLayoutFile(theme, 4.f, aspect).filename() == "layout-21x9.yaml");
 }
 
 TEST_CASE("FrontendTheme::Discover")
@@ -83,7 +83,7 @@ TEST_CASE("FrontendTheme::Discover")
 
    const auto themes = FrontendTheme::Discover({ root });
    REQUIRE(themes.size() == 1);
-   CHECK(themes[0].name == "Alpha"s);
+   CHECK(themes[0].name == "Alpha");
    CHECK(themes[0].folder == root / "Alpha"s);
 }
 
@@ -91,11 +91,11 @@ TEST_CASE("FrontendTheme::Select")
 {
    using VPX::Frontend::FrontendTheme;
    const vector<FrontendTheme::Entry> themes { { "arcade"s, "a"s }, { "base"s, "b"s }, { "vertical-carousel"s, "c"s } };
-   CHECK(FrontendTheme::Select(themes, "vertical-carousel"s)->name == "vertical-carousel"s);
-   CHECK(FrontendTheme::Select(themes, ""s)->name == "base"s);
-   CHECK(FrontendTheme::Select(themes, "missing"s)->name == "base"s);
+   CHECK(FrontendTheme::Select(themes, "vertical-carousel"s)->name == "vertical-carousel");
+   CHECK(FrontendTheme::Select(themes, ""s)->name == "base");
+   CHECK(FrontendTheme::Select(themes, "missing"s)->name == "base");
    const vector<FrontendTheme::Entry> noBase { { "arcade"s, "a"s }, { "vertical-carousel"s, "c"s } };
-   CHECK(FrontendTheme::Select(noBase, ""s)->name == "arcade"s);
+   CHECK(FrontendTheme::Select(noBase, ""s)->name == "arcade");
    CHECK(FrontendTheme::Select({}, ""s) == nullptr);
 }
 
@@ -104,7 +104,7 @@ TEST_CASE("FrontendTheme::ParseLayout bundled vertical carousel theme")
    using VPX::Frontend::FrontendTheme;
    for (const string &file : { "layout-9x16.yaml"s, "layout-16x9.yaml"s })
    {
-      const std::filesystem::path path = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "frontend/vertical-carousel/"s + file);
+      const std::filesystem::path path = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "frontend/vertical-carousel/" + file);
       REQUIRE(FileExists(path));
       std::ifstream stream(path);
       std::stringstream buffer;
@@ -117,7 +117,7 @@ TEST_CASE("FrontendTheme::ParseLayout bundled vertical carousel theme")
          hasVerticalWheel |= element.type == FrontendTheme::Element::Type::Wheel && element.wheel.vertical && !element.showInAttract;
          hasPlayfield
             |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Playfield && element.showInAttract;
-         hasDescription |= element.type == FrontendTheme::Element::Type::Text && element.text.markdown.find("{description}"s) != string::npos && !element.showInAttract;
+         hasDescription |= element.type == FrontendTheme::Element::Type::Text && element.text.markdown.find("{description}") != string::npos && !element.showInAttract;
          allMediaShownInAttract &= element.type != FrontendTheme::Element::Type::Media || element.showInAttract;
          allTextHiddenInAttract &= element.type != FrontendTheme::Element::Type::Text || !element.showInAttract;
       }
@@ -197,7 +197,7 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
 
    REQUIRE(layout.elements[0].type == FrontendTheme::Element::Type::Media);
    CHECK(layout.elements[0].media.themeFile);
-   CHECK(layout.elements[0].media.source == "underlay-21x9.webp"s);
+   CHECK(layout.elements[0].media.source == "underlay-21x9.webp");
    CHECK(layout.elements[0].media.rect.w == doctest::Approx(1.f));
    CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Stretch);
    CHECK(layout.elements[0].showInAttract);
@@ -219,9 +219,9 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
    CHECK((pf.startTriggers & FrontendTheme::TriggerShow) == 0);
 
    REQUIRE(layout.elements[2].type == FrontendTheme::Element::Type::Text);
-   CHECK(layout.elements[2].text.fontFile == "myfont.ttf"s);
+   CHECK(layout.elements[2].text.fontFile == "myfont.ttf");
    CHECK(layout.elements[2].text.fontSize == doctest::Approx(0.04f));
-   CHECK(layout.elements[2].text.markdown == "**{title}**\n{manufacturer}"s);
+   CHECK(layout.elements[2].text.markdown == "**{title}**\n{manufacturer}");
    REQUIRE(layout.elements[2].text.color.has_value());
    CHECK((*layout.elements[2].text.color)[0] == doctest::Approx(0.667f));
    CHECK((*layout.elements[2].text.color)[3] == doctest::Approx(0.902f));
@@ -233,7 +233,7 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
    CHECK(layout.elements[2].text.padding[3] == doctest::Approx(0.02f));
    REQUIRE(layout.elements[2].text.emphasis.scale.has_value());
    CHECK(*layout.elements[2].text.emphasis.scale == doctest::Approx(0.9f));
-   CHECK(layout.elements[2].text.strong.fontFile == "builtin:bold"s);
+   CHECK(layout.elements[2].text.strong.fontFile == "builtin:bold");
    REQUIRE(layout.elements[2].text.strong.scale.has_value());
    CHECK(*layout.elements[2].text.strong.scale == doctest::Approx(1.1f));
    REQUIRE(layout.elements[2].text.headings[0].separator.has_value());
@@ -299,7 +299,7 @@ TEST_CASE("FrontendTheme::ParseLayout custom media type")
                                     "    source: table-type:CustomDisplay\n",
       layout));
    REQUIRE(layout.elements.size() == 1);
-   CHECK(layout.elements[0].media.source == "CustomDisplay"s);
+   CHECK(layout.elements[0].media.source == "CustomDisplay");
 }
 
 TEST_CASE("FrontendTheme::ParseLayout audio media")
@@ -316,11 +316,11 @@ TEST_CASE("FrontendTheme::ParseLayout audio media")
       layout));
    REQUIRE(layout.elements.size() == 2);
    CHECK(layout.elements[0].media.themeFile);
-   CHECK(layout.elements[0].media.source == "nav-left.ogg"s);
+   CHECK(layout.elements[0].media.source == "nav-left.ogg");
    CHECK(layout.elements[0].media.rect.w == doctest::Approx(0.f));
    CHECK((layout.elements[0].media.startTriggers & FrontendTheme::TriggerNavLeft) != 0);
    CHECK(!layout.elements[1].media.themeFile);
-   CHECK(layout.elements[1].media.source == "AudioEffect"s);
+   CHECK(layout.elements[1].media.source == "AudioEffect");
    CHECK(layout.elements[1].media.rect.w == doctest::Approx(0.f));
    CHECK((layout.elements[1].media.startTriggers & FrontendTheme::TriggerNavRight) != 0);
 }
@@ -413,12 +413,12 @@ TEST_CASE("FrontendTheme::ExpandTextTemplate")
    using VPX::Frontend::FrontendTheme;
    const auto resolve = [](const string &key, string &value)
    {
-      if (key == "present"s)
+      if (key == "present")
       {
-         value = "yes"s;
+         value = "yes";
          return true;
       }
-      if (key == "empty"s)
+      if (key == "empty")
       {
          value.clear();
          return true;
@@ -426,14 +426,14 @@ TEST_CASE("FrontendTheme::ExpandTextTemplate")
       return false;
    };
 
-   CHECK(FrontendTheme::ExpandTextTemplate("{#present}({present}){/present}"s, resolve) == "(yes)"s);
-   CHECK(FrontendTheme::ExpandTextTemplate("{#empty}({empty}){/empty}"s, resolve) == ""s);
-   CHECK(FrontendTheme::ExpandTextTemplate("a{empty}b"s, resolve) == "ab"s);
-   CHECK(FrontendTheme::ExpandTextTemplate("{#present}A{#empty}B{/empty}{#present}C{/present}{/present}"s, resolve) == "AC"s);
-   CHECK(FrontendTheme::ExpandTextTemplate("{unknown}"s, resolve) == "{unknown}"s);
-   CHECK(FrontendTheme::ExpandTextTemplate("{#present}abc"s, resolve) == "{#present}abc"s);
-   CHECK(FrontendTheme::ExpandTextTemplate("{/present}"s, resolve) == "{/present}"s);
-   CHECK(FrontendTheme::ExpandTextTemplate("one\n{#present}two\n{/present}{#empty}three\n{/empty}four"s, resolve) == "one\ntwo\nfour"s);
+   CHECK(FrontendTheme::ExpandTextTemplate("{#present}({present}){/present}"s, resolve) == "(yes)");
+   CHECK(FrontendTheme::ExpandTextTemplate("{#empty}({empty}){/empty}"s, resolve) == "");
+   CHECK(FrontendTheme::ExpandTextTemplate("a{empty}b"s, resolve) == "ab");
+   CHECK(FrontendTheme::ExpandTextTemplate("{#present}A{#empty}B{/empty}{#present}C{/present}{/present}"s, resolve) == "AC");
+   CHECK(FrontendTheme::ExpandTextTemplate("{unknown}"s, resolve) == "{unknown}");
+   CHECK(FrontendTheme::ExpandTextTemplate("{#present}abc"s, resolve) == "{#present}abc");
+   CHECK(FrontendTheme::ExpandTextTemplate("{/present}"s, resolve) == "{/present}");
+   CHECK(FrontendTheme::ExpandTextTemplate("one\n{#present}two\n{/present}{#empty}three\n{/empty}four"s, resolve) == "one\ntwo\nfour");
 }
 
 TEST_CASE("FrontendTheme::EvalWheelBand")
@@ -500,11 +500,11 @@ TEST_CASE("FrontendTheme::ParseLayout bundled theme")
          && element.media.fit == FrontendTheme::MediaElement::Fit::Cover && element.media.blur;
       if (element.type == FrontendTheme::Element::Type::Text)
       {
-         hasStyledInfo |= element.text.markdown.find("{#year}"s) != string::npos && element.text.color.has_value() && element.text.headings[0].scale.has_value()
+         hasStyledInfo |= element.text.markdown.find("{#year}") != string::npos && element.text.color.has_value() && element.text.headings[0].scale.has_value()
             && !element.text.background.has_value() && !element.showInAttract;
-         hasTitleFallback |= element.text.markdown.find("{#no-media:Logo}# {title}\n{/no-media:Logo}"s) != string::npos;
-         hasLogoTitle |= element.text.markdown.find("{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}"s) != string::npos;
-         hasFilenameAfterWheel |= seenWheel && element.text.markdown == "{table-filename}"s && element.text.rect.y == doctest::Approx(0.94f) && !element.showInAttract;
+         hasTitleFallback |= element.text.markdown.find("{#no-media:Logo}# {title}\n{/no-media:Logo}") != string::npos;
+         hasLogoTitle |= element.text.markdown.find("{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}") != string::npos;
+         hasFilenameAfterWheel |= seenWheel && element.text.markdown == "{table-filename}" && element.text.rect.y == doctest::Approx(0.94f) && !element.showInAttract;
       }
    }
    CHECK(hasWheel);
@@ -556,9 +556,9 @@ TEST_CASE("FrontendTheme::ParseLayout bundled cabinet theme")
          && element.media.source == TableCatalog::MediaType::Topper && element.media.fit == FrontendTheme::MediaElement::Fit::Stretch;
       if (element.type == FrontendTheme::Element::Type::Text)
       {
-         hasTitleFallback |= element.text.markdown.find("{#no-media:Logo}# {title}\n{/no-media:Logo}"s) != string::npos;
-         hasLogoTitle |= element.text.markdown.find("{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}"s) != string::npos && element.text.rect.h == doctest::Approx(0.66f);
-         hasFilename |= element.text.markdown == "{table-filename}"s && !element.showInAttract;
+         hasTitleFallback |= element.text.markdown.find("{#no-media:Logo}# {title}\n{/no-media:Logo}") != string::npos;
+         hasLogoTitle |= element.text.markdown.find("{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}") != string::npos && element.text.rect.h == doctest::Approx(0.66f);
+         hasFilename |= element.text.markdown == "{table-filename}" && !element.showInAttract;
       }
    }
    CHECK(!hasBlurredBackdrop);

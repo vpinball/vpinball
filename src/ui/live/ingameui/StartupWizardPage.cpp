@@ -723,7 +723,7 @@ void StartupWizardPage::CollectPanes(vector<InGameUIPane>& panes)
    {
       InGameUIPane pane;
       pane.placement = InGameUIPane::Placement::Header;
-      pane.id = "displayLayout"s;
+      pane.id = "displayLayout";
       pane.measure = [](float availW, float availH) { return ImVec2(availW, std::min(availH, std::max(180.f, availW * 0.32f))); };
       pane.render = [this](const ImVec4& rect) { RenderDisplayPreview(rect); };
       panes.push_back(std::move(pane));
@@ -732,7 +732,7 @@ void StartupWizardPage::CollectPanes(vector<InGameUIPane>& panes)
    {
       InGameUIPane pane;
       pane.placement = InGameUIPane::Placement::Header;
-      pane.id = "outputLayout"s;
+      pane.id = "outputLayout";
       pane.measure = [](float availW, float availH) { return ImVec2(availW, std::min(availH, std::max(180.f, availW * 0.38f))); };
       pane.render = [this, output = GetOutputStepOutput(m_step)](const ImVec4& rect) { RenderOutputPreview(output, rect); };
       panes.push_back(std::move(pane));

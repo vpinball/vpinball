@@ -34,7 +34,7 @@ namespace
       string label = (input.GetDeviceType(deviceId) == InputManager::DeviceType::Keyboard) ? "'"s : ""s;
       label += XRElementNameToFriendly(input.GetDeviceElementName(deviceId, elementId));
       if (input.GetDeviceType(deviceId) == InputManager::DeviceType::Keyboard)
-         label += "'"s;
+         label += '\'';
       if (reversed || threshold != 0.f)
          label += reversed ? std::format(" (<= {:.2f})", threshold) : std::format(" (>= {:.2f})", threshold);
       return label;
@@ -132,7 +132,7 @@ vector<InputDevicePage::ElementMapping> InputDevicePage::CollectElementMappings(
             if (member.GetDeviceId() != m_deviceId)
             {
                if (!chord.empty())
-                  chord += " and "s;
+                  chord += " and ";
                chord += ElementLabel(input, member);
             }
          for (const ButtonMapping& member : binding.buttons)
@@ -318,7 +318,7 @@ void InputDevicePage::AddElementComboItem(const ElementMapping& element, const v
       tooltip += "\nAlso triggers " + alsoTriggers.front();
    else if (!alsoTriggers.empty())
    {
-      tooltip += "\nAlso triggers:"s;
+      tooltip += "\nAlso triggers:";
       for (const string& also : alsoTriggers)
          tooltip += "\n- " + also;
    }
@@ -503,7 +503,7 @@ void InputDevicePage::CollectPanes(vector<InGameUIPane>& panes)
 
    InGameUIPane pane;
    pane.placement = InGameUIPane::Placement::Header;
-   pane.id = "deviceLayout"s;
+   pane.id = "deviceLayout";
    pane.measure = [this](float availW, float availH)
    {
       const float labelColW = min(availW * 0.16f, 160.f);

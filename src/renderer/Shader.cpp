@@ -2105,19 +2105,19 @@ void Shader::Load(const std::string& name)
       ReportError(e, -1, __FILE__, __LINE__);
       return;
    }
-   ankerl::unordered_dense::map<string, string>::iterator it = values.find("GLOBAL"s);
+   ankerl::unordered_dense::map<string, string>::iterator it = values.find("GLOBAL");
    string global = (it != values.end()) ? it->second : string();
 
-   it = values.find("VERTEX"s);
+   it = values.find("VERTEX");
    string vertex = global + ((it != values.end()) ? it->second : string());
 
-   it = values.find("GEOMETRY"s);
+   it = values.find("GEOMETRY");
    string geometry = global + ((it != values.end()) ? it->second : string());
 
-   it = values.find("FRAGMENT"s);
+   it = values.find("FRAGMENT");
    string fragment = global + ((it != values.end()) ? it->second : string());
 
-   it = values.find("TECHNIQUES"s);
+   it = values.find("TECHNIQUES");
    std::stringstream techniques((it != values.end()) ? it->second : string());
    if (techniques)
    {
@@ -2311,7 +2311,7 @@ void Shader::Load()
          {
             const string name = "Texture" + std::to_string(ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformIndex)].tex_unit);
             m_uniform_desc[static_cast<unsigned int>(uniformIndex)].tex_handle = m_shader->GetParameterByName(NULL, name.c_str());
-            if (param_desc.Semantic != nullptr && std::string(param_desc.Semantic).starts_with("TEXUNIT"s))
+            if (param_desc.Semantic != nullptr && std::string(param_desc.Semantic).starts_with("TEXUNIT"))
             {
                const int unit = ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformIndex)].tex_unit;
                assert(unit == atoi(param_desc.Semantic + 7));

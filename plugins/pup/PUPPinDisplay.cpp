@@ -354,7 +354,7 @@ void PUPPinDisplay::LabelSet(int screenNum, const string& LabelName, const strin
    pLabel->SetCaption(Caption);
    // PUP sets visibility for a normal caption only while that label's page is
    // current. The "`u`" caption is the exception: it can update visibility of any label.
-   const bool updateVisibility = (Caption == "`u`"s) || (pLabel->GetPagenum() == pScreen->GetPage());
+   const bool updateVisibility = (Caption == "`u`") || (pLabel->GetPagenum() == pScreen->GetPage());
    if (updateVisibility && !pLabel->IsAnimating())
       pLabel->SetVisible(Visible);
    pLabel->SetSpecial(Special);

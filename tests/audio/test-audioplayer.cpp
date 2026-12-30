@@ -147,8 +147,8 @@ TEST_CASE("Audio player")
       AudioPlayer player(""s, ""s, SNDCFG_SND3D2CH, SNDCFG_BG2CH, ""s, SNDCFG_SND3D2CH);
       CHECK(player.GetSoundMode3D() == SNDCFG_SND3D2CH);
       CHECK(player.GetBackglassMode() == SNDCFG_BG2CH);
-      CHECK(player.GetBackglassDeviceName() != "Error"s);
-      CHECK(player.GetPlayfieldDeviceName() != "Error"s);
+      CHECK(player.GetBackglassDeviceName() != "Error");
+      CHECK(player.GetPlayfieldDeviceName() != "Error");
 
       AudioPlayer::AudioStreamID stream = player.OpenAudioStream("test-stream", 44100, 2, true);
       REQUIRE(stream != nullptr);

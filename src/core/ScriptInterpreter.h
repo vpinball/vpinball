@@ -167,7 +167,7 @@ private:
       STDMETHOD(Print)(VARIANT *pvar) override;
 
    public:
-      DebuggerModule() { m_name = "Debug"s; }
+      DebuggerModule() { m_name = "Debug"; }
       IDispatch *GetIDispatch() final { return (IDispatch *)this; }
       const IDispatch *GetIDispatch() const final { return (const IDispatch *)this; }
 

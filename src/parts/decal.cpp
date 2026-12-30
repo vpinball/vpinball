@@ -61,7 +61,7 @@ Decal *Decal::CopyForPlay() const
 
 HRESULT Decal::Init(const float x, const float y, const bool fromMouseClick, const bool forPlay)
 {
-   m_name = "Decal"s;
+   m_name = "Decal";
    SetDefaults(fromMouseClick);
    m_d.m_vCenter.x = x;
    m_d.m_vCenter.y = y;

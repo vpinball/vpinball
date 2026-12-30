@@ -95,7 +95,7 @@ public:
          m_outputs.push_back(output);
       }
       if (m_outputs.empty() && m_initializationError.empty())
-         m_initializationError = "Capture specification does not resolve to any output window"s;
+         m_initializationError = "Capture specification does not resolve to any output window";
    }
 
    ~Impl()
@@ -607,7 +607,7 @@ public:
             result.frames = frames;
 
          if (!framesReady && result.error.empty())
-            result.error = "Failed to finalize the captured frame sequence"s;
+            result.error = "Failed to finalize the captured frame sequence";
          m_finalizeResults.push_back(result);
       }
       if (!m_spec.workDir.empty())

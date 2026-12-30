@@ -501,7 +501,7 @@ void PointOfViewSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
    if ((m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet) && (m_player->m_ptable->GetViewSetup().mMode == ViewLayoutMode::Window))
    {
       InGameUIPane pane;
-      pane.id = "cabinet"s;
+      pane.id = "cabinet";
       pane.measure = [](float availW, float availH)
       {
          const float spacing = ImGui::GetStyle().ItemSpacing.y;

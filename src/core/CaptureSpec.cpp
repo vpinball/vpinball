@@ -106,16 +106,16 @@ void CaptureSpec::ApplyToTable(PinTable* table) const
    tableSettings.SetPlayer_HapticVolume(0, true);
 
    ViewSetupID viewOverride = ViewSetupID::Count;
-   if (playfieldViewMode == "desktop"s)
+   if (playfieldViewMode == "desktop")
       viewOverride = ViewSetupID::Desktop;
-   else if (playfieldViewMode == "cabinet"s)
+   else if (playfieldViewMode == "cabinet")
       viewOverride = ViewSetupID::Cabinet;
-   else if (playfieldViewMode == "fullSingleScreen"s || playfieldViewMode == "fss"s)
+   else if (playfieldViewMode == "fullSingleScreen" || playfieldViewMode == "fss")
       viewOverride = ViewSetupID::FullSingleScreen;
    else
    {
       tableSettings.ResetPlayer_BGSet();
-      if (!playfieldViewMode.empty() && playfieldViewMode != "default"s && playfieldViewMode != "system"s)
+      if (!playfieldViewMode.empty() && playfieldViewMode != "default" && playfieldViewMode != "system")
       {
          PLOGW << "Unknown capture playfield view mode '" << playfieldViewMode << "', using the system play mode";
       }
@@ -138,9 +138,9 @@ CaptureSpec CaptureSpec::Load(const std::filesystem::path& filename)
    spec.table = ResolvePath(baseDir, GetPath(doc, "table"));
 
    const string mode = GetString(doc, "mode", "video");
-   if (mode == "still"s)
+   if (mode == "still")
       spec.mode = Mode::Still;
-   else if (mode == "video"s)
+   else if (mode == "video")
       spec.mode = Mode::Video;
    else
       throw std::runtime_error("Invalid capture mode '" + mode + '\'');
@@ -158,9 +158,9 @@ CaptureSpec CaptureSpec::Load(const std::filesystem::path& filename)
       spec.video.maxFrames = GetInt(*videoIt, "maxFrames", spec.video.maxFrames);
       spec.video.trimToLoop = GetBool(*videoIt, "trimToLoop", spec.video.trimToLoop);
       const string output = GetString(*videoIt, "output", "qoi-sequence");
-      if (output == "qoi-sequence"s)
+      if (output == "qoi-sequence")
          spec.video.output = VideoOutput::QoiSequence;
-      else if (output == "f4v"s)
+      else if (output == "f4v")
          spec.video.output = VideoOutput::F4v;
       else
          throw std::runtime_error("Invalid video output '" + output + '\'');
@@ -287,9 +287,9 @@ bool CaptureSpec::Validate(string& error) const
          if (display.file.empty())
             return fail("Missing output file for display '" + GetDisplayId(display.id) + '\'');
          const string extension = lowerCase(PathToUTF8(display.file.extension()));
-         if (mode == Mode::Still && extension != ".webp"s)
+         if (mode == Mode::Still && extension != ".webp")
             return fail("Still capture output for display '" + GetDisplayId(display.id) + "' must use the .webp extension");
-         if (mode == Mode::Video && video.output == VideoOutput::F4v && extension != ".f4v"s)
+         if (mode == Mode::Video && video.output == VideoOutput::F4v && extension != ".f4v")
             return fail("Video capture output for display '" + GetDisplayId(display.id) + "' must use the .f4v extension");
       }
       const std::filesystem::path outputKey = (sequence ? display.sequencePrefix : display.file).lexically_normal();
@@ -313,22 +313,22 @@ string CaptureSpec::GetDisplayId(DisplayId id)
 
 bool CaptureSpec::TryParseDisplayId(const string& value, DisplayId& id)
 {
-   if (value == "playfield"s)
+   if (value == "playfield")
    {
       id = DisplayId::Playfield;
       return true;
    }
-   if (value == "backglass"s)
+   if (value == "backglass")
    {
       id = DisplayId::Backglass;
       return true;
    }
-   if (value == "scoreview"s)
+   if (value == "scoreview")
    {
       id = DisplayId::ScoreView;
       return true;
    }
-   if (value == "topper"s)
+   if (value == "topper")
    {
       id = DisplayId::Topper;
       return true;

@@ -199,7 +199,7 @@ SphereCapture CaptureSpheres(const string& screenshot, const bool hdr)
    REQUIRE(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx"s, feedback)));
 
    REQUIRE(table->ImportImage(hdr ? WriteHDREnvironment() : WriteLDREnvironment(), "EnvMapTest"s) != nullptr);
-   table->m_envImage = "EnvMapTest"s;
+   table->m_envImage = "EnvMapTest";
    table->m_envEmissionScale = 1.f;
    table->m_lightEmissionScale = 0.f;
    table->m_lightAmbient = RGB(0, 0, 0);

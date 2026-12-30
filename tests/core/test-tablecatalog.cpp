@@ -100,11 +100,11 @@ TEST_CASE("TableCatalog")
 
    SUBCASE("entries are sorted by display title")
    {
-      CHECK(PathToUTF8(entries[0].tablePath.stem()) == "Attack From Mars v1.0"s);
-      CHECK(PathToUTF8(entries[1].tablePath.stem()) == "Congo"s);
-      CHECK(PathToUTF8(entries[2].tablePath.stem()) == "Funhouse Pack"s);
-      CHECK(PathToUTF8(entries[3].tablePath.stem()) == "Medieval Madness"s);
-      CHECK(PathToUTF8(entries[4].tablePath.stem()) == "The Addams Family"s);
+      CHECK(PathToUTF8(entries[0].tablePath.stem()) == "Attack From Mars v1.0");
+      CHECK(PathToUTF8(entries[1].tablePath.stem()) == "Congo");
+      CHECK(PathToUTF8(entries[2].tablePath.stem()) == "Funhouse Pack");
+      CHECK(PathToUTF8(entries[3].tablePath.stem()) == "Medieval Madness");
+      CHECK(PathToUTF8(entries[4].tablePath.stem()) == "The Addams Family");
    }
 
    SUBCASE("path scan defers info and media details")
@@ -116,7 +116,7 @@ TEST_CASE("TableCatalog")
       const TableCatalog::Entry* entry = nullptr;
       size_t index = 0;
       for (size_t i = 0; i < pathEntries.size(); ++i)
-         if (PathToUTF8(pathEntries[i].tablePath.stem()) == "Attack From Mars v1.0"s)
+         if (PathToUTF8(pathEntries[i].tablePath.stem()) == "Attack From Mars v1.0")
          {
             entry = &pathEntries[i];
             index = i;
@@ -124,14 +124,14 @@ TEST_CASE("TableCatalog")
       REQUIRE(entry != nullptr);
       CHECK(entry->hasInfoFile);
       CHECK(!entry->detailsLoaded);
-      CHECK(entry->title == "Attack From Mars v1.0"s);
+      CHECK(entry->title == "Attack From Mars v1.0");
       CHECK(entry->info.manufacturer.empty());
       CHECK(!entry->HasMedia(TableCatalog::MediaType::Playfield));
 
       pathCatalog.EnsureEntryDetails(index);
       CHECK(entry->detailsLoaded);
-      CHECK(entry->title == "Attack From Mars"s);
-      CHECK(entry->info.manufacturer == "Bally"s);
+      CHECK(entry->title == "Attack From Mars");
+      CHECK(entry->info.manufacturer == "Bally");
       CHECK(entry->HasMedia(TableCatalog::MediaType::Playfield));
    }
 
@@ -151,10 +151,10 @@ TEST_CASE("TableCatalog")
       for (TableCatalog::Entry entry : scannedEntries)
       {
          entry.detailsLoaded = true;
-         if (PathToUTF8(entry.tablePath.stem()) == "Congo"s)
-            entry.title = "Zebra"s;
-         else if (PathToUTF8(entry.tablePath.stem()) == "Attack From Mars v1.0"s)
-            entry.title = "Aardvark"s;
+         if (PathToUTF8(entry.tablePath.stem()) == "Congo")
+            entry.title = "Zebra";
+         else if (PathToUTF8(entry.tablePath.stem()) == "Attack From Mars v1.0")
+            entry.title = "Aardvark";
          entry.sortTitle = lowerCase(entry.title);
          details.push_back(std::move(entry));
       }
@@ -162,8 +162,8 @@ TEST_CASE("TableCatalog")
       REQUIRE(liveCatalog.GetEntries().size() == scannedEntries.size());
       CHECK(std::is_sorted(liveCatalog.GetEntries().begin(), liveCatalog.GetEntries().end(),
          [](const TableCatalog::Entry& a, const TableCatalog::Entry& b) { return a.sortTitle != b.sortTitle ? a.sortTitle < b.sortTitle : a.tablePath < b.tablePath; }));
-      CHECK(PathToUTF8(liveCatalog.GetEntries().front().tablePath.stem()) == "Attack From Mars v1.0"s);
-      CHECK(PathToUTF8(liveCatalog.GetEntries().back().tablePath.stem()) == "Congo"s);
+      CHECK(PathToUTF8(liveCatalog.GetEntries().front().tablePath.stem()) == "Attack From Mars v1.0");
+      CHECK(PathToUTF8(liveCatalog.GetEntries().back().tablePath.stem()) == "Congo");
 
       // Reapplying the same details must remain a cheap in-place update, without duplicates.
       liveCatalog.UpsertEntries(details);
@@ -174,7 +174,7 @@ TEST_CASE("TableCatalog")
    {
       size_t index = entries.size();
       for (size_t i = 0; i < entries.size(); ++i)
-         if (PathToUTF8(entries[i].tablePath.stem()) == "Attack From Mars v1.0"s)
+         if (PathToUTF8(entries[i].tablePath.stem()) == "Attack From Mars v1.0")
             index = i;
       REQUIRE(index < entries.size());
       writeFile(folderA / "medias"sv / "(Backglass) capture.f4v"s);
@@ -190,14 +190,14 @@ TEST_CASE("TableCatalog")
       const TableCatalog::Entry* entry = findByStem("Attack From Mars v1.0"s);
       REQUIRE(entry != nullptr);
       CHECK(!entry->detailsLoaded);
-      CHECK(entry->title == "Attack From Mars"s);
+      CHECK(entry->title == "Attack From Mars");
       CHECK(entry->HasMedia(TableCatalog::MediaType::Playfield));
 
       TableCatalog detailsCatalog;
       detailsCatalog.ScanPaths({ root });
       size_t detailsIndex = detailsCatalog.GetEntries().size();
       for (size_t i = 0; i < detailsCatalog.GetEntries().size(); ++i)
-         if (PathToUTF8(detailsCatalog.GetEntries()[i].tablePath.stem()) == "Attack From Mars v1.0"s)
+         if (PathToUTF8(detailsCatalog.GetEntries()[i].tablePath.stem()) == "Attack From Mars v1.0")
             detailsIndex = i;
       REQUIRE(detailsIndex < detailsCatalog.GetEntries().size());
       detailsCatalog.EnsureEntryDetails(detailsIndex);
@@ -206,7 +206,7 @@ TEST_CASE("TableCatalog")
       REQUIRE(entry != nullptr);
       CHECK(entry->detailsLoaded);
       CHECK(entry->HasMedia(TableCatalog::MediaType::Playfield));
-      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Backglass).filename()) == "(Backglass) capture.f4v"s);
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Backglass).filename()) == "(Backglass) capture.f4v");
    }
 
    SUBCASE("info file named after the folder is found and parsed")
@@ -215,21 +215,21 @@ TEST_CASE("TableCatalog")
       REQUIRE(entry != nullptr);
       CHECK(entry->hasInfoFile);
       CHECK(!entry->isPack);
-      CHECK(PathToUTF8(entry->infoPath.filename()) == "Attack From Mars (Bally 1995).info"s);
-      CHECK(entry->title == "Attack From Mars"s);
-      CHECK(entry->info.manufacturer == "Bally"s);
+      CHECK(PathToUTF8(entry->infoPath.filename()) == "Attack From Mars (Bally 1995).info");
+      CHECK(entry->title == "Attack From Mars");
+      CHECK(entry->info.manufacturer == "Bally");
       CHECK(entry->info.year == 1995);
       CHECK(entry->info.authors.size() == 2);
-      CHECK(entry->info.authors[1] == "Author Two"s);
-      CHECK(entry->info.vpsId == "afm_113"s);
-      CHECK(entry->info.ipdbId == "3781"s);
-      CHECK(entry->info.description == "The classic table"s);
+      CHECK(entry->info.authors[1] == "Author Two");
+      CHECK(entry->info.vpsId == "afm_113");
+      CHECK(entry->info.ipdbId == "3781");
+      CHECK(entry->info.description == "The classic table");
       CHECK(entry->user.rating == 9);
       CHECK(entry->user.favorite);
       CHECK(entry->user.startCount == 42);
       CHECK(entry->user.runTime == 3600);
       CHECK(entry->user.tags.size() == 2);
-      CHECK(entry->vpx.version == "1.0"s);
+      CHECK(entry->vpx.version == "1.0");
       CHECK(entry->vpx.startCount == 12);
    }
 
@@ -240,19 +240,19 @@ TEST_CASE("TableCatalog")
       CHECK(entry->HasMedia(TableCatalog::MediaType::Playfield));
       CHECK(entry->HasMedia(TableCatalog::MediaType::Wheel));
       CHECK(!entry->HasMedia(TableCatalog::MediaType::Backglass));
-      CHECK(PathToUTF8(entry->GetMedia("AudioLaunch"s).filename()) == "(AudioLaunch) intro.mp3"s);
-      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Audio).filename()) == "(Audio) music.ogg"s);
-      CHECK(PathToUTF8(entry->GetMedia("audioambience"s).filename()) == "(AudioAmbience) ambience.ogg"s);
+      CHECK(PathToUTF8(entry->GetMedia("AudioLaunch"s).filename()) == "(AudioLaunch) intro.mp3");
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Audio).filename()) == "(Audio) music.ogg");
+      CHECK(PathToUTF8(entry->GetMedia("audioambience"s).filename()) == "(AudioAmbience) ambience.ogg");
       CHECK(entry->HasMedia(TableCatalog::MediaType::Topper));
-      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) clip.mp4"s); // the video wins over the still
-      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::ScoreView).filename()) == "(ScoreView) score.mp4"s);
-      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Wheel).filename()) == "(Wheel) animated.png"s); // the animated image wins over the still
-      CHECK(PathToUTF8(entry->GetMedia("GameInfo"s).filename()) == "(GameInfo) clip.f4v"s);
-      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Topper).filename()) == "(Topper) clip.mp4"s);
-      CHECK(PathToUTF8(entry->GetMedia("Other"s).filename()) == "(Other) alt.apng"s);
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) clip.mp4"); // the video wins over the still
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::ScoreView).filename()) == "(ScoreView) score.mp4");
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Wheel).filename()) == "(Wheel) animated.png"); // the animated image wins over the still
+      CHECK(PathToUTF8(entry->GetMedia("GameInfo"s).filename()) == "(GameInfo) clip.f4v");
+      CHECK(PathToUTF8(entry->GetMedia(TableCatalog::MediaType::Topper).filename()) == "(Topper) clip.mp4");
+      CHECK(PathToUTF8(entry->GetMedia("Other"s).filename()) == "(Other) alt.apng");
       REQUIRE(entry->FindMedia("customdisplay") != nullptr);
-      CHECK(entry->FindMedia("customdisplay")->type == "CustomDisplay"s);
-      CHECK(PathToUTF8(entry->GetMedia("CUSTOMDISPLAY").filename()) == "(CustomDisplay) custom.png"s);
+      CHECK(entry->FindMedia("customdisplay")->type == "CustomDisplay");
+      CHECK(PathToUTF8(entry->GetMedia("CUSTOMDISPLAY").filename()) == "(CustomDisplay) custom.png");
    }
 
    SUBCASE("table and folder name matches are preferred for shared media folders")
@@ -272,16 +272,16 @@ TEST_CASE("TableCatalog")
       const TableCatalog::Entry* tableTwo = nullptr;
       for (const TableCatalog::Entry& entry : matchCatalog.GetEntries())
       {
-         if (PathToUTF8(entry.tablePath.stem()) == "Table One"s)
+         if (PathToUTF8(entry.tablePath.stem()) == "Table One")
             tableOne = &entry;
-         else if (PathToUTF8(entry.tablePath.stem()) == "Table Two"s)
+         else if (PathToUTF8(entry.tablePath.stem()) == "Table Two")
             tableTwo = &entry;
       }
       REQUIRE(tableOne != nullptr);
       REQUIRE(tableTwo != nullptr);
-      CHECK(PathToUTF8(tableTwo->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) table two.png"s);
-      CHECK(PathToUTF8(tableOne->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) Shared.mp4"s);
-      CHECK(PathToUTF8(tableOne->GetMedia(TableCatalog::MediaType::Wheel).filename()) == "(Wheel) Shared.png"s);
+      CHECK(PathToUTF8(tableTwo->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) table two.png");
+      CHECK(PathToUTF8(tableOne->GetMedia(TableCatalog::MediaType::Playfield).filename()) == "(Playfield) Shared.mp4");
+      CHECK(PathToUTF8(tableOne->GetMedia(TableCatalog::MediaType::Wheel).filename()) == "(Wheel) Shared.png");
    }
 
    SUBCASE("animated images are detected by their content")
@@ -299,7 +299,7 @@ TEST_CASE("TableCatalog")
       const TableCatalog::Entry* entry = findByStem("Medieval Madness"s);
       REQUIRE(entry != nullptr);
       CHECK(entry->hasInfoFile);
-      CHECK(PathToUTF8(entry->infoPath.filename()) == "Medieval Madness.info"s);
+      CHECK(PathToUTF8(entry->infoPath.filename()) == "Medieval Madness.info");
       CHECK(entry->info.year == 1997); // year given as a string still parses
    }
 
@@ -308,8 +308,8 @@ TEST_CASE("TableCatalog")
       const TableCatalog::Entry* entry = findByStem("Congo"s);
       REQUIRE(entry != nullptr);
       CHECK(!entry->hasInfoFile);
-      CHECK(entry->title == "Congo"s);
-      CHECK(PathToUTF8(entry->infoPath.filename()) == "Congo.info"s);
+      CHECK(entry->title == "Congo");
+      CHECK(PathToUTF8(entry->infoPath.filename()) == "Congo.info");
    }
 
    SUBCASE("folder and archive VPZ packs are discovered")
@@ -327,10 +327,10 @@ TEST_CASE("TableCatalog")
       const TableCatalog::Entry* entry = findByStem("Attack From Mars v1.0"s);
       REQUIRE(entry != nullptr);
       TableCatalog::Entry edited = *entry;
-      edited.info.title = "Attack From Mars (Remastered)"s;
-      edited.info.description = "Edited description"s;
+      edited.info.title = "Attack From Mars (Remastered)";
+      edited.info.description = "Edited description";
       edited.info.authors = { "New Author"s };
-      edited.info.manufacturer = "Midway"s;
+      edited.info.manufacturer = "Midway";
       edited.info.year = 1996;
       edited.user.rating = 7;
       edited.user.favorite = false;
@@ -341,20 +341,20 @@ TEST_CASE("TableCatalog")
       reloaded.infoPath = entry->infoPath;
       reloaded.hasInfoFile = true;
       TableCatalog::ReadInfoFile(reloaded);
-      CHECK(reloaded.info.title == "Attack From Mars (Remastered)"s);
-      CHECK(reloaded.info.description == "Edited description"s);
+      CHECK(reloaded.info.title == "Attack From Mars (Remastered)");
+      CHECK(reloaded.info.description == "Edited description");
       CHECK(reloaded.info.authors.size() == 1);
-      CHECK(reloaded.info.manufacturer == "Midway"s);
+      CHECK(reloaded.info.manufacturer == "Midway");
       CHECK(reloaded.info.year == 1996);
-      CHECK(reloaded.info.vpsId == "afm_113"s);
+      CHECK(reloaded.info.vpsId == "afm_113");
       CHECK(reloaded.user.rating == 7);
       CHECK(!reloaded.user.favorite);
       CHECK(reloaded.user.tags.size() == 1);
       // Engine maintained stats are preserved, not written back
-      CHECK(reloaded.vpx.version == "1.0"s);
+      CHECK(reloaded.vpx.version == "1.0");
       CHECK(reloaded.vpx.startCount == 12);
       CHECK(reloaded.user.startCount == 42);
-      CHECK(reloaded.user.lastRun == "2024-05-01T10:00:00Z"s);
+      CHECK(reloaded.user.lastRun == "2024-05-01T10:00:00Z");
    }
 
    SUBCASE("info file is created when missing")
@@ -363,12 +363,12 @@ TEST_CASE("TableCatalog")
       REQUIRE(entry != nullptr);
       REQUIRE(!entry->hasInfoFile);
       TableCatalog::Entry edited = *entry;
-      edited.info.title = "Congo (Williams 1995)"s;
+      edited.info.title = "Congo (Williams 1995)";
       REQUIRE(TableCatalog::SaveInfoFile(edited));
       TableCatalog::Entry reloaded;
       reloaded.infoPath = entry->infoPath;
       TableCatalog::ReadInfoFile(reloaded);
-      CHECK(reloaded.info.title == "Congo (Williams 1995)"s);
+      CHECK(reloaded.info.title == "Congo (Williams 1995)");
    }
 
    SUBCASE("path scanning reports incremental entry counts and cache folders")
@@ -449,13 +449,13 @@ TEST_CASE("TableCatalog")
       REQUIRE(unchanged != nullptr);
       REQUIRE(modified != nullptr);
       CHECK(unchanged->detailsLoaded);
-      CHECK(unchanged->title == "Attack From Mars"s);
+      CHECK(unchanged->title == "Attack From Mars");
       CHECK(!modified->detailsLoaded);
-      CHECK(modified->title == "Medieval Madness"s);
+      CHECK(modified->title == "Medieval Madness");
       CHECK(modified->info.manufacturer.empty());
 
       vector<TableCatalog::Entry> withoutCongo = scanned.GetEntries();
-      std::erase_if(withoutCongo, [](const TableCatalog::Entry& entry) { return PathToUTF8(entry.tablePath.stem()) == "Congo"s; });
+      std::erase_if(withoutCongo, [](const TableCatalog::Entry& entry) { return PathToUTF8(entry.tablePath.stem()) == "Congo"; });
       liveCatalog.ReconcileEntries(withoutCongo);
       CHECK(findLive("Congo"s) == nullptr);
       CHECK(findLive("Medieval Madness"s) != nullptr);

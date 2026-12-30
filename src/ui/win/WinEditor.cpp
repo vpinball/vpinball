@@ -1061,7 +1061,7 @@ void WinEditor::LoadFileName(const std::filesystem::path &filename)
       SetFocus();
 
       const string &audit = ppt->m_table->AuditTable(true);
-      if (audit.find(". Error:"s) != std::string::npos)
+      if (audit.find(". Error:") != std::string::npos)
       {
          InfoDialog info("This table contains error(s) that need to be fixed to ensure correct play.\r\n\r\n" + audit);
          info.DoModal(GetHwnd());

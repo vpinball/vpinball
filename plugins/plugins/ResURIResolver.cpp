@@ -342,7 +342,7 @@ const StateDef *ResURIResolver::FindStateDef(const string &link, const std::vect
    if (endpoint == 0 || uri.path != "/state")
       return nullptr;
 
-   const auto grpPart = uri.query.find("group"s);
+   const auto grpPart = uri.query.find("group");
    int group = 0;
    if (grpPart == uri.query.end() || !try_parse_int(grpPart->second, group))
       return nullptr;
@@ -352,14 +352,14 @@ const StateDef *ResURIResolver::FindStateDef(const string &link, const std::vect
       return nullptr;
 
    int mapping = 0;
-   if (const auto mappingPart = uri.query.find("mapping"s); mappingPart != uri.query.end() && try_parse_int(mappingPart->second, mapping))
+   if (const auto mappingPart = uri.query.find("mapping"); mappingPart != uri.query.end() && try_parse_int(mappingPart->second, mapping))
    {
       // Select by group + mapping
       for (unsigned int i = 0; i < stateBlock->nStates; i++)
          if (const StateDef &def = stateBlock->stateDefs[i]; def.mappingId == mapping)
             return &def;
    }
-   else if (const auto namePart = uri.query.find("name"s); namePart != uri.query.end())
+   else if (const auto namePart = uri.query.find("name"); namePart != uri.query.end())
    {
       // Select by group + name
       const string name = namePart->second;
@@ -408,14 +408,14 @@ ResURIResolver::SegDisplayState ResURIResolver::GetSegDisplayState(const string 
          if (uri.path == "/seg")
          {
             int resId = 0;
-            if (auto resIdPart = uri.query.find("id"s); resIdPart != uri.query.end() && try_parse_int(resIdPart->second, resId))
+            if (auto resIdPart = uri.query.find("id"); resIdPart != uri.query.end() && try_parse_int(resIdPart->second, resId))
             {
                auto segSrc = std::ranges::find_if(sources.begin(), sources.end(), [endpoint, resId](const SegSrcId &src) { return src.id.endpointId == endpoint && src.id.resId == resId; });
                const SegSrcId *segSource = segSrc == sources.end() ? nullptr : std::to_address(segSrc);
                if (segSource)
                {
                   int subId = 0;
-                  if (auto subIdPart = uri.query.find("sub"s); subIdPart != uri.query.end())
+                  if (auto subIdPart = uri.query.find("sub"); subIdPart != uri.query.end())
                   {
                      if (try_parse_int(subIdPart->second, subId) && subId >= 0 && subId < static_cast<int>(segSource->nElements))
                      {
@@ -501,10 +501,10 @@ ResURIResolver::DisplayState ResURIResolver::GetDisplayState(const string &link)
          else if ((uri.scheme == "ctrl") && (uri.path == "/display"))
          {
             std::vector<DisplaySrcId> filteredSources;
-            if (auto dmdOnlyPart = uri.query.find("dmd_only"s); dmdOnlyPart != uri.query.end())
+            if (auto dmdOnlyPart = uri.query.find("dmd_only"); dmdOnlyPart != uri.query.end())
             {
                // dmd_only selects the dot-matrix families, dmd_only=0 selects the CRT/LCD screens
-               const bool dmdOnly = dmdOnlyPart->second != "0"s;
+               const bool dmdOnly = dmdOnlyPart->second != "0";
                std::copy_if(sources.begin(), sources.end(), std::back_inserter(filteredSources),
                   [dmdOnly](const DisplaySrcId &source)
                   {
@@ -528,7 +528,7 @@ ResURIResolver::DisplayState ResURIResolver::GetDisplayState(const string &link)
                if (plugin)
                {
                   int resId = 0;
-                  if (auto resIdPart = uri.query.find("id"s); resIdPart != uri.query.end() && try_parse_int(resIdPart->second, resId))
+                  if (auto resIdPart = uri.query.find("id"); resIdPart != uri.query.end() && try_parse_int(resIdPart->second, resId))
                   {
                      auto source = std::ranges::find_if(filteredSources, [plugin, resId](const DisplaySrcId &cd) { return cd.id.endpointId == plugin && cd.id.resId == resId; });
                      if (source != filteredSources.end())

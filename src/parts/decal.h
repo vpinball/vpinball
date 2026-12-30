@@ -50,7 +50,7 @@ public:
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
    HRESULT FireDispID(const DISPID dispid, DISPPARAMS * const pdispparams) final;
 #endif
-   Decal() { m_name = "Decal"s; }
+   Decal() { m_name = "Decal"; }
    virtual ~Decal();
 
    BEGIN_COM_MAP(Decal)

@@ -288,7 +288,7 @@ TEST_CASE("Input action mapping strings")
    {
       Settings settings;
       InputAction action(&manager, "Stored"s, "Stored"s, "Key;1"s, [](InputAction&, bool, bool) { });
-      CHECK(action.GetStoredMappingString(settings) == "Key;1"s);
+      CHECK(action.GetStoredMappingString(settings) == "Key;1");
 
       action.SetMapping("Key;2"s);
       action.SaveMapping(settings);

@@ -161,13 +161,13 @@ void NudgeHandler::RemoveSensor(int index) {
          for (const auto id : Settings::GetRegistry().GetPropertyIds())
          {
             const VPX::Properties::PropertyDef* propDef = Settings::GetRegistry().GetProperty(id);
-            if (propDef->m_groupId == "Input"s && propDef->m_propId.starts_with(prepend))
+            if (propDef->m_groupId == "Input" && propDef->m_propId.starts_with(prepend))
             {
                const string newId = std::format("Mapping.Nudge{}.{}", i - 1, propDef->m_propId.substr(prependLen));
                for (const auto idNew : Settings::GetRegistry().GetPropertyIds())
                {
                   const VPX::Properties::PropertyDef* propDef = Settings::GetRegistry().GetProperty(idNew);
-                  if (propDef->m_groupId == "Input"s && propDef->m_propId == newId)
+                  if (propDef->m_groupId == "Input" && propDef->m_propId == newId)
                   {
                      switch (Settings::GetRegistry().GetStoreType(propDef->m_type))
                      {

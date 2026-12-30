@@ -139,7 +139,7 @@ public:
 
    STDMETHOD(PushNotification)(/*[in]*/ BSTR message, /*[in]*/ LONG durationMs, /*[in]*/ LONG reuseId, /*[out, retval]*/ LONG *pVal);
 
-   ScriptGlobalTable() { m_name = "Global"s; }
+   ScriptGlobalTable() { m_name = "Global"; }
    void Init(PinTable *pt);
    ~ScriptGlobalTable();
 

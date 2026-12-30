@@ -48,14 +48,14 @@ void StereoSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
    {
       InGameUIPane pane;
       pane.placement = InGameUIPane::Placement::Modal;
-      pane.id = "calibration"s;
+      pane.id = "calibration";
       pane.render = [this](const ImVec4&) { UpdateAnaglyphCalibrationModal(); };
       panes.push_back(std::move(pane));
    }
    else
    {
       InGameUIPane pane;
-      pane.id = "anaglyphInfo"s;
+      pane.id = "anaglyphInfo";
       pane.measure = [](float availW, float availH)
       {
          const ImGuiStyle& style = ImGui::GetStyle();

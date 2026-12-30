@@ -336,12 +336,12 @@ private:
       } identified;
       const int nAxis = SDL_GetNumJoystickAxes(joystick);
       string joyName; // Sadly, we do not have a way to easily give a user friendly name when there are multiple devices of the same class, so we use serial number
-      if (sdlJoyName.starts_with("mjrnet Pinscape Controller"s) && nAxis >= 6)
+      if (sdlJoyName.starts_with("mjrnet Pinscape Controller") && nAxis >= 6)
       { // Pinscape & Pinscape Pico
          identified = PINSCAPE;
          joyName = std::format("{} #{}", sdlJoyName, nameIndex);
       }
-      else if (sdlJoyName.starts_with("Arcade VPX Wired Ctrl-KMD"s) && nAxis >= 6)
+      else if (sdlJoyName.starts_with("Arcade VPX Wired Ctrl-KMD") && nAxis >= 6)
       { // Arcade2TV-XR
          identified = ARCADE2TV_XR_PINBALL;
          joyName = std::format("Arcade2TV-XR #{}", idIndex);

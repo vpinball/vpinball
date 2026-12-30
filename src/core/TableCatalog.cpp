@@ -47,12 +47,12 @@ bool IsTextureCacheFolder(const std::filesystem::path& path)
       const string name = lowerCase(PathToUTF8(it->path().filename()));
       if (it->is_symlink(ec))
          return false;
-      if (name == "used_textures.xml"s || name == "last_played"s)
+      if (name == "used_textures.xml" || name == "last_played")
       {
          if (!it->is_regular_file(ec))
             return false;
       }
-      else if (name == "textures"s && it->is_directory(ec))
+      else if (name == "textures" && it->is_directory(ec))
       {
          for (std::filesystem::directory_iterator tex(it->path(), ec), texEnd; tex != texEnd; tex.increment(ec))
             if (ec || tex->is_symlink(ec) || !tex->is_regular_file(ec))
@@ -95,7 +95,7 @@ vector<std::filesystem::path> FindTextureCacheContainers(const vector<std::files
          if (!assetFolders.contains(folderName))
             continue;
          it.disable_recursion_pending();
-         if (folderName == "cache"s)
+         if (folderName == "cache")
             containers.push_back(it->path());
       }
    }
@@ -186,13 +186,13 @@ bool TableCatalog::IsTablePath(const std::filesystem::path& path, bool* isPack)
       return FileExists(path / "manifest.json"s);
    }
    const string extension = lowerCase(PathToUTF8(path.extension()));
-   if (extension == ".vpx"s)
+   if (extension == ".vpx")
    {
       if (isPack != nullptr)
          *isPack = false;
       return true;
    }
-   if (extension == ".vpz"s)
+   if (extension == ".vpz")
    {
       if (isPack != nullptr)
          *isPack = true;
@@ -214,7 +214,7 @@ std::filesystem::path TableCatalog::FindInfoFile(
    // File named after the folder containing the table (inside the folder for a folder pack)
    const std::filesystem::path folder = isFolderPack ? tablePath : tablePath.parent_path();
    std::filesystem::path fn = folder.filename();
-   fn += ".info"s;
+   fn += ".info";
    if (const auto it = folderFiles.find(lowerCase(PathToUTF8(fn))); it != folderFiles.end())
       return it->second;
    if (isFolderPack)
@@ -230,7 +230,7 @@ std::filesystem::path TableCatalog::GetDefaultInfoPath(const std::filesystem::pa
    if (std::filesystem::is_directory(tablePath, ec))
    {
       std::filesystem::path fn = tablePath.filename();
-      fn += ".info"s;
+      fn += ".info";
       return tablePath / fn;
    }
    std::filesystem::path infoPath = tablePath;
@@ -244,7 +244,7 @@ std::filesystem::path TableCatalog::GetDefaultInfoPath(const std::filesystem::pa
 static bool SniffApng(const std::filesystem::path& path)
 {
    const string extension = lowerCase(PathToUTF8(path.extension()));
-   if (extension != ".png"s && extension != ".apng"s)
+   if (extension != ".png" && extension != ".apng")
       return false;
    std::ifstream file(path, std::ios::binary);
    if (!file.is_open())
@@ -475,9 +475,9 @@ void TableCatalog::ScanFolder(const std::filesystem::path& folder, vector<Entry>
                const string lname = lowerCase(name);
                if (name.starts_with('.') || assetFolders.contains(lname))
                {
-                  if (lname == "cache"s && cacheFolders != nullptr)
+                  if (lname == "cache" && cacheFolders != nullptr)
                      cacheFolders->push_back(path);
-                  if (lname == "medias"s && mediaDir.empty())
+                  if (lname == "medias" && mediaDir.empty())
                      mediaDir = path;
                }
                else if (FileExists(path / "manifest.json"s))
@@ -488,9 +488,9 @@ void TableCatalog::ScanFolder(const std::filesystem::path& folder, vector<Entry>
             else if (it->is_regular_file(ec))
             {
                const string extension = lowerCase(PathToUTF8(path.extension()));
-               if (extension == ".vpx"s || extension == ".vpz"s)
+               if (extension == ".vpx" || extension == ".vpz")
                   tables.push_back(path);
-               else if (extension == ".info"s)
+               else if (extension == ".info")
                   files[lowerCase(name)] = path;
             }
          }
@@ -506,7 +506,7 @@ void TableCatalog::ScanFolder(const std::filesystem::path& folder, vector<Entry>
       {
          try
          {
-            entries.push_back(BuildEntry(table, lowerCase(PathToUTF8(table.extension())) == ".vpz"s, files, mediaDir));
+            entries.push_back(BuildEntry(table, lowerCase(PathToUTF8(table.extension())) == ".vpz", files, mediaDir));
          }
          catch (const std::exception& e)
          {
@@ -1158,7 +1158,7 @@ void TableCatalog::ReadInfoFile(Entry& entry)
       return list;
    };
 
-   if (const auto info = doc.find("Info"s); info != doc.end() && info->is_object())
+   if (const auto info = doc.find("Info"); info != doc.end() && info->is_object())
    {
       entry.info.title = asString(info->value("Title"s, nlohmann::ordered_json()));
       entry.info.description = asString(info->value("Description"s, nlohmann::ordered_json()));
@@ -1171,7 +1171,7 @@ void TableCatalog::ReadInfoFile(Entry& entry)
          entry.title = entry.info.title;
    }
 
-   if (const auto user = doc.find("User"s); user != doc.end() && user->is_object())
+   if (const auto user = doc.find("User"); user != doc.end() && user->is_object())
    {
       entry.user.rating = static_cast<int>(asInt(user->value("Rating"s, nlohmann::ordered_json())));
       const auto favorite = user->value("Favorite"s, nlohmann::ordered_json());
@@ -1182,7 +1182,7 @@ void TableCatalog::ReadInfoFile(Entry& entry)
       entry.user.tags = asStringList(user->value("Tags"s, nlohmann::ordered_json()));
    }
 
-   if (const auto vpx = doc.find("VPX"s); vpx != doc.end() && vpx->is_object())
+   if (const auto vpx = doc.find("VPX"); vpx != doc.end() && vpx->is_object())
    {
       entry.vpx.version = asString(vpx->value("Version"s, nlohmann::ordered_json()));
       entry.vpx.lastRun = asString(vpx->value("LastRun"s, nlohmann::ordered_json()));

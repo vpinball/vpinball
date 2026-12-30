@@ -98,7 +98,7 @@ void PlungerSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
    InGameUIPage::CollectPanes(panes);
 
    InGameUIPane pane;
-   pane.id = "plungerPlots"s;
+   pane.id = "plungerPlots";
    pane.measure = [](float availW, float availH) { return ImVec2(availW, 200.f); };
    pane.render = [this](const ImVec4& rect) { RenderPlungerPlots(rect); };
    panes.push_back(std::move(pane));

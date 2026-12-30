@@ -247,7 +247,7 @@ void PINMAMECALLBACK OnLogMessage(PINMAME_LOG_LEVEL logLevel, const char* format
       string buffer(size + 1, '\0');
       vsnprintf(buffer.data(), size + 1, format, args);
       buffer.pop_back(); // remove null terminator
-      if (buffer.starts_with("Average FPS:"s))
+      if (buffer.starts_with("Average FPS:"))
       {
          // Skip as the FPS does not correspond to anything here
       }

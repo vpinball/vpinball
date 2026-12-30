@@ -110,7 +110,7 @@ void LoadingUIController::BeginStartupLoadingScreen(Player& host)
 #endif
    m_isLoading = true;
    m_isStartupLoading = true;
-   m_startupLoadingPhase = "Initializing physics"s;
+   m_startupLoadingPhase = "Initializing physics";
    if (host.m_playMode != Player::PlayMode::CaptureAttract && !host.m_liveUI->m_inGameUI.IsOpened())
       host.m_liveUI->m_inGameUI.Open("progress/preparing"s);
    host.m_playfieldWnd->Show();

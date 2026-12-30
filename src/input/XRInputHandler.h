@@ -89,19 +89,19 @@ public:
          };
          string prefix;
          string name = path;
-         if (name.starts_with("/user/hand/left/"s))
+         if (name.starts_with("/user/hand/left/"))
          {
-            prefix = "Left "s;
+            prefix = "Left ";
             name = name.substr(16);
          }
-         else if (name.starts_with("/user/hand/right/"s))
+         else if (name.starts_with("/user/hand/right/"))
          {
-            prefix = "Right "s;
+            prefix = "Right ";
             name = name.substr(17);
          }
-         if (name.starts_with("input/"s))
+         if (name.starts_with("input/"))
             name = name.substr(6);
-         else if (name.starts_with("output/"s))
+         else if (name.starts_with("output/"))
             name = name.substr(7);
          for (const auto& [p, n] : names)
             if (name == p)

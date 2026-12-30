@@ -45,14 +45,14 @@ TEST_CASE("CaptureSpec")
       spec.progressEvents = true;
       spec.skipEmptyAncillaryDisplays = true;
       spec.startupWaitSeconds = 7;
-      spec.playfieldViewMode = "cabinet"s;
+      spec.playfieldViewMode = "cabinet";
       spec.workDir = dir / "work";
       spec.video.fps = 24;
       spec.video.maxFrames = 48;
       spec.video.trimToLoop = false;
       spec.video.output = CaptureSpec::VideoOutput::F4v;
       spec.video.crf = 18;
-      spec.video.preset = "fast"s;
+      spec.video.preset = "fast";
 
       CaptureSpec::Display playfield;
       playfield.id = CaptureSpec::DisplayId::Playfield;
@@ -75,14 +75,14 @@ TEST_CASE("CaptureSpec")
       CHECK(loaded.progressEvents);
       CHECK(loaded.skipEmptyAncillaryDisplays);
       CHECK(loaded.startupWaitSeconds == 7);
-      CHECK(loaded.playfieldViewMode == "cabinet"s);
+      CHECK(loaded.playfieldViewMode == "cabinet");
       CHECK(loaded.workDir == spec.workDir);
       CHECK(loaded.video.fps == 24);
       CHECK(loaded.video.maxFrames == 48);
       CHECK_FALSE(loaded.video.trimToLoop);
       CHECK(loaded.video.output == CaptureSpec::VideoOutput::F4v);
       CHECK(loaded.video.crf == 18);
-      CHECK(loaded.video.preset == "fast"s);
+      CHECK(loaded.video.preset == "fast");
       REQUIRE(loaded.displays.size() == 2);
       CHECK(loaded.displays[0].id == CaptureSpec::DisplayId::Playfield);
       CHECK(loaded.displays[0].width == 1280);
@@ -128,7 +128,7 @@ TEST_CASE("CaptureSpec")
       REQUIRE(table->GetViewMode() == ViewSetupID::Desktop);
 
       CaptureSpec spec;
-      spec.playfieldViewMode = "system"s;
+      spec.playfieldViewMode = "system";
       spec.ApplyToTable(table);
       const ViewSetupID systemViewMode = table->GetViewMode();
 
@@ -163,7 +163,7 @@ TEST_CASE("CaptureSpec")
       spec.displays.pop_back();
       CHECK(spec.Validate(error));
 
-      display.file = "playfield.png"s;
+      display.file = "playfield.png";
       spec.displays[0].file = display.file;
       CHECK_FALSE(spec.Validate(error)); // Still images are encoded as WebP
 
@@ -171,10 +171,10 @@ TEST_CASE("CaptureSpec")
       spec.displays[0].file = display.file;
       spec.mode = CaptureSpec::Mode::Video;
       spec.video.output = CaptureSpec::VideoOutput::F4v;
-      spec.video.preset = "invalid"s;
+      spec.video.preset = "invalid";
       CHECK_FALSE(spec.Validate(error));
 
-      spec.video.preset = "medium"s;
+      spec.video.preset = "medium";
       CHECK_FALSE(spec.Validate(error)); // F4V outputs must use the .f4v extension
 
       spec.displays[0].file = "playfield.f4v"s;

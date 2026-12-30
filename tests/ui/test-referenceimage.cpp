@@ -336,12 +336,12 @@ TEST_CASE("Reference image flasher")
       }
       {
          Flasher *const f = makeRefImage();
-         f->m_d.m_szLightmap = "lm"s; // Driven by a lightmap
+         f->m_d.m_szLightmap = "lm"; // Driven by a lightmap
          CHECK_FALSE(ReferenceImageOp::IsReferenceImage(f));
       }
       {
          Flasher *const f = makeRefImage();
-         f->m_d.m_stateSrcLink = "state"s; // Driven by a plugin state source
+         f->m_d.m_stateSrcLink = "state"; // Driven by a plugin state source
          CHECK_FALSE(ReferenceImageOp::IsReferenceImage(f));
       }
    }

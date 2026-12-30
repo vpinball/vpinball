@@ -75,7 +75,7 @@ namespace
 
    bool IsBlueprintExportExtension(const string &extension)
    {
-      return extension == ".png"s || extension == ".bmp"s || extension == ".tga"s || extension == ".tif"s || extension == ".tiff"s || extension == ".webp"s || extension == ".svg"s;
+      return extension == ".png" || extension == ".bmp" || extension == ".tga" || extension == ".tif" || extension == ".tiff" || extension == ".webp" || extension == ".svg";
    }
 
 }
@@ -440,10 +440,11 @@ void EditorUI::SaveTableAs()
          {
             std::filesystem::path path = PathFromUTF8(filelist[0]);
             const string extension = lowerCase(PathToUTF8(path.extension()));
-            if (extension != ".vpx"s && extension != ".vpz"s)
+            if (extension != ".vpx" && extension != ".vpz")
             {
                const int format = (filter >= 0 && filter < 2) ? filter : 0;
-               path += "."s + res->filters[format].pattern;
+               path += '.';
+               path += res->filters[format].pattern;
             }
             *res->result = PathToUTF8(path);
          }
@@ -767,7 +768,7 @@ void EditorUI::StartFileOp(std::unique_ptr<AsyncFileOp> op)
             {
                if (fileOp->type == AsyncFileOp::Type::NewTable)
                {
-                  table->m_title = "New Table"s;
+                  table->m_title = "New Table";
                   table->GetSettings().SetIniPath(std::filesystem::path());
                   table->m_filename.clear();
                }
@@ -1034,7 +1035,7 @@ void EditorUI::RenderUI()
    if (!IsInspectMode() && m_pendingTableMeshExport && !m_pendingTableMeshExport->empty() && m_fileOp == nullptr)
    {
       std::filesystem::path file = PathFromUTF8(*m_pendingTableMeshExport);
-      if (lowerCase(PathToUTF8(file.extension())) != ".obj"s)
+      if (lowerCase(PathToUTF8(file.extension())) != ".obj")
          file += ".obj";
       m_pendingTableMeshExport = nullptr;
       RestorePartsVisibility(); // Export the authored visibility, not the editor display state
@@ -1051,7 +1052,8 @@ void EditorUI::RenderUI()
       if (!IsBlueprintExportExtension(lowerCase(PathToUTF8(file.extension()))))
       {
          const int filter = m_pendingBlueprintExportFilter ? std::clamp(*m_pendingBlueprintExportFilter, 0, (int)std::size(kBlueprintExportExtensions) - 1) : 0;
-         file += "."s + kBlueprintExportExtensions[filter];
+         file += '.';
+         file += kBlueprintExportExtensions[filter];
       }
       m_pendingBlueprintExport = nullptr;
       m_pendingBlueprintExportFilter = nullptr;

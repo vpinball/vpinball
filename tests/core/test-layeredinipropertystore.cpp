@@ -166,7 +166,7 @@ TEST_CASE("LayeredINIPropertyStore")
       mINI::INIStructure ini;
       REQUIRE(mINI::INIFile(iniPath).read(ini));
       const string serialized = ini["TestGroup"s]["StringProp"s];
-      CHECK(serialized == "\""s + value + "\"");
+      CHECK(serialized == "\"" + value + "\"");
 
       LayeredINIPropertyStore loaded(registry);
       loaded.SetIniPath(iniPath);
@@ -246,7 +246,7 @@ TEST_CASE("LayeredINIPropertyStore")
       LayeredINIPropertyStore loaded(registry);
       loaded.SetIniPath(iniPath);
       CHECK(loaded.Load());
-      CHECK(loaded.GetString(ids.stringProp) == "first  second "s);
+      CHECK(loaded.GetString(ids.stringProp) == "first  second ");
    }
 
    SUBCASE("string looking like an encoded value round-trips")

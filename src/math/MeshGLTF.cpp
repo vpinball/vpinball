@@ -110,8 +110,8 @@ bool Mesh::SaveGLB(vector<uint8_t>& out) const
    try
    {
       tinygltf::Model model;
-      model.asset.version = "2.0"s;
-      model.asset.generator = "Visual Pinball"s;
+      model.asset.version = "2.0";
+      model.asset.generator = "Visual Pinball";
       model.buffers.resize(1);
 
       // Attributes (positions, normals and texture coordinates, in glTF space)
@@ -202,7 +202,7 @@ bool Mesh::SaveGLB(vector<uint8_t>& out) const
       }
 
       model.meshes.resize(1);
-      model.meshes[0].name = "mesh"s;
+      model.meshes[0].name = "mesh";
       model.meshes[0].primitives.push_back(primitive);
       model.nodes.resize(1);
       model.nodes[0].mesh = 0;

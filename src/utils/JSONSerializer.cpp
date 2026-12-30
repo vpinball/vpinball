@@ -843,7 +843,7 @@ static void SortNodeFields(nlohmann::ordered_json& node, const int nodeKind, con
    std::ranges::stable_sort(keys, [&](const string& a, const string& b) { return rank(a) < rank(b); });
    nlohmann::ordered_json sorted = nlohmann::ordered_json::object();
    // The document type marker always comes first (it is not part of the field maps)
-   const auto typeIt = std::ranges::find(keys, "$type"s);
+   const auto typeIt = std::ranges::find(keys, "$type");
    if (typeIt != keys.end())
    {
       sorted["$type"] = std::move(node["$type"]);
@@ -894,7 +894,7 @@ string JSONSerializer::SanitizeFileName(const string& name)
    while (!result.empty() && (result.back() == '.' || result.back() == ' '))
       result.pop_back();
    if (result.empty() || result == "."sv || result == ".."sv)
-      result = "_"s;
+      result = "_";
    return result;
 }
 
@@ -981,7 +981,7 @@ bool IsPackFolder(const std::filesystem::path& path)
    if (!manifest || !(content << manifest.rdbuf()))
       return false;
    const nlohmann::json doc = nlohmann::json::parse(content.str(), nullptr, false);
-   return doc.is_object() && doc.value("file_format", ""s) == "vpinball-pack"s;
+   return doc.is_object() && doc.value("file_format", ""s) == "vpinball-pack";
 }
 
 class FilesystemSerializer final : public JSONSerializer::Serializer
@@ -1564,7 +1564,7 @@ bool JSONSerializer::IsPack(const std::filesystem::path& path)
    std::error_code ec;
    if (std::filesystem::is_directory(path, ec) || (!path.empty() && !path.has_filename())) // A path ending with a separator names a folder
       return true;
-   return lowerCase(PathToUTF8(path.extension())) == ".vpz"s;
+   return lowerCase(PathToUTF8(path.extension())) == ".vpz";
 }
 
 

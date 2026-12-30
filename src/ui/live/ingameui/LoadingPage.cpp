@@ -75,7 +75,7 @@ namespace
    // The loading pages of a table load share one look: the LOADING page re-picks it, the following ones reuse it
    LoadingScreen::Look GetPageLook(const string& caption)
    {
-      if (caption == "LOADING"s)
+      if (caption == "LOADING")
          LoadingScreen::RepickLoadLook();
       return LoadingScreen::GetLoadLook();
    }
@@ -107,7 +107,7 @@ void LoadingPage::CollectPanes(vector<InGameUIPane>& panes)
 
    InGameUIPane& pane = panes.emplace_back();
    pane.placement = InGameUIPane::Placement::Modal;
-   pane.id = "loadingScreen"s;
+   pane.id = "loadingScreen";
    pane.render = [this](const ImVec4& rect) { RenderLoadingScreen(rect); };
 }
 
