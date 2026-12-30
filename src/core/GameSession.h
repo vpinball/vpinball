@@ -112,10 +112,12 @@ private:
 
    void ConfigureTableSession(Player &host, bool isInitial);
    void CreateImplicitParts(Player &host);
-   void InitializePhysics(Player &host, bool isInitial);
+   void InitializePhysics(Player &host);
+   void ApplyMirroring(Player &host);
+   void ApplyStartupFlipperShortcuts(Player &host);
    void PrepareTextureLoading(Player &host, bool preloadTextures);
    void PreloadTextures(Player &host);
-   void InitializeVisuals(Player &host);
+   void InitializeVisuals(Player &host, bool isInitial);
    void SetupRenderProbeBatch(Player &host, TableSessionPreparationState &preparation);
    void SetupPartBatch(Player &host, TableSessionPreparationState &preparation);
    void StartScript(Player &host);

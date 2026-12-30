@@ -95,7 +95,7 @@ void GameSession::RunTableSessionPreparationStep(Player &host, TableSessionPrepa
       break;
 
    case PreparationStep::InitializePhysics:
-      InitializePhysics(host, preparation.isInitial);
+      InitializePhysics(host);
       preparation.step = PreparationStep::PrepareTextureLoading;
       break;
 
@@ -110,7 +110,7 @@ void GameSession::RunTableSessionPreparationStep(Player &host, TableSessionPrepa
       break;
 
    case PreparationStep::InitializeVisuals:
-      InitializeVisuals(host);
+      InitializeVisuals(host, preparation.isInitial);
       preparation.renderProbeIndex = 0;
       preparation.step = PreparationStep::SetupRenderProbes;
       break;
@@ -302,7 +302,7 @@ void GameSession::CreateImplicitParts(Player &host)
    }
 }
 
-void GameSession::InitializePhysics(Player &host, const bool isInitial)
+void GameSession::InitializePhysics(Player &host)
 {
    PLOGI << "Initializing physics"; // For profiling
    host.m_loadProgress->SetProgress("Initializing Physics..."s, host.m_loadProgress->GetProgress() + progressRendererLength);
@@ -326,52 +326,12 @@ void GameSession::InitializePhysics(Player &host, const bool isInitial)
    host.m_pauseMusicRefCount = 0;
 
    host.m_tblMirrorEnabled = host.m_ptable->GetSettings().GetPlayer_Mirror();
-   if (isInitial)
-   {
-      // Flipper buttons held while the table loads: both mirror the table, the left one alone swaps the desktop/FSS view.
-      // Pending input events are processed first, so that the buttons of every input device are seen (a joystick is
-      // opened on its arrival event, then reports its pressed buttons on a later update)
-      host.m_pininput.SetAcceptStartupEvents(true);
-      for (int i = 0; i < 3; i++)
-      {
-         host.ProcessOSMessages();
-         SDL_Delay(10);
-      }
-      // Joystick buttons are tracked purely from events: reconcile with the hardware state as a spurious or missed
-      // event around device opening would otherwise leave them stuck pressed (e.g. HID controllers reporting before
-      // their first input report settles) or released (a press genuinely held since before the events were accepted)
-      host.m_pininput.SyncButtonStates();
-      host.m_pininput.SetAcceptStartupEvents(false);
-      bool leftFlipPressed = host.m_pininput.IsPressed(host.m_pininput.GetLeftFlipperActionId());
-      bool rightFlipPressed = host.m_pininput.IsPressed(host.m_pininput.GetRightFlipperActionId());
-#ifdef VPX_HAS_WIN32_SDK
-      // Keys held since before the window got the focus are not reported as events: also check the keyboard directly
-      const int vkLeftFlip = host.m_pininput.GetWindowVirtualKeyForAction(host.m_pininput.GetLeftFlipperActionId());
-      const int vkRightFlip = host.m_pininput.GetWindowVirtualKeyForAction(host.m_pininput.GetRightFlipperActionId());
-      leftFlipPressed |= (GetAsyncKeyState(VK_LSHIFT) & 0x8000) || ((vkLeftFlip != ~0u) && (GetAsyncKeyState(vkLeftFlip) & 0x8000));
-      rightFlipPressed |= (GetAsyncKeyState(VK_RSHIFT) & 0x8000) || ((vkRightFlip != ~0u) && (GetAsyncKeyState(vkRightFlip) & 0x8000));
-#endif
+   ApplyMirroring(host);
+}
 
-      // if both flippers are hold, then mirror table
-      if (leftFlipPressed && rightFlipPressed)
-      {
-         PLOGI << "Both flipper buttons detected as pressed during load, enabling table mirroring";
-         host.m_tblMirrorEnabled = true;
-      }
-
-      // if left flipper is hold during load, then swap DT/FS view (for quick testing)
-      if (host.m_ptable->GetViewMode() != ViewSetupID::FullSingleScreen && !host.m_tblMirrorEnabled && leftFlipPressed)
-      {
-         PLOGI << "Left flipper button detected as pressed during load, swapping playfield/backglass view";
-         switch (host.m_ptable->GetViewMode())
-         {
-         case ViewSetupID::Desktop: host.m_ptable->SetViewSetupOverride(ViewSetupID::FullSingleScreen); break;
-         case ViewSetupID::FullSingleScreen: host.m_ptable->SetViewSetupOverride(ViewSetupID::Desktop); break;
-         default: break;
-         }
-      }
-   }
-
+// Applies host.m_tblMirrorEnabled, also undoing the mirroring of a previous session (in-place table switch)
+void GameSession::ApplyMirroring(Player &host)
+{
    if (host.m_tblMirrorEnabled && host.IsVR())
    {
       PLOGW << "Table mirroring is not supported in VR, so disabled (for now)";
@@ -455,10 +415,60 @@ void GameSession::PreloadTextures(Player &host)
    host.m_renderer->m_renderDevice->m_texMan.EndLoading(host.m_ptable->m_vimage);
 }
 
-void GameSession::InitializeVisuals(Player &host)
+// Flipper buttons held while the table loads: both mirror the table, the left one alone swaps the desktop/FSS view. Checked after the
+// texture loading, so that an input device opened at startup had time to report its actual state, but before the cull mode is set and
+// before the script starts (it may keep the mirrored flipper key codes).
+void GameSession::ApplyStartupFlipperShortcuts(Player &host)
+{
+   // Pending input events are processed first, so that the buttons of every input device are seen (a joystick is
+   // opened on its arrival event, then reports its pressed buttons on a later update)
+   host.m_pininput.SetAcceptStartupEvents(true);
+   for (int i = 0; i < 3; i++)
+   {
+      host.ProcessOSMessages();
+      SDL_Delay(10);
+   }
+   // Joystick buttons are tracked purely from events: reconcile with the hardware state as a spurious or missed
+   // event around device opening would otherwise leave them stuck pressed (e.g. HID controllers reporting before
+   // their first input report settles) or released (a press genuinely held since before the events were accepted)
+   host.m_pininput.SyncButtonStates();
+   host.m_pininput.SetAcceptStartupEvents(false);
+   bool leftFlipPressed = host.m_pininput.IsPressed(host.m_pininput.GetLeftFlipperActionId());
+   bool rightFlipPressed = host.m_pininput.IsPressed(host.m_pininput.GetRightFlipperActionId());
+#ifdef VPX_HAS_WIN32_SDK
+   // Keys held since before the window got the focus are not reported as events: also check the keyboard directly
+   const int vkLeftFlip = host.m_pininput.GetWindowVirtualKeyForAction(host.m_pininput.GetLeftFlipperActionId());
+   const int vkRightFlip = host.m_pininput.GetWindowVirtualKeyForAction(host.m_pininput.GetRightFlipperActionId());
+   leftFlipPressed |= (GetAsyncKeyState(VK_LSHIFT) & 0x8000) || ((vkLeftFlip != ~0u) && (GetAsyncKeyState(vkLeftFlip) & 0x8000));
+   rightFlipPressed |= (GetAsyncKeyState(VK_RSHIFT) & 0x8000) || ((vkRightFlip != ~0u) && (GetAsyncKeyState(vkRightFlip) & 0x8000));
+#endif
+
+   if (leftFlipPressed && rightFlipPressed)
+   {
+      PLOGI << "Both flipper buttons detected as pressed during load, enabling table mirroring";
+      host.m_tblMirrorEnabled = true;
+      ApplyMirroring(host);
+   }
+
+   // Left flipper only: swap the desktop/FSS view (for quick testing)
+   if (host.m_ptable->GetViewMode() != ViewSetupID::FullSingleScreen && !host.m_tblMirrorEnabled && leftFlipPressed)
+   {
+      PLOGI << "Left flipper button detected as pressed during load, swapping playfield/backglass view";
+      switch (host.m_ptable->GetViewMode())
+      {
+      case ViewSetupID::Desktop: host.m_ptable->SetViewSetupOverride(ViewSetupID::FullSingleScreen); break;
+      case ViewSetupID::FullSingleScreen: host.m_ptable->SetViewSetupOverride(ViewSetupID::Desktop); break;
+      default: break;
+      }
+   }
+}
+
+void GameSession::InitializeVisuals(Player &host, const bool isInitial)
 {
    PLOGI << "Initializing renderer"; // For profiling
    host.m_loadProgress->SetProgress("Initializing Visuals..."s);
+   if (isInitial)
+      ApplyStartupFlipperShortcuts(host);
    // Setup rendering and timers
    RenderState state;
    state.SetRenderState(RenderState::CULLMODE, host.m_tblMirrorEnabled ? RenderState::CULL_CW : RenderState::CULL_CCW);
