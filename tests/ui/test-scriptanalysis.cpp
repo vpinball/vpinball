@@ -10,6 +10,7 @@
 
 #include "textedit/TextEditor.h"
 #include "textedit/VbsLex.h"
+#include "textedit/languages/TextEditorVbs.h"
 
 #include "doctest.h"
 
@@ -279,6 +280,28 @@ TEST_CASE("TextEditor: a script with line feeds loads and reads back unchanged")
    TextEditor te;
    te.SetInsertSpacesOnTabs(false);
    te.SetText(script);
+   CHECK(te.GetText() == script);
+}
+
+TEST_CASE("TextEditor: toggle comments applies one action to the whole selection")
+{
+   const std::string script = "Sub Foo()\n"
+                              "   ' existing note\n"
+                              "   x = 1\n"
+                              "End Sub\n";
+   const std::string commented = "' Sub Foo()\n"
+                                 "   ' ' existing note\n"
+                                 "   ' x = 1\n"
+                                 "' End Sub\n";
+   TextEditor te;
+   te.SetLanguage(TextEditorVbs::getDefinition());
+   te.SetText(script);
+   te.SelectAll();
+
+   te.ToggleComments();
+   CHECK(te.GetText() == commented);
+
+   te.ToggleComments();
    CHECK(te.GetText() == script);
 }
 

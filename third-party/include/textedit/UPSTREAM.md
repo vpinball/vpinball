@@ -39,6 +39,10 @@ Upstream files deliberately not vendored: `TextDiff.*`, `dtl.h`, all other
   every line on the next render: the script pane changes the word sets of the
   VBScript language as script symbols come and go, which `SetLanguage` with the
   same language does not pick up
+- Mouse coordinate clamping — positions left of the line-number gutter are
+  clamped to the first text column instead of producing negative columns
+- Toggle comments — applies one action to the whole selection: uncomment only
+  when every target line is already commented, otherwise comment every line
 - `Language::autoIndentDelta` — optional language callback used by
   `autoIndentAllCursors` to adjust the copied indentation by a block-aware
   delta (-1/0/+1); `TextEditorVbs` fills it with `VbsLex::SmartIndentDelta`
