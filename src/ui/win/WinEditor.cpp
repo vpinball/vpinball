@@ -958,6 +958,7 @@ void WinEditor::DoPlay(const int playMode)
    // Output windows are shared across the sessions of a play test, but not with the editor: destroy them, which also
    // restores a changed fullscreen display mode and the screensaver (released with the video subsystem)
    VPX::Window::ShutdownSharedWindows();
+   SDL_ShowCursor();
 
    // Play session ended with a request to close the application: go through the normal frame close path
    // (dirty-table prompts, settings persistence). Posted, so it is processed once the message loop resumes.
