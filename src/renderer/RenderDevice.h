@@ -153,7 +153,9 @@ public:
    void AddEndOfFrameCmd(const std::function<void()>& cmd) { m_renderFrame->AddEndOfFrameCmd(cmd); }
    void LogNextFrame() { m_logNextFrame = true; }
    bool IsLogNextFrame() const { return m_logNextFrame; }
+#if defined(ENABLE_BGFX) // m_frameIndex only exists there
    uint32_t GetFrameIndex() const { return m_frameIndex; }
+#endif
    void SubmitRenderFrame();
    void DiscardRenderFrame();
 
