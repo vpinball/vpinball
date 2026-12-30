@@ -77,6 +77,36 @@ public:
          SDL_UpdateJoysticks();
    }
 
+   void SyncButtonStates() override
+   {
+      // Push the state SDL last polled for every button and hat direction. Joystick buttons are otherwise purely
+      // tracked from events, so a missed or spurious event around device opening (initial HID report race, events
+      // discarded in the startup window, ...) leaves them stuck in the wrong state until the physical input changes.
+      if (!SDL_JoystickEventsEnabled())
+         SDL_UpdateJoysticks();
+      const uint64_t now = SDL_GetTicksNS();
+      for (SDL_Joystick* joystick : m_joysticks)
+      {
+         const auto idIt = m_joystickIds.find(SDL_GetJoystickID(joystick));
+         if (idIt == m_joystickIds.end())
+            continue;
+         const uint16_t deviceId = idIt->second;
+         const int nButtons = SDL_GetNumJoystickButtons(joystick);
+         for (int button = 0; button < nButtons; button++)
+            m_pininput.PushButtonEvent(deviceId, static_cast<uint16_t>(button), now, SDL_GetJoystickButton(joystick, button));
+         const int nHats = SDL_GetNumJoystickHats(joystick);
+         for (int hat = 0; hat < nHats; hat++)
+         {
+            const Uint8 value = SDL_GetJoystickHat(joystick, hat);
+            const uint16_t hatId = static_cast<uint16_t>(hat * 4);
+            m_pininput.PushButtonEvent(deviceId, 0x0100 | hatId, now, (value & SDL_HAT_LEFT) != 0);
+            m_pininput.PushButtonEvent(deviceId, 0x0101 | hatId, now, (value & SDL_HAT_RIGHT) != 0);
+            m_pininput.PushButtonEvent(deviceId, 0x0102 | hatId, now, (value & SDL_HAT_UP) != 0);
+            m_pininput.PushButtonEvent(deviceId, 0x0103 | hatId, now, (value & SDL_HAT_DOWN) != 0);
+         }
+      }
+   }
+
    // Time of a keyboard or mouse event. On Windows, SDL gives the window message time, which advances by ~15.6 ms system ticks. The event
    // happened in the tick after it and before its reception, which is now (events are handled as polled, every ~0.1 ms while the main thread
    // runs): the reception time is used, capped to the end of the tick for main thread stalls. Raw keyboard input (and so GameInput, see
