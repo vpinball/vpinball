@@ -371,12 +371,16 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool withMipmaps)
    if (m_textureUpdate)
    {
       const std::lock_guard lock(m_textureUpdateMutex);
-      if (!bgfx::isValid(m_nomipsTexture))
+      bgfx::TextureHandle updatedTexture = m_nomipsTexture;
+      if (!bgfx::isValid(updatedTexture) && bgfx::isValid(m_mipsTexture))
+         updatedTexture = m_mipsTexture;
+      if (!bgfx::isValid(updatedTexture))
       {
          m_nomipsTexture = bgfx::createTexture2D(m_width, m_height, false, 1, m_bgfx_format, m_isTextureUpdateLinear ? BGFX_TEXTURE_NONE : BGFX_TEXTURE_SRGB);
          bgfx::setName(m_nomipsTexture, (m_name + ".NoMipMap").c_str());
+         updatedTexture = m_nomipsTexture;
       }
-      bgfx::updateTexture2D(m_nomipsTexture, 0, 0, 0, 0, m_width, m_height, m_textureUpdate);
+      bgfx::updateTexture2D(updatedTexture, 0, 0, 0, 0, m_width, m_height, m_textureUpdate);
       m_textureUpdate = nullptr;
       m_pendingMipMapGen = true;
    }
@@ -400,14 +404,14 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool withMipmaps)
       if (!hasAutoMipGen && !useCustomMipGen)
       {
          m_pendingMipMapGen = false; // Mipmaps will never be generated for this format, so don't keep the request pending
-         return m_nomipsTexture;
+         return bgfx::isValid(m_nomipsTexture) ? m_nomipsTexture : m_mipsTexture;
       }
 
       // Defer mipmap generation if we are approaching BGFX limits or it is not supported
       if (m_rd->m_activeViewId < 2 // Check that we have enough views available to perform the resolution mipmapping
          || m_rd->m_activeViewId >= static_cast<int>(bgfx::getCaps()->limits.maxFrameBuffers) - 16 // We approximate the number of framebuffer used by the view index
          || m_rd->m_activeViewId >= static_cast<int>(bgfx::getCaps()->limits.maxViews) - 32)
-         return m_nomipsTexture;
+         return bgfx::isValid(m_nomipsTexture) ? m_nomipsTexture : m_mipsTexture;
 
       if (useCustomMipGen)
       {
@@ -434,7 +438,7 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool withMipmaps)
          bgfx::setName(csTexture, (m_name + ".RGB").c_str());
          {
             bgfx::TextureRegion src;
-            src.init(m_nomipsTexture);
+            src.init(bgfx::isValid(m_nomipsTexture) ? m_nomipsTexture : m_mipsTexture);
             bgfx::TextureRegion dst;
             dst.init(csTexture);
             bgfx::blit(m_rd->m_activeViewId, dst, src);
@@ -477,6 +481,7 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool withMipmaps)
             m_mipsTexture = bgfx::createTexture2D(m_width, m_height, true, 1, m_bgfx_format, (m_isTextureUpdateLinear ? BGFX_TEXTURE_NONE : BGFX_TEXTURE_SRGB) | BGFX_TEXTURE_RT | BGFX_TEXTURE_BLIT_DST);
             bgfx::setName(m_mipsTexture, m_name.c_str());
          }
+         if (bgfx::isValid(m_nomipsTexture))
          {
             bgfx::TextureRegion src;
             src.init(m_nomipsTexture);
@@ -501,7 +506,7 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool withMipmaps)
       }
 
       m_pendingMipMapGen = false;
-      if (!m_useNoMip)
+      if (!m_useNoMip && bgfx::isValid(m_nomipsTexture))
       {
          bgfx::destroy(m_nomipsTexture);
          m_nomipsTexture = BGFX_INVALID_HANDLE;

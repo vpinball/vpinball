@@ -289,6 +289,127 @@ void CheckStaleContentCleared(const std::filesystem::path& sharpPath, const std:
 
 } // namespace
 
+#if defined(ENABLE_BGFX)
+TEST_CASE("Continuously updated ancillary textures have stable GPU memory [render]")
+{
+   ResetVPX();
+   const char* const testBackend = SDL_GetEnvironmentVariable(SDL_GetEnvironment(), "VPX_TEST_GFX_BACKEND");
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend(testBackend != nullptr ? testBackend : "Default"s, false);
+
+   struct DynamicTextureState
+   {
+      VPXTexture texture = nullptr;
+      AncillaryRendererDef renderer {};
+      vector<uint32_t> pixels;
+      int texWidth = 0;
+      int texHeight = 0;
+      bool registered = false;
+   };
+   struct MemoryTestState
+   {
+      DynamicTextureState textures[4];
+      int64_t firstTotal = 0;
+      int64_t lastTotal = 0;
+      int64_t first[bgfx::MemoryType::Count] = {};
+      int64_t last[bgfx::MemoryType::Count] = {};
+   } state;
+   static constexpr int textureSizes[][2] = { { 256, 64 }, { 1280, 720 }, { 640, 360 }, { 1280, 720 } };
+   static const char* const rendererIds[] = { "DynamicTextureMemoryTest0", "DynamicTextureMemoryTest1", "DynamicTextureMemoryTest2", "DynamicTextureMemoryTest3" };
+   for (int i = 0; i < 4; i++)
+   {
+      state.textures[i].texWidth = textureSizes[i][0];
+      state.textures[i].texHeight = textureSizes[i][1];
+      state.textures[i].pixels.resize(static_cast<size_t>(textureSizes[i][0]) * textureSizes[i][1]);
+   }
+
+   CComObject<PinTable>* table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef();
+   TestFileFeedback feedback;
+   REQUIRE(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+   table->GetSettings().SetPlayer_SyncMode(static_cast<int>(VideoSyncMode::VSM_NONE), true);
+   table->GetSettings().SetPlayer_MaxFramerate(0.f, true);
+   table->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Playfield, 320, true);
+   table->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Playfield, 240, true);
+   table->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_WINDOW, true);
+   table->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, 320, true);
+   table->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Backglass, 240, true);
+
+   msgpi_msg_callback onPrepareFrame = [](const unsigned int msgId, void* context, void* msgData)
+   {
+      MemoryTestState* state = reinterpret_cast<MemoryTestState*>(context);
+      Player* const player = g_pplayer;
+      int updateOrder[4] = { 0, 1, 2, 3 };
+      uint32_t updateRandom = player->m_overall_frames * 1664525u + 1013904223u;
+      for (int n = 3; n > 0; n--)
+      {
+         updateRandom = updateRandom * 1664525u + 1013904223u;
+         const int swapWith = static_cast<int>(updateRandom % static_cast<uint32_t>(n + 1));
+         std::swap(updateOrder[n], updateOrder[swapWith]);
+      }
+      const int updateCount = player->m_overall_frames < 2 ? 4 : 1 + static_cast<int>((updateRandom >> 8) % 4);
+      for (int orderIndex = 0; orderIndex < updateCount; orderIndex++)
+      {
+         const int i = updateOrder[orderIndex];
+         DynamicTextureState& textureState = state->textures[i];
+         if (textureState.texture == nullptr)
+         {
+            player->m_pluginAPI.getAPI().UpdateTexture(&textureState.texture, textureState.texWidth, textureState.texHeight, VPXTEXFMT_sRGBA8, textureState.pixels.data());
+            textureState.renderer = { rendererIds[i], "Dynamic Texture Memory Test", "Dynamic texture memory test", &textureState.texture, TransitionCheckerRender };
+            auto& backglassRenderers = player->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_Backglass];
+            if (!textureState.registered)
+            {
+               backglassRenderers.insert(backglassRenderers.begin(), textureState.renderer);
+               textureState.registered = true;
+            }
+         }
+         const size_t movingRow = static_cast<size_t>(player->m_overall_frames % textureState.texHeight) * textureState.texWidth;
+         for (int x = 0; x < textureState.texWidth; x++)
+            textureState.pixels[movingRow + x] = 0xFF000000u | static_cast<uint32_t>((x + player->m_overall_frames + i * 17) & 0xFF) << 16;
+         const int updatePasses = (player->m_overall_frames + i) % 3 == 0 ? 2 : 1;
+         for (int pass = 0; pass < updatePasses; pass++)
+            player->m_pluginAPI.getAPI().UpdateTexture(&textureState.texture, textureState.texWidth, textureState.texHeight, VPXTEXFMT_sRGBA8, textureState.pixels.data());
+      }
+      if (player->m_overall_frames == 160 || player->m_overall_frames == 500)
+      {
+         const bgfx::Stats* stats = bgfx::getStats();
+         int64_t* target = player->m_overall_frames == 160 ? state->first : state->last;
+         int64_t& totalTarget = player->m_overall_frames == 160 ? state->firstTotal : state->lastTotal;
+         totalTarget = stats->gpuMemoryUsed;
+         for (int type = 0; type < bgfx::MemoryType::Count; type++)
+            target[type] = stats->gpuMemoryUsedByType[type];
+      }
+      if (player->m_overall_frames >= 600)
+         player->SetCloseState(Player::CS_STOP_PLAY);
+   };
+
+   LoadProgress loadProgress;
+   auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+   REQUIRE(player->m_backglassOutput.GetWindow() != nullptr);
+   const unsigned int msgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+   player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), msgId, onPrepareFrame, &state);
+   player->GameLoop();
+   for (DynamicTextureState& textureState : state.textures)
+      if (textureState.texture)
+         player->m_pluginAPI.getAPI().DeleteTexture(textureState.texture);
+   player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(msgId, onPrepareFrame, &state);
+   player->m_pluginManager.GetMsgAPI().ReleaseMsgID(msgId);
+
+   REQUIRE(state.firstTotal > 0);
+   REQUIRE(state.lastTotal > 0);
+   INFO("GPU memory total: ", state.firstTotal, " -> ", state.lastTotal);
+   CHECK(state.lastTotal <= state.firstTotal + 16 * 1024 * 1024);
+   static const char* const names[] = { "Texture", "RenderTarget", "Buffer", "UniformBuffer", "Staging", "SwapChain", "Internal" };
+   for (int type = 0; type < bgfx::MemoryType::Count; type++)
+   {
+      INFO(names[type], " memory: ", state.first[type], " -> ", state.last[type]);
+      CHECK(state.last[type] <= state.first[type] + 4 * 1024 * 1024);
+   }
+
+   table->Release();
+}
+#endif
+
 TEST_CASE("Ancillary window content is cleared when the next session does not render it [render]")
 {
    ResetVPX();
