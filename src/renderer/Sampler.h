@@ -84,6 +84,10 @@ public:
    const string m_name;
 
 private:
+   void UploadTexture(std::shared_ptr<const BaseTexture> surf, const bool force_linear_rgb);
+   void ReleaseStaleMipResources();
+   void DestroyMipResources();
+
    const bool m_ownTexture;
    RenderDevice* const m_rd;
    unsigned int m_width;
@@ -95,6 +99,9 @@ private:
    bgfx::TextureFormat::Enum m_bgfx_format = bgfx::TextureFormat::Enum::Count;
    bgfx::TextureHandle m_nomipsTexture = BGFX_INVALID_HANDLE; // The texture without any mipmaps
    bgfx::TextureHandle m_mipsTexture = BGFX_INVALID_HANDLE;
+   bgfx::TextureHandle m_mipComputeTexture = BGFX_INVALID_HANDLE;
+   bgfx::FrameBufferHandle m_mipFramebuffer = BGFX_INVALID_HANDLE;
+   uint32_t m_mipResourcesFrame = 0;
    bool m_useNoMip = false;
    bool m_pendingMipMapGen = false;
    std::mutex m_textureUpdateMutex;

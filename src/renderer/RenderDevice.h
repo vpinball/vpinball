@@ -153,6 +153,7 @@ public:
    void AddEndOfFrameCmd(const std::function<void()>& cmd) { m_renderFrame->AddEndOfFrameCmd(cmd); }
    void LogNextFrame() { m_logNextFrame = true; }
    bool IsLogNextFrame() const { return m_logNextFrame; }
+   uint32_t GetFrameIndex() const { return m_frameIndex; }
    void SubmitRenderFrame();
    void DiscardRenderFrame();
 
