@@ -268,6 +268,43 @@ double MeanLuma(const BaseTexture& bmp)
    return sum / (static_cast<double>(bmp.width()) * bmp.height());
 }
 
+void MeanColor(const BaseTexture& bmp, const int x0, const int y0, const int x1, const int y1, double mean[3])
+{
+   const uint8_t* const data = static_cast<const uint8_t*>(bmp.datac());
+   const unsigned int bytesPerPixel = bmp.pitch() / bmp.width();
+   mean[0] = mean[1] = mean[2] = 0.;
+   size_t count = 0;
+   for (int y = y0; y < y1; y++)
+      for (int x = x0; x < x1; x++)
+      {
+         const uint8_t* const rgb = data + y * bmp.pitch() + x * bytesPerPixel;
+         mean[0] += rgb[0];
+         mean[1] += rgb[1];
+         mean[2] += rgb[2];
+         count++;
+      }
+   if (count != 0)
+      for (int channel = 0; channel < 3; channel++)
+         mean[channel] /= static_cast<double>(count);
+}
+
+std::filesystem::path WriteColorGradeLUT()
+{
+   const std::shared_ptr<BaseTexture> lut = BaseTexture::Create(256, 16, BaseTexture::SRGB);
+   for (int g = 0; g < 16; g++)
+      for (int b = 0; b < 16; b++)
+         for (int r = 0; r < 16; r++)
+         {
+            uint8_t* const texel = static_cast<uint8_t*>(lut->data()) + g * lut->pitch() + (b * 16 + r) * 3;
+            texel[0] = static_cast<uint8_t>((r * 17) / 4); // Strong first-channel attenuation, making LUT application unambiguous
+            texel[1] = static_cast<uint8_t>(g * 17);
+            texel[2] = static_cast<uint8_t>(b * 17);
+         }
+   const std::filesystem::path path = GetTestTmpDir() / "embedded-output-colorgrade-lut.png";
+   REQUIRE(lut->Save(path));
+   return path;
+}
+
 void CheckStaleContentCleared(const std::filesystem::path& sharpPath, const std::filesystem::path& clearedPath, const string& name)
 {
    INFO(name);
@@ -550,6 +587,105 @@ TEST_CASE("Ancillary window content is cleared when the next session does not re
       player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(msgId, onPrepareFrame, nullptr);
       player->m_pluginManager.GetMsgAPI().ReleaseMsgID(msgId);
    }
+
+   table->Release();
+   ResetVPX();
+}
+
+TEST_CASE("Unclaimed embedded ancillary output keeps scene postprocessing [render]")
+{
+   ResetVPX();
+
+#if defined(ENABLE_BGFX) // See the rendering backend note in the in-place switch test
+   g_settingsService.GetAppSettings().SetPlayer_GfxBackend("Vulkan"s, false);
+#endif
+
+   CComObject<PinTable>* table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef(); // Reference owned by the test
+   TestFileFeedback feedback;
+   REQUIRE(SUCCEEDED(table->LoadGameFromFilename(GetAssetPath() / "test000-default-table.vpx", feedback)));
+
+   // Place an embedded output over the flat saturated desktop backdrop, without any renderer claiming it.
+   // It must not exist at all in the postprocessing: in particular, the table color grade must remain
+   // continuous across its boundary instead of being redone without the LUT inside the rectangle.
+   table->m_colorbackdrop = RGB(0x40, 0x80, 0xC0);
+   REQUIRE(table->ImportImage(WriteColorGradeLUT(), "EmbeddedOutputColorGradeTest"s) != nullptr);
+   table->m_imageColorGrade = "EmbeddedOutputColorGradeTest"s;
+   constexpr int outputX = 1500;
+   constexpr int outputY = 840;
+   constexpr int outputW = 320;
+   constexpr int outputH = 180;
+   table->GetSettings().SetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass, VPX::RenderOutput::OM_EMBEDDED, true);
+   table->GetSettings().SetWindow_WndX(VPXWindowId::VPXWINDOW_Backglass, outputX, true);
+   table->GetSettings().SetWindow_WndY(VPXWindowId::VPXWINDOW_Backglass, outputY, true);
+   table->GetSettings().SetWindow_Width(VPXWindowId::VPXWINDOW_Backglass, outputW, true);
+   table->GetSettings().SetWindow_Height(VPXWindowId::VPXWINDOW_Backglass, outputH, true);
+
+   struct CaptureState
+   {
+      std::filesystem::path path;
+      bool renderersCleared = false;
+      bool captureRequested = false;
+      std::atomic<bool> captureSucceeded { false };
+      int logicalWidth = 0;
+      int logicalHeight = 0;
+   } state = { GetTestTmpDir() / "unclaimed-embedded-output.png" };
+   msgpi_msg_callback onPrepareFrame = [](const unsigned int msgId, void* context, void* msgData)
+   {
+      CaptureState* const state = static_cast<CaptureState*>(context);
+      Player* const player = g_pplayer;
+      if (!state->renderersCleared)
+      {
+         player->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_Backglass].clear();
+         state->renderersCleared = true;
+      }
+      if (player->m_overall_frames > 1000) // Bound the test if a capture never completes
+      {
+         player->SetCloseState(Player::CS_STOP_PLAY);
+         return;
+      }
+      if (state->captureRequested || player->m_overall_frames < 60)
+         return;
+      if (player->m_renderer->IsTemporalAccumulationInProgress() && player->m_overall_frames < 512)
+         return;
+      state->captureRequested = true;
+      state->logicalWidth = player->m_playfieldWnd->GetWidth();
+      state->logicalHeight = player->m_playfieldWnd->GetHeight();
+      player->m_renderer->m_renderDevice->CaptureScreenshot({ player->m_playfieldWnd }, {}, { state->path },
+         [state](bool success)
+         {
+            state->captureSucceeded.store(success);
+            g_pplayer->SetCloseState(Player::CS_STOP_PLAY);
+         });
+   };
+
+   LoadProgress loadProgress;
+   auto player = std::make_unique<Player>(table, Player::PlayMode::Play, loadProgress);
+   const unsigned int msgId = player->m_pluginManager.GetMsgAPI().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+   player->m_pluginManager.GetMsgAPI().SubscribeMsg(player->m_pluginAPI.GetVPXEndPointId(), msgId, onPrepareFrame, &state);
+   player->GameLoop();
+   player->m_pluginManager.GetMsgAPI().UnsubscribeMsg(msgId, onPrepareFrame, &state);
+   player->m_pluginManager.GetMsgAPI().ReleaseMsgID(msgId);
+   player = nullptr;
+
+   REQUIRE(state.captureRequested);
+   REQUIRE(state.captureSucceeded.load());
+   const std::shared_ptr<BaseTexture> image = BaseTexture::CreateFromFile(state.path);
+   REQUIRE(image != nullptr);
+   REQUIRE(state.logicalWidth > 0);
+   REQUIRE(state.logicalHeight > 0);
+
+   const auto scaledX = [image, &state](const int x) { return static_cast<int>(static_cast<double>(x) * image->width() / state.logicalWidth); };
+   const auto scaledY = [image, &state](const int y) { return static_cast<int>(static_cast<double>(y) * image->height() / state.logicalHeight); };
+   const int y0 = scaledY(outputY + 30);
+   const int y1 = scaledY(outputY + outputH - 30);
+   double inside[3], outside[3];
+   MeanColor(*image, scaledX(outputX + 12), y0, scaledX(outputX + 52), y1, inside);
+   MeanColor(*image, scaledX(outputX - 52), y0, scaledX(outputX - 12), y1, outside);
+   const double maxDelta = max(fabs(inside[0] - outside[0]), max(fabs(inside[1] - outside[1]), fabs(inside[2] - outside[2])));
+   INFO("mean across the embedded boundary: inside ", inside[0], ',', inside[1], ',', inside[2], " / outside ", outside[0], ',', outside[1], ',', outside[2]);
+   CHECK(maxDelta < 4.);
 
    table->Release();
    ResetVPX();

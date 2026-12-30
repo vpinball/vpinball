@@ -2194,6 +2194,11 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
 // Pages of the in game UI adjusting the displays, indexed by VPXWindowId
 static const string s_displaySettingsPages[] = { "settings/display_playfield"s, "settings/display_backglass"s, "settings/display_scoreview"s, "settings/display_topper"s };
 
+static bool IsAnyDisplaySettingsPageOpened()
+{
+   return std::ranges::any_of(s_displaySettingsPages, [](const string& page) { return g_pplayer->m_liveUI->m_inGameUI.IsOpened(page); });
+}
+
 // The frontend renders on the playfield window: embedded ancillary panes would
 // overlay it — only actual ancillary windows are kept for its theme outputs. The
 // configured output mode is preserved so it can be edited and applies to play
@@ -2240,7 +2245,7 @@ void Renderer::ClearEmbeddedAncillaryWindow(VPXWindowId window, const VPX::Rende
    // No renderer claimed this window on the last frame: leave the playfield visible
    // instead of showing an empty black area, except while a display is being adjusted
    // in the in game UI where all regions must be visible so the user can align them
-   const bool adjustingDisplays = std::ranges::any_of(s_displaySettingsPages, [](const string& page) { return g_pplayer->m_liveUI->m_inGameUI.IsOpened(page); });
+   const bool adjustingDisplays = IsAnyDisplaySettingsPageOpened();
    if (!m_ancillaryWndRendered[window].load(std::memory_order_relaxed) && !adjustingDisplays)
       return;
 
@@ -2533,21 +2538,20 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
    if (outputRT == nullptr)
       return;
 
+   vec4 embeddedRegion(0.f, 0.f, 0.f, 0.f);
    if (output.GetMode() == VPX::RenderOutput::OM_EMBEDDED)
    {
-      // Remember the region so ApplyTonemapping can redo it without the table's color grade. The
-      // content is rotated inside the [0..1] square before being mapped onto this rectangle, so
+      // The content is rotated inside the [0..1] square before being mapped onto this rectangle, so
       // whatever the rotation, it stays within it
-      m_embeddedRegions.push_back(vec4(static_cast<float>(m_outputX) / static_cast<float>(outputRT->GetWidth()), static_cast<float>(m_outputY) / static_cast<float>(outputRT->GetHeight()),
-         static_cast<float>(m_outputX + m_outputW) / static_cast<float>(outputRT->GetWidth()), static_cast<float>(m_outputY + m_outputH) / static_cast<float>(outputRT->GetHeight())));
+      embeddedRegion = vec4(static_cast<float>(m_outputX) / static_cast<float>(outputRT->GetWidth()), static_cast<float>(m_outputY) / static_cast<float>(outputRT->GetHeight()),
+         static_cast<float>(m_outputX + m_outputW) / static_cast<float>(outputRT->GetWidth()), static_cast<float>(m_outputY + m_outputH) / static_cast<float>(outputRT->GetHeight()));
 
       // Keep the embedded ancillary content ordered after bloom: it writes the buffer that bloom
       // already sampled with this region cleared, so without this dependency the sorter may run it
       // before the bloom sample and bloom bleeds the content into the region. No-op without bloom
       rd->AddRenderTargetDependency(GetBloomBufferTexture());
 
-      const vec4& region = m_embeddedRegions.back();
-      rd->GetCurrentPass()->m_areaOfInterest = vec4(-1.f + 2.f * region.x, 1.f - 2.f * region.w, -1.f + 2.f * region.z, 1.f - 2.f * region.y);
+      rd->GetCurrentPass()->m_areaOfInterest = vec4(-1.f + 2.f * embeddedRegion.x, 1.f - 2.f * embeddedRegion.w, -1.f + 2.f * embeddedRegion.z, 1.f - 2.f * embeddedRegion.y);
    }
 
    rd->ResetRenderState();
@@ -2600,6 +2604,12 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
       context.canKeepPrevious = 0;
    }
    m_ancillaryWndRendered[window].store(rendered, std::memory_order_relaxed);
+   if (output.GetMode() == VPX::RenderOutput::OM_EMBEDDED && (rendered || wasRendered || IsAnyDisplaySettingsPageOpened()))
+   {
+      // Remember the region so ApplyTonemapping can redo it without the table's color grade. An output
+      // no renderer claimed is not embedded at all: the scene below it keeps the regular postprocessing
+      m_embeddedRegions.push_back(embeddedRegion);
+   }
    if (output.GetMode() == VPX::RenderOutput::OM_WINDOW && !unchanged)
    {
       m_ancillaryWndLastLayout[window] = layout;
