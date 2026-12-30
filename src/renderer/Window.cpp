@@ -441,7 +441,8 @@ bool Window::Configure(const Settings& settings, bool allowOversized, int overri
       return false;
    Configuration configuration = ReadConfiguration(settings, m_windowId, allowOversized, overridePixelWidth, overridePixelHeight, forceWindowed);
    const Layout layout = ResolveLayout(configuration, settings, m_windowId);
-   if (configuration == m_configuration && (!reapplyLayout || IsLayoutCurrent(layout)))
+   // Without window positioning (Wayland), the compositor owns the placement: a mismatch with our layout is not an error to correct
+   if (configuration == m_configuration && (!reapplyLayout || !m_isPositioningSupported || IsLayoutCurrent(layout)))
       return false;
 
    // Live geometry edits applied through the display settings are persisted back to the same settings.
@@ -458,6 +459,10 @@ bool Window::Configure(const Settings& settings, bool allowOversized, int overri
       return false;
    }
 
+   // Without window positioning (Wayland), the compositor only places a window when it is shown: hide ancillary windows
+   // so that they are placed again with their new layout (they are shown again when rendered to)
+   if (!m_isPositioningSupported && m_windowId != VPXWindowId::VPXWINDOW_Playfield && IsVisible())
+      Show(false);
    ApplyLayout(layout);
    UpdateWindowManagerBehavior(m_nwnd, m_windowId, m_windowMode);
    m_configuration = configuration;
