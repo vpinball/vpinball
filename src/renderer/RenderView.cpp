@@ -1678,7 +1678,7 @@ RenderTarget* RenderView::ApplyBallMotionBlur(RenderTarget* beforeTonemapRT, Ren
             {
                const float delay
                   = (float)(static_cast<double>(SDL_GetTicksNS() / 1000 - g_pplayer->m_timeUpdateTimeStamp) / 1000000.) + m_renderer->m_renderDevice->GetPredictedDisplayDelay() + 0.001f;
-               posl += delay * pball->m_hitBall.m_d.m_vel;
+               posl += (delay / static_cast<float>(DEFAULT_STEPTIME_S)) * pball->m_hitBall.m_d.m_vel; // Velocity is in VPU per VPT
             }
             const vec3 newPos = view.MultiplyVectorNoPerspective(posl);
             const int nEyes = m_renderer->m_renderDevice->m_nEyes;

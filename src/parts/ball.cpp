@@ -527,7 +527,7 @@ void Ball::Render(const unsigned int renderMask)
          if (g_pplayer->IsPlaying())
          {
             const float delay = (float)(static_cast<double>(SDL_GetTicksNS() / 1000 - g_pplayer->m_timeUpdateTimeStamp) / 1000000.) + rd->GetPredictedDisplayDelay() + 0.001f;
-            posl += delay * m_hitBall.m_d.m_vel;
+            posl += (delay / static_cast<float>(DEFAULT_STEPTIME_S)) * m_hitBall.m_d.m_vel; // Velocity is in VPU per VPT
          }
          if (m_hitBall.m_d.m_lockedInKicker)
             posl.z -= m_hitBall.m_d.m_radius;
