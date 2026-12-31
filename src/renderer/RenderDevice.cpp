@@ -1181,6 +1181,8 @@ void RenderDevice::ProcessVRScreenshot()
 void RenderDevice::BGFXDesktopRenderLoop(const bgfx::Init& init)
 {
    uint64_t lastSubmitTimestamp = 0;
+   uint64_t frameStart = 0, previousFrameStart = 0;
+   float displayDelays[3] = {};
    uint64_t lastSyncTimestamp = 0;
    bool bgfxVSync = false; // Is VSync requested on BGFX's Present operation (note that the VSync on Present will only block if the present queue is filled)
    int framePacingFlushing = 0;
@@ -1363,6 +1365,8 @@ void RenderDevice::BGFXDesktopRenderLoop(const bgfx::Init& init)
          BEGIN_SPAN(tagSpan, "VPX->BGFX")
          g_pplayer->m_renderProfiler->EnterProfileSection(FrameProfiler::PROFILE_RENDER_SUBMIT);
          std::lock_guard lock(m_frameMutex);
+         previousFrameStart = frameStart;
+         frameStart = SDL_GetTicksNS() / 1000;
          SubmitRenderFrame();
 
          // Handle swapchain resize while we hold the mutex on the render frame and before the backbuffer rendertarget are used for rendering
@@ -1460,12 +1464,19 @@ void RenderDevice::BGFXDesktopRenderLoop(const bgfx::Init& init)
       {
          BEGIN_SPAN(tagSpan, "WaitSC")
          g_pplayer->m_renderProfiler->EnterProfileSection(FrameProfiler::PROFILE_RENDER_WAIT_SC);
-         bgfx::waitForSwapchain();
+         const bool waitSucceeded = bgfx::waitForSwapchain();
          g_pplayer->m_renderProfiler->ExitProfileSection();
          // Evaluate latency as the delay between when we submitted the frame data and when the swapchain has an empty slot (as this denotes that the Present operation has been performed)
          const uint64_t now = SDL_GetTicksNS() / 1000;
          m_renderLatency = static_cast<float>((double)(now - lastSubmitTimestamp) / 1000000.0) // Time spent since pushing data to the GPU until consumed by swapchain
             + static_cast<float>(init.swapChain.maxFrameLatency - 1) / m_outputWnd[0]->GetRefreshRate(); // Time that will be spent in the GPU queue before display (if any)
+         // On Vulkan, the wait ends when the awaited frame is displayed, so we can measure its delay. The median ignores a single stall
+         if (waitSucceeded && bgfx::getRendererType() == bgfx::RendererType::Vulkan)
+         {
+            displayDelays[m_frameIndex % 3] = static_cast<float>(now - (init.swapChain.maxFrameLatency > 1 ? previousFrameStart : frameStart)) / 1000000.f;
+            const auto [a, b, c] = displayDelays;
+            m_measuredDisplayDelay = max(min(a, b), min(max(a, b), c));
+         }
          END_SPAN(tagSpan)
       }
 
@@ -3113,6 +3124,12 @@ float RenderDevice::GetPredictedDisplayDelay() const
       // No synchronization (run as fast as possible), just disable predicted time correction
       return 0.f;
    }
+#ifdef ENABLE_BGFX
+   else if (g_pplayer->GetVideoSyncMode() == VideoSyncMode::VSM_FRAME_PACING && m_measuredDisplayDelay > 0.f)
+   {
+      return m_measuredDisplayDelay;
+   }
+#endif
    else
    {
       // We evaluate the next frame presentation as the delay to next displayed frame (from a fixed reference) + an integral number of GPU queue frames

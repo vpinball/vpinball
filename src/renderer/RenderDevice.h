@@ -491,6 +491,7 @@ private:
 
    uint32_t m_lastPresentFrameIdx = 0;
    float m_renderLatency = 0.f;
+   float m_measuredDisplayDelay = 0.f; // Median delay from frame submission to display over the last 3 displayed frames, 0 if not measured
 
    std::atomic<bool> m_renderDeviceAlive;
    std::thread m_renderThread;
