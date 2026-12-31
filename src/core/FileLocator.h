@@ -47,6 +47,16 @@ public:
    // user folder adds plugins but never replaces one that ships with the installation.
    std::vector<std::filesystem::path> GetPluginFolders() const;
 
+   // Paths in the settings (folder lists, plugin folders,...) are UTF-8 (older versions stored native narrow paths) and may be relative to
+   // the application folder (e.g. a portable installation on a removable drive). They are used as absolute paths: the current folder can
+   // not be the base, as it is set to the played table's folder
+   std::filesystem::path ResolveSettingPath(const std::filesystem::path& path) const;
+   std::filesystem::path GetSettingPath(const std::string& text) const; // Decoded and resolved
+   std::vector<std::filesystem::path> GetSettingPaths(const std::string& list) const; // Decoded and resolved entries of a ';' separated list
+   static std::vector<std::string> SplitSettingList(const std::string& list); // Non empty entries of a ';' separated list
+   // Text to store for a path setting now used as 'path': the stored text if it still designates it (e.g. a relative path), else the path
+   std::string GetSettingPathText(const std::string& stored, const std::filesystem::path& path) const;
+
    // Table folders for things like 'music', 'cache', 'user' (to save highscore),...
    enum class TableSubFolder
    {

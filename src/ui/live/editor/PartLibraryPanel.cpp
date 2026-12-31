@@ -362,22 +362,12 @@ vector<std::filesystem::path> PartLibraryPanel::GetLibraryFolders() const
 
    vector<std::filesystem::path> folders;
    ankerl::unordered_dense::set<string> excluded;
-   const string stored = g_settingsService.GetAppSettings().GetEditor_PartLibraryFolders();
-   size_t start = 0;
-   while (start <= stored.size())
+   for (const string &entry : FileLocator::SplitSettingList(g_settingsService.GetAppSettings().GetEditor_PartLibraryFolders()))
    {
-      const size_t end = stored.find(';', start);
-      const string entry = stored.substr(start, end == string::npos ? string::npos : end - start);
-      if (!entry.empty())
-      {
-         if (entry[0] == '-')
-            excluded.insert(lowerCase(PathToUTF8(PathFromString(entry.substr(1)).lexically_normal())));
-         else
-            folders.push_back(PathFromString(entry));
-      }
-      if (end == string::npos)
-         break;
-      start = end + 1;
+      if (entry[0] == '-')
+         excluded.insert(lowerCase(PathToUTF8(g_app->m_fileLocator.GetSettingPath(entry.substr(1)).lexically_normal())));
+      else
+         folders.push_back(g_app->m_fileLocator.GetSettingPath(entry));
    }
 
    const string defaultKey = lowerCase(PathToUTF8(defaultFolder.lexically_normal()));
@@ -389,22 +379,22 @@ vector<std::filesystem::path> PartLibraryPanel::GetLibraryFolders() const
 
 void PartLibraryPanel::SetLibraryFolders(const vector<std::filesystem::path> &folders)
 {
-   // Preserve the exclusion entries (prefixed with '-') of the stored list
+   // Preserve the exclusion entries (prefixed with '-') of the stored list, and the stored text of the folders kept (e.g. relative paths)
    string stored;
-   const string previous = g_settingsService.GetAppSettings().GetEditor_PartLibraryFolders();
-   size_t start = 0;
-   while (start <= previous.size())
+   vector<string> previousFolders;
+   for (const string &entry : FileLocator::SplitSettingList(g_settingsService.GetAppSettings().GetEditor_PartLibraryFolders()))
    {
-      const size_t end = previous.find(';', start);
-      const string entry = previous.substr(start, end == string::npos ? string::npos : end - start);
-      if (entry.starts_with('-'))
+      if (entry[0] == '-')
          stored += (stored.empty() ? ""s : ";"s) + entry;
-      if (end == string::npos)
-         break;
-      start = end + 1;
+      else
+         previousFolders.push_back(entry);
    }
    for (const std::filesystem::path &folder : folders)
-      stored += (stored.empty() ? ""s : ";"s) + PathToString(folder);
+   {
+      const auto it = std::ranges::find_if(previousFolders,
+         [&folder](const string &entry) { return g_app->m_fileLocator.GetSettingPath(entry).lexically_normal() == folder.lexically_normal(); });
+      stored += (stored.empty() ? ""s : ";"s) + (it != previousFolders.end() ? *it : PathToUTF8(folder));
+   }
    g_settingsService.GetAppSettings().SetEditor_PartLibraryFolders(stored, false);
    m_rescanLibrary = true;
 }
@@ -427,15 +417,14 @@ void PartLibraryPanel::RemoveLibraryFolder(size_t index)
       return;
    const std::filesystem::path removed = folders[index];
    folders.erase(folders.begin() + static_cast<ptrdiff_t>(index));
+   SetLibraryFolders(folders);
    // Removing the default library folder is persisted as an exclusion entry so it does not come back
    const std::filesystem::path defaultFolder = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets) / "library";
-   string stored;
    if (StrCompareNoCase(PathToUTF8(removed.lexically_normal()), PathToUTF8(defaultFolder.lexically_normal())))
-      stored = '-' + PathToString(defaultFolder.lexically_normal());
-   for (const std::filesystem::path &folder : folders)
-      stored += (stored.empty() ? ""s : ";"s) + PathToString(folder);
-   g_settingsService.GetAppSettings().SetEditor_PartLibraryFolders(stored, false);
-   m_rescanLibrary = true;
+   {
+      const string stored = g_settingsService.GetAppSettings().GetEditor_PartLibraryFolders();
+      g_settingsService.GetAppSettings().SetEditor_PartLibraryFolders('-' + PathToUTF8(defaultFolder.lexically_normal()) + (stored.empty() ? ""s : ';' + stored), false);
+   }
 }
 
 void PartLibraryPanel::RescanLibrary()

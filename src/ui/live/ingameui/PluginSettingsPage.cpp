@@ -4,6 +4,8 @@
 #include "PluginSettingsPage.h"
 
 #include "core/player.h"
+#include "core/SettingsService.h"
+#include "core/VPApp.h"
 #include "plugins/MsgPluginManager.h"
 #include "ui/live/LiveUI.h"
 #include "ui/live/ingameui/InGameUI.h"
@@ -394,17 +396,21 @@ void PluginSheetPage::AddPropItem(const PagedUIItemDef& item)
       {
          const auto get = item.type == PAGEDUI_ITEM_FILE ? item.fileProp.Get : item.type == PAGEDUI_ITEM_FOLDER ? item.folderProp.Get : item.stringProp.Get;
          const auto set = item.type == PAGEDUI_ITEM_FILE ? item.fileProp.Set : item.type == PAGEDUI_ITEM_FOLDER ? item.folderProp.Set : item.stringProp.Set;
+         // Plugins get absolute paths (see FileLocator::GetSettingPath): show and save the stored text (e.g. a relative path) as long
+         // as the plugin uses the path it designates, and resolve what the user enters
+         const bool isPath = item.type != PAGEDUI_ITEM_STRING;
          uiItem = &AddItem(std::make_unique<InGameUIItem>(
             *propId, //
-            [sheet, get, ictx]()
+            [sheet, get, ictx, isPath, id = *propId]()
             {
                const char* const v = (get == nullptr || sheet->retired) ? nullptr : get(ictx);
-               return v != nullptr ? string(v) : ""s;
+               const string value = v != nullptr ? string(v) : ""s;
+               return (isPath && !value.empty()) ? g_app->m_fileLocator.GetSettingPathText(g_settingsService.GetActiveSettings().GetString(id), PathFromUTF8OrString(value)) : value;
             },
-            [sheet, set, ictx](const string&, const string& v)
+            [sheet, set, ictx, isPath](const string&, const string& v)
             {
                if (set != nullptr && !sheet->retired)
-                  set(ictx, v.c_str());
+                  set(ictx, isPath ? PathToUTF8(g_app->m_fileLocator.GetSettingPath(v)).c_str() : v.c_str());
             }));
          break;
       }

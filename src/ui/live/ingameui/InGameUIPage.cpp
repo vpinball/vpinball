@@ -485,7 +485,7 @@ void InGameUIPage::Update(float elapsedS)
    // Apply the result of an asynchronous folder/file selection dialog to the item it was opened for (as the page may have been rebuilt in between, look it up by property id)
    if (m_pathSelectResult && !m_pathSelectResult->empty())
    {
-      const string path = PathToString(PathFromUTF8(*m_pathSelectResult));
+      const string path = PathToUTF8(PathFromUTF8(*m_pathSelectResult)); // Settings hold UTF-8 paths
       for (const auto& item : m_items)
          if (item->m_property && item->m_property->m_groupId == m_pathSelectGroupId && item->m_property->m_propId == m_pathSelectPropId)
             item->SetValue(path);
@@ -555,14 +555,14 @@ void InGameUIPage::BrowseForPath(const InGameUIItem& item)
    if (prop->m_pathType == VPX::Properties::StringPropertyDef::PathType::File)
    {
       // For file dialogs, the default location must be a folder
-      const string location = PathToUTF8(PathFromString(item.GetStringValue()).parent_path()); // SDL expects UTF-8
+      const string location = PathToUTF8(PathFromUTF8OrString(item.GetStringValue()).parent_path()); // SDL expects UTF-8
       const SDL_DialogFileFilter filters[] = { { prop->m_label.c_str(), prop->m_fileFilter.c_str() } };
       ShowOpenFileDialog(callback, result, m_player->m_playfieldWnd->GetCore(), prop->m_fileFilter.empty() ? nullptr : filters, prop->m_fileFilter.empty() ? 0 : 1,
          location.empty() ? nullptr : location.c_str(), false);
    }
    else
    {
-      const string location = PathToUTF8(PathFromString(item.GetStringValue())); // SDL expects UTF-8
+      const string location = PathToUTF8(PathFromUTF8OrString(item.GetStringValue())); // SDL expects UTF-8
       ShowOpenFolderDialog(callback, result, m_player->m_playfieldWnd->GetCore(), location.empty() ? nullptr : location.c_str(), false);
    }
 }

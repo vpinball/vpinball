@@ -32,6 +32,24 @@ TEST_CASE("FileLocator")
          CHECK(folders.back() == user);
    }
 
+   SUBCASE("setting paths are relative to the application folder")
+   {
+      const std::filesystem::path root = locator.GetAppPath(FileLocator::AppSubFolder::Root);
+      CHECK(locator.ResolveSettingPath(std::filesystem::path()).empty());
+      CHECK(locator.ResolveSettingPath("tables") == (root / "tables").lexically_normal());
+      CHECK(locator.ResolveSettingPath(std::filesystem::path("..") / "tables") == (root / ".." / "tables").lexically_normal());
+      CHECK(locator.ResolveSettingPath(root / "tables") == root / "tables"); // Absolute: unchanged
+      CHECK(locator.ResolveSettingPath("tables").is_absolute());
+
+      const std::vector<std::filesystem::path> list = locator.GetSettingPaths("tables;;" + PathToUTF8(root / "other") + ';');
+      REQUIRE(list.size() == 2);
+      CHECK(list[0] == (root / "tables").lexically_normal());
+      CHECK(list[1] == root / "other");
+      // The stored text is kept while it designates the path in use
+      CHECK(locator.GetSettingPathText("tables", root / "tables") == "tables");
+      CHECK(locator.GetSettingPathText("tables", root / "other") == PathToUTF8(root / "other"));
+   }
+
    SUBCASE("script search")
    {
       CHECK(locator.SearchScript(nullptr, "no-such-script-file-xyz.vbs").empty());

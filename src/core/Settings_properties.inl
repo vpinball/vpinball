@@ -259,10 +259,10 @@ PropIntUnbounded(Player, AutostartRetry, "AutostartRetry"s, ""s, 0);
 PropBool(Player, asenable, "AutostartEnable"s, ""s, false);
 
 // Mini frontend settings
-PropString(Frontend, TableFolders, "Table Folders"s, "Semicolon separated list of root folders which are recursively scanned for tables"s, ""s);
+PropString(Frontend, TableFolders, "Table Folders"s, "Semicolon separated list of root folders which are recursively scanned for tables (relative to the application folder if not absolute)"s, ""s);
 PropBool(Frontend, SetupDone, "Setup Done"s, "Set when the startup wizard is finished or dismissed with 'Don't ask again': it is not auto opened anymore"s, false);
 PropString(Frontend, DisplaySignature, "Display Signature"s, "Reserved, currently unused"s, ""s);
-PropString(Frontend, ThemeFolders, "Theme Folders"s, "Semicolon separated list of root folders which are scanned for frontend themes"s, ""s);
+PropString(Frontend, ThemeFolders, "Theme Folders"s, "Semicolon separated list of root folders which are scanned for frontend themes (relative to the application folder if not absolute)"s, ""s);
 PropString(Frontend, Theme, "Theme"s, "Selected frontend theme (theme folder name), empty to use the base theme"s, ""s);
 PropString(Frontend, LastTable, ""s, "Last selected frontend table, used to restore the wheel position across sessions"s, ""s);
 PropBool(Frontend, CacheDiscardStale, "Discard Stale Cache"s, "Delete table cache folders whose table is no longer present in the scanned folders"s, true);
@@ -1584,7 +1584,7 @@ PropInt(Editor, BackGroundColor, "BackGroundColor"s, "Background color in viewpo
 PropInt(Editor, FillColor, "FillColor"s, "Fill color in viewport/editor"s, 0x000000, 0xFFFFFF, 0x00B1CFB3);
 PropEnum(Editor, Units, "Units"s, "Unit used in viewport/editor"s, int, 0, "Inches"s, "Millimeters"s, "VP Units"s);
 PropBool(Editor, AlwaysViewScript, "AlwaysViewScript"s, "Always view Script window"s, false);
-PropString(Editor, PartLibraryFolders, "PartLibraryFolders"s, "List of part library folders (';' separated)"s, ""s);
+PropString(Editor, PartLibraryFolders, "PartLibraryFolders"s, "List of part library folders (';' separated, relative to the application folder if not absolute)"s, ""s);
 PropString(Editor, ExternalScriptEditor, "ExternalScriptEditor"s, "Command used to edit the table script in an external editor ('{file}' is replaced by the script file path, appended when absent)"s, ""s);
 PropInt(Editor, ScriptEditorFontSize, "Script Editor Font Size"s, "Font size of the script code editor"s, 8, 32, 13);
 PropInt(Editor, ScriptEditorTabSize, "Script Editor Tab Size"s, "Tabulation width of the script code editor"s, 1, 16, 4);

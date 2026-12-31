@@ -74,20 +74,7 @@ FrontendSettingsPage::FrontendSettingsPage()
 
 void FrontendSettingsPage::RefreshThemes()
 {
-   vector<std::filesystem::path> roots { g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets) / "frontend"s };
-   const string& setting = g_settingsService.GetAppSettings().GetFrontend_ThemeFolders();
-   size_t start = 0;
-   while (start <= setting.size())
-   {
-      const size_t end = setting.find(';', start);
-      const string folder = setting.substr(start, end == string::npos ? string::npos : end - start);
-      if (!folder.empty())
-         roots.emplace_back(folder);
-      if (end == string::npos)
-         break;
-      start = end + 1;
-   }
-   m_themes = VPX::Frontend::FrontendTheme::Discover(roots);
+   m_themes = VPX::Frontend::FrontendTheme::Discover(VPX::Frontend::FrontendTheme::GetRoots(g_settingsService.GetAppSettings().GetFrontend_ThemeFolders()));
 }
 
 void FrontendSettingsPage::BuildPage()
@@ -97,7 +84,7 @@ void FrontendSettingsPage::BuildPage()
 
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Table folders"s));
    AddItem(std::make_unique<InGameUIItem>(
-      VPX::Properties::StringPropertyDef("Frontend"s, "TableFolders"s, "Table Folders"s, "Semicolon separated list of root folders which are recursively scanned for tables"s, false, ""s,
+      VPX::Properties::StringPropertyDef("Frontend"s, "TableFolders"s, "Table Folders"s, "Semicolon separated list of root folders which are recursively scanned for tables (relative to the application folder if not absolute)"s, false, ""s,
          VPX::Properties::StringPropertyDef::PathType::Folder),
       [this]() { return g_settingsService.GetActiveSettings().GetFrontend_TableFolders(); },
       [](const Settings& settings) { return settings.GetString(Settings::m_propFrontend_TableFolders); }, [this](const string&, const string& v)
@@ -125,7 +112,7 @@ void FrontendSettingsPage::BuildPage()
          [this](int v, Settings& settings, bool isTableOverride) { settings.SetFrontend_Theme(m_themes[v].name, isTableOverride); }));
    }
    AddItem(std::make_unique<InGameUIItem>(
-      VPX::Properties::StringPropertyDef("Frontend"s, "ThemeFolders"s, "Theme Folders"s, "Semicolon separated list of root folders which are scanned for frontend themes"s, false, ""s,
+      VPX::Properties::StringPropertyDef("Frontend"s, "ThemeFolders"s, "Theme Folders"s, "Semicolon separated list of root folders which are scanned for frontend themes (relative to the application folder if not absolute)"s, false, ""s,
          VPX::Properties::StringPropertyDef::PathType::Folder),
       [this]() { return g_settingsService.GetActiveSettings().GetFrontend_ThemeFolders(); },
       [](const Settings& settings) { return settings.GetString(Settings::m_propFrontend_ThemeFolders); }, [this](const string&, const string& v)

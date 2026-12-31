@@ -4,6 +4,7 @@
 #include "FrontendTheme.h"
 
 #include "core/TableCatalog.h"
+#include "core/VPApp.h"
 
 
 namespace VPX::Frontend
@@ -355,6 +356,14 @@ namespace
       }
       return true;
    }
+}
+
+vector<std::filesystem::path> FrontendTheme::GetRoots(const string &themeFolders)
+{
+   vector<std::filesystem::path> roots { g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets) / "frontend"s };
+   for (std::filesystem::path &folder : g_app->m_fileLocator.GetSettingPaths(themeFolders))
+      roots.push_back(std::move(folder));
+   return roots;
 }
 
 vector<FrontendTheme::Entry> FrontendTheme::Discover(const vector<std::filesystem::path> &roots)

@@ -12,6 +12,14 @@ VPXPluginPagedUI* VPXPluginPagedUI::s_instance = nullptr;
 ///////////////////////////////////////////////////////////////////////////////
 // Settings API
 
+// Plugins get folder and file settings as absolute UTF-8 paths (see FileLocator::GetSettingPath): when saving, the stored text
+// (e.g. a relative path) is kept as long as the plugin still uses the path it designates
+static string StoredSettingPath(const string& stored, const char* pluginValue)
+{
+   const string value = pluginValue != nullptr ? pluginValue : "";
+   return value.empty() ? value : g_app->m_fileLocator.GetSettingPathText(stored, PathFromUTF8OrString(value));
+}
+
 void VPXPluginPagedUI::UpdateSetting(const std::string& pluginId, MsgPI::MsgPluginManager::SettingAction action, MsgSettingDef* settingDef)
 {
    if (action == MsgPI::MsgPluginManager::SettingAction::UnregisterAll)
@@ -146,12 +154,9 @@ void VPXPluginPagedUI::UpdateSetting(const std::string& pluginId, MsgPI::MsgPlug
          item->setting = settingDef;
       }
       if (action == MsgPI::MsgPluginManager::SettingAction::Save)
-         settings.Set(newId, settingDef->folderDef.Get(), asTableOverride);
+         settings.Set(newId, StoredSettingPath(settings.GetString(newId), settingDef->folderDef.Get()), asTableOverride);
       else if (action == MsgPI::MsgPluginManager::SettingAction::Load)
-      {
-         const string& value = settings.GetString(newId);
-         settingDef->folderDef.Set(value.c_str());
-      }
+         settingDef->folderDef.Set(PathToUTF8(g_app->m_fileLocator.GetSettingPath(settings.GetString(newId))).c_str());
       break;
    }
 
@@ -167,12 +172,9 @@ void VPXPluginPagedUI::UpdateSetting(const std::string& pluginId, MsgPI::MsgPlug
          item->setting = settingDef;
       }
       if (action == MsgPI::MsgPluginManager::SettingAction::Save)
-         settings.Set(newId, settingDef->fileDef.Get(), asTableOverride);
+         settings.Set(newId, StoredSettingPath(settings.GetString(newId), settingDef->fileDef.Get()), asTableOverride);
       else if (action == MsgPI::MsgPluginManager::SettingAction::Load)
-      {
-         const string& value = settings.GetString(newId);
-         settingDef->fileDef.Set(value.c_str());
-      }
+         settingDef->fileDef.Set(PathToUTF8(g_app->m_fileLocator.GetSettingPath(settings.GetString(newId))).c_str());
       break;
    }
    }

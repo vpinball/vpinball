@@ -68,12 +68,16 @@ void FileLocator::SetupPrefPath()
    }
    PLOGI << "New preference folder created: " << m_prefPath;
 
-   // The user may have enabled the legacy file layout mode (ini along exe) and deleted the preference folder after upgrading to this version
-   // In this situation, we do not want to do anything else than recreating the pref folder (which we just did)
+   // A settings file along the exe selects the portable layout (see VPApp::InitInstance) if this version wrote it (the user may have deleted
+   // the preference folder after upgrading), or if it has no version: VPX always stores it (before, settings were in the registry), so the
+   // user created the file for this layout (e.g. empty). Then only the preference folder is created (done above), nothing is imported
    if (FileExists(GetAppPath(FileLocator::AppSubFolder::Root) / "VPinballX.ini"sv))
    {
       mINI::INIStructure m_ini;
-      if (mINI::INIFile(GetAppPath(FileLocator::AppSubFolder::Root) / "VPinballX.ini"sv).read(m_ini) && m_ini.has("Version"s) && m_ini["Version"s].has("VPinball"s))
+      const bool readable = mINI::INIFile(GetAppPath(FileLocator::AppSubFolder::Root) / "VPinballX.ini"sv).read(m_ini);
+      if (readable && !(m_ini.has("Version"s) && m_ini["Version"s].has("VPinball"s)))
+         return;
+      if (readable)
       {
          const string existingVersionString = m_ini["Version"s]["VPinball"s];
          std::istringstream iss(existingVersionString);
@@ -209,6 +213,44 @@ void FileLocator::UpdateFileLayoutMode()
    else
       m_fileLayoutMode = FileLayoutMode::AppPrefData;
    PLOGI << "File layout mode set to " << (m_fileLayoutMode == FileLayoutMode::AppOnly ? "AppOnly" : "AppPrefData");
+}
+
+std::filesystem::path FileLocator::ResolveSettingPath(const std::filesystem::path& path) const
+{
+   if (path.empty() || path.is_absolute())
+      return path;
+   return (GetAppPath(AppSubFolder::Root) / path).lexically_normal();
+}
+
+std::filesystem::path FileLocator::GetSettingPath(const std::string& text) const { return ResolveSettingPath(PathFromUTF8OrString(text)); }
+
+std::vector<std::string> FileLocator::SplitSettingList(const std::string& list)
+{
+   std::vector<std::string> entries;
+   size_t start = 0;
+   while (start <= list.size())
+   {
+      const size_t end = list.find(';', start);
+      if (std::string entry = list.substr(start, end == std::string::npos ? std::string::npos : end - start); !entry.empty())
+         entries.push_back(std::move(entry));
+      if (end == std::string::npos)
+         break;
+      start = end + 1;
+   }
+   return entries;
+}
+
+std::vector<std::filesystem::path> FileLocator::GetSettingPaths(const std::string& list) const
+{
+   std::vector<std::filesystem::path> paths;
+   for (const std::string& entry : SplitSettingList(list))
+      paths.push_back(GetSettingPath(entry));
+   return paths;
+}
+
+std::string FileLocator::GetSettingPathText(const std::string& stored, const std::filesystem::path& path) const
+{
+   return (!stored.empty() && GetSettingPath(stored).lexically_normal() == path.lexically_normal()) ? stored : PathToUTF8(path);
 }
 
 std::vector<std::filesystem::path> FileLocator::GetPluginFolders() const

@@ -36,6 +36,12 @@ Mobile platform notes:
 
 Starting with VPX 10.9.0, settings are stored in a subfolder per minor version, that is to say 10.9, 10.10,... . This allows to have multiple minor versions installed on the same computer, without facing setting conflicts.
 
+### Settings along the application (portable installation)
+
+To keep the settings with the application instead (for example to have a whole installation on one drive), place a file named `VPinballX.ini` in the application folder: an empty file is enough. It is used as long as the preference folder has no `VPinballX.ini` (on Windows, `%AppData%\VPinballX\10.9\VPinballX.ini`): if VPX was already started before, delete that file. A settings file given on the command line (`-Ini <file>`) is always used first.
+
+Folders in the settings (table and theme folders, part library folders, and the folder settings of the plugins like the PinMAME, PinUp Player, AltSound, Serum or DOF folders) may be given relative to the application folder, for example `TableFolders = tables` for a 'tables' folder next to the application. This keeps such an installation working when it is moved, for example on a removable drive that gets another drive letter.
+
 ## Global Settings and table overrides
 
 Visual Pinball X is a very flexible game engine with thousands of settings allowing it to be used in a wide variety of usecases ranging from desktop computer, virtual reality, pinball cabinets, mobile phones, minipinball devices based on single chip computers,...

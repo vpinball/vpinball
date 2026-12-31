@@ -292,24 +292,11 @@ struct CatalogScanAborted
 
 static vector<std::filesystem::path> GetTableFolderRoots()
 {
-   vector<std::filesystem::path> roots;
 #ifdef __EMSCRIPTEN__
-   const string folders = "/tables"s;
+   return { "/tables"s };
 #else
-   const string &folders = g_settingsService.GetAppSettings().GetFrontend_TableFolders();
+   return g_app->m_fileLocator.GetSettingPaths(g_settingsService.GetAppSettings().GetFrontend_TableFolders());
 #endif
-   size_t start = 0;
-   while (start <= folders.size())
-   {
-      const size_t end = folders.find(';', start);
-      const string folder = folders.substr(start, end == string::npos ? string::npos : end - start);
-      if (!folder.empty())
-         roots.emplace_back(folder);
-      if (end == string::npos)
-         break;
-      start = end + 1;
-   }
-   return roots;
 }
 
 void FrontendUI::ClearResumeTablePath() { m_resumeTablePath.reset(); }
@@ -2157,20 +2144,7 @@ void FrontendUI::UpdateTheme()
       return;
    m_themeKey = key;
 
-   // Theme roots: the bundled application assets first, then the user configured folders
-   m_themeRoots = { g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets) / "frontend"s };
-   const string &folders = app.GetFrontend_ThemeFolders();
-   size_t start = 0;
-   while (start <= folders.size())
-   {
-      const size_t end = folders.find(';', start);
-      const string folder = folders.substr(start, end == string::npos ? string::npos : end - start);
-      if (!folder.empty())
-         m_themeRoots.emplace_back(folder);
-      if (end == string::npos)
-         break;
-      start = end + 1;
-   }
+   m_themeRoots = FrontendTheme::GetRoots(app.GetFrontend_ThemeFolders());
    m_themes = FrontendTheme::Discover(m_themeRoots);
 
    const FrontendTheme::Entry *const theme = FrontendTheme::Select(m_themes, app.GetFrontend_Theme());

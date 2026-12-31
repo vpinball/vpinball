@@ -39,6 +39,13 @@ CHANGED SINCE 10.9.0 BETA1/2 (may need attention when updating!):
 
 - VR now defaults to no 'Post processed antialiasing' and no 'Additive Screen Space Reflection', unless set explicitly (in VPinballX.ini, the table .ini, or saved from the in-game settings, which then also applies to the desktop).
 
+- Portable installations: a 'VPinballX.ini' file in the application folder (an empty one is enough) is now used as long as the preference folder has none
+  (before, a file without the version of this VPX was copied to the preference folder on the first start, and that copy was used).
+  Folders in the settings (table and theme folders, part library folders, and the folder/file settings of the plugins like PinMAME, PinUp Player, AltSound,
+  Serum, VNI or DOF) may now be relative to the application folder (e.g. 'TableFolders = tables'): relative folders used to depend on the current folder,
+  which is changed to the played table's folder, so that ROMs and other files of later tables were not found. See docs/FileLayout.md.
+  Folders picked in the in-game settings are now stored as UTF-8 (folder names with non-ASCII characters are read correctly, also when stored by older versions).
+
 ------------------------
 
 Main highlighted features, detailed below:
