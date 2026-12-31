@@ -172,7 +172,9 @@ int PUPScreen::ResolveVolume(float volume, const PUPPlaylist* pPlaylist) const
 float PUPScreen::EffectiveVolume(int volume) const
 {
    const int scaled = std::clamp(static_cast<int>(std::lround(volume * m_volumeMultiplier / 100.0)), 1, 100);
-   return m_mainVolume * static_cast<float>(scaled);
+   const float level = static_cast<float>(scaled) / 100.f;
+   const float gain = m_pManager->GetEngine() == PUPManager::Engine::PinUP20 ? level : level * level * level;
+   return m_mainVolume * 100.f * gain * gain;
 }
 
 void PUPScreen::ApplyVolume(int volume)
