@@ -231,7 +231,6 @@ void Textbox::RenderRelease()
 
 void Textbox::UpdateAnimation(const float diff_time_msec)
 {
-   assert(m_renderer != nullptr);
 }
 
 void Textbox::Render(const unsigned int renderMask)
@@ -330,7 +329,7 @@ void Textbox::Render(const unsigned int renderMask)
          const int width = rect.right - rect.left;
          const int height = rect.bottom - rect.top;
 
-         const int border = (4 * g_pplayer->m_playfieldWnd->GetWidth()) / EDITOR_BG_WIDTH;
+         const int border = (g_pplayer && g_pplayer->m_playfieldWnd) ? (4 * g_pplayer->m_playfieldWnd->GetWidth()) / EDITOR_BG_WIDTH : 0;
          RECT rcOut;
          rcOut.left = border;
          rcOut.top = border;

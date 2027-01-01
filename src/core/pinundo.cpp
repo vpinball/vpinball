@@ -432,7 +432,7 @@ std::any PinUndo::ApplyRecord(UndoRecord &record, const bool buildInverse, std::
          // deferred to the end of the frame and runs on the render thread: when it is still pending, the render setup is deferred to the
          // next frame preparation, which runs after the frame (and its deferred commands) has been fully processed
          g_pplayer->TimerSetup(editable);
-         if (IRenderable *const renderable = editable->GetIRenderable())
+         if (IRenderable *const renderable = editable->GetIRenderable(); renderable != nullptr && g_pplayer->m_renderer)
          {
             if (editable->m_renderReleasePending)
                g_pplayer->m_renderer->SetupRenderable(renderable);
@@ -498,7 +498,7 @@ std::any PinUndo::ApplyRecord(UndoRecord &record, const bool buildInverse, std::
          pie->SetPartGroup(nullptr);
       if (g_pplayer)
       {
-         if (pie->GetIRenderable())
+         if (pie->GetIRenderable() && g_pplayer->m_renderer)
             g_pplayer->m_renderer->ReinitRenderable(pie->GetIRenderable());
          if (pie->GetIHitable())
             g_pplayer->m_physics->Update(pie);
@@ -524,17 +524,20 @@ std::any PinUndo::ApplyRecord(UndoRecord &record, const bool buildInverse, std::
             g_pplayer->m_physics->Remove(pie);
          if (pie->m_phittimer)
             g_pplayer->TimerRelease(pie);
-         g_pplayer->m_renderer->DropRenderable(pie->GetIRenderable());
-         pie->AddRef(); // Keep the part alive until its deferred render release has been processed
-         pie->m_renderReleasePending = true;
-         g_pplayer->m_renderer->m_renderDevice->AddEndOfFrameCmd(
-            [pie]()
-            {
-               if (pie->GetIRenderable())
-                  pie->GetIRenderable()->RenderRelease();
-               pie->m_renderReleasePending = false;
-               pie->Release();
-            });
+         if (g_pplayer->m_renderer && g_pplayer->m_renderer->m_renderDevice)
+         {
+            g_pplayer->m_renderer->DropRenderable(pie->GetIRenderable());
+            pie->AddRef(); // Keep the part alive until its deferred render release has been processed
+            pie->m_renderReleasePending = true;
+            g_pplayer->m_renderer->m_renderDevice->AddEndOfFrameCmd(
+               [pie]()
+               {
+                  if (pie->GetIRenderable())
+                     pie->GetIRenderable()->RenderRelease();
+                  pie->m_renderReleasePending = false;
+                  pie->Release();
+               });
+         }
       }
       m_table->Uncreate(pie);
    }

@@ -150,7 +150,7 @@ static std::vector<std::filesystem::path> GetLegacyMusicFolders(const PinTable *
 
 STDMETHODIMP ScriptGlobalTable::PlayMusic(BSTR str, float volume)
 {
-   if (g_pplayer)
+   if (g_pplayer && g_pplayer->m_audioPlayer)
    {
       EndMusic();
 
@@ -192,14 +192,14 @@ STDMETHODIMP ScriptGlobalTable::PlayMusic(BSTR str, float volume)
 
 STDMETHODIMP ScriptGlobalTable::EndMusic()
 {
-   if (g_pplayer)
+   if (g_pplayer && g_pplayer->m_audioPlayer)
       g_pplayer->m_audioPlayer->PauseMusic();
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::put_MusicVolume(float volume)
 {
-   if (g_pplayer)
+   if (g_pplayer && g_pplayer->m_audioPlayer)
       g_pplayer->m_audioPlayer->SetMusicVolume(m_table->m_TableMusicVolume * volume);
    return S_OK;
 }
@@ -565,7 +565,7 @@ STDMETHODIMP ScriptGlobalTable::get_GetPlayerHWnd(LONG *pVal)
       return S_OK;
    }
    #ifdef _WIN32
-   if (g_pplayer->IsVR())
+   if (g_pplayer->IsVR() || g_pplayer->m_playfieldWnd == nullptr)
       *pVal = 0;
    else
       *pVal = (size_t)g_pplayer->m_playfieldWnd->GetNativeHWND();
@@ -787,7 +787,7 @@ STDMETHODIMP ScriptGlobalTable::get_SystemTime(LONG *pVal)
 
 STDMETHODIMP ScriptGlobalTable::get_NightDay(int *pVal)
 {
-   *pVal = g_pplayer ? quantizeUnsignedPercent(g_pplayer->m_renderer->m_sceneLighting.GetGlobalEmissionScale()) : 100;
+   *pVal = (g_pplayer && g_pplayer->m_renderer) ? quantizeUnsignedPercent(g_pplayer->m_renderer->m_sceneLighting.GetGlobalEmissionScale()) : 100;
    return S_OK;
 }
 
@@ -938,13 +938,13 @@ STDMETHODIMP ScriptGlobalTable::LoadTexture(BSTR imageName, BSTR fileName)
 
 STDMETHODIMP ScriptGlobalTable::get_WindowWidth(int *pVal)
 {
-   *pVal = g_pplayer ? g_pplayer->m_playfieldWnd->GetWidth() : 0;
+   *pVal = (g_pplayer && g_pplayer->m_playfieldWnd) ? g_pplayer->m_playfieldWnd->GetWidth() : 0;
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_WindowHeight(int *pVal)
 {
-   *pVal = g_pplayer ? g_pplayer->m_playfieldWnd->GetHeight() : 0;
+   *pVal = (g_pplayer && g_pplayer->m_playfieldWnd) ? g_pplayer->m_playfieldWnd->GetHeight() : 0;
    return S_OK;
 }
 
@@ -1042,7 +1042,7 @@ STDMETHODIMP ScriptGlobalTable::put_DMDColoredPixels(VARIANT pVal) //!! assumes 
 
 STDMETHODIMP ScriptGlobalTable::get_DisableStaticPrerendering(VARIANT_BOOL *pVal)
 {
-   if (g_pplayer == nullptr)
+   if (g_pplayer == nullptr || g_pplayer->m_renderer == nullptr)
    {
       *pVal = VARIANT_FALSE;
       return S_OK;
@@ -1054,7 +1054,7 @@ STDMETHODIMP ScriptGlobalTable::get_DisableStaticPrerendering(VARIANT_BOOL *pVal
 
 STDMETHODIMP ScriptGlobalTable::put_DisableStaticPrerendering(VARIANT_BOOL newVal)
 {
-   if (g_pplayer == nullptr)
+   if (g_pplayer == nullptr || g_pplayer->m_renderer == nullptr)
       return S_OK;
 
    // Renderer disable is refCounted while script is binary
@@ -1285,9 +1285,9 @@ STDMETHODIMP ScriptGlobalTable::GetSerialDevices(VARIANT *pVal)
 STDMETHODIMP ScriptGlobalTable::get_RenderingMode(int *pVal)
 {
    // No player when the editor compiles (so runs) the script: 2D then
-   if (g_pplayer && g_pplayer->m_renderer->m_stereo3D == STEREO_VR)
+   if (g_pplayer && g_pplayer->m_renderer && g_pplayer->m_renderer->m_stereo3D == STEREO_VR)
       *pVal = 2; // VR
-   else if (g_pplayer && (g_pplayer->m_renderer->m_stereo3D != STEREO_OFF) && g_pplayer->m_renderer->m_stereo3Denabled)
+   else if (g_pplayer && g_pplayer->m_renderer && (g_pplayer->m_renderer->m_stereo3D != STEREO_OFF) && g_pplayer->m_renderer->m_stereo3Denabled)
       *pVal = 1; // Stereo 3D (3DTV or anaglyph)
    else {
       const int val = m_table->GetSettings().GetPlayer_RenderingModeOverride();

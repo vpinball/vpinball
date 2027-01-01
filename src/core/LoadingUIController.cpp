@@ -17,6 +17,8 @@
 
 bool LoadingUIController::TryPushFrame(Player& host)
 {
+   if (host.IsHeadlessSim() || host.m_renderer == nullptr)
+      return false;
 #ifdef ENABLE_BGFX
    // If the render thread is waiting for a frame, record and submit one (SubmitFrame releases the render frame mutex)
    RenderDevice* const rd = host.m_renderer->m_renderDevice;
@@ -35,6 +37,8 @@ bool LoadingUIController::TryPushFrame(Player& host)
 
 void LoadingUIController::PumpLoadingFrame(Player& host)
 {
+   if (host.IsHeadlessSim() || host.m_renderer == nullptr)
+      return;
 #ifdef ENABLE_BGFX
    assert(host.m_frameMutexHeld);
    host.UnlockRenderThread();
@@ -57,6 +61,8 @@ void LoadingUIController::BeginTextureLoadPump()
 
 void LoadingUIController::PumpTextureLoadFrame(Player& host, TextureLoadStats& stats)
 {
+   if (host.IsHeadlessSim() || host.m_renderer == nullptr)
+      return;
    host.ProcessOSMessages();
    if (m_textureLoadUiActive)
    {
@@ -89,6 +95,8 @@ void LoadingUIController::PumpTextureLoadFrame(Player& host, TextureLoadStats& s
 
 void LoadingUIController::EndTextureLoadPump(Player& host)
 {
+   if (host.IsHeadlessSim())
+      return;
    if (m_textureLoadUiActive && !m_isStartupLoading)
    {
       host.m_liveUI->m_inGameUI.Close(); // Page is erased once its closing animation completes, during the first gameplay frames
@@ -99,6 +107,8 @@ void LoadingUIController::EndTextureLoadPump(Player& host)
 
 void LoadingUIController::BeginStartupLoadingScreen(Player& host)
 {
+   if (host.IsHeadlessSim())
+      return;
 #ifdef ENABLE_BGFX
    // Not in the Android/iOS apps (libvpinball), which show their own loading screen during the whole startup, fed by m_loadProgress
    if (g_isMobile || host.IsEditorMode() || host.m_playMode == Player::PlayMode::Frontend)
@@ -120,6 +130,8 @@ void LoadingUIController::BeginStartupLoadingScreen(Player& host)
 
 void LoadingUIController::UpdateStartupLoadingScreen(Player& host, const std::string& phase)
 {
+   if (host.IsHeadlessSim())
+      return;
 #ifdef ENABLE_BGFX
    if (!m_isStartupLoading)
       return;
@@ -146,7 +158,7 @@ void LoadingUIController::UpdateStartupLoadingScreen(Player& host, const std::st
 
 void LoadingUIController::EndStartupLoadingScreen(Player& host)
 {
-   if (!m_isStartupLoading)
+   if (host.IsHeadlessSim() || !m_isStartupLoading)
       return;
    // No final loading frame: the loading page would resume the play that the session start just paused (see InGameUI::Update),
    // before the physics start. The last loading frame stays on screen until the first game frame.

@@ -284,7 +284,6 @@ void Trigger::RenderRelease()
 
 void Trigger::UpdateAnimation(const float diff_time_msec)
 {
-   assert(m_renderer != nullptr);
    float animLimit;
    switch (m_d.m_shape)
    {

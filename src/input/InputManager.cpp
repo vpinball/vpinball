@@ -36,8 +36,9 @@
 
 bool InputManager::s_suppressAutoLayoutProposal = false;
 
-InputManager::InputManager(Player* player, Settings& appSettings)
+InputManager::InputManager(Player* player, Settings& appSettings, const bool headless)
    : m_player(player)
+   , m_headless(headless)
    , m_appSettings(appSettings)
    , m_onActionEventMsgId(m_player->m_pluginAPI.GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_ACTION_CHANGED))
    , m_keyboardDeviceId(RegisterDevice("Key"s, InputManager::DeviceType::Keyboard, "Keyboards"s)) // Base device: merge inputs from all connected keyboards
@@ -50,39 +51,41 @@ InputManager::InputManager(Player* player, Settings& appSettings)
 
    CreateInputActions();
 
-   // Touch screen support
+   // Touch screen support (skipped in headless simulation: no SDL video/input subsystem)
    m_supportsTouch = false;
-   int nTouchDevices;
-   SDL_TouchID* touchDevices = SDL_GetTouchDevices(&nTouchDevices);
-   for (int i = 0; i < nTouchDevices; i++)
+   if (!m_headless)
    {
-      PLOGI << "Touch device detected: '" << SDL_GetTouchDeviceName(touchDevices[i]) << '\''
-            << ((SDL_GetTouchDeviceType(touchDevices[i]) == SDL_TOUCH_DEVICE_DIRECT) ? " - Enabling touch support" : " - Skipping (not a touch screen)");
-      if (SDL_GetTouchDeviceType(touchDevices[i]) == SDL_TOUCH_DEVICE_DIRECT)
-         m_supportsTouch = true;
-   }
-   if (touchDevices)
-      SDL_free(touchDevices);
+      int nTouchDevices;
+      SDL_TouchID* touchDevices = SDL_GetTouchDevices(&nTouchDevices);
+      for (int i = 0; i < nTouchDevices; i++)
+      {
+         PLOGI << "Touch device detected: '" << SDL_GetTouchDeviceName(touchDevices[i]) << '\''
+               << ((SDL_GetTouchDeviceType(touchDevices[i]) == SDL_TOUCH_DEVICE_DIRECT) ? " - Enabling touch support" : " - Skipping (not a touch screen)");
+         if (SDL_GetTouchDeviceType(touchDevices[i]) == SDL_TOUCH_DEVICE_DIRECT)
+            m_supportsTouch = true;
+      }
+      if (touchDevices)
+         SDL_free(touchDevices);
 #ifdef _WIN32
-   // SDL only reports a Windows touch screen once used (see OnTouchScreenUsed): ask the system for a touch digitizer
-   // (Windows 7+ values, hidden by the Vista _WIN32_WINNT target; GetSystemMetrics returns 0 on older systems)
-   constexpr int smDigitizer = 94; // SM_DIGITIZER
-   constexpr int nidIntegratedTouch = 0x01, nidExternalTouch = 0x02, nidReady = 0x80; // NID_INTEGRATED_TOUCH, NID_EXTERNAL_TOUCH, NID_READY
-   if (const int digitizer = GetSystemMetrics(smDigitizer); !m_supportsTouch && (digitizer & nidReady) && (digitizer & (nidIntegratedTouch | nidExternalTouch)))
-   {
-      PLOGI << "Touch screen reported by the system - Enabling touch support";
-      m_supportsTouch = true;
-   }
+      // SDL only reports a Windows touch screen once used (see OnTouchScreenUsed): ask the system for a touch digitizer
+      // (Windows 7+ values, hidden by the Vista _WIN32_WINNT target; GetSystemMetrics returns 0 on older systems)
+      constexpr int smDigitizer = 94; // SM_DIGITIZER
+      constexpr int nidIntegratedTouch = 0x01, nidExternalTouch = 0x02, nidReady = 0x80; // NID_INTEGRATED_TOUCH, NID_EXTERNAL_TOUCH, NID_READY
+      if (const int digitizer = GetSystemMetrics(smDigitizer); !m_supportsTouch && (digitizer & nidReady) && (digitizer & (nidIntegratedTouch | nidExternalTouch)))
+      {
+         PLOGI << "Touch screen reported by the system - Enabling touch support";
+         m_supportsTouch = true;
+      }
 #elif defined(__EMSCRIPTEN__)
-   // Same for the browser (SDL adds the touch device on the first touch pointer event)
-   if (!m_supportsTouch && EM_ASM_INT({ return navigator.maxTouchPoints > 0 ? 1 : 0; }) != 0)
-   {
-      PLOGI << "Touch screen reported by the browser - Enabling touch support";
-      m_supportsTouch = true;
-   }
+      // Same for the browser (SDL adds the touch device on the first touch pointer event)
+      if (!m_supportsTouch && EM_ASM_INT({ return navigator.maxTouchPoints > 0 ? 1 : 0; }) != 0)
+      {
+         PLOGI << "Touch screen reported by the browser - Enabling touch support";
+         m_supportsTouch = true;
+      }
 #endif
-   SetTouchLayout(static_cast<TouchLayout>(m_appSettings.GetPlayer_TouchLayout()));
-
+      SetTouchLayout(static_cast<TouchLayout>(m_appSettings.GetPlayer_TouchLayout()));
+   }
    m_rumbleMode = m_appSettings.GetPlayer_RumbleMode();
    m_rumbleFlipperContact = m_appSettings.GetPlayer_RumbleFlipperContact();
    m_rumbleBumper = m_appSettings.GetPlayer_RumbleBumper();
@@ -102,54 +105,60 @@ InputManager::InputManager(Player* player, Settings& appSettings)
 
    m_plungerHandler = std::make_unique<PlungerHandler>(this, m_appSettings);
 
-   // Initialize device handlers
-   m_inputHandlers.push_back(std::make_unique<SDLInputHandler>(*this));
-   m_sdlHandler = static_cast<SDLInputHandler*>(m_inputHandlers.back().get());
-   #if !defined(__LIBVPINBALL__) && !defined(__EMSCRIPTEN__)
-      m_inputHandlers.push_back(std::make_unique<OpenPinDevHandler>(*this));
-   #endif
-
-   // Apply initial keyboard state (if any key is already in a pressed state when the object is created)
-   SDL_ResetKeyboard();
-   int nSDLKeys;
-   const bool* sdlKeyStates = SDL_GetKeyboardState(&nSDLKeys);
-   for (const auto& [deviceAndButtonId, mappings] : m_buttonMappings)
+   // Initialize device handlers (none in headless simulation: input is injected through the action/direct state path)
+   if (!m_headless)
    {
-      if (((deviceAndButtonId & 0xFFFF0000u) >> 16) == m_keyboardDeviceId)
+      m_inputHandlers.push_back(std::make_unique<SDLInputHandler>(*this));
+      m_sdlHandler = static_cast<SDLInputHandler*>(m_inputHandlers.back().get());
+      #if !defined(__LIBVPINBALL__) && !defined(__EMSCRIPTEN__)
+         m_inputHandlers.push_back(std::make_unique<OpenPinDevHandler>(*this));
+      #endif
+
+      // Apply initial keyboard state (if any key is already in a pressed state when the object is created)
+      SDL_ResetKeyboard();
+      int nSDLKeys;
+      const bool* sdlKeyStates = SDL_GetKeyboardState(&nSDLKeys);
+      for (const auto& [deviceAndButtonId, mappings] : m_buttonMappings)
       {
-         int sdlScancode = deviceAndButtonId & 0x0000FFFFu;
-         if (sdlScancode < nSDLKeys && sdlKeyStates[sdlScancode])
+         if (((deviceAndButtonId & 0xFFFF0000u) >> 16) == m_keyboardDeviceId)
          {
-            InputAction::ResolveChordPriority(m_inputActions, deviceAndButtonId, [](const ButtonMapping&) { return true; });
-            for (auto& mapping : mappings)
-               mapping->SetPressed(true);
+            int sdlScancode = deviceAndButtonId & 0x0000FFFFu;
+            if (sdlScancode < nSDLKeys && sdlKeyStates[sdlScancode])
+            {
+               InputAction::ResolveChordPriority(m_inputActions, deviceAndButtonId, [](const ButtonMapping&) { return true; });
+               for (auto& mapping : mappings)
+                  mapping->SetPressed(true);
+            }
          }
       }
-   }
 
-   #ifdef _WIN32
-      // Save the current sticky/toggle/filter key settings so they can be restored them later
-      SystemParametersInfo(SPI_GETSTICKYKEYS, sizeof(STICKYKEYS), &m_StartupStickyKeys, 0);
-      SystemParametersInfo(SPI_GETTOGGLEKEYS, sizeof(TOGGLEKEYS), &m_StartupToggleKeys, 0);
-      SystemParametersInfo(SPI_GETFILTERKEYS, sizeof(FILTERKEYS), &m_StartupFilterKeys, 0);
-      AllowAccessibilityShortcutKeys(false);
-      // Disable Windows UI keyboard shortcut through a global hook
-      // Do not apply when debugging as this causes massive mouse lags
-      #ifndef _DEBUG
-      m_hKeyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandle(nullptr), 0);
+      #ifdef _WIN32
+         // Save the current sticky/toggle/filter key settings so they can be restored them later
+         SystemParametersInfo(SPI_GETSTICKYKEYS, sizeof(STICKYKEYS), &m_StartupStickyKeys, 0);
+         SystemParametersInfo(SPI_GETTOGGLEKEYS, sizeof(TOGGLEKEYS), &m_StartupToggleKeys, 0);
+         SystemParametersInfo(SPI_GETFILTERKEYS, sizeof(FILTERKEYS), &m_StartupFilterKeys, 0);
+         AllowAccessibilityShortcutKeys(false);
+         // Disable Windows UI keyboard shortcut through a global hook
+         // Do not apply when debugging as this causes massive mouse lags
+         #ifndef _DEBUG
+         m_hKeyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandle(nullptr), 0);
+         #endif
       #endif
-   #endif
+   }
 }
 
 InputManager::~InputManager()
 {
-   try
+   if (!m_headless)
    {
-      SaveDevicesToSettings();
-   }
-   catch (...)
-   {
-      PLOGE << "Failed to persist input devices in settings";
+      try
+      {
+         SaveDevicesToSettings();
+      }
+      catch (...)
+      {
+         PLOGE << "Failed to persist input devices in settings";
+      }
    }
    m_inputHandlers.clear();
    m_inputActions.clear();
@@ -159,9 +168,12 @@ InputManager::~InputManager()
    m_player->m_pluginAPI.ReleaseMsgID(m_onActionEventMsgId);
 
    #ifdef _WIN32
-      if (m_hKeyboardHook)
-         UnhookWindowsHookEx(m_hKeyboardHook);
-      AllowAccessibilityShortcutKeys(true);
+      if (!m_headless)
+      {
+         if (m_hKeyboardHook)
+            UnhookWindowsHookEx(m_hKeyboardHook);
+         AllowAccessibilityShortcutKeys(true);
+      }
    #endif
 }
 
@@ -482,8 +494,8 @@ vector<uint32_t> InputManager::GetAllAxis() const
 
 void InputManager::ProcessInput()
 {
-   if (!m_player || !m_player->m_ptable)
-      return; // only if player is running
+   if (!m_player || !m_player->m_ptable || m_headless)
+      return; // only if player is running, and never in headless simulation
    m_player->m_logicProfiler.OnProcessInput();
 
    // A VR controller pointing at the interactive UI owns controller input: update the mode before polling handlers
@@ -631,7 +643,11 @@ void InputManager::ProcessInput()
    }
 }
 
-void InputManager::HandleSDLEvent(const SDL_Event& e) { m_sdlHandler->HandleSDLEvent(e); }
+void InputManager::HandleSDLEvent(const SDL_Event& e)
+{
+   if (m_sdlHandler)
+      m_sdlHandler->HandleSDLEvent(e);
+}
 
 // TODO timestamp aware input: keyboard, joystick and OpenPinDev button events are applied when they are processed, so with BGFX (input
 // processed outside of the physics loop, which then catches up to the current time in 1 ms steps) a press lands anywhere within the last
@@ -651,7 +667,7 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
       return;
 
    // Discard keyboard events when the UI is capturing the keyboard (e.g. for control input)
-   if (deviceId == m_keyboardDeviceId && ImGui::GetIO().WantCaptureKeyboard)
+   if (deviceId == m_keyboardDeviceId && ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureKeyboard)
       return;
 
    const bool captureInputOnly = m_player->m_playMode == Player::PlayMode::CaptureAttract;
@@ -663,7 +679,7 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
    // except for the performance overlay which remains available as it is an application-level diagnostic display
    InputAction* const perfOverlayAction = m_inputActions[m_perfOverlayActionId].get();
    const bool filterEditorPress
-      = isPressed && (deviceId == m_keyboardDeviceId || deviceId == m_mouseDeviceId) && m_player->m_liveUI->IsEditorUIOpened() && m_player->m_ptable->m_liveBaseTable == nullptr;
+      = isPressed && (deviceId == m_keyboardDeviceId || deviceId == m_mouseDeviceId) && m_player->m_liveUI != nullptr && m_player->m_liveUI->IsEditorUIOpened() && m_player->m_ptable->m_liveBaseTable == nullptr;
    if (filterEditorPress)
    {
       const auto it = m_buttonMappings.find(id);
@@ -698,7 +714,7 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
    if (!captureInputOnly && deviceId == m_keyboardDeviceId && !filterEditorPress)
    {
       const unsigned char dik = GetDirectInputKeyFromSDLScancode(static_cast<SDL_Scancode>(buttonId));
-      if (dik != 0 && (isPressed ? !m_player->m_liveUI->IsInGameUIOpened() : m_scriptKeysDown.test(dik)))
+      if (dik != 0 && (isPressed ? (m_player->m_liveUI == nullptr || !m_player->m_liveUI->IsInGameUIOpened()) : m_scriptKeysDown.test(dik)))
       {
          m_scriptKeysDown.set(dik, isPressed);
          CComVariant rgvar[1] = { CComVariant(dik) };
@@ -910,7 +926,7 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
 // Fallback for touch screens not detected at startup
 void InputManager::OnTouchScreenUsed()
 {
-   if (m_supportsTouch)
+   if (m_supportsTouch || m_headless)
       return;
    PLOGI << "Touch screen used - Enabling touch support";
    m_supportsTouch = true;
@@ -1010,6 +1026,17 @@ void InputManager::OnTouchActionChanged(unsigned int actionId, bool isPressed)
    m_inputActions[actionId]->SetDirectState(it->second, isPressed);
 }
 
+void InputManager::SetActionDirectState(const unsigned int actionId, const bool pressed)
+{
+   if (actionId >= m_inputActions.size())
+      return;
+   const auto [it, isNew] = m_directStateSlots.try_emplace(actionId, -1);
+   if (isNew)
+      it->second = m_inputActions[actionId]->NewDirectStateSlot();
+   m_inputActions[actionId]->SetDirectState(it->second, pressed);
+}
+
+
 #pragma endregion
 
 
@@ -1025,7 +1052,7 @@ void InputManager::CreateInputActions()
       auto newAction = AddAction(std::make_unique<InputAction>(this, settingId, label, sdlScancode == SDL_SCANCODE_UNKNOWN ? ""s : keyMapping(sdlScancode),
          [this](const InputAction& action, bool, bool isPressed)
          {
-            if (m_player->m_liveUI->IsInGameUIOpened())
+            if (m_player->m_liveUI && m_player->m_liveUI->IsInGameUIOpened())
             {
                if (m_buttonCaptureState != 0)
                   return;
@@ -1061,7 +1088,7 @@ void InputManager::CreateInputActions()
       auto newAction = AddAction(std::make_unique<InputAction>(this, settingId, label, keyMapping(sdlScancode),
          [this](const InputAction& action, bool prev, bool isPressed)
          {
-            if (m_player->m_liveUI->IsInGameUIOpened())
+            if (m_player->m_liveUI && m_player->m_liveUI->IsInGameUIOpened())
             {
                if (m_buttonCaptureState != 0)
                   return;
@@ -1074,7 +1101,7 @@ void InputManager::CreateInputActions()
                }
                return;
             }
-            if (isPressed && m_player->IsPlaying() && m_player->ShouldHideDesktopCursor())
+            if (!m_headless && m_player->m_playfieldWnd && isPressed && m_player->IsPlaying() && m_player->ShouldHideDesktopCursor())
                SDL_HideCursor();
          
             if (action.GetActionId() == m_leftFlipperActionId)
@@ -1094,7 +1121,7 @@ void InputManager::CreateInputActions()
       auto newAction = AddAction(std::make_unique<InputAction>(this, settingId, label, keyMapping(sdlScancode),
          [this](const InputAction& action, bool prev, bool isPressed)
          {
-            if (m_player->m_liveUI->IsInGameUIOpened())
+            if (m_player->m_liveUI && m_player->m_liveUI->IsInGameUIOpened())
                return;
             const int prevIndex = m_nudgeHandler->GetKeyboardNudgeIndex();
             CComVariant rgvar[1] = { CComVariant(0x10000 | static_cast<int>(action.GetActionId())) };
@@ -1161,7 +1188,7 @@ void InputManager::CreateInputActions()
 #endif
          [this](const InputAction&, bool, bool isPressed)
          {
-            if (isPressed)
+            if (isPressed && m_player->m_liveUI)
                m_player->m_liveUI->ToggleFPS();
          }))->GetActionId();
 
@@ -1177,18 +1204,20 @@ void InputManager::CreateInputActions()
                   m_player->m_captureSpec->batchState->cancelRequested.store(true, std::memory_order_release);
                m_player->SetCloseState(Player::CS_STOP_PLAY);
             }
-            else if (isPressed && m_player->m_liveUI->IsInGameUIOpened())
+            else if (isPressed && m_player->m_liveUI && m_player->m_liveUI->IsInGameUIOpened())
             {
                m_player->m_liveUI->m_inGameUI.OnUINavigateBack();
             }
             else if (isPressed && m_player->m_playMode == Player::PlayMode::Frontend)
             {
+               if (m_player->m_liveUI == nullptr)
+                  return;
                // The frontend gets its back requests first (to close its modals); when it does
                // not consume them the exit button quits the application like the chrome's QUIT tab
                if (!m_player->m_liveUI->m_frontendUI.OnNavigateBack())
                   m_player->SetCloseState(Player::CS_CLOSE_APP);
             }
-            else if (isPressed && !m_player->m_liveUI->IsOpened())
+            else if (isPressed && (m_player->m_liveUI == nullptr || !m_player->m_liveUI->IsOpened()))
             {
                CComVariant rgvar[1] = { CComVariant(0x10000 | static_cast<int>(action.GetActionId())) };
                DISPPARAMS dispparams = { rgvar, nullptr, 1, 0 };
@@ -1203,6 +1232,8 @@ void InputManager::CreateInputActions()
          [this](const InputAction&, bool, bool isPressed)
          {
             if (isPressed && (m_buttonCaptureState != 0 || m_player->m_playMode == Player::PlayMode::CaptureAttract))
+               return;
+            if (m_player->m_liveUI == nullptr)
                return;
             if (isPressed && !m_player->m_liveUI->IsOpened())
             {
@@ -1222,7 +1253,8 @@ void InputManager::CreateInputActions()
          m_player->m_backglassVolume = clamp(m_player->m_backglassVolume - 0.01f, 0.f, 1.f);
          m_player->m_playfieldVolume = clamp(m_player->m_playfieldVolume - 0.01f, 0.f, 1.f);
          m_player->UpdateVolume();
-         m_volumeNotificationId = m_player->m_liveUI->PushNotification(std::format("Volume: {:3.0f}%", m_player->m_backglassVolume * 100.f), 500, m_volumeNotificationId);
+         if (m_player->m_liveUI)
+            m_volumeNotificationId = m_player->m_liveUI->PushNotification(std::format("Volume: {:3.0f}%", m_player->m_backglassVolume * 100.f), 500, m_volumeNotificationId);
       }));
    volumeDown->SetRepeatPeriod(75);
    m_volumeDownActionId = volumeDown->GetActionId();
@@ -1235,7 +1267,8 @@ void InputManager::CreateInputActions()
          m_player->m_backglassVolume = clamp(m_player->m_backglassVolume + 0.01f, 0.f, 1.f);
          m_player->m_playfieldVolume = clamp(m_player->m_playfieldVolume + 0.01f, 0.f, 1.f);
          m_player->UpdateVolume();
-         m_volumeNotificationId = m_player->m_liveUI->PushNotification(std::format("Volume: {:3.0f}%", m_player->m_backglassVolume * 100.f), 500, m_volumeNotificationId);
+         if (m_player->m_liveUI)
+            m_volumeNotificationId = m_player->m_liveUI->PushNotification(std::format("Volume: {:3.0f}%", m_player->m_backglassVolume * 100.f), 500, m_volumeNotificationId);
       }));
    volumeUp->SetRepeatPeriod(75);
    m_volumeUpActionId = volumeUp->GetActionId();
@@ -1244,7 +1277,7 @@ void InputManager::CreateInputActions()
       std::make_unique<InputAction>(this, "ShowRules"s, "Show Rules"s, ""s,
          [this](const InputAction&, bool, bool isPressed)
          {
-            if (!isPressed)
+            if (!isPressed || m_player->m_liveUI == nullptr)
                return;
             if (m_player->m_liveUI->m_inGameUI.IsOpened("table/rules"s))
                m_player->m_liveUI->HideUI();
@@ -1282,7 +1315,7 @@ void InputManager::CreateInputActions()
       auto newAction = AddAction(std::make_unique<InputAction>(this, settingId, label, keyMapping(sdlScancode),
          [this, direction](InputAction& action, bool wasPressed, bool isPressed)
          {
-            if (!isPressed || !m_player->IsVR())
+            if (!isPressed || !m_player->IsVR() || m_player->m_vrDevice == nullptr)
                action.SetRepeatPeriod(-1);
             else
             {
@@ -1326,7 +1359,7 @@ void InputManager::CreateInputActions()
    AddAction(std::make_unique<InputAction>(this, "GenTournament"s, "Create Tournament File"s, keyMapping(SDL_SCANCODE_LALT) + " & " + keyMapping(SDL_SCANCODE_1),
       [this](const InputAction&, bool, bool isPressed)
       {
-         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed)
+         if ((m_player->m_liveUI && m_player->m_liveUI->IsInGameUIOpened()) || !isPressed)
             return;
          if (m_player->m_ptable->TournamentModePossible())
             VPX::TournamentFile::GenerateTournamentFile();
@@ -1335,7 +1368,7 @@ void InputManager::CreateInputActions()
    AddAction(std::make_unique<InputAction>(this, "DebugBalls"s, "Debug Balls"s, keyMapping(SDL_SCANCODE_O),
       [this](const InputAction&, bool, bool isPressed)
       {
-         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed || m_player->m_playMode == Player::PlayMode::CaptureAttract)
+         if ((m_player->m_liveUI && m_player->m_liveUI->IsInGameUIOpened()) || !isPressed || m_player->m_playMode == Player::PlayMode::CaptureAttract)
             return;
          m_player->m_debugBalls = !m_player->m_debugBalls;
       }));
@@ -1344,7 +1377,7 @@ void InputManager::CreateInputActions()
       [this](const InputAction&, bool, bool isPressed)
       {
          m_gameStartedOnce = true; // disable autostart as player as requested debugger instead
-         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed || m_player->m_playMode == Player::PlayMode::CaptureAttract)
+         if ((m_player->m_liveUI && m_player->m_liveUI->IsInGameUIOpened()) || !isPressed || m_player->m_playMode == Player::PlayMode::CaptureAttract)
             return;
          m_player->m_showDebugger = true;
       }));
@@ -1352,10 +1385,12 @@ void InputManager::CreateInputActions()
    AddAction(std::make_unique<InputAction>(this, "ToggleStereo"s, "Select Stereo Mode"s, keyMapping(SDL_SCANCODE_F10),
       [this](const InputAction&, bool, bool isPressed)
       {
-         if (m_player->m_liveUI->IsEditorUIOpened() || !isPressed)
+         if ((m_player->m_liveUI && m_player->m_liveUI->IsEditorUIOpened()) || !isPressed)
             return;
          if (m_player->m_playMode == Player::PlayMode::Frontend)
          {
+            if (m_player->m_liveUI == nullptr)
+               return;
             // A frontend session has no stereo display to toggle: the action switches the
             // session between VR and the desktop instead (when a VR session can run)
             VPX::Frontend::FrontendUI& frontend = m_player->m_liveUI->m_frontendUI;
@@ -1363,6 +1398,8 @@ void InputManager::CreateInputActions()
                frontend.RestartFrontendSession(m_player->IsVR() ? Player::VROverride::ForceOff : Player::VROverride::ForceOn);
             return;
          }
+         if (m_player->m_renderer == nullptr)
+            return;
          if (Is3DTVStereoMode(m_player->m_renderer->m_stereo3D) || IsAnaglyphStereoMode(m_player->m_renderer->m_stereo3D))
          { // Toggle stereo on/off
             m_player->m_renderer->m_stereo3Denabled = !m_player->m_renderer->m_stereo3Denabled;
@@ -1370,7 +1407,8 @@ void InputManager::CreateInputActions()
          else if (m_player->m_renderer->m_stereo3D == STEREO_VR)
          { // Toggle desktop display mode
             m_player->m_renderer->m_vrDesktop = static_cast<VRDesktopMode>((static_cast<int>(m_player->m_renderer->m_vrDesktop) + 1) % (static_cast<int>(VRDesktopMode::Both) + 1));
-            m_player->m_liveUI->PushNotification(m_player->m_renderer->m_vrDesktop == VRDesktopMode::Disabled ? "Desktop display disabled"s // Will only display in headset
+            if (m_player->m_liveUI)
+               m_player->m_liveUI->PushNotification(m_player->m_renderer->m_vrDesktop == VRDesktopMode::Disabled ? "Desktop display disabled"s // Will only display in headset
                   : m_player->m_renderer->m_vrDesktop == VRDesktopMode::All                                   ? "Desktop display switched to all displays"s
                   : m_player->m_renderer->m_vrDesktop == VRDesktopMode::Playfield                             ? "Desktop display switched to playfield only"s
                   : m_player->m_renderer->m_vrDesktop == VRDesktopMode::Left                                  ? "Desktop display switched to left eye"s
@@ -1381,7 +1419,7 @@ void InputManager::CreateInputActions()
          if (m_player->IsVR())
          {
             // The OS cursor is only hidden when the desktop display presents a game surface (scene render modes)
-            if (m_player->ShouldHideDesktopCursor())
+            if (!m_headless && m_player->m_playfieldWnd && m_player->ShouldHideDesktopCursor())
                SDL_HideCursor();
             else
                SDL_ShowCursor();
@@ -1400,7 +1438,7 @@ void InputManager::CreateInputActions()
       auto newAction = AddAction(std::make_unique<InputAction>(this, settingId, label, ""s,
          [this](const InputAction& action, bool, bool isPressed)
          {
-            if (m_player->m_liveUI->IsInGameUIOpened())
+            if (m_player->m_liveUI && m_player->m_liveUI->IsInGameUIOpened())
                return;
             CComVariant rgvar[1] = { CComVariant(0x10000 | static_cast<int>(action.GetActionId())) };
             DISPPARAMS dispparams = { rgvar, nullptr, 1, 0 };
@@ -1418,6 +1456,8 @@ void InputManager::CreateInputActions()
       auto newAction = AddAction(std::make_unique<InputAction>(this, settingId, label, ""s,
          [this, sdlButton](const InputAction&, bool, bool isPressed)
          {
+            if (m_headless)
+               return;
             // Without an enumerated mouse (e.g. a cabinet or VR setup), the click is sent as coming from the global mouse (id 0)
             int nMice = 0;
             SDL_MouseID* mice = SDL_GetMice(&nMice);
@@ -1432,7 +1472,8 @@ void InputManager::CreateInputActions()
             event.button.button = sdlButton;
             event.button.down = isPressed;
             event.button.clicks = 1;
-            event.button.windowID = m_player->m_playfieldWnd->GetCore() ? SDL_GetWindowID(m_player->m_playfieldWnd->GetCore()) : 0;
+            SDL_Window* const core = m_player->m_playfieldWnd ? m_player->m_playfieldWnd->GetCore() : nullptr;
+            event.button.windowID = core ? SDL_GetWindowID(core) : 0;
             SDL_GetMouseState(&event.button.x, &event.button.y);
             SDL_PushEvent(&event);
          }));
@@ -1591,7 +1632,7 @@ void InputManager::EndButtonCapture()
 
 void InputManager::PlayRumble(const float lowFrequencySpeed, const float highFrequencySpeed, const int ms_duration)
 {
-   if (m_rumbleMode == 0)
+   if (m_headless || m_rumbleMode == 0)
       return;
 
    // SDL_RumbleJoystick cancels whatever is playing on every call, so forwarding calls as they come lets the last
@@ -1656,6 +1697,8 @@ void InputManager::PlayRumble(const float lowFrequencySpeed, const float highFre
 
 void InputManager::UpdateRumble()
 {
+   if (m_headless)
+      return;
    std::lock_guard<std::mutex> lock(m_rumbleMutex);
    if (m_rumbleMode == 0)
    {
@@ -1882,6 +1925,7 @@ LRESULT CALLBACK InputManager::LowLevelKeyboardProc(int nCode, WPARAM wParam, LP
       && (p->vkCode == VK_LWIN || p->vkCode == VK_RWIN) //
       && g_pplayer //
       && !g_pplayer->IsVR() // Not yet implemented in VR
+      && g_pplayer->m_playfieldWnd != nullptr
       && g_pplayer->m_playfieldWnd->IsFocused())
    {
       // Block further processing and directly send event to SDL for internal processing

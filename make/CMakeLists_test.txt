@@ -20,6 +20,8 @@ set(VPX_TEST_SOURCES
    tests/core/test-def.cpp
    tests/core/test-editablereg.cpp
    tests/core/test-filelocator.cpp
+   tests/core/test-headlesssim.cpp
+   tests/core/test-headlesssimspec.cpp
    tests/core/test-layeredinipropertystore.cpp
    tests/core/test-pinundo.cpp
    tests/core/test-player.cpp
@@ -327,9 +329,11 @@ if(PLATFORM STREQUAL "windows")
          # x86: MinGW runtime of the DMDUtil/DOF plugins' libserialport and libftdi1, which find it in the application folder
          set(VPX_TEST_MINGW_RUNTIME_DLLS libwinpthread-1.dll libgcc_s_dw2-1.dll)
       endif()
-      add_custom_command(TARGET vpx-test POST_BUILD
-         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VPX_TEST_FFMPEG_DLLS} "$<TARGET_FILE_DIR:vpx-test>"
-      )
+      if(VPX_TEST_FFMPEG_DLLS)
+         add_custom_command(TARGET vpx-test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VPX_TEST_FFMPEG_DLLS} "$<TARGET_FILE_DIR:vpx-test>"
+         )
+      endif()
       foreach(_dep IN LISTS VPX_TEST_MINGW_RUNTIME_DLLS)
          if(EXISTS "${RUNTIME_LIBS_DIR}/${_dep}")
             add_custom_command(TARGET vpx-test POST_BUILD
@@ -473,9 +477,11 @@ elseif(PLATFORM STREQUAL "windows-mingw")
          "${RUNTIME_LIBS_DIR}/swresample64-*.dll"
          "${RUNTIME_LIBS_DIR}/swscale64-*.dll"
       )
-      add_custom_command(TARGET vpx-test POST_BUILD
-         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VPX_TEST_FFMPEG_DLLS} "$<TARGET_FILE_DIR:vpx-test>"
-      )
+      if(VPX_TEST_FFMPEG_DLLS)
+         add_custom_command(TARGET vpx-test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VPX_TEST_FFMPEG_DLLS} "$<TARGET_FILE_DIR:vpx-test>"
+         )
+      endif()
       foreach(_dep libiconv-2.dll libbz2-1.dll liblzma-5.dll libz-1.dll zlib1.dll)
          if(EXISTS "${RUNTIME_LIBS_DIR}/${_dep}")
             add_custom_command(TARGET vpx-test POST_BUILD

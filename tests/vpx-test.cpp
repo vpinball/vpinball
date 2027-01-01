@@ -271,6 +271,7 @@ int main(int argc, const char** argv)
    int res = context.run();
 
    // Clean up
+
    SDL_QuitSubSystem(SDL_INIT_VIDEO);
 
    return res;

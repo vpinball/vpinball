@@ -32,6 +32,13 @@ set(VPX_SOURCES
    src/core/AudioLaneMixer.h
    src/core/CaptureSpec.cpp
    src/core/CaptureSpec.h
+   src/core/HeadlessSim.cpp
+   src/core/HeadlessSim.h
+   src/core/HeadlessSimRuntime.h
+   src/core/HeadlessSimScript.cpp
+   src/core/HeadlessSimScript.h
+   src/core/HeadlessSimSpec.cpp
+   src/core/HeadlessSimSpec.h
    src/core/def.h
    src/core/def.cpp
    src/core/dispid.h

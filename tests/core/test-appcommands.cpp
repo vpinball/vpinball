@@ -146,4 +146,49 @@ TEST_CASE("AppCommands")
       REQUIRE(cmdLine.m_command != nullptr);
       CHECK(dynamic_cast<CaptureAttractCommand*>(cmdLine.m_command.get()) != nullptr);
    }
+
+   SUBCASE("headless simulation command")
+   {
+      const std::filesystem::path dir = GetTestTmpDir() / "appcommands-headlesssim";
+      std::filesystem::create_directories(dir);
+      const std::filesystem::path specPath = dir / "sim.json";
+      {
+         std::ofstream output(specPath, std::ios::binary | std::ios::trunc);
+         output << R"({ "version": 1, "table": "../../test000-default-table.vpx" })";
+      }
+      const string specFile = PathToUTF8(specPath);
+      CommandLineProcessor cmdLine;
+      const char* args[] = { "vpx", "-HeadlessSim", specFile.c_str() };
+      cmdLine.ProcessCommandLine(3, args);
+      REQUIRE(cmdLine.m_command != nullptr);
+      CHECK(dynamic_cast<HeadlessSimCommand*>(cmdLine.m_command.get()) != nullptr);
+      CHECK(cmdLine.m_command->IsHeadless());
+
+      // A settings file referenced by the specification is accepted during command line parsing
+      const std::filesystem::path withIniPath = dir / "sim-ini.json";
+      {
+         std::ofstream output(withIniPath, std::ios::binary | std::ios::trunc);
+         output << R"({ "version": 1, "table": "../../test000-default-table.vpx", "ini": "settings/VPinballX.ini" })";
+      }
+      const string withIniFile = PathToUTF8(withIniPath);
+      CommandLineProcessor cmdLineWithIni;
+      const char* argsWithIni[] = { "vpx", "-HeadlessSim", withIniFile.c_str() };
+      cmdLineWithIni.ProcessCommandLine(3, argsWithIni);
+      REQUIRE(cmdLineWithIni.m_command != nullptr);
+      CHECK(dynamic_cast<HeadlessSimCommand*>(cmdLineWithIni.m_command.get()) != nullptr);
+      CHECK(cmdLineWithIni.m_command->IsHeadless());
+
+      // Invalid JSON does not abort command line parsing; execution reports the error with exit code 2
+      const std::filesystem::path invalidPath = dir / "invalid.json";
+      {
+         std::ofstream output(invalidPath, std::ios::binary | std::ios::trunc);
+         output << "{ invalid";
+      }
+      const string invalidFile = PathToUTF8(invalidPath);
+      CommandLineProcessor cmdLineInvalid;
+      const char* argsInvalid[] = { "vpx", "-HeadlessSim", invalidFile.c_str() };
+      cmdLineInvalid.ProcessCommandLine(3, argsInvalid);
+      REQUIRE(cmdLineInvalid.m_command != nullptr);
+      CHECK(dynamic_cast<HeadlessSimCommand*>(cmdLineInvalid.m_command.get()) != nullptr);
+   }
 }

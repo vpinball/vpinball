@@ -122,24 +122,24 @@ public:
    STDMETHOD(InterfaceSupportsErrorInfo)(REFIID riid);
 
 private:
-   uint32_t       m_timeNextUpdate;
-   float          m_GridXCenter;
-   float          m_GridYCenter;
+   uint32_t       m_timeNextUpdate = 0;
+   float          m_GridXCenter = 0.f;
+   float          m_GridYCenter = 0.f;
    int            m_lightSeqGridHeight = 0;
    int            m_lightSeqGridWidth = 0;
-   int            m_GridXCenterAdjust;
-   int            m_GridYCenterAdjust;
-   _tracer        m_th1, m_th2, m_tt1, m_tt2;
-   Collection     *m_pcollection;
-   short          *m_pgridData;
-   LightSeqQueue  m_queue;
-   SequencerState m_playAnimation;
-   int            m_tailLength;
-   int            m_pauseValue;
-   int            m_replayCount;
-   int            m_updateRate;
-   bool           m_playInProgress;
-   bool           m_pauseInProgress;
+   int            m_GridXCenterAdjust = 0;
+   int            m_GridYCenterAdjust = 0;
+   _tracer        m_th1 = {}, m_th2 = {}, m_tt1 = {}, m_tt2 = {};
+   Collection     *m_pcollection = nullptr;
+   short          *m_pgridData = nullptr;
+   LightSeqQueue  m_queue = {};
+   SequencerState m_playAnimation = {};
+   int            m_tailLength = 0;
+   int            m_pauseValue = 0;
+   int            m_replayCount = 0;
+   int            m_updateRate = 1;
+   bool           m_playInProgress = false;
+   bool           m_pauseInProgress = false;
 
    // ILightSeq
 public:

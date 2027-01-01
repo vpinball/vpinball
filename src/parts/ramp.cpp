@@ -789,7 +789,6 @@ void Ramp::RenderRelease()
 
 void Ramp::UpdateAnimation(const float diff_time_msec)
 {
-   assert(m_renderer != nullptr);
 }
 
 void Ramp::Render(const unsigned int renderMask)

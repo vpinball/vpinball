@@ -12,7 +12,7 @@ public:
    ~VPApp();
 
    void SetCommandLineCustomSettingsFileName(const std::filesystem::path& path) { m_commandLineCustomSettingsFileName = path; } // Must be defined before InitInstance() is called, otherwise it will be ignored
-   void InitInstance(bool isPlay = false);
+   void InitInstance(bool isPlay = false, bool headless = false);
 
    FileLocator m_fileLocator;
 

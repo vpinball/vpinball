@@ -25,7 +25,7 @@ class NudgeHandler;
 class InputManager final : public InputAction::EventManager, public SensorMapping::AxisInputEventManager
 {
 public:
-   InputManager(class Player* player, Settings& appSettings);
+   InputManager(class Player* player, Settings& appSettings, const bool headless = false);
    InputManager(const InputManager&) = delete;
    InputManager& operator=(const InputManager&) = delete;
    ~InputManager() override;
@@ -53,6 +53,11 @@ public:
    unsigned int GetOpenInGameUIActionId() const { return m_openInGameUIActionId; }
    unsigned int GetLockbarActionId() const { return m_lockbarActionId; }
    unsigned int GetJoyCustomActionId(int idx) const { assert(0 <= idx && idx < 4); return m_joyCustomActionId[idx]; }
+   // Headless/automation: set an action's direct state without any SDL device event. A direct-state slot is
+   // created lazily on first use and kept for the lifetime of the action. Safe without LiveUI, renderer, window or
+   // SDL input devices: the action still fires its script KeyDown/KeyUp event and flipper/nudge behavior.
+   void SetActionDirectState(unsigned int actionId, bool pressed);
+
    unsigned int GetVolumeDownActionId() const { return m_volumeDownActionId; }
    unsigned int GetVolumeUpActionId() const { return m_volumeUpActionId; }
    unsigned int GetExtraBallActionId() const { return m_extraBallActionId; }
@@ -238,6 +243,7 @@ public:
 
 private:
    class Player* m_player;
+   const bool m_headless = false; // HeadlessSim: no SDL devices, OS hooks or settings persistence
    Settings& m_appSettings; // Input configuration is an application wide setting (not overridable per table)
 
    // Flip latency log, see OnFlipperRotateToEnd
@@ -364,6 +370,7 @@ private:
    TouchLayout m_touchLayout = TouchLayout::Classic;
    TouchRegions m_touchRegions { [this](unsigned int actionId, bool isPressed) { OnTouchActionChanged(actionId, isPressed); } };
    ankerl::unordered_dense::map<unsigned int, int> m_touchActionSlots;
+   ankerl::unordered_dense::map<unsigned int, int> m_directStateSlots;
 
    vector<std::unique_ptr<InputHandler>> m_inputHandlers;
    class SDLInputHandler* m_sdlHandler = nullptr;

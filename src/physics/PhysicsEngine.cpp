@@ -336,6 +336,9 @@ bool PhysicsEngine::RecordContact(const CollisionEvent& newColl)
    return false;
 }
 
+void PhysicsEngine::SetCollisionObserver(CollisionObserver observer) { m_collisionObserver = std::move(observer); }
+void PhysicsEngine::SetContactObserver(CollisionObserver observer) { m_contactObserver = std::move(observer); }
+
 AsyncDynamicQuadTree *PhysicsEngine::GetUIQuadTree()
 {
    if (m_UIQuadTtree == nullptr)
@@ -394,11 +397,13 @@ void PhysicsEngine::ResetPerFrameStats()
 
 void PhysicsEngine::OnFinishFrame()
 {
-   m_lastFlipTime = SDL_GetTicksNS() / 1000;
+   if (!m_virtualClock)
+      m_lastFlipTime = SDL_GetTicksNS() / 1000;
 }
 
 void PhysicsEngine::StartPhysics()
 {
+   m_virtualClock = false;
    m_startTime_usec = SDL_GetTicksNS() / 1000;
    m_curPhysicsFrameTime = m_startTime_usec;
    m_nextPhysicsFrameTime = m_curPhysicsFrameTime + PHYSICS_STEPTIME;
@@ -416,6 +421,15 @@ void PhysicsEngine::StartPhysics()
    PLOGD.printf("Step Time %llu", m_startTime_usec);
    PLOGD.printf("End Frame");
 #endif
+}
+
+void PhysicsEngine::StartPhysicsAt(uint64_t startTimeUs)
+{
+   m_virtualClock = true;
+   m_startTime_usec = startTimeUs;
+   m_curPhysicsFrameTime = m_startTime_usec;
+   m_nextPhysicsFrameTime = m_curPhysicsFrameTime + PHYSICS_STEPTIME;
+   m_physicsStarted = true;
 }
 
 void PhysicsEngine::SkipTime(uint64_t durationUs)
@@ -438,18 +452,21 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
    // DJRobX's crazy latency-reduction code
    uint64_t delta_frame = 0;
    #if !defined(ENABLE_BGFX)
-   if (g_pplayer && g_pplayer->m_minphyslooptime > 0 && m_lastFlipTime > 0)
+   const bool virtualTime = m_virtualClock || (g_pplayer && g_pplayer->IsHeadlessSim());
+   if (g_pplayer && !virtualTime && g_pplayer->m_minphyslooptime > 0 && m_lastFlipTime > 0)
    {
       // We want the physics loops to sync up to the frames, not
       // the post-render period, as that can cause some judder.
       delta_frame = initial_time_usec - m_lastFlipTime;
       initial_time_usec -= delta_frame;
    }
+   #else
+   const bool virtualTime = m_virtualClock || (g_pplayer && g_pplayer->IsHeadlessSim());
    #endif
 
    // When paused or after debugging, shift whole game forward in time
    // TODO not sure why we would need noTimeCorrect, as pause should already have shifted the timings
-   if (g_pplayer && (!g_pplayer->IsPlaying() || g_pplayer->m_noTimeCorrect))
+   if (g_pplayer && !virtualTime && (!g_pplayer->IsPlaying() || g_pplayer->m_noTimeCorrect))
    {
       const uint64_t curPhysicsFrameTime = m_startTime_usec + (uint64_t)(m_time_sec * 1000000.0);
       if (initial_time_usec > curPhysicsFrameTime)
@@ -500,7 +517,8 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
       m_time_msec = (uint32_t)((m_curPhysicsFrameTime - m_startTime_usec) / 1000); // Get time in milliseconds for timers
       if (g_pplayer)
       {
-         g_pplayer->m_timeUpdateTimeStamp = SDL_GetTicksNS() / 1000;
+         if (!virtualTime)
+            g_pplayer->m_timeUpdateTimeStamp = SDL_GetTicksNS() / 1000;
          g_pplayer->m_time_sec = m_time_sec;
          g_pplayer->m_time_msec = m_time_msec;
       }
@@ -527,7 +545,7 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
       //                                        Intended mainly to be used if vsync is enabled (e.g. most idle time is shifted from vsync-waiting to here)
       // FIXME the initial idea of this implementation is somewhat defeated by the fact that in single threaded mode, the main thread is mostly stalled waiting for GPU (solved in multithreaded mode) => remove ?
       #if !defined(ENABLE_BGFX)
-      if (g_pplayer && g_pplayer->m_minphyslooptime > 0)
+      if (g_pplayer && !virtualTime && g_pplayer->m_minphyslooptime > 0)
       {
          const uint64_t basetime = SDL_GetTicksNS() / 1000;
          const uint64_t targettime = ((uint64_t)g_pplayer->m_minphyslooptime * m_phys_iterations) + m_lastFlipTime;
@@ -545,7 +563,7 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
       // end DJRobX's crazy code
 
       // Anti hung mechanism
-      if (g_pplayer && g_pplayer->m_playMode != Player::PlayMode::CaptureAttract)
+      if (g_pplayer && !virtualTime && g_pplayer->m_playMode != Player::PlayMode::CaptureAttract)
       {
          const uint64_t cur_time_usec = SDL_GetTicksNS() / 1000
             - delta_frame; //!! one could also do this directly in the while loop condition instead (so that the while loop will really match with the current time), but that leads to some stuttering on some heavy frames
@@ -573,7 +591,7 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
       }
 
 #ifdef ACCURATETIMERS
-      if (g_pplayer
+      if (g_pplayer && !virtualTime
 #if !defined(ENABLE_BGFX)
          && (g_pplayer->GetVideoSyncMode() == VideoSyncMode::VSM_FRAME_PACING
             || g_pplayer->m_logicProfiler.Get(FrameProfiler::PROFILE_SCRIPT) <= 1000 * MAX_TIMERS_MSEC_OVERALL) // if overall script time per frame exceeded, skip
@@ -621,7 +639,11 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
    //m_time_sec = (double)(max(initial_time_usec, m_curPhysicsFrameTime) - m_startTime_usec) / 1000000.0;
    // m_time_msec = (uint32_t)((max(initial_time_usec, m_curPhysicsFrameTime) - m_startTime_usec) / 1000); // Not needed since PHYSICS_STEPTIME happens to be 1ms
    if (g_pplayer)
+   {
       g_pplayer->m_time_sec = m_time_sec;
+      if (virtualTime)
+         g_pplayer->m_time_msec = m_time_msec;
+   }
 
    if (g_pplayer)
       g_pplayer->m_logicProfiler.ExitProfileSection();
@@ -782,6 +804,20 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
 #ifdef DEBUGPHYSICS
             c_collisioncnt++;
 #endif
+            if (m_collisionObserver)
+            {
+               // A free ball/ball pair is reported once, matching the processing guard in HitBall::Collide.
+               bool reportCollision = true;
+               if (pho->GetType() == eBall)
+               {
+                  const HitBall* const other = static_cast<const HitBall*>(pho);
+                  if (((m_swap_ball_collision_handling && pball >= other) || (!m_swap_ball_collision_handling && pball <= other)) && !other->m_d.m_lockedInKicker)
+                     reportCollision = false;
+               }
+               if (reportCollision)
+                  m_collisionObserver(pball->m_coll);
+            }
+
             pho->Collide(pball->m_coll);                 //!!!!! 3) collision on active ball
             pball->m_coll.m_obj = nullptr;               // remove trial hit object pointer
 
@@ -842,7 +878,11 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
                {
                   CollisionEvent &contact = m_contacts[forward ? i : m_contacts.size() - 1 - i];
                   if ((contact.m_obj->GetType() == eBall) == (pass == 0))
+                  {
+                     if (m_contactObserver)
+                        m_contactObserver(contact);
                      contact.m_obj->Contact(contact, hittime);
+                  }
                }
          }
       else
@@ -850,12 +890,20 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
          // V10_8: single unordered pass over the contacts, like VPX 10.8 (ball/ball contacts still resolve, inline with the others)
          if (rand_mt_01() < 0.5f) // swap order of contact handling randomly
             for (size_t i = 0; i < m_contacts.size(); ++i)
-               //if (m_contacts[i].m_hittime <= hittime) // does not happen often, and values then look sane, so do this check //!! why does this break some collisions (MM NZ&TT Reloaded Skitso, also CCC (Saloon))? maybe due to ball colliding with multiple things and then some sideeffect?
-               m_contacts[i].m_obj->Contact(m_contacts[i], hittime);
+            {
+               CollisionEvent& contact = m_contacts[i];
+               if (m_contactObserver)
+                  m_contactObserver(contact);
+               contact.m_obj->Contact(contact, hittime);
+            }
          else
             for (int i = (int)m_contacts.size() - 1; i != -1; --i)
-               //if (m_contacts[i].m_hittime <= hittime) // does not happen often, and values then look sane, so do this check //!! why does this break some collisions (MM NZ&TT Reloaded Skitso, also CCC (Saloon))? maybe due to ball colliding with multiple things and then some sideeffect?
-               m_contacts[i].m_obj->Contact(m_contacts[i], hittime);
+            {
+               CollisionEvent& contact = m_contacts[i];
+               if (m_contactObserver)
+                  m_contactObserver(contact);
+               contact.m_obj->Contact(contact, hittime);
+            }
       }
 
       m_contacts.clear();

@@ -9,6 +9,7 @@ public:
    virtual ~AppCommand() = default;
    virtual void Execute() = 0;
    virtual int GetExitCode() const { return 0; } // Process exit code, once executed
+   virtual bool IsHeadless() const { return false; } // True for commands that must not initialize SDL video, UI or dialogs
 };
 
 class ShowInfoAndExitCommand : public AppCommand
@@ -122,6 +123,20 @@ private:
    int m_nFrames = 0; // Number of frames to capture for attract mode capture, 0 = disabled
    int m_framesPerSecond = 0;
    bool m_cutToLoop = true;
+   std::filesystem::path m_specFilename;
+   int m_exitCode = 0;
+};
+
+class HeadlessSimCommand : public TableBasedCommand
+{
+public:
+   explicit HeadlessSimCommand(const std::filesystem::path& specFilename);
+   ~HeadlessSimCommand() override = default;
+   void Execute() override;
+   int GetExitCode() const override { return m_exitCode; }
+   bool IsHeadless() const override { return true; }
+
+private:
    std::filesystem::path m_specFilename;
    int m_exitCode = 0;
 };

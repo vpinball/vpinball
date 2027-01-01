@@ -154,7 +154,7 @@ private:
    float   getBoxHeight() const;
 
    Renderer *m_renderer = nullptr;
-   float       m_renderwidth, m_renderheight;     // size of each reel (rendered)
+   float       m_renderwidth = 0.f, m_renderheight = 0.f; // size of each reel (rendered)
 
    struct ReelInfo
    {
@@ -164,11 +164,11 @@ private:
       float   motorCalcStep;      // calculated steping rate of motor
       float   motorOffset;        // frame value of motor (where to display the reel)
    };
-   ReelInfo    m_reelInfo[MAX_REELS];
+   ReelInfo    m_reelInfo[MAX_REELS] = {};
 
-   float       m_reeldigitwidth;  // size of the individual reel digits (in bitmap form)
-   float       m_reeldigitheight;
-   uint32_t    m_timeNextUpdate;
+   float       m_reeldigitwidth = 0.f; // size of the individual reel digits (in bitmap form)
+   float       m_reeldigitheight = 0.f;
+   uint32_t    m_timeNextUpdate = 0;
 
    struct TexCoordRect
    {

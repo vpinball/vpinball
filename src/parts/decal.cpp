@@ -554,7 +554,6 @@ void Decal::RenderRelease()
 
 void Decal::UpdateAnimation(const float diff_time_msec)
 {
-   assert(m_renderer != nullptr);
 }
 
 void Decal::Render(const unsigned int renderMask)

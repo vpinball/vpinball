@@ -155,6 +155,7 @@ public:
 
    void InitShape();
    void setInPlayState(const float newVal);
+   void InitRuntimeState(); // Initializes runtime light fields without requiring RenderSetup (HeadlessSim)
 
    // Light definition
    LightData m_d;
@@ -163,10 +164,10 @@ public:
    DragPointCurve m_curve;
 
    // Live data
-   float m_inPlayState; // 0..1 is modulated from off to on, 2 is blinking
-   float m_currentIntensity;
-   double m_currentFilamentTemperature;
-   float m_surfaceHeight;
+   float m_inPlayState = 0.f; // 0..1 is modulated from off to on, 2 is blinking
+   float m_currentIntensity = 0.f;
+   double m_currentFilamentTemperature = 293.0;
+   float m_surfaceHeight = 0.f;
    bool  m_lockedByLS = false;
 
 private:
@@ -255,12 +256,12 @@ public:
 
    // was: class IBlink
 private:
-   int m_duration;
-   float m_finalLightState; // 0..1=Off..On, 2=Blinking
+   int m_duration = 0;
+   float m_finalLightState = 0.f; // 0..1=Off..On, 2=Blinking
 
-   uint32_t m_timenextblink;
-   uint32_t m_timerDurationEndTime;
-   uint32_t m_iblinkframe;
+   uint32_t m_timenextblink = 0;
+   uint32_t m_timerDurationEndTime = 0;
+   uint32_t m_iblinkframe = 0;
 
    void UpdateBlinker(const uint32_t time_msec)
    {

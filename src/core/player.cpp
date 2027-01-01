@@ -32,6 +32,7 @@
 #include "physics/PhysicsEngine.h"
 #include "plugins/ControllerPlugin.h"
 #include "plugins/MsgPlugin.h"
+#include "core/HeadlessSimRuntime.h"
 #include "plugins/VPXPlugin.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
@@ -146,7 +147,7 @@ void UpdatePlayerWindowTitle(Player *player, const bool force = false)
 }
 }
 
-Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride, const CaptureRuntimeOptions *captureOptions)
+Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride, const CaptureRuntimeOptions *captureOptions, HeadlessSimRuntime *headlessRuntime)
    : m_ptable(table)
    , m_playMode(playMode)
    , m_pluginAPI(m_pluginManager)
@@ -155,12 +156,10 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    , m_backglassOutput(VPXWindowId::VPXWINDOW_Backglass)
    , m_scoreViewOutput(VPXWindowId::VPXWINDOW_ScoreView)
    , m_topperOutput(VPXWindowId::VPXWINDOW_Topper)
-   , m_pininput(this, g_settingsService.GetAppSettings())
-   , m_audioPlayer(std::make_unique<VPX::AudioPlayer>(table->GetSettings().GetPlayer_SoundDeviceBG(), table->GetSettings().GetPlayer_SoundDevice(),
-        static_cast<VPX::SoundConfigTypes>(table->GetSettings().GetPlayer_Sound3D()), static_cast<VPX::BackglassConfigTypes>(table->GetSettings().GetPlayer_Sound3DBackglass()),
-        table->GetSettings().GetPlayer_SoundDeviceHaptic(), static_cast<VPX::SoundConfigTypes>(table->GetSettings().GetPlayer_Sound3DHaptic())))
+   , m_pininput(this, g_settingsService.GetAppSettings(), playMode == PlayMode::HeadlessSim)
    , m_resURIResolver(m_pluginManager.GetMsgAPI(), m_pluginAPI.GetVPXEndPointId(), true, true, true)
 {
+   m_headlessRuntime = headlessRuntime;
    if (captureOptions != nullptr)
       m_captureOptions = *captureOptions;
    m_creationConfig = CreationConfig::FromSettings(table->GetSettings());
@@ -169,7 +168,8 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    assert(g_pplayer == nullptr);
    g_pplayer = this;
    g_settingsService.SetTableOverride(&m_ptable->GetSettings());
-   if (m_playMode == PlayMode::CaptureAttract)
+   const bool headless = m_playMode == PlayMode::HeadlessSim;
+   if (m_playMode == PlayMode::CaptureAttract || headless)
       m_ptable->GetSettings().SetSaveEnabled(false);
    m_ptable->AddRef();
 
@@ -179,32 +179,37 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    // (rather than at application startup) so headless commands, which never create a Player, run
    // without a working video driver. It must happen before the window creation below, hence at
    // the very start of the Player. Released in the destructor.
-   SDL_SetHint(SDL_HINT_WINDOW_ALLOW_TOPMOST, "0");
-   SDL_SetHint(SDL_HINT_TRACKPAD_IS_TOUCH_ONLY, "1");
-   // Window message key events carry the message time (~15.6 ms system tick steps): raw input reads them on a dedicated thread
-   // with precise timestamps. But this comes with a few issues that make it unsuitable for VPX:
-   // - it breaks the SDL handling of missing Shift key release events, leading to sticky flippers when both Shift are pressed at the same time (see SDL_windowsevent.c, the fix regarding shift KEYUP based on GetKeyState which is not in sync with raw input state)
-   // - it interfers with keyboard hooks
-   // SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1"); // Set by VPX_WINDOWS_GAMEINPUT (main.cpp): GameInput reads the keyboard in this mode
-   if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+   // Initialize the SDL video subsystem before anything that needs a display. HeadlessSim skips SDL video,
+   // windows, renderer and UI entirely, so it can run without a display/video driver.
+   if (!headless)
    {
-      PLOGE << "SDL_InitSubSystem(SDL_INIT_VIDEO) failed: " << SDL_GetError();
-      exit(1);
+      SDL_SetHint(SDL_HINT_WINDOW_ALLOW_TOPMOST, "0");
+      SDL_SetHint(SDL_HINT_TRACKPAD_IS_TOUCH_ONLY, "1");
+      // Window message key events carry the message time (~15.6 ms system tick steps): raw input reads them on a dedicated thread
+      // with precise timestamps. But this comes with a few issues that make it unsuitable for VPX:
+      // - it breaks the SDL handling of missing Shift key release events, leading to sticky flippers when both Shift are pressed at the same time (see SDL_windowsevent.c, the fix regarding shift KEYUP based on GetKeyState which is not in sync with raw input state)
+      // - it interfers with keyboard hooks
+      // SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1"); // Set by VPX_WINDOWS_GAMEINPUT (main.cpp): GameInput reads the keyboard in this mode
+      if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+      {
+         PLOGE << "SDL_InitSubSystem(SDL_INIT_VIDEO) failed: " << SDL_GetError();
+         exit(1);
+      }
+      if (const char* const drv = SDL_GetCurrentVideoDriver()) {
+         PLOGI << "SDL video driver: " << drv;
+      }
+      SDL_DisableScreenSaver(); // The frontend allows it again once idle (set explicitly as SDL may keep the state of a previous session)
+
+      // The edit modes are mouse driven: the cursor is always shown there
+      const bool editMode = m_playMode == PlayMode::EditPOV || m_playMode == PlayMode::LiveEdit || m_playMode == PlayMode::FullEdit;
+      if (persistedPlayerCursorVisible || editMode)
+         SDL_ShowCursor();
+      else
+         SDL_HideCursor();
    }
-   if (const char* const drv = SDL_GetCurrentVideoDriver()) {
-      PLOGI << "SDL video driver: " << drv;
-   }
-   SDL_DisableScreenSaver(); // The frontend allows it again once idle (set explicitly as SDL may keep the state of a previous session)
-
-   // The edit modes are mouse driven: the cursor is always shown there
-   const bool editMode = m_playMode == PlayMode::EditPOV || m_playMode == PlayMode::LiveEdit || m_playMode == PlayMode::FullEdit;
-   if (persistedPlayerCursorVisible || editMode)
-      SDL_ShowCursor();
-   else
-      SDL_HideCursor();
-
-   // Load player plugins
-
+   // Load player plugins (disabled in HeadlessSim: scripts must not depend on player/controller plugins)
+   if (!headless)
+   {
    PLOGI << "Loading player plugins"; // For profiling
    
 #if defined(__LIBVPINBALL__)
@@ -289,6 +294,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
 #if defined(CRASH_HANDLER) || defined(VPX_STANDALONE_CRASH_HANDLER)
    rde::CrashHandler::Init();
 #endif
+   }
 
    m_logicProfiler.NewFrame(0);
    m_renderProfiler = new FrameProfiler();
@@ -311,6 +317,11 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    // this covers the main thread, which also runs physics, script and input; every other thread doing float work does it itself
    set_denormals_flush_to_zero();
 
+   if (!headless)
+   {
+   m_audioPlayer = std::make_unique<VPX::AudioPlayer>(m_ptable->GetSettings().GetPlayer_SoundDeviceBG(), m_ptable->GetSettings().GetPlayer_SoundDevice(),
+      static_cast<VPX::SoundConfigTypes>(m_ptable->GetSettings().GetPlayer_Sound3D()), static_cast<VPX::BackglassConfigTypes>(m_ptable->GetSettings().GetPlayer_Sound3DBackglass()),
+      m_ptable->GetSettings().GetPlayer_SoundDeviceHaptic(), static_cast<VPX::SoundConfigTypes>(m_ptable->GetSettings().GetPlayer_Sound3DHaptic()));
    bool useVR = false;
    #if defined(ENABLE_XR)
       // The live editor is not available in VR, so force VR off in the modes that open it (LiveEdit / FullEdit)
@@ -448,14 +459,22 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    m_onAuxRendererChgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
    msgApi->SubscribeMsg(m_pluginAPI.GetVPXEndPointId(), m_onAuxRendererChgId, OnAuxRendererChanged, this);
    OnAuxRendererChanged(m_onAuxRendererChgId, this, nullptr);
-
+   }
+   else
+   {
+      const MsgPluginAPI *msgApi = &m_pluginManager.GetMsgAPI();
+      m_onPrepareFrameMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
+      m_getAuxRendererId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
+      m_onAuxRendererChgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
+   }
    // Initialize the table session: physics, script, per part rendering and timers
-   m_gameSession.InitTableSession(*this, true, true);
-   m_loadingUI.EndStartupLoadingScreen(*this);
+   m_gameSession.InitTableSession(*this, true, !headless);
+   if (!headless)
+      m_loadingUI.EndStartupLoadingScreen(*this);
 
 #ifndef __EMSCRIPTEN__
    // First-run machine setup: after the loading screen, before any session-specific UI
-   if ((playMode == PlayMode::Play || playMode == PlayMode::Frontend) && VPX::InGameUI::StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings())
+   if (!headless && (playMode == PlayMode::Play || playMode == PlayMode::Frontend) && VPX::InGameUI::StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings())
       && m_liveUI->m_inGameUI.UsesDesktopRenderer() && !IsVR())
       m_liveUI->OpenInGameUI("settings/startup_wizard"s);
 #endif
@@ -468,45 +487,52 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
       assert(m_renderer->m_stereo3D != STEREO_VR);
       m_liveUI->OpenEditorUI();
    }
-
    m_loadProgress->SetProgress("Starting..."s, 100);
    m_loadProgress = &m_defaultLoadProgress; // The caller's reporter only lives during construction, later session reloads (table switches) log
 
-   if (m_playMode == PlayMode::Frontend)
-      m_liveUI->m_frontendUI.OnFrontendSessionEntered();
-
-   // Perform a quick render to avoid displaying a blank screen while starting
-   m_renderer->DisableStaticPrePass(true);
-   PrepareFrame();
-   SubmitFrame();
-   FinishFrame();
-   LockRenderThread();
-   m_renderer->DisableStaticPrePass(false);
-
-   // Show the window (before rendering static part to avoid delaying too long)
-   if (!m_captureOptions.hideWindows)
+   if (!headless)
    {
-      m_playfieldWnd->Show();
-      if (m_playMode == PlayMode::Play)
-         m_playfieldWnd->RaiseAndFocus();
+      if (m_playMode == PlayMode::Frontend)
+         m_liveUI->m_frontendUI.OnFrontendSessionEntered();
+
+      // Perform a quick render to avoid displaying a blank screen while starting
+      m_renderer->DisableStaticPrePass(true);
+      PrepareFrame();
+      SubmitFrame();
+      FinishFrame();
+      LockRenderThread();
+      m_renderer->DisableStaticPrePass(false);
+
+      // Show the window (before rendering static part to avoid delaying too long)
+      if (!m_captureOptions.hideWindows)
+      {
+         m_playfieldWnd->Show();
+         if (m_playMode == PlayMode::Play)
+            m_playfieldWnd->RaiseAndFocus();
+      }
    }
 
-   m_physics->StartPhysics();
+   if (headless)
+      m_physics->StartPhysicsAt(0);
+   else
+      m_physics->StartPhysics();
 
    PLOGI << "Startup done"; // For profiling
 
 #ifdef _MSC_VER
-   if (m_playMode == PlayMode::Play)
-      LockForegroundWindow(true);
-   // Broadcast a message to notify front-ends that it is time to reveal the playfield.
-   ::PostMessage(HWND_BROADCAST, RegisterWindowMessage(_T("VPTableStart")), NULL, NULL);
-#endif
+   if (!headless)
+   {
+      if (m_playMode == PlayMode::Play)
+         LockForegroundWindow(true);
+      // Broadcast a message to notify front-ends that it is time to reveal the playfield.
+      ::PostMessage(HWND_BROADCAST, RegisterWindowMessage(_T("VPTableStart")), NULL, NULL);
+   }
 
    // Popup notification on startup
-   if (m_renderer->m_stereo3D != STEREO_OFF && m_renderer->m_stereo3D != STEREO_VR && !m_renderer->m_stereo3Denabled)
+   if (!headless && m_renderer->m_stereo3D != STEREO_OFF && m_renderer->m_stereo3D != STEREO_VR && !m_renderer->m_stereo3Denabled)
       m_liveUI->PushNotification("3D Stereo is enabled but currently toggled off"s, 4000);
    // Touch screens detected later get the hint on first use (see InputManager::OnTouchScreenUsed)
-   if (m_pininput.HasTouchInput())
+   if (!headless && m_pininput.HasTouchInput())
       ShowTouchControlsHint();
 
    SetPlayState(true);
@@ -514,6 +540,8 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
 
 void Player::ApplyFramePacingSettings()
 {
+   if (m_playfieldWnd == nullptr)
+      return;
    const float pfRefreshRate = m_playfieldWnd->GetRefreshRate();
    m_maxFramerate = m_ptable->GetSettings().GetPlayer_MaxFramerate();
    if (m_maxFramerate > 0.f && m_maxFramerate < 24.f) // at least 24 fps
@@ -569,9 +597,9 @@ void Player::ShowTouchControlsHint()
 
 void Player::LockRenderThread()
 {
+   if (m_renderer == nullptr)
+      return;
 // Wait for any pending render frame to be finished, then acquire the frame mutex on the game thread.
-// This gives the game thread exclusive access to all the render data (mutual exclusion).
-#ifdef ENABLE_BGFX
    while (m_renderer->m_renderDevice->m_framePending || !m_renderer->m_renderDevice->m_frameMutex.try_lock())
    {
       ProcessOSMessages();
@@ -587,6 +615,8 @@ void Player::LockRenderThread()
 
 void Player::UnlockRenderThread()
 {
+   if (m_renderer == nullptr)
+      return;
 #ifdef ENABLE_BGFX
    m_frameMutexHeld = false;
    m_renderer->m_renderDevice->m_frameMutex.unlock();
@@ -629,7 +659,7 @@ void Player::LoadUsedTextures()
 
 void Player::SaveUsedTextures()
 {
-   if (!m_ptable->IsOnDisk())
+   if (m_renderer == nullptr || !m_ptable->IsOnDisk())
       return;
 
    const bool usesTextureCache = m_ptable->GetSettings().GetPlayer_CacheMode() > 0 || m_renderer->m_renderDevice->m_compressTextures;
@@ -1171,7 +1201,9 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
 Player::~Player()
 {
    assert(g_pplayer == this && g_pplayer->m_closing != CS_CLOSED);
-   persistedPlayerCursorVisible = SDL_CursorVisible();
+   const bool headless = IsHeadlessSim();
+   if (!headless)
+      persistedPlayerCursorVisible = SDL_CursorVisible();
 
    // A cancelled media capture may have screenshots in flight (render thread, worker pool): they would write files after the capture
    // cleanup and call back into the capture and its progress screen while destroyed
@@ -1218,14 +1250,15 @@ Player::~Player()
    const MsgPluginAPI *msgApi = &m_pluginManager.GetMsgAPI();
    m_audioLaneMixer.reset();
    msgApi->ReleaseMsgID(m_onPrepareFrameMsgId);
-   msgApi->UnsubscribeMsg(m_onAuxRendererChgId, OnAuxRendererChanged, this);
+   if (!headless)
+      msgApi->UnsubscribeMsg(m_onAuxRendererChgId, OnAuxRendererChanged, this);
    msgApi->ReleaseMsgID(m_getAuxRendererId);
    msgApi->ReleaseMsgID(m_onAuxRendererChgId);
 
    m_pluginManager.UnloadPlugins();
 
    // Save adjusted VR settings
-   if (m_renderer->m_stereo3D == STEREO_VR)
+   if (m_renderer && m_renderer->m_stereo3D == STEREO_VR)
    {
       m_vrDevice->SaveVRSettings(g_settingsService.GetAppSettings());
       // Restore SDL's default of suppressing joystick events while unfocused (enabled for VR in the constructor)
@@ -1233,15 +1266,19 @@ Player::~Player()
    }
 
    // FIXME remove or at least move legacy ushock to a plugin
-   ushock_output_shutdown();
+   if (!headless)
+      ushock_output_shutdown();
 
 #ifdef ENABLE_DX9
-   m_renderer->m_renderDevice->m_basicShader->UnbindSamplers();
-   m_renderer->m_renderDevice->m_DMDShader->UnbindSamplers();
-   m_renderer->m_renderDevice->m_FBShader->UnbindSamplers();
-   m_renderer->m_renderDevice->m_flasherShader->UnbindSamplers();
-   m_renderer->m_renderDevice->m_lightShader->UnbindSamplers();
-   m_renderer->m_renderDevice->m_ballShader->UnbindSamplers();
+   if (m_renderer)
+   {
+      m_renderer->m_renderDevice->m_basicShader->UnbindSamplers();
+      m_renderer->m_renderDevice->m_DMDShader->UnbindSamplers();
+      m_renderer->m_renderDevice->m_FBShader->UnbindSamplers();
+      m_renderer->m_renderDevice->m_flasherShader->UnbindSamplers();
+      m_renderer->m_renderDevice->m_lightShader->UnbindSamplers();
+      m_renderer->m_renderDevice->m_ballShader->UnbindSamplers();
+   }
 #endif
 
 #ifdef PLAYBACK
@@ -1261,15 +1298,17 @@ Player::~Player()
    // hiding or rendering each output; application shutdown destroys them.
    m_renderer = nullptr;
    m_pluginManager.GetMsgAPI().FlushPendingCallbacks(m_pluginAPI.GetVPXEndPointId());
-   LockForegroundWindow(false);
-   if (m_playfieldWnd->IsVROutput())
+   if (!headless)
+      LockForegroundWindow(false);
+   if (m_playfieldWnd && m_playfieldWnd->IsVROutput())
       delete m_playfieldWnd;
    m_playfieldWnd = nullptr;
 
    delete m_vrDevice;
    m_vrDevice = nullptr;
 
-   SDL_QuitSubSystem(SDL_INIT_VIDEO); // Balances the init done in the constructor
+   if (!headless)
+      SDL_QuitSubSystem(SDL_INIT_VIDEO); // Balances the init done in the constructor
 
    m_pininput.LogFlipLatencySummary();
    m_logicProfiler.LogWorstFrame();
@@ -1284,7 +1323,8 @@ Player::~Player()
    g_settingsService.ClearTableOverride(&m_ptable->GetSettings());
    g_pplayer = nullptr;
 
-   restore_win_timer_resolution();
+   if (!headless)
+      restore_win_timer_resolution();
 
    m_ptable->Release();
 
@@ -1371,6 +1411,12 @@ void Player::OnScriptError(ScriptInterpreter::ErrorType type, int line, int colu
 
    const string errorType = (type == ScriptInterpreter::ErrorType::Runtime) ? "Runtime" : "Compile";
    const string desc = string_from_utf8_or_cp1252(description.c_str(), description.length());
+   if (m_headlessRuntime != nullptr)
+   {
+      m_headlessRuntime->ReportScriptError(static_cast<int>(type), line, column, desc, stackDump);
+      if (m_scriptInterpreter != nullptr && m_scriptInterpreter->WasHangInterrupted())
+         m_headlessRuntime->MarkScriptTimeout();
+   }
    PLOGE << errorType << " error on line " << line << ", col " << column << ": " << desc;
    if (m_liveUI && m_nScriptErrorNotification < 200)
    {
@@ -1403,7 +1449,8 @@ Ball *Player::CreateBall(const float x, const float y, const float z, const floa
    pBall->m_hitBall.m_d.m_vel = { vx, vy, vz };
    pBall->m_d.m_useTableRenderSettings = true;
    m_timers.TimerSetup(pBall);
-   pBall->RenderSetup(m_renderer.get());
+   if (m_renderer)
+      pBall->RenderSetup(m_renderer.get());
    pBall->PhysicSetup(m_physics, false);
    m_vball.push_back(pBall);
    pBall->Release(); // The ball is owned by the table, not by the player
@@ -1446,7 +1493,7 @@ void Player::RemoveBallFromSession(Ball *pBall)
 
 bool Player::PerformAutoFit(const int mode, const float pos)
 {
-   if (mode == 0 || m_ptable->GetViewMode() != ViewSetupID::Cabinet)
+   if (mode == 0 || m_ptable->GetViewMode() != ViewSetupID::Cabinet || m_renderer == nullptr)
       return false;
    const Settings &settings = m_ptable->GetSettings();
    const Vertex3Ds playerPos(settings.GetPlayer_ScreenPlayerX(), settings.GetPlayer_ScreenPlayerY(), settings.GetPlayer_ScreenPlayerZ());
@@ -1466,6 +1513,8 @@ void Player::TimerRelease(IEditable *editable) { m_timers.TimerRelease(editable)
 
 string Player::GetPerfInfo()
 {
+   if (m_renderer == nullptr)
+      return {};
    // Make it more or less readable by updating only once per second
    static string txt;
    static uint64_t lastUpdate = 0;
@@ -1584,6 +1633,8 @@ SDL_Window *Player::GetInputEventWindow(SDL_WindowID &windowID) const
 
 void Player::ProcessOSMessages(const bool isInitialized)
 {
+   if (IsHeadlessSim())
+      return;
    // Only process OS messages on OS thread
    if (std::this_thread::get_id() != m_osThreadId)
       return;
@@ -1771,6 +1822,8 @@ void Player::UpdateGameLogic()
    span *tagSpan = new span(series, 1, _T("Sync"));
    #endif
 
+   if (IsHeadlessSim())
+      return;
    ProcessOSMessages();
 
    // Apply pending table switches (requested through SetTable, or ending a stacked table session)
@@ -1813,6 +1866,48 @@ void Player::UpdateGameLogic()
    #endif
 }
 
+void Player::HeadlessStep(const double frameMsec, const bool finishFrame)
+{
+   assert(IsHeadlessSim());
+   if (m_physics == nullptr)
+      return;
+   if (!m_physics->IsStarted())
+      m_physics->StartPhysicsAt(0);
+
+   m_headlessTimeUs += static_cast<uint64_t>(std::llround(std::max(0.0, frameMsec) * 1000.0));
+   // +1 us includes the physics step ending exactly on the virtual target boundary (same convention as PhysicsTestHarness)
+   m_physics->UpdatePhysics(m_physics->GetStartTime() + m_headlessTimeUs + 1);
+   if (!finishFrame)
+      return;
+   FireTimers(-2);
+
+   if (IsPlaying())
+   {
+      const float diff_time_msec = static_cast<float>(m_time_msec - m_last_frame_time_msec);
+      m_last_frame_time_msec = m_time_msec;
+      if (diff_time_msec > 0.f)
+         for (IEditable *editable : m_ptable->GetParts())
+            if (auto ph = editable->GetIRenderable(); ph)
+               ph->UpdateAnimation(diff_time_msec);
+   }
+   FireTimers(-1);
+   m_pluginManager.ProcessAsyncCallbacks();
+   m_physics->OnFinishFrame();
+   FireTimers(0);
+
+   // Remove script-destroyed runtime balls at frame end (same as Player::FinishFrame)
+   for (Ball *const pBall : m_vballDelete)
+   {
+      m_timers.TimerRelease(pBall);
+      if (m_scriptInterpreter)
+         m_scriptInterpreter->RemoveItem(pBall);
+      if (FindIndexOf(m_ptable->GetParts(), static_cast<IEditable *>(pBall)) != -1)
+         m_ptable->RemovePart(pBall);
+   }
+   m_vballDelete.clear();
+   m_overall_frames++;
+}
+
 bool Player::IsUIOnlyFrameRateLimited() const
 {
    if (m_playMode == PlayMode::Frontend || m_playMode == PlayMode::FullEdit || m_isLoading || m_isStartupLoading)
@@ -1824,6 +1919,8 @@ bool Player::IsUIOnlyFrameRateLimited() const
 
 void Player::GameLoop()
 {
+   if (IsHeadlessSim())
+      return;
    // Stereo must be run unthrottled to let VR set the frame pace according to the head set
    assert(!(m_renderer->m_stereo3D == STEREO_VR && (m_videoSyncMode != VideoSyncMode::VSM_NONE || m_maxFramerate < 1000.f)));
 
@@ -2322,17 +2419,20 @@ void Player::SetAncillaryRendererPriority(VPXWindowId window, const string& id, 
    OnAuxRendererChanged(0, this, nullptr);
 }
 
-vector<Player::AudioLaneInfo> Player::GetAudioLaneInfos() const { return m_audioLaneMixer->GetAudioLaneInfos(); }
+vector<Player::AudioLaneInfo> Player::GetAudioLaneInfos() const { return m_audioLaneMixer ? m_audioLaneMixer->GetAudioLaneInfos() : vector<AudioLaneInfo> {}; }
 
-float Player::GetAudioLaneMixerVolume(uint64_t laneId) const { return m_audioLaneMixer->GetAudioLaneMixerVolume(laneId); }
+float Player::GetAudioLaneMixerVolume(uint64_t laneId) const { return m_audioLaneMixer ? m_audioLaneMixer->GetAudioLaneMixerVolume(laneId) : 0.f; }
 
-void Player::SetAudioLaneMixerVolume(uint64_t laneId, float volume) { m_audioLaneMixer->SetAudioLaneMixerVolume(laneId, volume); }
-
-void Player::UpdateVolume() { m_audioPlayer->SetMainVolume(m_backglassVolume, m_playfieldVolume, m_hapticVolume); }
+void Player::SetAudioLaneMixerVolume(uint64_t laneId, float volume) { if (m_audioLaneMixer) m_audioLaneMixer->SetAudioLaneMixerVolume(laneId, volume); }
+void Player::UpdateVolume()
+{
+   if (m_audioPlayer)
+      m_audioPlayer->SetMainVolume(m_backglassVolume, m_playfieldVolume, m_hapticVolume);
+}
 
 void Player::PauseMusic()
 {
-   if (m_pauseMusicRefCount == 0)
+   if (m_pauseMusicRefCount == 0 && m_audioPlayer)
       m_audioPlayer->PauseMusic();
    m_pauseMusicRefCount++;
 }
@@ -2340,7 +2440,7 @@ void Player::PauseMusic()
 void Player::UnpauseMusic()
 {
    m_pauseMusicRefCount--;
-   if (m_pauseMusicRefCount == 0)
+   if (m_pauseMusicRefCount == 0 && m_audioPlayer)
       m_audioPlayer->UnpauseMusic();
    else if (m_pauseMusicRefCount < 0)
       m_pauseMusicRefCount = 0;

@@ -174,10 +174,11 @@ void ScriptInterpreter::Stop(PinTable *table)
          RemoveItem(editable->GetIScriptable());
 }
 
-void ScriptInterpreter::StartHangWatch(const std::function<bool()> &mayInterrupt)
+void ScriptInterpreter::StartHangWatch(const std::function<bool()> &mayInterrupt, const uint64_t timeoutUs)
 {
    StopHangWatch();
    m_hangWatchGate = mayInterrupt;
+   m_hangWatchTimeoutUsec = timeoutUs;
    m_hangWatchStop = false;
    m_hangWatchThread = std::thread(&ScriptInterpreter::HangWatchLoop, this);
 }
@@ -199,7 +200,7 @@ void ScriptInterpreter::HangWatchLoop()
    bool hangReported = false;
    while (!m_hangWatchStop)
    {
-      std::this_thread::sleep_for(std::chrono::seconds(1));
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
       if (m_hangWatchStop)
          break;
       if (m_pScript == nullptr || m_scriptCallDepth == 0 || m_scriptModalCount > 0 || (m_hangWatchGate && !m_hangWatchGate()))
@@ -207,7 +208,7 @@ void ScriptInterpreter::HangWatchLoop()
          hangReported = false;
          continue;
       }
-      if (SDL_GetTicksNS() / 1000 - m_scriptEnterUsec < s_hangWatchTimeoutUsec)
+      if (SDL_GetTicksNS() / 1000 - m_scriptEnterUsec < m_hangWatchTimeoutUsec)
       {
          hangReported = false;
          continue;
@@ -215,7 +216,7 @@ void ScriptInterpreter::HangWatchLoop()
       if (!hangReported)
       {
          hangReported = true;
-         PLOGE << "Script hang detected: a script call did not return within " << (s_hangWatchTimeoutUsec / 1000) << "ms, interrupting the script";
+         PLOGE << "Script hang detected: a script call did not return within " << (m_hangWatchTimeoutUsec / 1000) << "ms, interrupting the script";
       }
       EXCEPINFO eiInterrupt = {};
       eiInterrupt.bstrDescription = MakeWideBSTR(LocalStringW(IDS_HANG).m_buffer);
@@ -233,6 +234,8 @@ void ScriptInterpreter::HangWatchLoop()
       // Any other failure means that the script call returned in the meantime: nothing was interrupted
       if (FAILED(hr))
          m_hangInterrupted = false;
+      else
+         m_hangTimeoutPending = true;
    }
 }
 
@@ -277,6 +280,20 @@ void ScriptInterpreter::RemoveItem(IScriptable *const piscript)
 #endif
    piscript->GetIDispatch()->Release();
    m_scriptItemMap.erase(MakeWString(piscript->get_Name()));
+}
+
+void ScriptInterpreter::RemoveItem(const wstring& name)
+{
+   const auto it = m_scriptItemMap.find(name);
+   if (it == m_scriptItemMap.end())
+      return;
+
+   // AddItem keeps the owned reference in m_pdisp (m_punk only borrows it: its QI reference was released in AddItem)
+   if (IDispatch *const pdisp = it->second->m_pdisp)
+      pdisp->Release();
+   it->second->m_pdisp = nullptr;
+   it->second->m_punk = nullptr;
+   m_scriptItemMap.erase(it);
 }
 
 void ScriptInterpreter::Evaluate(const string &script, bool isDebugStatement)
@@ -485,10 +502,11 @@ STDMETHODIMP ScriptInterpreter::OnEnterScript()
    // sees a nonzero depth without a fresh timestamp.
    if (m_scriptCallDepth == 0)
    {
+      const bool hangInterrupted = m_hangInterrupted.exchange(false);
 #ifdef __STANDALONE__
       // The engine stays interrupted after the hang watchdog unwound a script call, failing every later call, until
       // its state is set again: do it before running the next call, so that only the hanging call is aborted
-      if (m_hangInterrupted.exchange(false) && m_pScript)
+      if (hangInterrupted && m_pScript)
          m_pScript->SetScriptState(SCRIPTSTATE_CONNECTED);
 #endif
       m_scriptEnterUsec = SDL_GetTicksNS() / 1000;
@@ -511,6 +529,11 @@ STDMETHODIMP ScriptInterpreter::OnLeaveScript()
 STDMETHODIMP ScriptInterpreter::GetWindow(HWND *phwnd)
 {
    // We are supposed to return the window to be used as a parent for modal dialog. Why not just nullptr ?
+   if (m_headless)
+   {
+      *phwnd = nullptr;
+      return S_OK;
+   }
 #ifndef __STANDALONE__
    *phwnd = GetDesktopWindow();
 #else
@@ -691,6 +714,8 @@ bool ScriptInterpreter::IsControlMarkedSafe(const CONFIRMSAFETY *pcs)
 
 bool ScriptInterpreter::IsUserManuallyOkaysControl(const CONFIRMSAFETY *pcs) const
 {
+   if (m_headless)
+      return false; // HeadlessSim never opens security confirmation dialogs
 #ifdef VPX_HAS_ACTIVEX_SECURITY
    OLECHAR *wzT;
    if (FAILED(OleRegGetUserType(pcs->clsid, USERCLASSTYPE_FULL, &wzT)))

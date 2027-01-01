@@ -295,7 +295,7 @@ int VPApp::GetLogicalNumberOfProcessors() const
 #endif
 }
 
-void VPApp::InitInstance(bool isPlay)
+void VPApp::InitInstance(bool isPlay, bool headless)
 {
    std::filesystem::path iniFileName = m_commandLineCustomSettingsFileName;
    // Define settings location and load them
@@ -311,7 +311,9 @@ void VPApp::InitInstance(bool isPlay)
          iniFileName = defaultPath;
    }
    g_settingsService.GetAppSettings().SetIniPath(iniFileName);
-   g_settingsService.GetAppSettings().Load(true);
+   if (headless)
+      g_settingsService.GetAppSettings().SetSaveEnabled(false);
+   g_settingsService.GetAppSettings().Load(!headless, !headless);
 
    // The file layout must be defined before loading the settings file, so we apply the following rules:
    // - if we have a settings location commandline override, we load it and use the setting in it (to locate other files than the ini)
@@ -374,5 +376,6 @@ void VPApp::InitInstance(bool isPlay)
       m_securitylevel = eSecurityNoControls;
 
    g_settingsService.GetAppSettings().SetVersion_VPinball(string(VP_VERSION_STRING_DIGITS), false);
-   g_settingsService.GetAppSettings().Save();
+   if (!headless)
+      g_settingsService.GetAppSettings().Save();
 }

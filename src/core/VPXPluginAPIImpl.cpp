@@ -70,7 +70,7 @@ unsigned int MSGPIAPI VPXPluginAPIImpl::UpdateNotification(const unsigned int ha
 
 void MSGPIAPI VPXPluginAPIImpl::DisableStaticPrerendering(const BOOL disable)
 {
-   if (g_pplayer == nullptr)
+   if (g_pplayer == nullptr || g_pplayer->m_renderer == nullptr)
       return; // Only allowed in game
    s_instance->m_pluginManager.AssertAPIThread();
    g_pplayer->m_renderer->DisableStaticPrePass(disable);
@@ -96,7 +96,7 @@ void MSGPIAPI VPXPluginAPIImpl::GetActiveViewSetup(VPXViewSetupDef* view)
    // The rotation actually applied to the playfield output (a cabinet view at 0 follows the display orientation, see ViewSetup::GetRotation),
    // computed like RenderView::EnsureLayout without updating the view layout (which belongs to the render thread). VR applies none
    const Renderer* const renderer = g_pplayer->m_renderer.get();
-   view->viewportRotation = (renderer->m_stereo3D == STEREO_VR) ? 0.f
+   view->viewportRotation = (renderer == nullptr || renderer->m_stereo3D == STEREO_VR) ? 0.f
       : viewSetup.GetRotation(renderer->GetPrimaryView()->GetDisplayAspectRatio(), g_pplayer->m_ptable->GetViewMode() == ViewSetupID::Cabinet);
    view->FOV = viewSetup.mFOV;
    view->layback = viewSetup.mLayback;
@@ -119,7 +119,8 @@ void MSGPIAPI VPXPluginAPIImpl::SetActiveViewSetup(VPXViewSetupDef* view)
    viewSetup.mViewX = view->viewX;
    viewSetup.mViewY = view->viewY;
    viewSetup.mViewZ = view->viewZ;
-   g_pplayer->m_renderer->InvalidateLayout();
+   if (g_pplayer->m_renderer)
+      g_pplayer->m_renderer->InvalidateLayout();
 }
 
 
@@ -128,10 +129,13 @@ void MSGPIAPI VPXPluginAPIImpl::SetActiveViewSetup(VPXViewSetupDef* view)
 
 void MSGPIAPI VPXPluginAPIImpl::GetInputState(VPXInputState* state)
 {
+   if (state == nullptr)
+      return;
    if (!g_pplayer)
    {
       state->actionMask = 0;
       state->stateMask = 0;
+      state->actionState = 0;
       return;
    }
    s_instance->m_pluginManager.AssertAPIThread();
@@ -152,11 +156,11 @@ void MSGPIAPI VPXPluginAPIImpl::GetInputState(VPXInputState* state)
 
    const PlungerHandler* plungerHandler = g_pplayer->m_pininput.m_plungerHandler.get();
    const VPX::Physics::NudgeHandler* nudgeHandler = g_pplayer->m_pininput.m_nudgeHandler.get();
-   if (state->stateMask & 1)
+   if (plungerHandler != nullptr && (state->stateMask & 1))
       state->plungerPosition = plungerHandler->GetRawPosition();
-   if (state->stateMask & 2)
+   if (plungerHandler != nullptr && (state->stateMask & 2))
       state->plungerVelocity = plungerHandler->GetHitVelocity(0.f);
-   if (state->stateMask & 4)
+   if (nudgeHandler != nullptr && (state->stateMask & 4))
    {
       const Vertex2D& nudgeAcceleration = nudgeHandler->GetCabinetAcceleration();
       state->nudgeAccelerationX = nudgeAcceleration.x;
@@ -169,6 +173,8 @@ void MSGPIAPI VPXPluginAPIImpl::GetInputState(VPXInputState* state)
 
 void MSGPIAPI VPXPluginAPIImpl::SetInputState(VPXInputState* state)
 {
+   if (state == nullptr)
+      return;
    if (!g_pplayer)
    {
       state->actionMask = 0;
@@ -190,7 +196,13 @@ void MSGPIAPI VPXPluginAPIImpl::SetInputState(VPXInputState* state)
          }
          else
          {
-            const std::unique_ptr<InputAction>& action = g_pplayer->m_pininput.GetInputActions()[it->second.first];
+            const auto& actions = g_pplayer->m_pininput.GetInputActions();
+            if (it->second.first >= actions.size())
+            {
+               state->actionMask &= ~mask;
+               continue;
+            }
+            const std::unique_ptr<InputAction>& action = actions[it->second.first];
             if (it->second.second == -1)
                it->second.second = action->NewDirectStateSlot();
             action->SetDirectState(it->second.second, (state->actionState & mask) != 0);
@@ -199,9 +211,10 @@ void MSGPIAPI VPXPluginAPIImpl::SetInputState(VPXInputState* state)
    }
 
    // Setting a stateMask bit overrides the corresponding input with the provided value, clearing it releases it
-   g_pplayer->m_pininput.m_plungerHandler->SetExternalPlunger((state->stateMask & 3) != 0, state->plungerVelocity, state->plungerPosition);
-   g_pplayer->m_pininput.m_nudgeHandler->SetExternalNudge(
-      (state->stateMask & 4) != 0, Vertex2D(state->nudgeAccelerationX, state->nudgeAccelerationY), Vertex2D(state->nudgeDisplacementX, state->nudgeDisplacementY));
+   if (PlungerHandler* const plungerHandler = g_pplayer->m_pininput.m_plungerHandler.get())
+      plungerHandler->SetExternalPlunger((state->stateMask & 3) != 0, state->plungerVelocity, state->plungerPosition);
+   if (VPX::Physics::NudgeHandler* const nudgeHandler = g_pplayer->m_pininput.m_nudgeHandler.get())
+      nudgeHandler->SetExternalNudge((state->stateMask & 4) != 0, Vertex2D(state->nudgeAccelerationX, state->nudgeAccelerationY), Vertex2D(state->nudgeDisplacementX, state->nudgeDisplacementY));
 }
 
 
@@ -279,7 +292,7 @@ void MSGPIAPI VPXPluginAPIImpl::UpdateTexture(VPXTexture* texture, int width, in
       }
       else
       {
-         if (g_pplayer)
+         if (g_pplayer && g_pplayer->m_renderer && g_pplayer->m_renderer->m_renderDevice)
             g_pplayer->m_renderer->m_renderDevice->m_texMan.UnloadTexture((*tex)->tex.get());
          (*tex)->tex = nullptr;
       }
