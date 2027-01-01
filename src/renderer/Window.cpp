@@ -391,15 +391,19 @@ void Window::ApplyLayout(const Layout& layout)
    m_screenwidth = layout.screenWidth;
    m_screenheight = layout.screenHeight;
 
+   const bool applyGeometry = !(g_isMobile && g_isIOS);
    // Leave fullscreen before moving/resizing so the window manager applies the new display and geometry,
    // then re-enter it with the requested mode. SDL copies the fullscreen mode in SDL_SetWindowFullscreenMode.
-   if ((SDL_GetWindowFlags(m_nwnd) & SDL_WINDOW_FULLSCREEN) != 0)
+   if (applyGeometry && (SDL_GetWindowFlags(m_nwnd) & SDL_WINDOW_FULLSCREEN) != 0)
       SDL_SetWindowFullscreen(m_nwnd, false);
    // Define the exclusive fullscreen mode if any, then switch to fullscreen after applying the windowed geometry
    SDL_SetWindowFullscreenMode(m_nwnd, layout.hasFullscreenMode ? &layout.fullscreenMode : nullptr);
-   SDL_RestoreWindow(m_nwnd); // Clear minimized/maximized states: a new layout is a normally sized window
-   SDL_SetWindowSize(m_nwnd, layout.width, layout.height);
-   SDL_SetWindowPosition(m_nwnd, layout.x, layout.y);
+   if (applyGeometry)
+   {
+      SDL_RestoreWindow(m_nwnd); // Clear minimized/maximized states: a new layout is a normally sized window
+      SDL_SetWindowSize(m_nwnd, layout.width, layout.height);
+      SDL_SetWindowPosition(m_nwnd, layout.x, layout.y);
+   }
    if (m_windowMode != WindowMode::Windowed)
       SDL_SetWindowFullscreen(m_nwnd, true);
    if (m_windowMode != WindowMode::ExclusiveFullscreen)
