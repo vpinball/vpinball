@@ -31,6 +31,7 @@
 #include "parts/timer.h"
 #include "parts/trigger.h"
 #include "renderer/Window.h"
+#include "renderer/RenderDevice.h"
 #include "ui/live/LiveUI.h"
 #include "ui/VPXFileFeedback.h"
 #include "ui/win/PinTableMDI.h"
@@ -957,6 +958,9 @@ void WinEditor::DoPlay(const int playMode)
 
    // Output windows are shared across the sessions of a play test, but not with the editor: destroy them, which also
    // restores a changed fullscreen display mode and the screensaver (released with the video subsystem)
+#ifdef ENABLE_BGFX
+   RenderDevice::ShutdownSharedBackend();
+#endif
    VPX::Window::ShutdownSharedWindows();
    SDL_ShowCursor();
 

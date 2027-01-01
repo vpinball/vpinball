@@ -129,7 +129,8 @@ void RenderDevice::tBGFXCallback::traceVargs(const char* _filePath, uint16_t _li
 void RenderDevice::tBGFXCallback::screenShot(
    const char* _filePath, uint32_t _width, uint32_t _height, uint32_t _pitch, bgfx::TextureFormat::Enum _format, const void* _data, uint32_t _size, bool _yflip)
 {
-   m_rd.OnScreenshotCaptured(_filePath, _width, _height, _pitch, _format, _data, _size, _yflip);
+   if (RenderDevice* const rd = m_rd; rd != nullptr)
+      rd->OnScreenshotCaptured(_filePath, _width, _height, _pitch, _format, _data, _size, _yflip);
 }
 
 // Converts a RGB10A2 backbuffer capture to 8 bit sRGBA. The packing is the same for DXGI R10G10B10A2_UNORM and Vulkan
@@ -806,10 +807,79 @@ private:
    std::binary_semaphore m_jobPending { 0 };
    std::binary_semaphore m_jobDone { 0 };
 };
+using RenderThreadHost = CanvasRenderHost;
+#else
+// A single thread runs the render loop of each render device for the whole application lifetime, idling between
+// them. This allows to keep BGFX initialized from one render device to the next (see RenderThread)
+class RenderThreadHost final
+{
+public:
+   static RenderThreadHost& Get()
+   {
+      static RenderThreadHost host;
+      return host;
+   }
+
+   bool IsCurrentThread() const { return std::this_thread::get_id() == m_threadId; }
+
+   void Run(std::function<void()>&& job)
+   {
+      m_job = std::move(job);
+      m_jobPending.release();
+   }
+
+   void Wait() { m_jobDone.acquire(); }
+
+private:
+   RenderThreadHost()
+   {
+      std::thread thread(
+         [this]()
+         {
+            while (true)
+            {
+               m_jobPending.acquire();
+               m_job();
+               m_job = nullptr;
+               m_jobDone.release();
+            }
+         });
+      m_threadId = thread.get_id();
+      thread.detach();
+   }
+
+   std::thread::id m_threadId;
+   std::function<void()> m_job;
+   std::binary_semaphore m_jobPending { 0 };
+   std::binary_semaphore m_jobDone { 0 };
+};
 #endif
+
+RenderDevice::tBGFXCallback RenderDevice::s_bgfxCallback;
+
+// State of the BGFX context kept alive between render devices (only accessed from the render thread)
+static bool s_bgfxAlive = false;
+static bgfx::RendererType::Enum s_bgfxRequestedType = bgfx::RendererType::Count;
+static void* s_bgfxNativeWindow = nullptr;
+static void* s_bgfxNativeDisplay = nullptr;
+
+void RenderDevice::ShutdownSharedBackend()
+{
+   RenderThreadHost::Get().Run(
+      []()
+      {
+         if (s_bgfxAlive)
+         {
+            bgfx::shutdown();
+            s_bgfxAlive = false;
+         }
+      });
+   RenderThreadHost::Get().Wait();
+}
 
 void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
 {
+   s_bgfxCallback.SetRenderDevice(rd);
    SetThreadName("RenderThread"s);
    set_denormals_flush_to_zero(); // FPU mode is per thread
    g_pplayer->m_renderProfiler->SetThreadLock();
@@ -898,11 +968,30 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
    // to do so, ending up with this thread being the only BGFX thread. It needs to be called before each bgfx::init
    // This is also required for OpenXR which needs all the GPU submission calls to be performed after WaitFrame (sync) and between Begin/EndFrame
 
+   // BGFX is kept initialized between render devices: initializing it loads the graphics drivers, and doing so for each player session
+   // is slow and, on Linux, leaks the static TLS of these drivers until they fail to load (BGFX then silently falls back to another
+   // backend or device). It is only initialized again if the backend or the main window changed. VR uses its own graphics context.
+   const bool keepBackendAlive = !g_pplayer->IsVR();
+   const bgfx::RendererType::Enum requestedType = init.type;
+   const bool reuseBackend = s_bgfxAlive && keepBackendAlive && requestedType == s_bgfxRequestedType && init.swapChain.nwh != nullptr
+      && init.swapChain.nwh == s_bgfxNativeWindow && init.swapChain.ndt == s_bgfxNativeDisplay;
+   if (s_bgfxAlive && !reuseBackend)
+   {
+      bgfx::shutdown();
+      s_bgfxAlive = false;
+   }
+
    // We first run in headless mode to initialize the underlying backend and try to gather information to select a supported backbuffer format
    // This is needed to select a safe backbuffer format but will fail under OpenGL or Linux. For these, we start using BGRA8 which seems to be supported everywhere and adjust afterward
    init.swapChain.formatColor = bgfx::TextureFormat::BGRA8;
    bgfx::TextureFormat::Enum headlessHDRFormat = bgfx::TextureFormat::Count; // HDR backbuffer format if HDR output is allowed and supported, as reported by the headless pass
-   if (init.swapChain.nwh && init.type != bgfx::RendererType::OpenGL && init.type != bgfx::RendererType::OpenGLES && init.type != bgfx::RendererType::Direct3D12)
+   if (reuseBackend)
+   {
+      // BGFX is already initialized: its capabilities are available without a headless pass
+      headlessHDRFormat = allowHDRColorSpace ? SelectHDRBackBufferFormat(rd->m_hdrOutputMode) : bgfx::TextureFormat::Count;
+      init.swapChain.formatColor = rd->SelectBackBufferFormat(rd->m_outputWnd[0], bgfx::TextureFormat::Count, headlessHDRFormat);
+   }
+   else if (init.swapChain.nwh && init.type != bgfx::RendererType::OpenGL && init.type != bgfx::RendererType::OpenGLES && init.type != bgfx::RendererType::Direct3D12)
    {
       const uint32_t width = init.swapChain.width;
       const uint32_t height = init.swapChain.height;
@@ -943,11 +1032,19 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
    // Backends without a headless pass (OpenGL, DX12, or when it failed) start in SDR and get their colorspace from the validation below.
    init.swapChain.flags &= ~BGFX_SWAP_CHAIN_HDR10;
    init.swapChain.colorSpace = SelectBackBufferColorSpace(init.swapChain.formatColor, headlessHDRFormat, explicitSRGB);
-   bgfx::renderFrame();
-   if (!bgfx::init(init))
+   if (reuseBackend)
    {
-      PLOGE << "BGFX initialization failed";
-      exit(-1);
+      bgfx::reset(init.reset, &init.swapChain);
+      rd->InvalidateUniformCache();
+   }
+   else
+   {
+      bgfx::renderFrame();
+      if (!bgfx::init(init))
+      {
+         PLOGE << "BGFX initialization failed";
+         exit(-1);
+      }
    }
 
    // A specific backend was requested but BGFX created a different one (init.fallback let it fall back to
@@ -994,7 +1091,7 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
    rd->m_hdrOutputAllowed = allowHDRColorSpace;
    rd->m_scRGBOutputSupported = IsScRGBOutputSupported();
 
-   PLOGI << "BGFX initialized using " << bgfx::getRendererName(bgfx::getRendererType()) << " backend (" << init.swapChain.width << 'x' << init.swapChain.height << " "
+   PLOGI << (reuseBackend ? "BGFX reused with " : "BGFX initialized using ") << bgfx::getRendererName(bgfx::getRendererType()) << " backend (" << init.swapChain.width << 'x' << init.swapChain.height << " "
          << bimg::getName(bimg::TextureFormat::Enum(init.swapChain.formatColor)) << ' ' << ColorSpaceName(init.swapChain.colorSpace) << ')';
    rd->ConfigureUniformCacheBackend();
 
@@ -1054,7 +1151,27 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
 
    // Wait until main thread has released all native resources
    rd->m_rendererInitialized.acquire();
-   bgfx::shutdown();
+   if (keepBackendAlive)
+   {
+      // Process the destruction of the resources of this render device, including the swapchains of its windows. BGFX only releases
+      // GPU resources a few frames after their destruction: with less frames, they would be kept until the next session renders
+      for (int i = 0; i < 4; i++)
+         bgfx::frame(BGFX_FRAME_FLUSH);
+      const bgfx::Stats* const stats = bgfx::getStats();
+      PLOGI << "BGFX kept alive, remaining resources: " << stats->numTextures << " textures, " << stats->numFrameBuffers << " framebuffers, " << stats->numShaders << " shaders, "
+            << stats->numPrograms << " programs, " << stats->numUniforms << " uniforms, " << stats->numVertexBuffers << '+' << stats->numDynamicVertexBuffers << " vertex buffers, "
+            << stats->numIndexBuffers << '+' << stats->numDynamicIndexBuffers << " index buffers, " << stats->numVertexLayouts << " vertex layouts";
+      s_bgfxAlive = true;
+      s_bgfxRequestedType = requestedType;
+      s_bgfxNativeWindow = init.swapChain.nwh;
+      s_bgfxNativeDisplay = init.swapChain.ndt;
+   }
+   else
+   {
+      bgfx::shutdown();
+      s_bgfxAlive = false;
+   }
+   s_bgfxCallback.SetRenderDevice(nullptr);
    rd->m_renderDeviceAlive = true;
 }
 
@@ -1848,9 +1965,6 @@ RenderDevice::RenderDevice(
    , m_nEyes(isStereo ? 2 : 1)
    , m_isAnaglyph(isAnaglyph)
    , m_isVR(isVR)
-   #ifdef ENABLE_BGFX
-   , m_bgfxCallback(*this)
-   #endif
 {
 #ifdef ENABLE_BGFX
    m_screenshotProcessPool = std::make_unique<progschj::ThreadPool>(std::clamp(std::thread::hardware_concurrency(), 2u, 4u));
@@ -1947,7 +2061,7 @@ RenderDevice::RenderDevice(
             << " (valid values: " << validBackends << ')';
    }
 
-   init.callback = &m_bgfxCallback;
+   init.callback = &s_bgfxCallback;
    init.fallback = true;
    init.swapChain.width = swapchainWnd->GetPixelWidth();
    init.swapChain.height = swapchainWnd->GetPixelHeight();
@@ -1963,7 +2077,13 @@ RenderDevice::RenderDevice(
       init.swapChain.nwh = SDL_GetPointerProperty(SDL_GetWindowProperties(swapchainWnd->GetCore()), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, NULL);
    }
    #elif BX_PLATFORM_OSX
-   init.swapChain.nwh = SDL_GetRenderMetalLayer(SDL_CreateRenderer(swapchainWnd->GetCore(), "Metal"));
+   {
+      // The window is shared between player sessions: reuse its renderer (creating a second one fails)
+      SDL_Renderer* renderer = SDL_GetRenderer(swapchainWnd->GetCore());
+      if (renderer == nullptr)
+         renderer = SDL_CreateRenderer(swapchainWnd->GetCore(), "Metal");
+      init.swapChain.nwh = SDL_GetRenderMetalLayer(renderer);
+   }
    #elif BX_PLATFORM_IOS
    init.swapChain.nwh = VPinballLib::VPinballLib::Instance().GetMetalLayer();
    #elif BX_PLATFORM_ANDROID
@@ -1986,12 +2106,8 @@ RenderDevice::RenderDevice(
 
    m_frameMutex.lock();
    m_renderDeviceAlive = true;
-#ifdef __EMSCRIPTEN__
-   // The render thread owns the canvas (transferred as an OffscreenCanvas) since it is the one creating the WebGPU surface
-   CanvasRenderHost::Get().Run([this, init] { RenderThread(this, init); });
-#else
-   m_renderThread = std::thread(&RenderThread, this, init);
-#endif
+   // On Emscripten, the render thread owns the canvas (transferred as an OffscreenCanvas) since it is the one creating the WebGPU surface
+   RenderThreadHost::Get().Run([this, init] { RenderThread(this, init); });
    while (!m_rendererInitialized.try_acquire())
    {
       g_pplayer->ProcessOSMessages(false);
@@ -2590,12 +2706,7 @@ RenderDevice::~RenderDevice()
       Sleep(0);
 #endif
    }
-#ifdef __EMSCRIPTEN__
-   CanvasRenderHost::Get().Wait();
-#else
-   if (m_renderThread.joinable())
-      m_renderThread.join();
-#endif
+   RenderThreadHost::Get().Wait();
 
 #elif defined(ENABLE_OPENGL)
    m_quadPNTDynMeshBuffer = nullptr;
@@ -3712,11 +3823,7 @@ void RenderDevice::SubmitRenderFrame()
    // A pending command dependency is only valid for the frame being recorded: drop it to avoid keeping a pointer on a recycled pass
    m_nextRenderCommandDependency = nullptr;
    #ifdef ENABLE_BGFX
-#ifdef __EMSCRIPTEN__
-   if (!CanvasRenderHost::Get().IsCurrentThread())
-#else
-   if (std::this_thread::get_id() != m_renderThread.get_id())
-#endif
+   if (!RenderThreadHost::Get().IsCurrentThread())
    {
       // post semaphore and wait for render thread to process frame
       assert(!m_framePending);
