@@ -9,6 +9,7 @@
 #include "parts/Collection.h"
 #include "plugins/VPXPlugin.h"
 #include "renderer/Window.h"
+#include "renderer/RenderDevice.h"
 
 #if defined(CRASH_HANDLER) || defined(VPX_STANDALONE_CRASH_HANDLER)
 #include "utils/CrashHandler.h"
@@ -249,6 +250,9 @@ VPApp::VPApp()
 
 VPApp::~VPApp()
 {
+#ifdef ENABLE_BGFX
+   RenderDevice::ShutdownSharedBackend();
+#endif
    VPX::Window::ShutdownSharedWindows();
 
    #ifdef VPX_HAS_WIN32_SDK

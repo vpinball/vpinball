@@ -482,6 +482,10 @@ private:
    bgfx::TextureFormat::Enum SelectBackBufferFormat(const VPX::Window* wnd, bgfx::TextureFormat::Enum defaultFormat, bgfx::TextureFormat::Enum hdrFormat) const;
    static colorFormat BGFXtoVPXTextureFormat(bgfx::TextureFormat::Enum format);
    static void RenderThread(RenderDevice* rd, bgfx::Init init);
+public:
+   // BGFX is kept initialized between the render devices of a same process (see RenderThread): shut it down, before the windows it renders to are destroyed
+   static void ShutdownSharedBackend();
+private:
    void BGFXDesktopRenderLoop(const bgfx::Init& init);
 #ifdef ENABLE_XR
    void BGFXOpenXRRenderLoop(const bgfx::Init& init);
@@ -493,7 +497,6 @@ private:
    float m_renderLatency = 0.f;
 
    std::atomic<bool> m_renderDeviceAlive;
-   std::thread m_renderThread;
    // Pending uploads are written by the logic thread (e.g. during table load) and consumed by the render thread
    vector<std::shared_ptr<Sampler>> m_pendingTextureUploads;
    std::mutex m_pendingTextureUploadsMutex;
@@ -502,7 +505,8 @@ private:
    class tBGFXCallback : public bgfx::CallbackI
    {
    public:
-      tBGFXCallback(RenderDevice& rd) : bgfx::CallbackI(), m_rd(rd) { }
+      tBGFXCallback() : bgfx::CallbackI() { }
+      void SetRenderDevice(RenderDevice* rd) { m_rd = rd; }
       ~tBGFXCallback() override { }
       void fatal(const char* _filePath, uint16_t _line, bgfx::Fatal::Enum _code, const char* _str) override;
       void traceVargs(const char* _filePath, uint16_t _line, const char* _format, va_list _argList) override;
@@ -518,8 +522,9 @@ private:
       void captureFrame(const void* /*_data*/, uint32_t /*_size*/) override { }
 
    private:
-      RenderDevice& m_rd;
-   } m_bgfxCallback;
+      std::atomic<RenderDevice*> m_rd { nullptr };
+   };
+   static tBGFXCallback s_bgfxCallback; // Shared as BGFX outlives the render devices
    bool m_defaultBackendRequested = false; // Created with the 'Default' backend setting (see GetDefaultBackendInUse)
 
 #elif defined(ENABLE_OPENGL)
