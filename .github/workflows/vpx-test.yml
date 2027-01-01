@@ -37,9 +37,9 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: external
-          key: ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
           restore-keys: |
-            ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-
+            ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-
       - name: Build external cache
         run: |
           BUILD_TYPE=${{ matrix.config }} ./platforms/${{ matrix.platform }}-${{ matrix.arch }}/external.sh
@@ -54,7 +54,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: external
-          key: ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
       - name: Setup build tools (DX9)
         if: matrix.type == 'DX9'
         run: |

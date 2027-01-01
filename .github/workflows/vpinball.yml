@@ -95,17 +95,17 @@ jobs:
               {"os":"windows-2025-vs2026","type":"BGFX","platform":"windows","arch":"x64","config":"Release","standalone":true,"artifact_prefix":"VPinballX"},
               {"os":"macos-15","type":"BGFX","platform":"macos","arch":"arm64","config":"Release","artifact_prefix":"VPinballX"},
               {"os":"macos-15","type":"BGFX","platform":"macos","arch":"x64","config":"Release","artifact_prefix":"VPinballX"},
-              {"os":"ubuntu-26.04","type":"BGFX","platform":"linux","arch":"x64","config":"Release","artifact_prefix":"VPinballX"},
+              {"os":"ubuntu-24.04","type":"BGFX","platform":"linux","arch":"x64","config":"Release","artifact_prefix":"VPinballX"},
               {"os":"windows-2025-vs2026","type":"GL","platform":"windows","arch":"x64","config":"Release","artifact_prefix":"VPinballX-Legacy_GL"},
               {"os":"windows-2025-vs2026","type":"GL","platform":"windows","arch":"x86","config":"Release","artifact_prefix":"VPinballX-Legacy_GL"}
             ]}'
             SBC='{"include":[
-              {"os":"ubuntu-26.04-arm","type":"BGFX","board":"rpi","platform":"linux","arch":"aarch64","config":"Release","artifact_prefix":"VPinballX"},
-              {"os":"ubuntu-26.04-arm","type":"BGFX","board":"rk3588","platform":"linux","arch":"aarch64","config":"Release","artifact_prefix":"VPinballX"}
+              {"os":"ubuntu-24.04-arm","type":"BGFX","board":"rpi","platform":"linux","arch":"aarch64","config":"Release","artifact_prefix":"VPinballX"},
+              {"os":"ubuntu-24.04-arm","type":"BGFX","board":"rk3588","platform":"linux","arch":"aarch64","config":"Release","artifact_prefix":"VPinballX"}
             ]}'
             DX='{"include":[
-              {"platform":"windows","arch":"x64","config":"Release","artifact_prefix":"VPinballX-Legacy_DX9"},
-              {"platform":"windows","arch":"x86","config":"Release","artifact_prefix":"VPinballX-Legacy_DX9"}
+              {"os":"windows-2025-vs2026","platform":"windows","arch":"x64","config":"Release","artifact_prefix":"VPinballX-Legacy_DX9"},
+              {"os":"windows-2025-vs2026","platform":"windows","arch":"x86","config":"Release","artifact_prefix":"VPinballX-Legacy_DX9"}
             ]}'
             ANDROID_FLAVORS='["quest","mobile"]'
           else
@@ -113,13 +113,13 @@ jobs:
               {"os":"windows-2025-vs2026","type":"BGFX","platform":"windows","arch":"x64","config":"Release","artifact_prefix":"VPinballX-Legacy_BGFX"},
               {"os":"windows-2025-vs2026","type":"BGFX","platform":"windows","arch":"x64","config":"Release","standalone":true,"artifact_prefix":"VPinballX"},
               {"os":"macos-15","type":"BGFX","platform":"macos","arch":"arm64","config":"Release","artifact_prefix":"VPinballX"},
-              {"os":"ubuntu-26.04","type":"BGFX","platform":"linux","arch":"x64","config":"Release","artifact_prefix":"VPinballX"}
+              {"os":"ubuntu-24.04","type":"BGFX","platform":"linux","arch":"x64","config":"Release","artifact_prefix":"VPinballX"}
             ]}'
             SBC='{"include":[
-              {"os":"ubuntu-26.04-arm","type":"BGFX","board":"rpi","platform":"linux","arch":"aarch64","config":"Release","artifact_prefix":"VPinballX"}
+              {"os":"ubuntu-24.04-arm","type":"BGFX","board":"rpi","platform":"linux","arch":"aarch64","config":"Release","artifact_prefix":"VPinballX"}
             ]}'
             DX='{"include":[
-              {"platform":"windows","arch":"x64","config":"Release","artifact_prefix":"VPinballX-Legacy_DX9"}
+              {"os":"windows-2025-vs2026","platform":"windows","arch":"x64","config":"Release","artifact_prefix":"VPinballX-Legacy_DX9"}
             ]}'
             ANDROID_FLAVORS='["mobile"]'
           fi
@@ -170,9 +170,9 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: external
-          key: ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
           restore-keys: |
-            ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-
+            ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-
       - name: Build external cache
         run: |
           if [[ "${{ matrix.platform }}" == "windows-mingw" ]]; then
@@ -195,7 +195,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: external
-          key: ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
       - if: ((matrix.platform == 'windows' || matrix.platform == 'windows-mingw') && matrix.type == 'BGFX' && !matrix.standalone)
         name: Package third-party artifacts
         run: |
@@ -326,7 +326,7 @@ jobs:
 
   build-dx:
     name: Build ${{ matrix.artifact_prefix }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}
-    runs-on: windows-2025-vs2026
+    runs-on: ${{ matrix.os }}
     needs: [ context, version, matrix ]
     env:
       PACKAGE_PREFIX: ${{ matrix.artifact_prefix }}
@@ -357,9 +357,9 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: external
-          key: ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
           restore-keys: |
-            ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-
+            ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-
       - name: Build external cache
         run: |
           BUILD_TYPE=${{ matrix.config }} ./platforms/${{ matrix.platform }}-${{ matrix.arch }}/external.sh
@@ -374,7 +374,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: external
-          key: ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
       - name: Setup build tools
         run: |
           FXC=$(find "/c/Program Files (x86)/Windows Kits/10/bin" -type f -iname fxc.exe 2>/dev/null | sort -rV | head -n1)
@@ -443,9 +443,9 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: external
-          key: sbc-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: sbc-${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
           restore-keys: |
-            sbc-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-
+            sbc-${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-
       - name: Build external cache
         run: |
           BUILD_TYPE=${{ matrix.config }} ./platforms/${{ matrix.platform }}-${{ matrix.arch }}/external.sh
@@ -460,7 +460,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: external
-          key: sbc-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: sbc-${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.config }}-external-${{ env.EXT_HASH }}
       - name: Set version
         run: |
           perl -i -pe"s/9999/${{ needs.version.outputs.revision }}/g" src/core/git_version.h
@@ -494,11 +494,12 @@ jobs:
 
   build-ios:
     name: Build VPinballX-ios-${{ matrix.config }}
-    runs-on: xcode-27
+    runs-on: ${{ matrix.os }}
     needs: [ context, version ]
     strategy:
       fail-fast: false
       matrix:
+        os: [ xcode-27 ]
         config: [ Release ]
     steps:
       - run: |
@@ -515,9 +516,9 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: external
-          key: ios-arm64-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-ios-arm64-${{ matrix.config }}-external-${{ env.EXT_HASH }}
           restore-keys: |
-            ios-arm64-${{ matrix.config }}-external-
+            ${{ matrix.os }}-ios-arm64-${{ matrix.config }}-external-
       - name: Build external cache
         run: |
           BUILD_TYPE=${{ matrix.config }} ./platforms/ios-arm64/external.sh
@@ -532,7 +533,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: external
-          key: ios-arm64-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-ios-arm64-${{ matrix.config }}-external-${{ env.EXT_HASH }}
       - name: Set version
         run: |
           perl -i -pe"s/9999/${{ needs.version.outputs.revision }}/g" src/core/git_version.h
@@ -566,11 +567,12 @@ jobs:
 
   build-android:
     name: Build VPinballX-android-${{ matrix.flavor }}-${{ matrix.config }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.os }}
     needs: [ context, version, matrix ]
     strategy:
       fail-fast: false
       matrix:
+        os: [ ubuntu-26.04 ]
         config: [ Release ]
         flavor: ${{ fromJSON(needs.matrix.outputs.android_flavors) }}
     env:
@@ -596,9 +598,9 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: external
-          key: android-arm64-v8a-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-android-arm64-v8a-${{ matrix.config }}-external-${{ env.EXT_HASH }}
           restore-keys: |
-            android-arm64-v8a-${{ matrix.config }}-external-
+            ${{ matrix.os }}-android-arm64-v8a-${{ matrix.config }}-external-
       - name: Build external cache
         run: |
           BUILD_TYPE=${{ matrix.config }} ./platforms/android-arm64-v8a/external.sh
@@ -613,7 +615,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: external
-          key: android-arm64-v8a-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-android-arm64-v8a-${{ matrix.config }}-external-${{ env.EXT_HASH }}
       - name: Set version
         run: |
           perl -i -pe"s/9999/${{ needs.version.outputs.revision }}/g" src/core/git_version.h
@@ -695,11 +697,12 @@ jobs:
 
   build-wasm:
     name: Build VPinballX-wasm-${{ matrix.config }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.os }}
     needs: [ context, version ]
     strategy:
       fail-fast: false
       matrix:
+        os: [ ubuntu-26.04 ]
         config: [ Release ]
     steps:
       - run: |
@@ -719,9 +722,9 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: external
-          key: wasm-wasm64-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-wasm-wasm64-${{ matrix.config }}-external-${{ env.EXT_HASH }}
           restore-keys: |
-            wasm-wasm64-${{ matrix.config }}-external-
+            ${{ matrix.os }}-wasm-wasm64-${{ matrix.config }}-external-
       - name: Build external cache
         run: |
           source ${{ runner.temp }}/emsdk/emsdk_env.sh
@@ -737,7 +740,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: external
-          key: wasm-wasm64-${{ matrix.config }}-external-${{ env.EXT_HASH }}
+          key: ${{ matrix.os }}-wasm-wasm64-${{ matrix.config }}-external-${{ env.EXT_HASH }}
       - name: Set version
         run: |
           perl -i -pe"s/9999/${{ needs.version.outputs.revision }}/g" src/core/git_version.h
