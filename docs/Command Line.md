@@ -36,6 +36,7 @@ VPX supports the following command line options:
 | | |
 | -CaptureAttract [n frames] [framerate] [filename] [noloop] | Capture n attract frames of the given table into a 'Capture' folder, skipping startup, at the given framerate, with loop pattern detection and truncation (unless 'noloop' is specified) |
 | -CaptureAttract [spec.json] | Capture the attract medias described by a JSON capture specification (see below) |
+| -HeadlessSim [spec.json] | Run a display-less simulation session from a JSON specification and emit `VPXSIM {json}` protocol lines (see [HeadlessSim.md](HeadlessSim.md)) |
 | | |
 | -TournamentFile [table filename] [tournament filename] | Load a table and tournament file and convert to .png |
 | | |
@@ -82,3 +83,12 @@ relative to the specification file. This is what the frontend media capture uses
 The legacy form `-CaptureAttract [n frames] [framerate] [filename] [noloop]` captures the playfield, and the backglass when it is
 shown, as QOI image sequences into a 'Capture' folder next to the table.
 
+## Headless simulation specification
+
+Run `-HeadlessSim spec.json` to simulate a table without opening the player window. The JSON
+specification selects a table and can schedule inputs, create balls, run scripts and request
+snapshots. Relative paths are resolved from the specification's directory.
+
+VPX writes `VPXSIM` event lines to standard output and optionally to a file. See
+[Headless simulation](HeadlessSim.md) for an example, the specification format, the
+`VPXSim` script bridge, output fields and exit codes.

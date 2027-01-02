@@ -118,8 +118,6 @@ void Flasher::PhysicSetup(PhysicsEngine* physics, const bool isUI)
       const int cvertex = (int)vvertex.size();
       vector<Vertex3Ds> rgv3d(cvertex);
 
-      assert(m_renderer != nullptr); // as m_min, m_max are only defined between RenderSetup/RenderRelease
-
       const float height = m_d.m_height;
       const Vertex2D &center = m_curve.GetCenter();
       // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
@@ -728,7 +726,8 @@ void Flasher::ResetVideoCap()
    if (m_videoCapTex)
    {
       //  m_renderer->m_renderDevice->m_flasherShader->SetTextureNull(ShaderUniform::tex_flasher_A); //!! ??
-      m_renderer->m_renderDevice->m_texMan.UnloadTexture(m_videoCapTex.get());
+      if (m_renderer != nullptr)
+         m_renderer->m_renderDevice->m_texMan.UnloadTexture(m_videoCapTex.get());
       m_videoCapTex = nullptr;
    }
 }
@@ -753,6 +752,10 @@ STDMETHODIMP Flasher::put_VideoCapUpdate(BSTR cWinTitle)
         ResetVideoCap();
         return S_OK;
     }
+
+    // No renderer to upload captured frames to (headless simulation)
+    if (m_renderer == nullptr)
+        return S_FALSE;
 
     if (m_isVideoCap == false) {  // VideoCap has not started because no sourcewin found
         m_videoCapHwnd = ::FindWindowW(nullptr, cWinTitle);

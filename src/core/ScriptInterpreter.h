@@ -37,7 +37,7 @@ public:
    // Script hang watchdog: while armed, a background thread interrupts the script when a script call
    // does not return within the hang timeout (tracked through OnEnterScript/OnLeaveScript). The gate
    // predicate tells whether a stalled script may be interrupted (e.g. only while actually playing).
-   void StartHangWatch(const std::function<bool()> &mayInterrupt);
+   void StartHangWatch(const std::function<bool()> &mayInterrupt, const uint64_t timeoutUs = 1000 * 1000);
    void StopHangWatch();
    void EnterScriptModal() { m_scriptModalCount++; } // Script entered a modal state (e.g. modal dialog), suppressing hang detection
    void ExitScriptModal();
@@ -50,6 +50,7 @@ public:
    }
    void AddItem(const wstring& name, IDispatch *dispatch, const bool global);
    void RemoveItem(IScriptable *const piscript);
+   void RemoveItem(const wstring& name);
    void Evaluate(const string &script, bool isDebugStatement);
    void Parse(const string &script); // Compiles without running anything (syntax check): errors go to the error handler
    bool HasError() const { return m_hasError || (m_pScript == nullptr); }
@@ -62,6 +63,10 @@ public:
       DebugConsole
    };
    void SetScriptErrorHandler(const std::function<void(ErrorType, int, int, const string &, const vector<string> &)> &errorHandler) { m_errorHandler = errorHandler; }
+   // HeadlessSim: no modal script dialogs/window parent; errors are still reported through the error handler
+   void SetHeadlessMode(const bool headless) { m_headless = headless; }
+   bool WasHangInterrupted() const { return m_hangInterrupted.load(); }
+   bool ConsumeHangTimeout() { return m_hangTimeoutPending.exchange(false); }
 
    // IActiveScriptSite interface
    STDMETHOD(GetLCID)(LCID *plcid) override;
@@ -103,11 +108,12 @@ public:
 
 private:
    void HangWatchLoop();
-   static constexpr uint64_t s_hangWatchTimeoutUsec = 1000 * 1000;
+   uint64_t m_hangWatchTimeoutUsec = 1000 * 1000;
    std::function<bool()> m_hangWatchGate; // Assigned before the watchdog thread starts, cleared after it joins
    std::thread m_hangWatchThread;
    std::atomic<bool> m_hangWatchStop { false };
    std::atomic<bool> m_hangInterrupted { false }; // The watchdog interrupted the script: the engine is to be resumed before the next script call
+   std::atomic<bool> m_hangTimeoutPending { false }; // A watchdog timeout was issued and not yet consumed by the headless runner
    std::atomic<int> m_scriptCallDepth { 0 };
    std::atomic<uint64_t> m_scriptEnterUsec { 0 };
    std::atomic<int> m_scriptModalCount { 0 };
@@ -129,6 +135,7 @@ private:
    bool m_hasError = false;
    void HandleScriptError(IActiveScriptError *pScriptError, IActiveScriptErrorDebug *pScriptDebugError);
    std::function<void(ErrorType, int, int, const string &, const vector<string> &)> m_errorHandler;
+   bool m_headless = false;
 
    IActiveScript *m_pScript = nullptr;
    IActiveScriptParse *m_pScriptParse = nullptr;

@@ -56,6 +56,8 @@
     <ClCompile Include="../../tests/core/test-def.cpp" />
     <ClCompile Include="../../tests/core/test-editablereg.cpp" />
     <ClCompile Include="../../tests/core/test-filelocator.cpp" />
+    <ClCompile Include="../../tests/core/test-headlesssim.cpp" />
+    <ClCompile Include="../../tests/core/test-headlesssimspec.cpp" />
     <ClCompile Include="../../tests/core/test-layeredinipropertystore.cpp" />
     <ClCompile Include="../../tests/core/test-pinundo.cpp" />
     <ClCompile Include="../../tests/core/test-player.cpp" />

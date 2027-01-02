@@ -4975,10 +4975,10 @@ void PinTable::ExportBackdropPOV(const std::filesystem::path &filename)
       if (!toTableSettings)
          settings.SetIniPath(filename);
       settings.Save();
-      if (g_pplayer)
+      if (g_pplayer && g_pplayer->m_liveUI)
          g_pplayer->m_liveUI->PushNotification("POV exported to " + PathToUTF8(filename), 5000);
    }
-   else if (g_pplayer)
+   else if (g_pplayer && g_pplayer->m_liveUI)
    {
       g_pplayer->m_liveUI->PushNotification("POV was not exported to " + PathToUTF8(filename) + " (nothing to save)", 5000);
    }
@@ -5079,7 +5079,7 @@ VPX::Sound *PinTable::GetSound(const string &name) const
 
 STDMETHODIMP PinTable::PlaySound(BSTR soundName, int loopcount, float volume, float pan, float randompitch, int pitch, VARIANT_BOOL usesame, VARIANT_BOOL restart, float front_rear_fade)
 {
-   if (g_pplayer == nullptr)
+   if (g_pplayer == nullptr || g_pplayer->m_audioPlayer == nullptr)
       return S_OK;
    const string name = MakeString(soundName);
    if (StrCompareNoCase("knock"s, name) || StrCompareNoCase("knocker"s, name)) // FIXME remove or port to plugin
@@ -5099,7 +5099,7 @@ STDMETHODIMP PinTable::PlaySound(BSTR soundName, int loopcount, float volume, fl
 
 STDMETHODIMP PinTable::PlaySoundAt(BSTR soundName, float x, float y, float z, int loopcount, float volume, float randompitch, int pitch, VARIANT_BOOL usesame, VARIANT_BOOL restart)
 {
-   if (g_pplayer == nullptr)
+   if (g_pplayer == nullptr || g_pplayer->m_audioPlayer == nullptr)
       return S_OK;
    const string name = MakeString(soundName);
    if (StrCompareNoCase("knock"s, name) || StrCompareNoCase("knocker"s, name)) // FIXME remove or port to plugin
@@ -5119,7 +5119,7 @@ STDMETHODIMP PinTable::PlaySoundAt(BSTR soundName, float x, float y, float z, in
 
 STDMETHODIMP PinTable::StopSound(BSTR soundName)
 {
-   if (g_pplayer == nullptr)
+   if (g_pplayer == nullptr || g_pplayer->m_audioPlayer == nullptr)
       return S_OK;
    const string name = MakeString(soundName);
    VPX::Sound *sound = GetSound(name);
@@ -6328,26 +6328,26 @@ STDMETHODIMP PinTable::put_PlayfieldReflectionStrength(int newVal)
 
 STDMETHODIMP PinTable::get_BallTrail(UserDefaultOnOff *pVal)
 {
-   *pVal = (g_pplayer && g_pplayer->m_renderer->m_trailForBalls) ? UserDefaultOnOff::On : UserDefaultOnOff::Off;
+   *pVal = (g_pplayer && g_pplayer->m_renderer && g_pplayer->m_renderer->m_trailForBalls) ? UserDefaultOnOff::On : UserDefaultOnOff::Off;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_BallTrail(UserDefaultOnOff newVal)
 {
-   if (g_pplayer)
+   if (g_pplayer && g_pplayer->m_renderer)
       g_pplayer->m_renderer->m_trailForBalls = (newVal == UserDefaultOnOff::On) || ((newVal == UserDefaultOnOff::Default) && m_settings.GetPlayer_BallTrail());
    return S_OK;
 }
 
 STDMETHODIMP PinTable::get_TrailStrength(int *pVal)
 {
-   *pVal = static_cast<int>(100.f * (g_pplayer ? g_pplayer->m_renderer->m_ballTrailStrength : m_settings.GetPlayer_BallTrailStrength()));
+   *pVal = static_cast<int>(100.f * ((g_pplayer && g_pplayer->m_renderer) ? g_pplayer->m_renderer->m_ballTrailStrength : m_settings.GetPlayer_BallTrailStrength()));
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_TrailStrength(int newVal)
 {
-   if (g_pplayer)
+   if (g_pplayer && g_pplayer->m_renderer)
       g_pplayer->m_renderer->m_ballTrailStrength = static_cast<float>(newVal) / 100.f;
    return S_OK;
 }

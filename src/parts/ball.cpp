@@ -249,7 +249,6 @@ void Ball::RenderRelease()
 
 void Ball::UpdateAnimation(const float diff_time_msec)
 {
-   assert(m_renderer != nullptr);
    // Animation is updated by physics engine through a MoverObject. No additional visual animation here
 }
 
@@ -584,7 +583,7 @@ void Ball::Render(const unsigned int renderMask)
 
    // draw debug points for visualizing ball rotation (this uses point rendering which is a deprecated feature, not available in OpenGL ES)
    #if defined(DEBUG_BALL_SPIN) && !defined(__OPENGLES__)
-   if (g_pplayer->m_liveUI->IsShowingFPSDetails())
+   if (g_pplayer->m_liveUI && g_pplayer->m_liveUI->IsShowingFPSDetails())
    {
       const float pointSize = 5.f * (float)m_renderer->m_renderDevice->GetCurrentRenderTarget()->GetWidth() / 1920.0f;
       // this is buggy as we set the point size directly while the render command is used later on, but this is the only place where point rendering is used so it's ok for now

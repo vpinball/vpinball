@@ -88,6 +88,7 @@ public:
       LiveEdit,
       FullEdit,
       CaptureAttract,
+      HeadlessSim, // Display-less simulation session: no SDL window, renderer, LiveUI, audio device or plugins
       Frontend // Mini frontend session, running on a synthetic empty table (no table file loaded)
    };
 
@@ -109,7 +110,7 @@ public:
       int uiRotationQuarterTurns = 0; // Orientation of the capture progress UI, inherited from the requesting application UI
    };
 
-   Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride = VROverride::Auto, const CaptureRuntimeOptions *captureOptions = nullptr);
+   Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride = VROverride::Auto, const CaptureRuntimeOptions *captureOptions = nullptr, class HeadlessSimRuntime *headlessRuntime = nullptr);
    ~Player();
 
    void LockForegroundWindow(const bool enable);
@@ -117,7 +118,12 @@ public:
    string GetPerfInfo();
 
    void SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseMs = 0); // Allow to play/pause during UI interaction or to perform timed simulation steps.
-   bool IsPlaying() const { return (m_playMode == PlayMode::CaptureAttract) || (m_wantsToPlay && !IsEditorMode()); }
+   bool IsPlaying() const { return (m_playMode == PlayMode::CaptureAttract) || (m_playMode == PlayMode::HeadlessSim) || (m_wantsToPlay && !IsEditorMode()); }
+   bool IsHeadlessSim() const { return m_playMode == PlayMode::HeadlessSim; }
+   // Advances a HeadlessSim session by one animation frame on a virtual clock (physics uses fixed 1 ms steps).
+   // Does not render or poll OS/SDL input; script/audio effects remain in the engine but audio is disabled.
+   void HeadlessStep(const double frameMsec, bool finishFrame = true);
+   class HeadlessSimRuntime *m_headlessRuntime = nullptr; // Optional HeadlessSim observations/error/abort bridge (owned by the runner)
    void ShowTouchControlsHint(); // First launches with a touch screen: present the touch controls
    bool ShouldHideDesktopCursor() const; // In VR, only hide the shared OS cursor when the desktop display presents a game surface (cabinet / cabinet+ancillary scene render)
 
@@ -230,7 +236,9 @@ private:
    };
    CreationConfig m_creationConfig;
    bool TryRecordInPlaceRestart(PinTable *table, PlayMode playMode, VROverride vr);
-   void SetupAncillaryOutputs(bool reapplyWindowLayout = false);
+   void SetupAncillaryOutputs(bool reapplyWindowLayout = false);
+
+
 
 public:
    // Saves the used textures cache: the textures drawn by the player, uploaded at load by the next plays. Called at the end of the
@@ -292,7 +300,7 @@ public:
    bool m_curFrameSyncOnVBlank = false;
    bool m_lastFrameSyncOnVBlank = false;
    bool m_lastFrameSyncOnFPS = false;
-   
+
    FrameProfiler m_logicProfiler; // Frame timing profiler to be used when measuring timings from the game logic thread
    FrameProfiler* m_renderProfiler = nullptr; // Frame timing profiler to be used when measuring timings from the render thread (same as game logic profiler for single threaded mode)
 
@@ -305,6 +313,7 @@ private:
    float m_maxFramerate = 0.f; // targeted refresh rate in Hz, if larger refresh rate it will limit FPS by uSleep() //!! currently does not work adaptively as it would require IDirect3DDevice9Ex which is not supported on WinXP
    uint64_t m_startFrameTick;  // System time in us when render frame was started (beginning of frame animation then collect,...)
    unsigned int m_onPrepareFrameMsgId;
+   uint64_t m_headlessTimeUs = 0; // Virtual simulated time elapsed in HeadlessSim mode (us)
    const std::thread::id m_osThreadId;
    SDL_Window *GetInputEventWindow(SDL_WindowID &windowID) const;
 
@@ -403,9 +412,9 @@ public:
    void UnpauseMusic();
    void UpdateVolume();
 
-   float m_backglassVolume;
-   float m_playfieldVolume;
-   float m_hapticVolume;
+   float m_backglassVolume = 1.f;
+   float m_playfieldVolume = 1.f;
+   float m_hapticVolume = 0.f;
 
    // Snapshot of the plugin audio sources and their open streams, for diagnostics
    using AudioLaneInfo = AudioLaneMixer::AudioLaneInfo;

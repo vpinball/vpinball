@@ -276,7 +276,6 @@ void Kicker::RenderRelease()
 
 void Kicker::UpdateAnimation(const float diff_time_msec)
 {
-   assert(m_renderer != nullptr);
 }
 
 void Kicker::Render(const unsigned int renderMask)
@@ -647,17 +646,20 @@ STDMETHODIMP Kicker::KickXYZ(float angle, float speed, float inclination, float 
 {
    if (g_pplayer && m_phitkickercircle && m_phitkickercircle->m_pHitBall)
    {
-      BallControl& ballControl = g_pplayer->m_liveUI->m_ballControl;
       Ball* const kickedBall = m_phitkickercircle->m_pHitBall->m_pBall;
-      if (ballControl.GetSelectedBall() == nullptr)
+      if (g_pplayer->m_liveUI)
       {
-         // Ball control most recently kicked if none currently.
-         ballControl.SetDraggedBall(kickedBall);
-      }
-      if (ballControl.GetSelectedBall() == kickedBall)
-      {
-         // Clear any existing ball control target to allow kickout to work correctly.
-         ballControl.ReleaseDragTarget();
+         BallControl& ballControl = g_pplayer->m_liveUI->m_ballControl;
+         if (ballControl.GetSelectedBall() == nullptr)
+         {
+            // Ball control most recently kicked if none currently.
+            ballControl.SetDraggedBall(kickedBall);
+         }
+         if (ballControl.GetSelectedBall() == kickedBall)
+         {
+            // Clear any existing ball control target to allow kickout to work correctly.
+            ballControl.ReleaseDragTarget();
+         }
       }
       float anglerad = ANGTORAD(angle);					// yaw angle, zero is along -Y axis
 

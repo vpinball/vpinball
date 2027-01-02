@@ -126,7 +126,7 @@ const std::filesystem::path& Settings::GetIniPath() const
    return m_store.GetIniPath();
 }
 
-void Settings::UpdateDefaults()
+void Settings::UpdateDefaults(const bool probeDisplays)
 {
    // Update some settings defaults that depends either on other settings or on host machine
    // If parented, we use the parent's value as our defaults, so no need to redefine anything
@@ -134,55 +134,59 @@ void Settings::UpdateDefaults()
       return;
    auto& reg = GetRegistry();
 
-   // Windows default depends on the display device specs
-   SDL_InitSubSystem(SDL_INIT_VIDEO);
-   for (int i = 0; i < 4; i++)
+   // Windows default depends on the display device specs. HeadlessSim loads settings without probing displays
+   // so it never initializes SDL video.
+   if (probeDisplays)
    {
-      VPX::RenderOutput::OutputMode mode = i == VPXWindowId::VPXWINDOW_Playfield ? VPX::RenderOutput::OutputMode::OM_WINDOW : (VPX::RenderOutput::OutputMode)GetWindow_Mode(i);
-      switch (mode)
+      SDL_InitSubSystem(SDL_INIT_VIDEO);
+      for (int i = 0; i < 4; i++)
       {
-      case VPX::RenderOutput::OutputMode::OM_DISABLED: break;
-      case VPX::RenderOutput::OutputMode::OM_CAPTURE: break; // Runtime-only capture output, never a persisted setting
+         VPX::RenderOutput::OutputMode mode = i == VPXWindowId::VPXWINDOW_Playfield ? VPX::RenderOutput::OutputMode::OM_WINDOW : (VPX::RenderOutput::OutputMode)GetWindow_Mode(i);
+         switch (mode)
+         {
+         case VPX::RenderOutput::OutputMode::OM_DISABLED: break;
+         case VPX::RenderOutput::OutputMode::OM_CAPTURE: break; // Runtime-only capture output, never a persisted setting
 
-      case VPX::RenderOutput::OutputMode::OM_WINDOW:
-      {
-         // Android won't have window dimension until after we launch VPinballPlayerActivity
-         if (g_isAndroid)
+         case VPX::RenderOutput::OutputMode::OM_WINDOW:
+         {
+            // Android won't have window dimension until after we launch VPinballPlayerActivity
+            if (g_isAndroid)
+               break;
+
+            const auto& conf = VPX::Window::GetDisplayConfig(GetWindow_Display(i));
+            reg.Register(GetWindow_FSWidth_Property(i)->WithDefault(conf.videomode.GetPixelWidth()));
+            reg.Register(GetWindow_FSHeight_Property(i)->WithDefault(conf.videomode.GetPixelHeight()));
+            reg.Register(GetWindow_Width_Property(i)->WithDefault(i == 0 ? conf.videomode.GetPixelWidth() : (conf.videomode.GetPixelWidth() / 4)));
+            reg.Register(GetWindow_Height_Property(i)->WithDefault(i == 0 ? conf.videomode.GetPixelHeight() : min(conf.videomode.GetPixelWidth() * 4 / 9, conf.videomode.GetPixelHeight())));
             break;
-
-         const auto& conf = VPX::Window::GetDisplayConfig(GetWindow_Display(i));
-         reg.Register(GetWindow_FSWidth_Property(i)->WithDefault(conf.videomode.GetPixelWidth()));
-         reg.Register(GetWindow_FSHeight_Property(i)->WithDefault(conf.videomode.GetPixelHeight()));
-         reg.Register(GetWindow_Width_Property(i)->WithDefault(i == 0 ? conf.videomode.GetPixelWidth() : (conf.videomode.GetPixelWidth() / 4)));
-         reg.Register(GetWindow_Height_Property(i)->WithDefault(i == 0 ? conf.videomode.GetPixelHeight() : min(conf.videomode.GetPixelWidth() * 4 / 9, conf.videomode.GetPixelHeight())));
-         break;
+         }
+         case VPX::RenderOutput::OutputMode::OM_EMBEDDED:
+         {
+            #ifdef ENABLE_BGFX
+            const auto w = GetWindow_Width(VPXWindowId::VPXWINDOW_Playfield);
+            const auto h = GetWindow_Height(VPXWindowId::VPXWINDOW_Playfield);
+            #else
+            const auto w = GetWindow_FullScreen(VPXWindowId::VPXWINDOW_Playfield) ? GetWindow_FSWidth(VPXWindowId::VPXWINDOW_Playfield) : GetWindow_Width(VPXWindowId::VPXWINDOW_Playfield);
+            const auto h = GetWindow_FullScreen(VPXWindowId::VPXWINDOW_Playfield) ? GetWindow_FSHeight(VPXWindowId::VPXWINDOW_Playfield) : GetWindow_Height(VPXWindowId::VPXWINDOW_Playfield);
+            #endif
+            reg.Register(GetWindow_Width_Property(i)->WithDefault(w / 4));
+            reg.Register(GetWindow_Height_Property(i)->WithDefault(min(w * 4 / 9, h)));
+            break;
+         }
+         }
       }
-      case VPX::RenderOutput::OutputMode::OM_EMBEDDED:
-      {
-         #ifdef ENABLE_BGFX
-         const auto w = GetWindow_Width(VPXWindowId::VPXWINDOW_Playfield);
-         const auto h = GetWindow_Height(VPXWindowId::VPXWINDOW_Playfield);
-         #else
-         const auto w = GetWindow_FullScreen(VPXWindowId::VPXWINDOW_Playfield) ? GetWindow_FSWidth(VPXWindowId::VPXWINDOW_Playfield) : GetWindow_Width(VPXWindowId::VPXWINDOW_Playfield);
-         const auto h = GetWindow_FullScreen(VPXWindowId::VPXWINDOW_Playfield) ? GetWindow_FSHeight(VPXWindowId::VPXWINDOW_Playfield) : GetWindow_Height(VPXWindowId::VPXWINDOW_Playfield);
-         #endif
-         reg.Register(GetWindow_Width_Property(i)->WithDefault(w / 4));
-         reg.Register(GetWindow_Height_Property(i)->WithDefault(min(w * 4 / 9, h)));
-         break;
-      }
-      }
+      SDL_QuitSubSystem(SDL_INIT_VIDEO);
    }
-   SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
 void Settings::Reset() { m_store.Reset(); }
 
-bool Settings::Load(const bool createDefault)
+bool Settings::Load(const bool createDefault, const bool probeDisplays)
 {
    if (m_store.Load())
    {
       PLOGI << "Settings file was loaded from '" << m_store.GetIniPath() << '\'';
-      UpdateDefaults();
+      UpdateDefaults(probeDisplays);
       return true;
    }
    else if (createDefault)
@@ -200,7 +204,7 @@ bool Settings::Load(const bool createDefault)
       {
          PLOGE << "Loading of default settings file failed";
       }
-      UpdateDefaults();
+      UpdateDefaults(probeDisplays);
       return true;
    }
    else

@@ -159,6 +159,8 @@ public:
    }
 
    uint64_t GetLastRotateTime() const { return m_lastRotateTime; }
+   float GetCurrentAngle() const { return m_phitflipper ? m_phitflipper->m_flipperMover.m_angleCur : 0.f; }
+   bool IsSolenoidOn() const { return m_phitflipper && m_phitflipper->m_flipperMover.m_solState; }
 
    FlipperData m_d;
 

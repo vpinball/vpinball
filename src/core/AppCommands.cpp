@@ -5,6 +5,8 @@
 
 #include "extern.h"
 #include "core/CaptureSpec.h"
+#include "core/HeadlessSim.h"
+#include "core/HeadlessSimSpec.h"
 #include "core/TournamentFile.h"
 #include "core/VPApp.h"
 #include "parts/Material.h"
@@ -23,6 +25,7 @@
 
 #include "pole/pole.h"
 
+#include <cmath>
 #include <iostream>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -557,6 +560,150 @@ void CaptureAttractCommand::Execute()
    table->Release();
 }
 
+HeadlessSimCommand::HeadlessSimCommand(const std::filesystem::path& specFilename)
+   : TableBasedCommand(std::filesystem::path())
+   , m_specFilename(specFilename)
+{
+}
+
+static void EmitHeadlessSimProtocolError(const string& message, const int exitCode)
+{
+   nlohmann::ordered_json event;
+   event["protocol"] = "vpxsim/1";
+   event["seq"] = 0;
+   event["tMs"] = 0;
+   event["event"] = "error";
+   event["message"] = message;
+   event["exitCode"] = exitCode;
+   std::cout << "VPXSIM " << event.dump() << std::endl;
+}
+
+void HeadlessSimCommand::Execute()
+{
+   HeadlessSimSpec spec;
+   try
+   {
+      spec = HeadlessSimSpec::Load(m_specFilename);
+   }
+   catch (const std::exception& e)
+   {
+      EmitHeadlessSimProtocolError(e.what(), 2);
+      PLOGE << "Invalid headless simulation specification: " << e.what();
+      m_exitCode = 2;
+      return;
+   }
+   if (!std::filesystem::exists(spec.table) || !IsTableFile(spec.table))
+   {
+      const string message = "HeadlessSim table file '" + PathToUTF8(spec.table) + "' was not found or is not a Visual Pinball table";
+      EmitHeadlessSimProtocolError(message, 2);
+      PLOGE << message;
+      m_exitCode = 2;
+      return;
+   }
+   if (std::abs(spec.simulation.physicsStepMs - 1.0) > 1e-9)
+   {
+      const string message = "HeadlessSim currently supports only physicsStepMs=1";
+      EmitHeadlessSimProtocolError(message, 2);
+      PLOGE << message;
+      m_exitCode = 2;
+      return;
+   }
+   if (!spec.simulation.plugins.empty())
+   {
+      const string message = "HeadlessSim plugins are not supported in this build: simulation.plugins must be empty";
+      EmitHeadlessSimProtocolError(message, 2);
+      PLOGE << message;
+      m_exitCode = 2;
+      return;
+   }
+
+   m_tableFilename = spec.table;
+   if (!spec.tableIni.empty())
+   {
+      if (!FileExists(spec.tableIni))
+      {
+         const string message = "HeadlessSim table ini file '" + PathToUTF8(spec.tableIni) + "' was not found";
+         EmitHeadlessSimProtocolError(message, 2);
+         PLOGE << message;
+         m_exitCode = 2;
+         return;
+      }
+      if (m_tableIniFileName.empty())
+         m_tableIniFileName = spec.tableIni;
+   }
+   if (!spec.ini.empty() && !FileExists(spec.ini))
+   {
+      const string message = "HeadlessSim settings ini file '" + PathToUTF8(spec.ini) + "' was not found";
+      EmitHeadlessSimProtocolError(message, 2);
+      PLOGE << message;
+      m_exitCode = 2;
+      return;
+   }
+
+   CComObject<PinTable>* table;
+   CComObject<PinTable>::CreateInstance(&table);
+   table->AddRef();
+   VPXFileFeedback feedback;
+   const HRESULT loadResult = table->LoadGameFromFilename(m_tableFilename, feedback);
+   if (FAILED(loadResult))
+   {
+      const string message = "HeadlessSim failed to load table '" + PathToUTF8(m_tableFilename) + "'";
+      EmitHeadlessSimProtocolError(message, 2);
+      PLOGE << message;
+      table->Release();
+      m_exitCode = 2;
+      return;
+   }
+   if (!m_tableIniFileName.empty() && FileExists(m_tableIniFileName))
+      table->SetSettingsFileName(m_tableIniFileName);
+   if (!spec.scripts.empty())
+   {
+      string script = table->GetScript();
+      for (const std::filesystem::path& scriptPath : spec.scripts)
+      {
+         if (!FileExists(scriptPath))
+         {
+            const string message = "HeadlessSim script file '" + PathToUTF8(scriptPath) + "' was not found";
+            EmitHeadlessSimProtocolError(message, 2);
+            PLOGE << message;
+            table->Release();
+            m_exitCode = 2;
+            return;
+         }
+         std::ifstream input(scriptPath, std::ios::binary);
+         if (!input.is_open())
+         {
+            const string message = "HeadlessSim script file '" + PathToUTF8(scriptPath) + "' could not be opened";
+            EmitHeadlessSimProtocolError(message, 2);
+            PLOGE << message;
+            table->Release();
+            m_exitCode = 2;
+            return;
+         }
+         std::stringstream buffer;
+         buffer << input.rdbuf();
+         script += "\r\n";
+         script += buffer.str();
+      }
+      table->SetScript(script);
+   }
+
+   ScopedUserMessageSink msgSink(nullptr); // Headless: report user messages to the log only
+   try
+   {
+      HeadlessSim sim(spec);
+      m_exitCode = sim.Run(table);
+   }
+   catch (const std::exception& e)
+   {
+      const string message = "HeadlessSim failed: "s + e.what();
+      EmitHeadlessSimProtocolError(message, 1);
+      PLOGE << message;
+      m_exitCode = 1;
+   }
+   table->Release();
+}
+
 
 ValidateTournamentCommand::ValidateTournamentCommand(const std::filesystem::path& tableFilename, const std::filesystem::path& tournamentFilename)
    : TableBasedCommand(tableFilename)
@@ -664,6 +811,7 @@ enum option_names
    OPTION_AUDIT,
    OPTION_CONVERT,
    OPTION_CAPTURE_ATTRACT,
+   OPTION_HEADLESS_SIM,
    OPTION_CUSTOM1,
    OPTION_CUSTOM2,
    OPTION_CUSTOM3,
@@ -712,6 +860,7 @@ static const CommandLineOption options[] = {
    { OPTION_AUDIT, "Audit"s, "[table filename] Audit the table"s },
    { OPTION_CONVERT, "Convert"s, "[source path] [target path]  Convert a table between the .vpx and VPZ pack formats (a folder path selects folder pack mode)"s },
    { OPTION_CAPTURE_ATTRACT, "CaptureAttract"s, "Capture attract mode media (<frames> <fps> <table> [noloop], or <spec.json>)"s },
+   { OPTION_HEADLESS_SIM, "HeadlessSim"s, "[spec.json]  Run a table in a display-less simulation session and emit vpxsim/1 JSON lines"s },
    { OPTION_CUSTOM1, "c1"s, "Custom value 1"s },
    { OPTION_CUSTOM2, "c2"s, "Custom value 2"s },
    { OPTION_CUSTOM3, "c3"s, "Custom value 3"s },
@@ -783,6 +932,8 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
    };
 
    std::filesystem::path tableIniFileName;
+   std::filesystem::path headlessSimIniFileName;
+   bool hasExplicitIni = false;
    bool disablePauseMenu = false;
    std::vector<std::unique_ptr<AppCommand>> commands;
    for (int i = 1; i < nArgs; ++i) // skip szArglist[0], contains executable name
@@ -826,6 +977,7 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
             exit(1);
          }
          g_app->SetCommandLineCustomSettingsFileName(GetPathFromArg(szArglist[i + 1]));
+         hasExplicitIni = true;
          i++;
          break;
 
@@ -984,6 +1136,34 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
          break;
       }
 
+      case OPTION_HEADLESS_SIM:
+      {
+         if (i + 1 >= nArgs)
+         {
+            OnCommandLineError("Command Line Error"s, "Option '"s + szArglist[i] + "' must be followed by a valid headless simulation specification path");
+            exit(1);
+         }
+         const std::filesystem::path specFileName = GetPathFromArg(szArglist[i + 1]);
+         if (!FileExists(specFileName))
+         {
+            OnCommandLineError("Command Line Error"s, "Headless simulation specification file '" + PathToUTF8(specFileName) + "' was not found");
+            exit(1);
+         }
+         try
+         {
+            const HeadlessSimSpec spec = HeadlessSimSpec::Load(specFileName);
+            if (!spec.ini.empty())
+               headlessSimIniFileName = spec.ini;
+         }
+         catch (const std::exception& e)
+         {
+            // Invalid specifications are reported by HeadlessSimCommand::Execute with exit code 2
+            PLOGD << "Unable to load headless simulation specification '" << PathToUTF8(specFileName) << "': " << e.what();
+         }
+         commands.push_back(std::make_unique<HeadlessSimCommand>(specFileName));
+         i++;
+         break;
+      }
       case OPTION_CAPTURE_ATTRACT:
       {
          if (i + 1 < nArgs)
@@ -1151,6 +1331,10 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
       }
       tableCmd->SetTableIniFileName(tableIniFileName);
    }
+
+   // A specification settings file must not override an explicit -Ini option
+   if (!hasExplicitIni && !headlessSimIniFileName.empty())
+      g_app->SetCommandLineCustomSettingsFileName(GetPathFromArg(PathToUTF8(headlessSimIniFileName)));
 }
 
 #ifndef __STANDALONE__

@@ -8,6 +8,8 @@
 
 #include "audio/AudioPlayer.h"
 #include "core/editablereg.h"
+#include "core/HeadlessSimRuntime.h"
+#include "core/HeadlessSimScript.h"
 #include "core/VPApp.h"
 #include "core/VPXPluginAPIImpl.h"
 #include "parts/ball.h"
@@ -65,7 +67,7 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
    {
       if (preparation.step != phaseStep)
       {
-         if (const char *const phase = GetTableSessionPreparationPhase(preparation.step); phase != nullptr)
+         if (const char *const phase = GetTableSessionPreparationPhase(preparation.step); phase != nullptr && !host.IsHeadlessSim())
             host.m_loadingUI.UpdateStartupLoadingScreen(host, phase);
          phaseStep = preparation.step;
       }
@@ -75,7 +77,7 @@ void GameSession::InitTableSession(Player& host, const bool isInitial, const boo
 
       // The frame submitted before the script start is the last loading frame: once the script is running,
       // a loading UI update could change the play state before CompleteSession has suspended it for startup.
-      if (host.m_isStartupLoading && executedStep != PreparationStep::StartScript && executedStep != PreparationStep::CompleteSession)
+      if (!host.IsHeadlessSim() && host.m_isStartupLoading && executedStep != PreparationStep::StartScript && executedStep != PreparationStep::CompleteSession)
          host.m_loadingUI.PumpLoadingFrame(host);
    }
 }
@@ -96,7 +98,13 @@ void GameSession::RunTableSessionPreparationStep(Player &host, TableSessionPrepa
 
    case PreparationStep::InitializePhysics:
       InitializePhysics(host);
-      preparation.step = PreparationStep::PrepareTextureLoading;
+      if (host.IsHeadlessSim())
+      {
+         preparation.partIndex = 0;
+         preparation.step = PreparationStep::SetupParts;
+      }
+      else
+         preparation.step = PreparationStep::PrepareTextureLoading;
       break;
 
    case PreparationStep::PrepareTextureLoading:
@@ -154,13 +162,15 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
    // Evaluate the table dependent configuration of the session (re-evaluated on each table switch)
    // Setup the audio listener: fixed pose in front of the table for desktop/cabinet play,
    // head tracked pose with per-output spatial/binaural rendering for VR play
-   host.m_audioPlayer->SetTableDimensions(host.m_ptable->m_right - host.m_ptable->m_left, host.m_ptable->m_bottom - host.m_ptable->m_top);
-   if (host.m_renderer->m_stereo3D == STEREO_VR)
-      host.m_audioPlayer->SetSpatialMode(host.m_ptable->GetSettings().GetPlayerVR_SpatialAudioBackglass(), host.m_ptable->GetSettings().GetPlayerVR_SpatialAudioPlayfield());
-
+   if (host.m_audioPlayer)
+   {
+      host.m_audioPlayer->SetTableDimensions(host.m_ptable->m_right - host.m_ptable->m_left, host.m_ptable->m_bottom - host.m_ptable->m_top);
+      if (host.m_renderer && host.m_renderer->m_stereo3D == STEREO_VR)
+         host.m_audioPlayer->SetSpatialMode(host.m_ptable->GetSettings().GetPlayerVR_SpatialAudioBackglass(), host.m_ptable->GetSettings().GetPlayerVR_SpatialAudioPlayfield());
+   }
    m_detectScriptHang = host.m_ptable->GetSettings().GetPlayer_DetectHang();
 
-   m_minphyslooptime = host.m_ptable->GetSettings().GetPlayer_MinPhysLoopTime();
+   m_minphyslooptime = host.IsHeadlessSim() ? 0 : host.m_ptable->GetSettings().GetPlayer_MinPhysLoopTime();
 
    PLOGI << "Compiling script"; // For profiling
 
@@ -196,19 +206,22 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
 
    // Cabinet autofit, so that the loading screen already uses its view (window mode, which also decides the rotation).
    // Applied again after the script start (see below)
-   host.PerformAutoFit(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode(), host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
+   if (!host.IsHeadlessSim())
+   {
+      host.PerformAutoFit(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode(), host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
 
-   host.m_backglassVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_MusicVolume());
-   host.m_playfieldVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_SoundVolume());
-   host.m_hapticVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_HapticVolume());
-   host.UpdateVolume();
-
+      host.m_backglassVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_MusicVolume());
+      host.m_playfieldVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_SoundVolume());
+      host.m_hapticVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_HapticVolume());
+      host.UpdateVolume();
+   }
    PLOGI << "Initializing inputs & implicit objects"; // For profiling
 
    // Apply the (eventually per table overridden) keyboard nudge settings to the input live state
    host.m_pininput.m_nudgeHandler->SetKeyboardNudgeMode(static_cast<VPX::Physics::NudgeHandler::KeyboardNudgeMode>(host.m_ptable->GetSettings().GetPlayer_KeyboardNudgeMode()));
    host.m_pininput.m_nudgeHandler->SetKeyboardNudgeStrength(host.m_ptable->GetSettings().GetPlayer_KeyboardNudgeStrength());
-   host.m_liveUI->SetPlumbOverlayEnabled(host.m_ptable->GetSettings().GetPlayer_PlumbOverlay());
+   if (host.m_liveUI)
+      host.m_liveUI->SetPlumbOverlayEnabled(host.m_ptable->GetSettings().GetPlayer_PlumbOverlay());
 
    Ball::ResetBallIDCounter();
 }
@@ -315,7 +328,8 @@ void GameSession::InitializePhysics(Player &host)
    m_physics->SetGravity(slope, host.m_ptable->m_overridePhysics ? host.m_ptable->m_fOverrideGravityConstant : host.m_ptable->m_Gravity);
 
    host.InitFPS();
-   host.m_liveUI->m_ballControl.LoadSettings(host.m_ptable->GetSettings());
+   if (host.m_liveUI)
+      host.m_liveUI->m_ballControl.LoadSettings(host.m_ptable->GetSettings());
 
    // Reset per session runtime state
    m_timeUpdateTimeStamp = 0;
@@ -332,6 +346,12 @@ void GameSession::InitializePhysics(Player &host)
 // Applies host.m_tblMirrorEnabled, also undoing the mirroring of a previous session (in-place table switch)
 void GameSession::ApplyMirroring(Player &host)
 {
+   if (host.IsHeadlessSim())
+   {
+      host.m_tblMirrorEnabled = false;
+      host.m_pininput.m_nudgeHandler->SetMirrored(false);
+      return;
+   }
    if (host.m_tblMirrorEnabled && host.IsVR())
    {
       PLOGW << "Table mirroring is not supported in VR, so disabled (for now)";
@@ -355,6 +375,8 @@ void GameSession::ApplyMirroring(Player &host)
 
 void GameSession::PrepareTextureLoading(Player &host, const bool preloadTextures)
 {
+   if (host.IsHeadlessSim())
+      return;
    // Loading screen for the rest of the startup (the UI rendering needs the physics)
    if (preloadTextures)
       host.m_loadingUI.BeginStartupLoadingScreen(host);
@@ -370,6 +392,8 @@ void GameSession::PrepareTextureLoading(Player &host, const bool preloadTextures
 
 void GameSession::PreloadTextures(Player &host)
 {
+   if (host.IsHeadlessSim())
+      return;
    // Images are loaded once per player (shared by a base table and its live copies). A preloaded image is decoded (and compressed),
    // then kept in memory until first drawn, except the ones listed in the used textures cache (drawn in previous plays), which are
    // uploaded right away. Play only preloads what it may draw: the images of the table, of the parts shown in play (see
@@ -420,6 +444,8 @@ void GameSession::PreloadTextures(Player &host)
 // before the script starts (it may keep the mirrored flipper key codes).
 void GameSession::ApplyStartupFlipperShortcuts(Player &host)
 {
+   if (host.IsHeadlessSim())
+      return;
    // Pending input events are processed first, so that the buttons of every input device are seen (a joystick is
    // opened on its arrival event, then reports its pressed buttons on a later update)
    host.m_pininput.SetAcceptStartupEvents(true);
@@ -465,6 +491,8 @@ void GameSession::ApplyStartupFlipperShortcuts(Player &host)
 
 void GameSession::InitializeVisuals(Player &host, const bool isInitial)
 {
+   if (host.IsHeadlessSim())
+      return;
    PLOGI << "Initializing renderer"; // For profiling
    host.m_loadProgress->SetProgress("Initializing Visuals..."s);
    if (isInitial)
@@ -479,6 +507,8 @@ void GameSession::InitializeVisuals(Player &host, const bool isInitial)
 
 void GameSession::SetupRenderProbeBatch(Player &host, TableSessionPreparationState &preparation)
 {
+   if (host.IsHeadlessSim())
+      return;
    const auto &probes = host.m_ptable->m_vrenderprobe;
    if (preparation.renderProbeIndex >= probes.size())
       return;
@@ -508,8 +538,9 @@ void GameSession::SetupPartBatch(Player &host, TableSessionPreparationState &pre
 
       m_timers.TimerSetup(editable);
 
-      if (auto ph = editable->GetIRenderable(); ph)
-         ph->RenderSetup(host.m_renderer.get());
+      if (host.m_renderer)
+         if (auto ph = editable->GetIRenderable(); ph)
+            ph->RenderSetup(host.m_renderer.get());
    } while (preparation.partIndex < parts.size() && SDL_GetTicksNS() / 1000 - batchStart < preparationBatchQuantumUsec);
 }
 
@@ -523,8 +554,22 @@ void GameSession::StartScript(Player &host)
    m_scriptInterpreter->AddRef();
    m_scriptInterpreter->SetScriptErrorHandler([this, &host](ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump)
       { host.OnScriptError(type, line, column, description, stackDump); });
+   m_scriptInterpreter->SetHeadlessMode(host.IsHeadlessSim());
    m_scriptInterpreter->Start(host.m_ptable);
+   if (host.m_headlessRuntime != nullptr)
+   {
+      CComObject<HeadlessSimScriptBridge>* bridge = nullptr;
+      CComObject<HeadlessSimScriptBridge>::CreateInstance(&bridge);
+      bridge->SetRuntime(host.m_headlessRuntime);
+      bridge->AddRef();
+      m_scriptInterpreter->AddItem(L"VPXSim", bridge->GetIDispatch(), false);
+      bridge->Release();
+   }
+   if (host.m_headlessRuntime != nullptr && host.m_headlessRuntime->GetScriptTimeoutUs() > 0)
+      m_scriptInterpreter->StartHangWatch([this, &host]() { return host.IsPlaying(); }, host.m_headlessRuntime->GetScriptTimeoutUs());
    m_scriptInterpreter->Evaluate(host.m_pluginAPI.ApplyScriptCOMObjectOverrides(host.m_ptable->GetScript()), false);
+   if (host.m_headlessRuntime != nullptr && host.m_headlessRuntime->WasScriptTimeout())
+      return;
 
    // Fire Init event for table object itself and all table parts, also fire Animate event of parts having it, since initial setup is considered as the initial animation event
    host.m_ptable->FireVoidEvent(DISPID_GameEvents_Init);
@@ -542,7 +587,7 @@ void GameSession::StartScript(Player &host)
    host.m_pluginManager.ProcessAsyncCallbacks();
    host.m_ptable->FireOptionEvent(PinTable::OptionEventType::Initialized);
 
-   if (m_detectScriptHang)
+   if (m_detectScriptHang && !host.IsHeadlessSim())
       m_scriptInterpreter->StartHangWatch([this, &host]() { return host.IsPlaying(); });
 }
 
@@ -552,17 +597,19 @@ void GameSession::CompleteSession(Player &host)
    host.SetPlayState(false);
 
    // Cabinet autofit again, as the script may change what is visible and taken into account (e.g. a VR cabinet model)
-   host.PerformAutoFit(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode(), host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
-   host.m_renderer->InvalidateLayout();
+   if (!host.IsHeadlessSim())
+   {
+      host.PerformAutoFit(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode(), host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
+      host.m_renderer->InvalidateLayout();
 
-   // Initialize stereo rendering
-   host.m_renderer->UpdateStereoShaderState();
-
+      // Initialize stereo rendering
+      host.m_renderer->UpdateStereoShaderState();
+   }
    // Signal plugins that a game session is starting (the only thing not fully initialized is the physics)
    host.m_pluginAPI.OnGameStart();
 
    // Update the play statistics of the frontend info file along the table (see docs/FileLayout.md)
-   m_trackTableSessionStats = !host.IsEditorMode() && (host.m_playMode != Player::PlayMode::CaptureAttract) && (host.m_playMode != Player::PlayMode::Frontend);
+   m_trackTableSessionStats = !host.IsEditorMode() && (host.m_playMode != Player::PlayMode::CaptureAttract) && (host.m_playMode != Player::PlayMode::HeadlessSim) && (host.m_playMode != Player::PlayMode::Frontend);
    m_tableSessionPlayTime = 0;
    m_tableSessionStartTime = (m_trackTableSessionStats && host.m_playing) ? SDL_GetTicksNS() / 1000 : 0;
    if (m_trackTableSessionStats)
@@ -603,23 +650,30 @@ void GameSession::ShutdownTableSession(Player& host)
    if (m_scriptInterpreter)
    {
       m_scriptInterpreter->Stop(host.m_ptable);
+      if (host.m_headlessRuntime != nullptr)
+         m_scriptInterpreter->RemoveItem(L"VPXSim");
       ULONG refCount = m_scriptInterpreter->Release();
       assert(refCount == 0); // Script objects are expected to be released at this point
       m_scriptInterpreter = nullptr;
    }
 
    // Save modified settings if any
-   if (host.m_playMode == Player::PlayMode::CaptureAttract)
+   // Save modified settings if any (headless simulation is side-effect free and never writes settings)
+   if (host.m_playMode == Player::PlayMode::CaptureAttract || host.IsHeadlessSim())
       host.m_ptable->GetSettings().SetModified(false);
-   host.m_ptable->GetSettings().Save();
+   if (!host.IsHeadlessSim())
+      host.m_ptable->GetSettings().Save();
 
    // Save the used textures for the next plays (once the editor was opened, they were saved just before it, see SaveUsedTextures)
-   if (!(host.m_liveUI && host.m_liveUI->m_editorUI.WasOpened()))
+   if (!host.IsHeadlessSim() && !(host.m_liveUI && host.m_liveUI->m_editorUI.WasOpened()))
       host.SaveUsedTextures();
 
    // Stop all sounds started during the session (on the default device, mirrored audio is stopped with the master)
-   host.m_audioPlayer->ReleaseAllSounds();
-   host.m_audioPlayer->PauseMusic();
+   if (host.m_audioPlayer)
+   {
+      host.m_audioPlayer->ReleaseAllSounds();
+      host.m_audioPlayer->PauseMusic();
+   }
    host.m_pauseMusicRefCount = 0;
    if (host.m_audioLaneMixer)
       host.m_audioLaneMixer->ClearLanes();
@@ -637,14 +691,16 @@ void GameSession::ShutdownTableSession(Player& host)
    if (host.m_liveUI)
       host.m_liveUI->m_ballControl.EndBallDrag();
 
-   for (auto probe : host.m_ptable->m_vrenderprobe)
-      probe->RenderRelease();
-   for (auto editable : host.m_ptable->GetParts())
+   if (!host.IsHeadlessSim())
    {
-      if (auto ph = editable->GetIRenderable(); ph)
-         ph->RenderRelease();
-      m_timers.TimerRelease(editable);
+      for (auto probe : host.m_ptable->m_vrenderprobe)
+         probe->RenderRelease();
+      for (auto editable : host.m_ptable->GetParts())
+         if (auto ph = editable->GetIRenderable(); ph)
+            ph->RenderRelease();
    }
+   for (auto editable : host.m_ptable->GetParts())
+      m_timers.TimerRelease(editable);
    m_timers.Clear();
    // Runtime balls are session objects: drop them from the table so that a new session on this table (e.g. getting back from a play test) starts clean
    for (Ball *const ball : m_vball)
@@ -666,11 +722,14 @@ void GameSession::ShutdownTableSession(Player& host)
       m_implicitVRBackglass = nullptr;
    }
 
-   host.m_renderer->m_renderDevice->m_DMDShader->SetTextureNull(ShaderUniform::tex_dmd);
-   if (m_dmdFrame)
+   if (host.m_renderer)
    {
-      host.m_renderer->m_renderDevice->m_texMan.UnloadTexture(m_dmdFrame.get());
-      m_dmdFrame = nullptr;
+      host.m_renderer->m_renderDevice->m_DMDShader->SetTextureNull(ShaderUniform::tex_dmd);
+      if (m_dmdFrame)
+      {
+         host.m_renderer->m_renderDevice->m_texMan.UnloadTexture(m_dmdFrame.get());
+         m_dmdFrame = nullptr;
+      }
    }
    m_dmdSize = int2(0, 0);
    m_dmdFrameId = 0;

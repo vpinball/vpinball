@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include "physics/kdtree.h"
 #include "physics/quadtree.h"
 #include "physics/AsyncDynamicQuadTree.h"
@@ -46,11 +48,32 @@ public:
    void OnFinishFrame();
 
    void StartPhysics();
+   // Starts the simulation at an explicit timestamp using a virtual clock (no wall-clock/input/anti-hang logic).
+   // Used by HeadlessSim so the simulation is deterministic and independent of SDL timers.
+   void StartPhysicsAt(uint64_t startTimeUs);
    void UpdatePhysics(uint64_t targetTimeUs);
    void SkipTime(uint64_t durationUs); // Shifts the whole game forward in time, as after a pause: the duration is not simulated
 
    bool IsBallCollisionHandlingSwapped() const { return m_swap_ball_collision_handling; }
    bool RecordContact(const CollisionEvent& newColl);
+
+   // Optional collision/contact observation hooks (called on the game logic thread from PhysicsSimulateCycle,
+   // never from rendering/UI threads and without requiring a Player or renderer). Passing an empty callback
+   // removes the hook and leaves physics behavior unchanged.
+   //
+   // CollisionObserver is invoked for each non-contact ball/hit-object collision at the point where
+   // HitObject::Collide is processed (ball/ball pairs are reported once; contacts are not mixed in here).
+   // ContactObserver is invoked for each recorded contact record as Contact is processed. This is the raw
+   // contact stream: resting contacts are reported on every physics step where they remain active, and a
+   // free ball/ball pair emits one record per ball, so callers that only want significant impacts should
+   // filter/coalesce on their side.
+   //
+   // The event provides m_ball (HitBall*, model ball at m_ball->m_pBall, Ball*), m_obj (HitObject*, editable at
+   // m_obj->m_editable, whose name is m_obj->m_editable->GetName()), m_hitdistance, m_hitnormal, m_hitvel,
+   // m_hittime and m_isContact. Engine::GetCurrentTime()/GetTimeMsec() give the current simulated timestamp.
+   using CollisionObserver = std::function<void(const CollisionEvent&)>;
+   void SetCollisionObserver(CollisionObserver observer);
+   void SetContactObserver(CollisionObserver observer);
 
    void RayCast(const Vertex3Ds &source, const Vertex3Ds &target, const bool uiCast, vector<HitTestResult> &vhoHit);
 
@@ -146,8 +169,11 @@ private:
 
    bool m_recordContacts = false; // flag for DoHitTest()
    vector<CollisionEvent> m_contacts;
+   CollisionObserver m_collisionObserver;
+   CollisionObserver m_contactObserver;
 
    bool m_physicsStarted = false; // True once StartPhysics initialized the simulation timestamps
+   bool m_virtualClock = false; // True when started through StartPhysicsAt (HeadlessSim): skip wall-clock/real-time branches
    uint64_t m_startTime_usec = 0; // Time when the simulation started (creation of this object)
    uint64_t m_curPhysicsFrameTime = 0; // Time where the last machine simulation (physics, timers, scripts,...) stopped
    uint64_t m_nextPhysicsFrameTime = 0; // Time at which the next physics update should be

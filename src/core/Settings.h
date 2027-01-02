@@ -23,7 +23,7 @@ public:
    const std::filesystem::path &GetIniPath() const;
    void AddSaveExcludedGroup(const string &groupId) { m_store.AddSaveExcludedGroup(groupId); }
    void Reset();
-   bool Load(const bool createDefault);
+   bool Load(const bool createDefault, const bool probeDisplays = true);
    void Load(const Settings &settings);
    void Save();
    bool IsModified() const { return m_store.IsModified(); }
@@ -45,7 +45,7 @@ public:
 private:
    static inline const VPX::Properties::PropertyRegistry::PropId m_propInvalid {};
    static string GetBackwardCompatibleSection(const string &groupId);
-   void UpdateDefaults();
+   void UpdateDefaults(bool probeDisplays = true);
    Settings *const m_parent;
    VPX::Properties::LayeredINIPropertyStore m_store;
 

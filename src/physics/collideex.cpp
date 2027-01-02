@@ -50,6 +50,7 @@ LineSegSlingshot::LineSegSlingshot(Surface* const psurface, const Vertex2D& p1, 
    , m_psurface(psurface)
 {
    m_iframe = false;
+   m_animations = false;
    m_TimeReset = 0; // Reset
    m_doHitEvent = false;
    m_force = 0.f;

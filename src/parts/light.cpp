@@ -65,6 +65,7 @@ HRESULT Light::Init(const float x, const float y, const bool fromMouseClick, con
    InitShape();
    m_lockedByLS = false;
    m_inPlayState = clampLightState(m_d.m_state);
+   InitRuntimeState();
    m_d.m_visible = true;
    return S_OK;
 }
@@ -879,6 +880,18 @@ void Light::Load(IObjectReader& reader)
    // workaround for the old round light object after loading m_roundLight is true if an pre-VPX table was loaded init the round light to the new custom one
    if (roundLight)
       InitShape();
+   InitRuntimeState();
+}
+
+void Light::InitRuntimeState()
+{
+   m_iblinkframe = 0;
+   m_timenextblink = 0;
+   m_timerDurationEndTime = 0;
+   const bool blinking = m_inPlayState == (float)LightStateBlinking;
+   const float state = blinking ? (m_d.m_rgblinkpattern.empty() || m_d.m_rgblinkpattern[0] != '1' ? 0.f : 1.f) : m_inPlayState;
+   m_currentFilamentTemperature = state < 0.5f ? 293.0 : 2700.0;
+   m_currentIntensity = m_d.m_intensity * m_d.m_intensity_scale * state;
 }
 
 void Light::AddPoint(const Vertex2D &v, const bool smooth)

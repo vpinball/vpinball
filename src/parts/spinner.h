@@ -106,7 +106,7 @@ private:
    float m_posZ;
 
    HitSpinner *m_phitspinner = nullptr;
-   float m_lastAngle;
+   float m_lastAngle = FLT_MAX;
 
    // ISpinner
 public:

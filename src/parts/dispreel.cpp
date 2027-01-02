@@ -218,11 +218,13 @@ void DispReel::RenderRelease()
 // of the reels according to the number of motor steps queued up for each reel
 void DispReel::UpdateAnimation(const float diff_time_msec)
 {
-   assert(m_renderer != nullptr);
+   const uint32_t updateInterval = static_cast<uint32_t>(max(1, m_d.m_updateinterval));
+   if (m_timeNextUpdate == 0)
+      m_timeNextUpdate = g_pplayer->m_time_msec + updateInterval;
    bool animated = false;
    while (g_pplayer->m_time_msec >= m_timeNextUpdate)
    {
-      m_timeNextUpdate += m_d.m_updateinterval;
+      m_timeNextUpdate += updateInterval;
 
       // work out the roll over values
       const int OverflowValue = m_d.m_digitrange;
