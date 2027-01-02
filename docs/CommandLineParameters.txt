@@ -33,4 +33,6 @@
 
 -TournamentFile [table filename] [tournament filename]  Load a table and tournament file and convert to .png
 
+-ListDisplays     List the displays with their ids and modes, as a JSON line on the standard output, and close (see 'Command Line.md')
+
 -c1 [customparam] .. -c9 [customparam]  Custom user parameters that can be accessed in the script via GetCustomParam(X)
