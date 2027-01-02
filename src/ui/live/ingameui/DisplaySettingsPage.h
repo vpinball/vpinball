@@ -16,6 +16,8 @@ public:
 
 private:
    void BuildPage() override;
+
+   int m_uiScale = 100;
 };
 
 
