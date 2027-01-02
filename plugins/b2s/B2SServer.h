@@ -266,12 +266,24 @@ private:
    PinballPlugin::Controller::CtrlItemProvider<StateSrcId> m_exposedStates;
    void UpdateStateSrc();
 
-   // Embedded sound playback: one audio source, one stream per sound name (MsgAPI thread only)
+   // Embedded sound playback: one audio source, one stream per sound name (MsgAPI thread only). A sound goes to its stream
+   // a slice a frame (OnPrepareFrame), SOUND_LEAD_S ahead of what plays, as VPX's queue holds one second and keeps only the
+   // last second of a larger buffer; its stream is closed once it has played out
+   struct PlayingSound
+   {
+      uint32_t streamResId;
+      WavData wav;
+      size_t sent = 0;       // bytes of wav.pcm queued
+      bool answered = false; // the host told what the stream holds (GetAudioStream)
+   };
    PinballPlugin::Controller::CtrlItemProvider<AudioSrcId> m_audioSrc;
    const unsigned int m_onAudioUpdateId;
+   const unsigned int m_getAudioStreamId;
+   const unsigned int m_onPrepareFrameId;
    uint32_t m_nextSoundStreamId = 1;
-   std::map<string, uint32_t> m_soundStreams; // Sound name -> stream resId
-   void StartSoundStream(const string& soundName);
+   std::map<string, PlayingSound> m_sounds; // Sound name -> what plays
+   static void OnPrepareFrame(const unsigned int, void* userData, void*);
+   bool FeedSound(PlayingSound& sound); // false once it is done with
    void StopSoundStream(uint32_t streamResId);
    mutable std::mutex m_stateMutex;
    struct CallContext

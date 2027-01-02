@@ -319,6 +319,8 @@ B2SServer::B2SServer(const MsgPluginAPI* const msgApi, unsigned int endpointId, 
    , m_exposedStates(msgApi, endpointId, CTLPI_STATE_GET_SRC_MSG, CTLPI_STATE_ON_SRC_CHG_MSG)
    , m_audioSrc(msgApi, endpointId, CTLPI_AUDIO_GET_SRC_MSG, CTLPI_AUDIO_ON_SRC_CHG_MSG)
    , m_onAudioUpdateId(msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_UPDATE_MSG))
+   , m_getAudioStreamId(msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_STREAM_MSG))
+   , m_onPrepareFrameId(msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME))
 {
    VPXTableInfo tableInfo {};
    m_vpxApi->GetTableInfo(&tableInfo);
@@ -375,10 +377,12 @@ B2SServer::B2SServer(const MsgPluginAPI* const msgApi, unsigned int endpointId, 
    SetB2SName(""s);
 
    m_audioSrc.SetItem({ { m_endpointId, 0 }, { 0, 0 }, "B2S Sounds", "Sounds embedded in the backglass file", CTLPI_AUDIO_TARGET_BACKGLASS });
+   m_msgApi->SubscribeMsg(m_endpointId, m_onPrepareFrameId, OnPrepareFrame, this);
 }
 
 B2SServer::~B2SServer()
 {
+   m_msgApi->UnsubscribeMsg(m_onPrepareFrameId, OnPrepareFrame, this);
    m_msgApi->FlushPendingCallbacks(m_endpointId);
 
    if (m_loadedB2S.valid())
@@ -402,6 +406,8 @@ B2SServer::~B2SServer()
    m_msgApi->ReleaseMsgID(m_onAuxRendererChgId);
    m_msgApi->ReleaseMsgID(m_onStateChangeEventId);
    m_msgApi->ReleaseMsgID(m_onAudioUpdateId);
+   m_msgApi->ReleaseMsgID(m_getAudioStreamId);
+   m_msgApi->ReleaseMsgID(m_onPrepareFrameId);
 
    if (m_onDestroyHandler)
       m_onDestroyHandler(this);
@@ -1173,6 +1179,72 @@ void B2SServer::StopSoundStream(uint32_t streamResId)
    m_msgApi->BroadcastMsg(m_endpointId, m_onAudioUpdateId, &msg);
 }
 
+// What a sound keeps queued ahead of what plays (under VPX's one second): enough to ride out slow frames
+static constexpr double SOUND_LEAD_S = 0.5;
+
+// Queues a sound's next slice, up to the lead, and closes its stream once all of it has played. The first slice opens the
+// stream; from the next frame on, the host is asked what it holds (GetAudioStream). A host that never tells gets the rest
+// at once, the stream left open, as before; a stream the host no longer has (closed on its side) gets nothing more
+bool B2SServer::FeedSound(PlayingSound& sound)
+{
+   const size_t frameBytes = static_cast<size_t>(sound.wav.channels) * (sound.wav.isFloat ? sizeof(float) : sizeof(int16_t));
+   if (frameBytes == 0)
+      return false;
+   const size_t total = sound.wav.pcm.size() / frameBytes * frameBytes;
+   const size_t leadFrames = static_cast<size_t>(SOUND_LEAD_S * sound.wav.sampleRate);
+   size_t want = total - sound.sent;
+   bool more = true;
+   if (sound.sent == 0)
+      want = std::min(want, leadFrames * frameBytes);
+   else
+   {
+      GetAudioStreamMsg stream {};
+      stream.sourceId = { m_endpointId, 0 };
+      stream.streamId = { m_endpointId, sound.streamResId };
+      m_msgApi->BroadcastMsg(m_endpointId, m_getAudioStreamId, &stream);
+      if (stream.sampleRate == 0)
+      {
+         if (sound.answered)
+            return false; // The stream is gone
+         more = false; // A host that does not tell: the rest at once
+      }
+      else
+      {
+         sound.answered = true;
+         if (want == 0)
+         {
+            if (stream.queuedFrames != 0)
+               return true;
+            StopSoundStream(sound.streamResId); // Played out
+            return false;
+         }
+         want = stream.queuedFrames >= leadFrames ? 0 : std::min(want, (leadFrames - stream.queuedFrames) * frameBytes);
+      }
+   }
+   if (want != 0)
+   {
+      AudioUpdateMsg msg {};
+      msg.sourceId = { m_endpointId, 0 };
+      msg.streamId = { m_endpointId, sound.streamResId };
+      msg.channelFormat = (sound.wav.channels == 1) ? CTLPI_AUDIO_FORMAT_CHANNEL_MONO : CTLPI_AUDIO_FORMAT_CHANNEL_STEREO;
+      msg.sampleFormat = sound.wav.isFloat ? CTLPI_AUDIO_FORMAT_SAMPLE_FLOAT : CTLPI_AUDIO_FORMAT_SAMPLE_INT16;
+      msg.sampleRate = sound.wav.sampleRate;
+      msg.volume = 1.f;
+      msg.bufferSize = static_cast<unsigned int>(want);
+      msg.buffer = sound.wav.pcm.data() + sound.sent;
+      m_msgApi->BroadcastMsg(m_endpointId, m_onAudioUpdateId, &msg);
+      sound.sent += want;
+   }
+   return more;
+}
+
+void B2SServer::OnPrepareFrame(const unsigned int, void* userData, void*)
+{
+   B2SServer* const me = static_cast<B2SServer*>(userData);
+   for (auto it = me->m_sounds.begin(); it != me->m_sounds.end();)
+      it = me->FeedSound(it->second) ? std::next(it) : me->m_sounds.erase(it);
+}
+
 void B2SServer::B2SStartSound(const string& soundName) { B2SPlaySound(soundName); }
 
 void B2SServer::B2SPlaySound(const string& soundName)
@@ -1203,19 +1275,14 @@ void B2SServer::B2SPlaySound(const string& soundName)
             PlayCtx* const ctx = static_cast<PlayCtx*>(userData);
             B2SServer* const me = ctx->me;
             // Restart semantics: an already playing sound is stopped then replayed (as the reference does)
-            if (const auto it = me->m_soundStreams.find(ctx->name); it != me->m_soundStreams.end())
-               me->StopSoundStream(it->second);
-            AudioUpdateMsg msg {};
-            msg.sourceId = { me->m_endpointId, 0 };
-            msg.streamId = { me->m_endpointId, me->m_nextSoundStreamId };
-            msg.channelFormat = (ctx->wav.channels == 1) ? CTLPI_AUDIO_FORMAT_CHANNEL_MONO : CTLPI_AUDIO_FORMAT_CHANNEL_STEREO;
-            msg.sampleFormat = ctx->wav.isFloat ? CTLPI_AUDIO_FORMAT_SAMPLE_FLOAT : CTLPI_AUDIO_FORMAT_SAMPLE_INT16;
-            msg.sampleRate = ctx->wav.sampleRate;
-            msg.volume = 1.f;
-            msg.bufferSize = static_cast<unsigned int>(ctx->wav.pcm.size());
-            msg.buffer = ctx->wav.pcm.data();
-            me->m_msgApi->BroadcastMsg(me->m_endpointId, me->m_onAudioUpdateId, &msg);
-            me->m_soundStreams[ctx->name] = me->m_nextSoundStreamId++;
+            if (const auto it = me->m_sounds.find(ctx->name); it != me->m_sounds.end())
+            {
+               me->StopSoundStream(it->second.streamResId);
+               me->m_sounds.erase(it);
+            }
+            PlayingSound& sound = me->m_sounds[ctx->name] = PlayingSound { me->m_nextSoundStreamId++, std::move(ctx->wav) };
+            if (!me->FeedSound(sound)) // The first slice now, the rest frame by frame
+               me->m_sounds.erase(ctx->name);
             delete ctx;
          },
          new PlayCtx { this, soundName, std::move(wav) });
@@ -1236,10 +1303,10 @@ void B2SServer::B2SStopSound(const string& soundName)
       {
          StopCtx* const ctx = static_cast<StopCtx*>(userData);
          B2SServer* const me = ctx->me;
-         if (const auto it = me->m_soundStreams.find(ctx->name); it != me->m_soundStreams.end())
+         if (const auto it = me->m_sounds.find(ctx->name); it != me->m_sounds.end())
          {
-            me->StopSoundStream(it->second);
-            me->m_soundStreams.erase(it);
+            me->StopSoundStream(it->second.streamResId);
+            me->m_sounds.erase(it);
          }
          delete ctx;
       },

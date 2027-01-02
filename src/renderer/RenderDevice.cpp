@@ -988,6 +988,10 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
    if (reuseBackend)
    {
       // BGFX is already initialized: its capabilities are available without a headless pass
+
+      // TODO the HDR output capabilities are the ones detected when BGFX was initialized: if the display's HDR mode was switched since (or the
+      // window moved to another display), the wrong backbuffer format/colorspace is selected until BGFX is initialized again (backend or main
+      // window change). Query the current display HDR state here (e.g. through the window's output) and initialize BGFX again if it changed
       headlessHDRFormat = allowHDRColorSpace ? SelectHDRBackBufferFormat(rd->m_hdrOutputMode) : bgfx::TextureFormat::Count;
       init.swapChain.formatColor = rd->SelectBackBufferFormat(rd->m_outputWnd[0], bgfx::TextureFormat::Count, headlessHDRFormat);
    }

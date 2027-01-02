@@ -364,6 +364,12 @@ typedef struct GetSegSrcMsg
 // A stream produced at the returned sample rate is not resampled by the host. If no host answers, the response stays 0
 #define CTLPI_AUDIO_GET_OUTPUT_MSG "GetAudioOutput:1"
 
+// Request the state of an audio stream the caller feeds (CTLPI_AUDIO_ON_UPDATE_MSG), message data is a pointer to a
+// GetAudioStreamMsg structure. The host plays a stream in real time from a queue that underruns with silence: a live
+// source can keep what it queues short, one that buffers on purpose can check its buffer, one that feeds a long sound can
+// feed it in slices. If no host answers, or it has no such stream, the response stays 0
+#define CTLPI_AUDIO_GET_STREAM_MSG "GetAudioStream:1"
+
 #define CTLPI_AUDIO_TARGET_BACKGLASS         0
 
 #define CTLPI_AUDIO_FORMAT_CHANNEL_MONO      0
@@ -397,6 +403,16 @@ typedef struct GetAudioOutputMsg
    // Response
    unsigned int sampleRate;      // Sample rate of the output, 0 if unknown
 } GetAudioOutputMsg;
+
+typedef struct GetAudioStreamMsg
+{
+   // Request
+   CtlResId sourceId;            // The stream's source and id, as given in its AudioUpdateMsg
+   CtlResId streamId;
+   // Response
+   unsigned int sampleRate;      // The stream's sample rate; 0 if no host answered, or the host has no such stream
+   unsigned int queuedFrames;    // Frames the host holds and has not played yet
+} GetAudioStreamMsg;
 
 // This message can be sent for 3 use cases:
 // - New audio stream: all fields must be defined/not null

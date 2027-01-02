@@ -25,6 +25,8 @@ AudioLaneMixer::AudioLaneMixer(MsgPI::MsgPluginManager& pluginManager, VPXPlugin
    OnAudioSrcChanged(m_onAudioSrcChangedMsgId, this, nullptr);
    m_getAudioOutputMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_OUTPUT_MSG);
    msgApi->SubscribeMsg(endpointId, m_getAudioOutputMsgId, OnGetAudioOutput, this);
+   m_getAudioStreamMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_STREAM_MSG);
+   msgApi->SubscribeMsg(endpointId, m_getAudioStreamMsgId, OnGetAudioStream, this);
 }
 
 AudioLaneMixer::~AudioLaneMixer()
@@ -37,6 +39,8 @@ AudioLaneMixer::~AudioLaneMixer()
    msgApi->ReleaseMsgID(m_getAudioSrcMsgId);
    msgApi->UnsubscribeMsg(m_getAudioOutputMsgId, OnGetAudioOutput, this);
    msgApi->ReleaseMsgID(m_getAudioOutputMsgId);
+   msgApi->UnsubscribeMsg(m_getAudioStreamMsgId, OnGetAudioStream, this);
+   msgApi->ReleaseMsgID(m_getAudioStreamMsgId);
 }
 
 void AudioLaneMixer::ClearLanes()
@@ -101,6 +105,22 @@ void AudioLaneMixer::OnGetAudioOutput(const unsigned int msgId, void* userData, 
    GetAudioOutputMsg& msg = *static_cast<GetAudioOutputMsg*>(msgData);
    if (msg.target == CTLPI_AUDIO_TARGET_BACKGLASS) // All plugin audio streams are played on the backglass output (see OnAudioUpdated)
       msg.sampleRate = me->m_audioPlayer.GetStreamOutputSampleRate();
+}
+
+void AudioLaneMixer::OnGetAudioStream(const unsigned int msgId, void* userData, void* msgData)
+{
+   AudioLaneMixer* const me = static_cast<AudioLaneMixer*>(userData);
+   GetAudioStreamMsg& msg = *static_cast<GetAudioStreamMsg*>(msgData);
+   std::lock_guard lock(me->m_audioSourceMutex);
+   const auto laneIt = me->m_audioLanes.find(msg.sourceId.id);
+   if (laneIt == me->m_audioLanes.end() || laneIt->second.overriden)
+      return; // No such stream: a muted lane (overridden by another source) has none
+   const auto entry = laneIt->second.streams.find(msg.streamId.id);
+   if (entry == laneIt->second.streams.end() || !me->m_audioPlayer.IsOpened(entry->second))
+      return;
+   const VPX::AudioPlayer::AudioStreamID& stream = entry->second;
+   msg.sampleRate = stream->GetFrequency();
+   msg.queuedFrames = static_cast<unsigned int>(stream->GetQueuedSize() / (stream->GetChannels() * sizeof(float)));
 }
 
 void AudioLaneMixer::OnAudioUpdated(const unsigned int msgId, void* userData, void* msgData)
