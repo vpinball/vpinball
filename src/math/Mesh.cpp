@@ -7,6 +7,8 @@
 #include "renderer/VertexBuffer.h"
 #include "utils/objloader.h"
 
+#include <map>
+
 void Mesh::Clear()
 {
    m_vertices.clear();
@@ -25,24 +27,36 @@ bool Mesh::LoadAnimation(const std::filesystem::path& fname, const MeshUnits uni
    m_validBounds = false;
    const string stem = PathToUTF8(fname.stem());
    const size_t idx = stem.find_last_of('_');
-   if (idx == string::npos)
+   // Number of a '<meshname>_x' file name, -1 if there is none
+   const auto getFrame = [idx](const string& name)
+   {
+      const char* const start = name.data() + idx + 1;
+      const char* const end = name.data() + name.size();
+      int frame;
+      const auto [ptr, err] = std::from_chars(start, end, frame);
+      return err == std::errc {} && ptr == end && *start != '-' ? frame : -1;
+   };
+   if (idx == string::npos || getFrame(stem) < 0)
    {
       ShowError("Can't find sequence of obj files! The file name of the sequence must be <meshname>_x.obj where x is the frame number!");
       return false;
    }
-   // Frames are the '<meshname>_*.obj' files of the folder, in name order (matched ignoring ASCII case, like the Windows file search did)
+   // Frames are the '<meshname>_x.obj' files of the folder, in frame order (matched ignoring ASCII case, like the Windows file search did)
    const string prefix = lowerCase(stem.substr(0, idx + 1));
    const std::filesystem::path folder = fname.parent_path();
-   vector<std::filesystem::path> allFiles;
+   std::multimap<int, std::filesystem::path> frames;
    std::error_code ec;
    for (auto it = std::filesystem::directory_iterator(folder.empty() ? std::filesystem::path(".") : folder, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
    {
       const string name = lowerCase(PathToUTF8(it->path().filename()));
       std::error_code typeError;
       if (name.starts_with(prefix) && name.ends_with(".obj"sv) && it->is_regular_file(typeError))
-         allFiles.push_back(it->path());
+         if (const int frame = getFrame(name.substr(0, name.size() - 4)); frame >= 0)
+            frames.emplace(frame, it->path());
    }
-   std::ranges::sort(allFiles, [](const std::filesystem::path& a, const std::filesystem::path& b) { return lowerCase(PathToUTF8(a.filename())) < lowerCase(PathToUTF8(b.filename())); });
+   vector<std::filesystem::path> allFiles;
+   for (const auto& [frame, path] : frames)
+      allFiles.push_back(path);
    const int frameCounter = static_cast<int>(allFiles.size());
    m_animationFrames.resize(frameCounter);
    for (size_t i = 0; i < allFiles.size(); i++)
