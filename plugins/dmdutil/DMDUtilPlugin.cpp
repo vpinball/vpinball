@@ -243,10 +243,13 @@ private:
          // at least the SRGB888 case below shows this by handing it a frame unconverted. So encode once
          // per dot, then apply the (also gamma encoded) tint
          // FIXME to be verified if the SRGB888 is really the reference, or if now both cases are wrong
+         // A source overriding something else than a display (segments, see AlphaDMD) draws its unlit segments at 1%, up to 3 of them per dot.
+         // This suits virtual displays, but it is clearly visible on real ones, once gamma encoded
+         const float black = (dmdSource.overrideId.resId == 0xFFFF) ? 0.031f : 0.f;
          const unsigned int wh = dmdSource.width * dmdSource.height;
          for (unsigned int i = 0; i < wh; ++i)
          {
-            const uint32_t lum = VPXColorSpace::LinearToSRGB(luminanceData[i]);
+            const uint32_t lum = luminanceData[i] <= black ? 0u : VPXColorSpace::LinearToSRGB(luminanceData[i]);
             rgb24Data[i * 3    ] = (uint8_t)((lum * tintR + 127u) / 255u);
             rgb24Data[i * 3 + 1] = (uint8_t)((lum * tintG + 127u) / 255u);
             rgb24Data[i * 3 + 2] = (uint8_t)((lum * tintB + 127u) / 255u);
