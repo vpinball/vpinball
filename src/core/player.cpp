@@ -1625,6 +1625,12 @@ void Player::ProcessOSMessages(const bool isInitialized)
       case SDL_EVENT_DISPLAY_ORIENTATION:
       case SDL_EVENT_WINDOW_DISPLAY_CHANGED: forEachOutputWindow([](VPX::Window *wnd) { wnd->UpdateDisplayScanoutRotation(); }); break;
 
+      case SDL_EVENT_WINDOW_FOCUS_GAINED:
+         isPFWnd = (SDL_GetWindowFromID(e.window.windowID) == m_playfieldWnd->GetCore()) || IsVR();
+         if (!isPFWnd && SDL_GetTicks() < m_playfieldFocusRestoreUntil)
+            m_playfieldWnd->RaiseAndFocus();
+         break;
+
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
          isPFWnd = (SDL_GetWindowFromID(e.window.windowID) == m_playfieldWnd->GetCore()) || IsVR();
          RequestCloseFromOS();
