@@ -723,7 +723,7 @@ PropArray(Player, AnaglyphRightBlue, float, Float, Float, m_propPlayer_Anaglyph1
 PropFloat(Player, ScreenWidth, "Screen Width"s, "Physical width (cm) of the display area of the playfield (main) screen (width > height)"s, 5.f, 200.f, 95.89f);
 PropFloat(Player, ScreenHeight, "Screen Height"s, "Physical height (cm) of the display area of the playfield (main) screen (width > height)"s, 5.f, 200.f, 53.94f);
 PropFloat(Player, ScreenInclination, "Screen Inclination"s, "Inclination (degree) of the playfield (main) screen, 0 is horizontal"s, -30.f, 30.f, 0.f);
-PropFloat(Player, LockbarWidth, "Lockbar Width"s, "Lockbar width in centimeters (measured on the cabinet). Used in VR when 'Custom Lockbar Width' is enabled"s, 10.f, 150.f, 70.f);
+PropFloat(Player, LockbarWidth, "Lockbar Width"s, "Lockbar width in centimeters (measured on the cabinet). Used in VR when 'Custom Lockbar Width' is enabled"s, 10.f, 150.f, 57.f); // 22 5/16" on a standard body cabinet
 PropFloat(Player, LockbarHeight, "Lockbar Height"s, "Lockbar height in centimeters (measured on the cabinet, from ground to top of lockbar). Used in VR when 'Custom Lockbar Height' is enabled"s, 0.f, 250.f, 85.f);
 PropFloat(Player, ScreenPlayerX, "Player X"s, "Player X position in real world, relative to the bottom center of the playfield screen, in centimeters"s, -30.f, 30.f, 0.f);
 PropFloat(Player, ScreenPlayerY, "Player Y"s, "Player Y position in real world, relative to the bottom center of the playfield screen, in centimeters"s, -70.f, 30.f, -10.f);

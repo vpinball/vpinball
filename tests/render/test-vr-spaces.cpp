@@ -99,6 +99,18 @@ TEST_CASE("Scene layout space transforms")
       CHECK(layout.GetTargetLockbarHeight() == doctest::Approx(85.f));
    }
 
+   SUBCASE("a standard table has its real size with the default settings")
+   {
+      const Settings settings;
+      SceneLayout::Setup setup;
+      setup.overrideLockbarWidth = settings.GetPlayerVR_OverrideLockbarWidth();
+      setup.customLockbarWidth = settings.GetPlayer_LockbarWidth();
+      SceneLayout::TableGeometry standardTable = table;
+      standardTable.playfieldWidth = INCHESTOVPU(20.25f);
+      layout.Update(standardTable, setup);
+      CHECK(layout.GetCabinetScale() == doctest::Approx(1.f).epsilon(0.01));
+   }
+
    SUBCASE("lockbar width clamping")
    {
       SceneLayout::Setup setup;
