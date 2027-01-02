@@ -601,10 +601,17 @@ void VRDevice::SetupHMD()
 
    // On PCVR, the swapchain is created at the runtime recommended resolution: super/down sampling is performed
    // internally through the full scene anti aliasing factor (scaling the render buffers), with the final image
-   // resolved to the swapchain under VPX control. On the embedded Quest player, the compositor resamples the
-   // projection layer every frame anyway, so apply the factor to the swapchain instead and avoid VPX's resample pass.
-   // On Android, only the quest flavor initializes the OpenXR loader, so an Android XR session is the embedded Quest player.
-   const float swapchainScale = g_isAndroid ? m_fullSceneAAFactor : 1.f;
+   // resolved to the swapchain under VPX control. On standalone headsets, the compositor resamples the projection
+   // layer every frame anyway, so apply the factor to the swapchain instead and avoid VPX's resample pass. Their
+   // recommended size is also below the panel's (Steam Frame: 1728 for a 2160 panel), so the swapchain size bounds
+   // the delivered detail. On Android, only the quest flavor initializes the OpenXR loader, so an Android XR session
+   // is the embedded Quest player. On Linux ARM64, the XR headset VPX runs on is the Steam Frame (SteamVR on the headset).
+#if defined(__linux__) && defined(__aarch64__)
+   constexpr bool isStandaloneHeadset = true;
+#else
+   constexpr bool isStandaloneHeadset = g_isAndroid;
+#endif
+   const float swapchainScale = isStandaloneHeadset ? m_fullSceneAAFactor : 1.f;
 
    // Limit to OpenXR declared limits
    const uint32_t maxWidth = std::min(m_viewConfigurationViews[0].maxImageRectWidth, m_systemProperties.graphicsProperties.maxSwapchainImageWidth);
@@ -613,7 +620,7 @@ void VRDevice::SetupHMD()
       = SelectSwapchainImageSize(m_viewConfigurationViews[0].recommendedImageRectWidth, m_viewConfigurationViews[0].recommendedImageRectHeight, maxWidth, maxHeight, swapchainScale);
    m_eyeWidth = swapchainSize.width;
    m_eyeHeight = swapchainSize.height;
-   m_fullSceneAAAppliedToSwapchain = g_isAndroid && swapchainSize.isScaleApplied;
+   m_fullSceneAAAppliedToSwapchain = isStandaloneHeadset && swapchainSize.isScaleApplied;
    if (!swapchainSize.isScaleApplied)
    {
       PLOGI << "Requested resolution exceeds OpenXR swapchain limits, defaulting to headset recommended resolution";
