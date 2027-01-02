@@ -317,8 +317,8 @@ static void OnGameStart(const unsigned int, void*, void*)
 
 static void OnGameEnd(const unsigned int, void*, void*)
 {
-   gameEnded = true;
    dofThread = nullptr;
+   gameEnded = controllers->With([](const std::vector<ControllerDef>& items) { return !items.empty(); });
 }
 
 MSGPI_EXPORT void MSGPIAPI DOFPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api)
@@ -384,7 +384,13 @@ MSGPI_EXPORT void MSGPIAPI DOFPluginLoad(const uint32_t sessionId, const MsgPlug
          if (selected != nullptr)
             items.push_back(*selected);
       },
-      []() { dofThread = nullptr; }, []() { SetupDOF(); });
+      []() { dofThread = nullptr; },
+      []()
+      {
+         if (controllers->With([](const std::vector<ControllerDef>& items) { return items.empty(); }))
+            gameEnded = false;
+         SetupDOF();
+      });
    controllers->Subscribe();
 
    msgApi->SubscribeMsg(endpointId, onGameStartId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_START), OnGameStart, nullptr);
