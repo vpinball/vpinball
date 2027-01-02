@@ -1584,8 +1584,14 @@ void InGameUIDesktopRenderer::RenderItems(InGameUIPage& page, const vector<InGam
             auto prop = dynamic_cast<VPX::Properties::IntPropertyDef*>(item->m_property.get());
             int v = item->GetIntValue();
             const auto id = Settings::GetRegistry().GetPropertyId(item->m_property->m_groupId, item->m_property->m_propId);
-            if (id.has_value()
-               && (((Settings::m_propPlayer_PlayfieldWidth.index == id.value().index) || (Settings::m_propPlayer_PlayfieldHeight.index == id.value().index)) && !m_inGameUI.IsFlipperNav()))
+            if (item->m_useIntInput)
+            {
+               ImGui::SetNextItemWidth(rowCtlW);
+               ImGui::InputInt(std::format("##Item{}", i).c_str(), &v, 1, 100, ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_CharsNoBlank);
+            }
+            else if (id.has_value()
+               && (Settings::m_propPlayer_PlayfieldWidth.index == id.value().index || Settings::m_propPlayer_PlayfieldHeight.index == id.value().index)
+               && !m_inGameUI.IsFlipperNav())
             {
                // Special handling for editing main window size as mouse interaction would break (since the control is moved/resized while interacted)
                const float butWidth = IconButtonInkSize(ICON_LC_MOVE_HORIZONTAL).x;
