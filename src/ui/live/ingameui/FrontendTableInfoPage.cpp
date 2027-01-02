@@ -83,20 +83,21 @@ void FrontendTableInfoPage::BuildPage()
          { return m_stored.*field; }, [this, field](const string &, const string &v) { m_edited.*field = v; }, [](Settings &) {}, [](const string &, Settings &, bool) {}));
       item.m_excludeFromDefault = true;
    };
-   const auto addInt = [this](const string &propId, const string &label, int EditableInfo::*field, const int min, const int max)
+   const auto addInt = [this](const string &propId, const string &label, int EditableInfo::*field, const int min, const int max, const bool useInput)
    {
       InGameUIItem &item = AddItem(std::make_unique<InGameUIItem>(
          VPX::Properties::IntPropertyDef("TableInfo"s, propId, label, ""s, false, min, max, m_stored.*field), "%d"s, [this, field]() { return m_edited.*field; },
          [this, field](const Settings &) { return m_stored.*field; }, [this, field](int, int v) { m_edited.*field = v; }, [](Settings &) {}, [](int, Settings &, bool) {}));
       item.m_excludeFromDefault = true;
+      item.m_useIntInput = useInput;
    };
 
    addString("title"s, "Title"s, &EditableInfo::title);
    addString("description"s, "Description"s, &EditableInfo::description);
    addString("manufacturer"s, "Manufacturer"s, &EditableInfo::manufacturer);
-   addInt("year"s, "Year"s, &EditableInfo::year, 0, 2100);
+   addInt("year"s, "Year"s, &EditableInfo::year, 0, 2100, true);
    addString("authors"s, "Authors (comma separated)"s, &EditableInfo::authors);
-   addInt("rating"s, "Rating"s, &EditableInfo::rating, 0, 10);
+   addInt("rating"s, "Rating"s, &EditableInfo::rating, 0, 10, false);
    {
       InGameUIItem &item = AddItem(std::make_unique<InGameUIItem>(
          VPX::Properties::BoolPropertyDef("TableInfo"s, "favorite"s, "Favorite"s, ""s, false, m_stored.favorite), [this]() { return m_edited.favorite; },
