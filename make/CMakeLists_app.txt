@@ -216,6 +216,17 @@ if(PLATFORM STREQUAL "windows")
       $<$<CONFIG:Release>:$<$<COMPILE_LANGUAGE:C>:${OPT_COMMON}>>
    )
 
+   # MSVC 19.52 writes AVX instructions (vpxor) in a few functions of the x64 builds under whole program optimization,
+   # whatever /arch says: illegal instruction on CPUs without AVX (#4709). These files hold the functions hit so far
+   # (ScriptGlobalTable::get_Setting, FindWindowsFontFile, Win32xx's DrawVistaMenuText).
+   # To remove once the fixed compiler is on the build machines.
+   set_source_files_properties(
+      src/core/ScriptGlobalTable.cpp
+      src/renderer/TextRenderer.cpp
+      src/ui/win/WinEditor.cpp
+      PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Release>:/GL->"
+   )
+
    set(BUILD_LIBS_DIR "${CMAKE_SOURCE_DIR}/third-party/build-libs/windows-${ARCH}")
    set(RUNTIME_LIBS_DIR "${CMAKE_SOURCE_DIR}/third-party/runtime-libs/windows-${ARCH}")
 
