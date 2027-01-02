@@ -68,7 +68,7 @@ elements:
     color: [0.667, 0.667, 0.745, 0.902]
     padding: 0.009
     h1: { file: builtin:bold, scale: 1.65, color: [1, 1, 1, 1], separator: true }
-    markdown: "{#no-media:Logo}# {title}\n{/no-media:Logo}{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}\n{#authors}by {authors}\n{/authors}{#playcount}Played {playcount} times{#runtime} - total {runtime}{/runtime}\n{/playcount}{#last-played}Last played: {last-played}{/last-played}"
+    markdown: "{#no-media:Logo}# {title}\n{/no-media:Logo}{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}{#description}{description}\n{/description}{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}\n{#authors}by {authors}\n{/authors}{#playcount}Played {playcount} times{#runtime} - total {runtime}{/runtime}\n{/playcount}{#last-played}Last played: {last-played}{/last-played}"
 
   # The decorative theme animation, over the medias and under the wheel. The video is cropped
   # to its non-empty strip; this rectangle maps the strip back to its original position
