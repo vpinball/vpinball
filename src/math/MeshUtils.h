@@ -520,6 +520,37 @@ template <class RenderVertexCont> inline bool NormalizeWindingOrder(RenderVertex
    return false;
 }
 
+// Returns true if the point is inside of the outline (non-zero winding rule, so areas where
+// a self-intersecting outline overlaps itself count as inside, too).
+template <class RenderVertexCont>
+inline bool IsInsideOutline(const RenderVertexCont& rgv, const float x, const float y)
+{
+   int winding = 0;
+   for (size_t i = 0; i < rgv.size(); ++i)
+   {
+      const RenderVertex& v1 = rgv[i];
+      const RenderVertex& v2 = rgv[(i < rgv.size() - 1) ? (i + 1) : 0];
+      if ((v1.y <= y) != (v2.y <= y) && v1.x + (y - v1.y) / (v2.y - v1.y) * (v2.x - v1.x) > x)
+         winding += (v2.y > v1.y) ? 1 : -1;
+   }
+   return winding != 0;
+}
+
+// Checks if clipping the corner b (with the neighbors a and c) of a self-intersecting outline fills
+// a part of its inside: samples the center of the triangle, and next to its new edge ac.
+// Degenerate triangles do not fill anything, so these are always fine.
+template <class RenderVertexCont>
+inline bool IsCornerInsideOutline(const RenderVertexCont& rgv, const unsigned int a, const unsigned int b, const unsigned int c)
+{
+   const RenderVertex& va = rgv[a];
+   const RenderVertex& vb = rgv[b];
+   const RenderVertex& vc = rgv[c];
+   if (GetDot(&va, &vb, &vc) == 0.f)
+      return true;
+   return IsInsideOutline(rgv, (va.x + vb.x + vc.x) * (float)(1.0 / 3.0), (va.y + vb.y + vc.y) * (float)(1.0 / 3.0))
+      && IsInsideOutline(rgv, (va.x + vc.x) * 0.495f + vb.x * 0.01f, (va.y + vc.y) * 0.495f + vb.y * 0.01f);
+}
+
 //
 // Ported at: VisualPinball.Engine/VPT/Mesh.cs
 //
@@ -537,6 +568,7 @@ void PolygonToTriangles(const RenderVertexCont& rgv, vector<unsigned int>& pvpol
    if(support_both_winding_orders && (DetermineWindingOrder(rgv) == Clockwise))
       std::ranges::reverse(pvpoly.begin(), pvpoly.end());
 
+   bool selfIntersecting = false; // set once no regular ear was found
    for (size_t l = 0; l < tricount; ++l)
       //while (pvpoly->Size() > 2)
    {
@@ -549,7 +581,7 @@ void PolygonToTriangles(const RenderVertexCont& rgv, vector<unsigned int>& pvpol
          const unsigned int b = pvpoly[(i < s - 1) ? (i + 1) : 0];
          const unsigned int c = pvpoly[(i < s - 2) ? (i + 2) : ((i + 2) - s)];
          const unsigned int post = pvpoly[(i < s - 3) ? (i + 3) : ((i + 3) - s)];
-         if (AdvancePoint(rgv, pvpoly, a, b, c, pre, post))
+         if (AdvancePoint(rgv, pvpoly, a, b, c, pre, post) && (!selfIntersecting || IsCornerInsideOutline(rgv, a, b, c)))
          {
             pvtri.push_back(a);
             pvtri.push_back(c);
@@ -563,14 +595,17 @@ void PolygonToTriangles(const RenderVertexCont& rgv, vector<unsigned int>& pvpol
       {
          // Slightly self-intersecting outlines (e.g. a wall slit whose returning edge crosses the
          // outgoing one by a hair) can reject every ear in the intersection test. Fall back to the
-         // first convex vertex so we still emit n - 2 triangles instead of leaving a hole.
+         // first convex vertex, but only if this fills a part of the inside: outlines that touch
+         // themselves on purpose (e.g. a frame drawn as an outer and an inner loop joined by a seam)
+         // end up here, too, and would otherwise get their hole filled.
+         selfIntersecting = true;
          for (size_t i = 0; i < pvpoly.size(); ++i)
          {
             const size_t s = pvpoly.size();
             const unsigned int a = pvpoly[i];
             const unsigned int b = pvpoly[(i < s - 1) ? (i + 1) : 0];
             const unsigned int c = pvpoly[(i < s - 2) ? (i + 2) : ((i + 2) - s)];
-            if (GetDot(&rgv[a], &rgv[b], &rgv[c]) >= 0)
+            if (GetDot(&rgv[a], &rgv[b], &rgv[c]) >= 0 && IsCornerInsideOutline(rgv, a, b, c))
             {
                pvtri.push_back(a);
                pvtri.push_back(c);
@@ -580,20 +615,31 @@ void PolygonToTriangles(const RenderVertexCont& rgv, vector<unsigned int>& pvpol
                break;
             }
          }
-         if (!earFound)
+      }
+      if (!earFound)
+      {
+         // A self-intersection can invert the winding of the remaining loop so no vertex
+         // passes GetDot >= 0; clip the first corner that is inside with flipped winding so triangles
+         // are emitted with consistent face orientation.
+         for (size_t i = 0; i < pvpoly.size(); ++i)
          {
-            // A self-intersection can invert the winding of the remaining loop so no vertex
-            // passes GetDot >= 0; clip the first corner with flipped winding so n - 2 triangles
-            // are emitted with consistent face orientation.
-            const unsigned int a = pvpoly[0];
-            const unsigned int b = pvpoly[1];
-            const unsigned int c = pvpoly[2];
-            pvtri.push_back(a);
-            pvtri.push_back(b);
-            pvtri.push_back(c);
-            pvpoly.erase(pvpoly.begin() + 1); // b
+            const size_t s = pvpoly.size();
+            const unsigned int a = pvpoly[i];
+            const unsigned int b = pvpoly[(i < s - 1) ? (i + 1) : 0];
+            const unsigned int c = pvpoly[(i < s - 2) ? (i + 2) : ((i + 2) - s)];
+            if (GetDot(&rgv[a], &rgv[b], &rgv[c]) < 0 && IsCornerInsideOutline(rgv, a, b, c))
+            {
+               pvtri.push_back(a);
+               pvtri.push_back(b);
+               pvtri.push_back(c);
+               pvpoly.erase(pvpoly.begin() + ((i < s - 1) ? (i + 1) : 0)); // b
+               earFound = true;
+               break;
+            }
          }
       }
+      if (!earFound)
+         break;
    }
 }
 
